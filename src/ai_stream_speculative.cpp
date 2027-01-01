@@ -14,6 +14,12 @@ namespace kr::ai_stream {
 using ai_copilot::TurnState;
 using namespace ai_worker_proto;
 
+bool greedy_match(Response& done, bool& disabled, std::int32_t batch, std::int32_t standalone) {
+    if (batch != standalone) disabled = true;
+    done.speculative_fallback = disabled;
+    return !disabled;
+}
+
 Stream::Stream(Send send) : send_(std::move(send)) {}
 
 std::string Stream::start(Request request) {

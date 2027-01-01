@@ -10226,7 +10226,8 @@ stream before the next job. Writes are synchronous. Destruction stops and reaps 
 | `probe_capabilities` | `capabilities` gives the compiled `llamacpp`, `mtmd` and `onnxruntime` flags, available `devices`, `fixture`, `sandbox_enforced`, `chat_user` and `locality`. |
 | `load_model` | Give a single GGUF `pack_path`, its lowercase `sha256`, `backend` (auto, cpu, metal, vulkan, rocm or cuda), `context_size` per sequence and `kv_slots`. The `loaded` reply identifies the backend. Optional `draft_model_path` requires `draft_sha256`. The worker verifies both files and checks token IDs and rollback support before replacing the model. |
 | `engineering` | Give a nonempty ID, `prompt`, a JSON string in `snapshot`, optional `max_steps` and optional `replay`. A single `done` returns the verified report and snapshot digest. |
-| `prewarm_board` | Give a nonempty ID, `board_sha256`, `prefix_text` and optionally `slot_id` (only 0). A successful `done` reports `prewarmed`. |
+| `prewarm_board` | Give a nonempty ID, `board_sha256`, `prefix_text` and optionally `slot_id` (only 0). Set `persist_prefix` to save or restore the authenticated prefix. A successful `done` reports `prewarmed`. A disk hit also sets `restored_prefix`. |
+| `yield_kv` | Drop all KV contexts and idle state. Keep the weights and the persistent snapshot. Wait for `done` before starting a foreground job. |
 | `infer_stream` | Send a nonempty `id`, `board_sha256`, `prompt`, optional GBNF `grammar`, `max_tokens` and `speculative_k` (default 4, range 0–16). Greedy decoding fixes temperature and seed at zero. Concatenate `token` text through `done`, which reports `generated_tokens`, `kv_cache_hit`, `reused_tokens` and `cancelled`. |
 | `load_vision` | After loading the text model, give a local `mmproj_path` and the trusted lowercase `expected_sha256`. A failed replacement leaves vision unloaded. |
 | `infer_vision` | Give an ID, `board_sha256`, `roi_bounds_mm` as [left, top, right, bottom] in increasing coordinates, `geometry_context`, `prompt`, `max_tokens` and one image as described below. Uses the same token stream and optional grammar. |
@@ -10235,7 +10236,9 @@ stream before the next job. Writes are synchronous. Destruction stops and reaps 
 | `self_test` | The reply separates sandbox status, `runtime_ok` and `model_loaded`. A sandboxed model in chat mode must generate the known net and return JSON null for a missing pin without a grammar forcing the answers. `grounded_json` and `missing_input_refused` stay false for fixtures and unloaded workers. |
 | `shutdown` | Stops inference, replies `shutdown` and exits with status zero. |
 
-Use `--chat-user` for one text slot without a draft. The worker parses special
+Use `--chat-user` for one text slot. A signed, approved pack can contain two
+GGUF files. Name the Lite file `draft.gguf` at the pack root. The other file
+is the Pro target. A single GGUF always supplies the target. The worker parses special
 tokens only in its fixed user opening and assistant ending. It treats board data
 and questions as literal text. It prefills in batches and microbatches of 512
 and samples the final row directly. Cold scoring is the default. To reuse a
@@ -10361,12 +10364,52 @@ snapshot. A different question board starts cold. Loading replacement weights
 or prewarming a replacement prefix also discards the snapshot. Include changes
 to rules and datasheets in the board identity or issue another prewarm.
 
-The manager retains the SHA-256 digest in the worker and checks it before
+For idle eviction, the manager retains the SHA-256 digest in the worker and checks it before
 restoring anything. Disk storage uses a private local directory and one
 ephemeral key per eviction. The OS chooses the physical disk. Windows and
 macOS use system AES-256 CBC with a random IV. Linux uses the system
 libsodium secretbox library if available. If encryption or storage fails,
 eviction fails and the worker keeps the live contexts.
+
+### Persistent project prefix and device access (item 819)
+
+When the desktop opens a board or activates a qualified pack, the local AI
+panel schedules a Slot-0 prefill from the board snapshot. A board change
+cancels that job. The worker processes up to 64 prefix tokens per batch.
+Only the prefix enters the persistent cache. A single encrypted file contains
+the target and optional draft state, the split offset and the prefix token IDs.
+The 512 MiB payload limit applies after encryption. The worker checks the
+HMAC-SHA256 header, identity and ciphertext digest before it loads either
+decoder. Identity includes the board and prefix hashes, both model digests,
+draft path, chat format, backend, context, slot count, KV type, attention mode
+and expert split. The worker rejects a stale or damaged file and rebuilds the
+prefix. If storage, the lock or encryption is unavailable, it can prefill in RAM.
+
+On POSIX the client sets `KR_SLOT_HOME` from the user home directory. The
+worker requires private directories. It stores `.hyperroute/prefix/slot0.kv`
+and a separate owner-only `.hyperroute/slot.key`. Windows uses the local
+application data directory for HyperRoute. The first and last 32 bytes of the
+key file supply separate authentication and encryption keys. Each save uses
+a new IV or nonce. Protect this directory with the user account. A user with
+access to both files can read the data. The OS selects the physical drive.
+
+The GUI process uses one arbiter for native and supervised FastFlowLM work.
+A host can supply a trusted FastFlowLM provider for one-token XDNA2 prefill.
+No project can select a service. The GUI runner revokes background work
+before it starts the autorouter, Studio, EM3D or SPICE. Its launch thread
+waits for cancellation and KV release. The UI thread does not wait for the
+worker. A running device call must return before the worker can release its
+context. The arbiter waits 50 ms after the last claim ends before it retries.
+The gate covers jobs that use this runner. Other processes can use device
+memory at any time.
+
+The worker checks live device memory and the optional `gpu_budget_bytes`
+limit on load and prefill. Keep 20 percent of total VRAM in reserve, with a
+minimum of 512 MiB and a maximum of 4 GiB. Include weight bytes after expert
+offload, both KV estimates and 512 MiB per model for compute buffers.
+Prefer a discrete GPU with sufficient memory. Automatic selection can use
+the CPU. An explicit GPU request fails if the budget is too small. These
+estimates cannot guarantee an allocation. KV release keeps weights resident.
 
 ### Windows NPU discovery and precision (item 777a)
 
@@ -10555,14 +10598,18 @@ policy. A different board or replacement prewarm drops the prepared slot.
 Cancelling prefill clears it before reporting `prewarm_cancelled` and cancels
 any waiting question. A failed prefill cannot authorize a hit.
 
-With draft weights and a positive `speculative_k`, each round proposes up to
-that many tokens. The target evaluates the pending input and proposal prefix in
-one logical batch. A one-token physical microbatch keeps the target on the
-same arithmetic path as greedy decoding. Only the target sampler advances the
-grammar. On disagreement the worker emits the target choice and removes the
-unverified suffix from both KV sequences. Recurrent and hybrid models without
-this rollback path cannot be used for speculation. Set `speculative_k` to 0
-for target-only generation.
+With draft weights and a positive `speculative_k`, the worker first records
+a greedy target sequence. Chat emits the first token from the prefill logits.
+The worker then rolls back the suffix and verifies up to `speculative_k`
+proposals in one logical target batch. A separate target sampler enforces
+the same grammar. A wrong draft token ends that batch. A target row that
+differs from the greedy reference stops speculation before emission. The
+worker clears both sequences, emits the remaining reference tokens and
+sets `speculative_fallback` until the next model load. The extra target pass
+costs time. No speed increase is assumed. Recurrent and hybrid models
+without rollback cannot use speculation. Set `speculative_k` to 0 for
+target-only generation. Compare `token_ids_sha256` across runs. The digest
+covers emitted token IDs in little-endian 32-bit format.
 
 `done` reports `speculative_enabled`, `speculative_draft_tokens` (including
 discarded proposals), `speculative_accepted_tokens` (emitted matches) and

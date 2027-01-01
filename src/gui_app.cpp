@@ -4,6 +4,7 @@
 #include "gui_viewport.hpp"
 #include "gui_app.hpp"
 #include "gui_visual_lasso.hpp"
+#include "gui_ai_worker.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -113,6 +114,7 @@ GuiApp::GuiApp() : local_ai_([] {
     local_ai_.bind_review(ghost_);
     schematic_.review_sheet = [this](std::string bytes) { ghost_.request(GhostDomain::Schematic, std::move(bytes)); };
     schematic_.review = &ghost_;
+    runner_.reserve = gui_ai::reserve_foreground;
     system_theme_ = gui_detect_system_theme();
     active_theme_id_ = gui_resolve_theme(theme_mode_, system_theme_);
     tokens_ = gui_theme_tokens(active_theme_id_);

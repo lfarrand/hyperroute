@@ -282,3 +282,26 @@ TEST_CASE("The same byte ceiling constrains Metal, Vulkan and expert placement",
     CHECK(plan_moe_offload(Pro8B_Dense_Q6, hw).status == Status::InsufficientVram);
 }
 } // namespace
+
+TEST_CASE("Live headroom and admission apply before device calibration", "[slot819]") {
+    using namespace kr::ai_flm;
+    using kr::ai_moe::available_vram;
+    constexpr auto gib = 1ULL << 30;
+    CHECK(available_vram(2 * gib, 10 * gib, UINT64_MAX) == 0);
+    CHECK(available_vram(6 * gib, 10 * gib, UINT64_MAX) == 4 * gib);
+    CHECK(available_vram(9 * gib, 10 * gib, gib) == gib);
+    CHECK(available_vram(2 * gib, gib, UINT64_MAX) == 0);
+    HardwareProfile host;
+    host.apple_metal = host.vulkan_igpu = host.xdna2 = host.flm_trusted = true;
+    PromptWorkload work{kr::ai_moe::Tier::Fast4B, 600, 512, 0, false, 1024};
+    CHECK_FALSE(admit_backend(host, work, {true, gib}));
+    CHECK(admit_backend(host, work, {false, gib}) == kr::ai_flm::Backend::APPLE_METAL);
+    host.apple_metal = false;
+    CHECK(admit_backend(host, work, {false, gib}) == kr::ai_flm::Backend::XDNA2_NPU_FLM);
+    host.flm_trusted = false;
+    CHECK(admit_backend(host, work, {false, gib}) == kr::ai_flm::Backend::VULKAN_IGPU);
+    CHECK(admit_backend(host, work, {false, gib - 1}) == kr::ai_flm::Backend::CPU);
+    host.discrete_available_mib = 16384;
+    work.tier = kr::ai_moe::Tier::Pro8B;
+    CHECK(admit_backend(host, work, {false, gib}) == kr::ai_flm::Backend::DISCRETE_GPU);
+}

@@ -25,7 +25,14 @@ Arbiter::Claim::~Claim() {
     }
 }
 
-Arbiter::Claim Arbiter::claim(Workload foreground) {
+Arbiter& shared_device() {
+    // The worker checks live device memory. The process gate limits background
+    // work to one worker and requires it to drop its KV contexts on revocation.
+    static Arbiter device(INT64_MAX, 0, std::chrono::milliseconds(50), [](auto) { return true; });
+    return device;
+}
+
+void Arbiter::interrupt(Workload foreground) {
     if (foreground < Workload::Autoroute || foreground > Workload::InteractivePanZoom)
         throw std::invalid_argument("Expected a foreground GPU workload");
     std::unique_lock lock(mutex_);
@@ -33,12 +40,28 @@ Arbiter::Claim Arbiter::claim(Workload foreground) {
     auto source = interrupt_;
     lock.unlock();
     source.request_stop();
-    lock.lock();
+}
+
+void Arbiter::drain() {
+    std::unique_lock lock(mutex_);
     changed_.wait(lock, [&] { return !running_; });
     lock.unlock();
+    const std::lock_guard serialize(drain_mutex_);
+    if (!drain_(foreground_bytes_)) throw std::runtime_error("GPU budget could not be reclaimed");
+}
+
+std::shared_ptr<Arbiter::Claim> Arbiter::revoke(Workload foreground) {
+    if (foreground < Workload::Autoroute || foreground > Workload::InteractivePanZoom)
+        throw std::invalid_argument("Expected a foreground GPU workload");
+    auto claim = std::unique_ptr<Claim>(new Claim(*this));
+    interrupt(foreground);
+    return claim;
+}
+
+Arbiter::Claim Arbiter::claim(Workload foreground) {
+    interrupt(foreground);
     try {
-        const std::lock_guard serialize(drain_mutex_);
-        if (!drain_(foreground_bytes_)) throw std::runtime_error("GPU budget could not be reclaimed");
+        drain();
     } catch (...) {
         Claim release(*this);
         throw;
@@ -56,7 +79,16 @@ Admission Arbiter::admission(Workload ai, Clock::time_point now) const {
 
 std::future<bool> Arbiter::project_open(ai_kv_offload::Slot0Manager& slot, ai_kv_offload::KvPrefixKey key,
                                         std::uint64_t required_bytes, std::stop_token cancel) {
-    return std::async(std::launch::async, [this, &slot, key = std::move(key), required_bytes, cancel] {
+    return project_open([&slot, key = std::move(key), required_bytes](std::stop_token stop) {
+        if (!slot.prewarm(key, stop)) return false;
+        if (slot.telemetry().gpu_kv_bytes <= required_bytes) return true;
+        slot.yield_gpu(0);
+        return false;
+    }, required_bytes, cancel);
+}
+
+std::future<bool> Arbiter::project_open(Warm warm, std::uint64_t required_bytes, std::stop_token cancel) {
+    return std::async(std::launch::async, [this, warm = std::move(warm), required_bytes, cancel] {
         if (!required_bytes || required_bytes > idle_bytes_) return false;
         std::unique_lock lock(mutex_);
         while (changed_.wait(lock, cancel, [&] { return !foreground_ && !running_; })) {
@@ -74,11 +106,7 @@ std::future<bool> Arbiter::project_open(ai_kv_offload::Slot0Manager& slot, ai_kv
             std::exception_ptr error;
             try {
                 std::stop_callback stop(cancel, [&source] { source.request_stop(); });
-                warmed = slot.prewarm(key, source.get_token());
-                if (warmed && slot.telemetry().gpu_kv_bytes > required_bytes) {
-                    slot.yield_gpu(0);
-                    warmed = false;
-                }
+                warmed = warm(source.get_token());
             } catch (...) {
                 error = std::current_exception();
             }

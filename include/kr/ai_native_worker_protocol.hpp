@@ -17,7 +17,7 @@ inline constexpr int protocol_version = 1;
 inline constexpr std::size_t max_line = 1 << 20;
 
 enum class Operation { probe_capabilities, load_model, infer_stream, cancel, onnx_score, self_test, shutdown,
-                       prewarm_board, load_vision, infer_vision, evict_kv, restore_kv, engineering };
+                       prewarm_board, load_vision, infer_vision, evict_kv, restore_kv, engineering, yield_kv };
 enum class Event { capabilities, loaded, token, done, score, self_test, shutdown, error };
 
 struct NamedTensor {
@@ -42,6 +42,8 @@ struct Request {
     std::vector<NamedTensor> tensors;
     int speculative_k = 4; // zero selects target-only decoding
     std::string prefix_text;
+    std::optional<std::uint64_t> gpu_budget_bytes;
+    bool persist_prefix = false;
     bool prefix_reuse = false; // chat only, requires an explicit prewarm for the same board
     int slot_id = 0;
     std::string mmproj_path, expected_sha256, image_path, geometry_context;
@@ -99,6 +101,8 @@ struct Response {
     float score = 0;
     std::vector<float> scores;
     bool prewarmed = false, prewarm_cancelled = false, speculative_enabled = false, mtmd = false;
+    bool speculative_fallback = false, restored_prefix = false;
+    std::string token_ids_sha256;
     int speculative_draft_tokens = 0, speculative_accepted_tokens = 0;
     double speculative_acceptance_rate = 0, tokens_per_sec = 0;
     ModelPlan plan;

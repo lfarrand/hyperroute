@@ -654,6 +654,9 @@ bool GuiProcessRunner::launch(const std::string& binary, const std::vector<std::
         running_ = true;
     }
     try {
+        auto gate = reserve ? reserve(args) : Gate{};
+        if (gate && working_dir.empty() && !fs::is_regular_file(gui_resolve_command(gui_path(binary))))
+            throw std::runtime_error("Cannot find the router executable.");
         auto child = std::make_unique<Child>();
         auto files = std::make_unique<JobFiles>();
         if (request) {
@@ -664,17 +667,37 @@ bool GuiProcessRunner::launch(const std::string& binary, const std::vector<std::
                 executed_args_ = job.args;
                 launch_args_ = command;
             }
-            child->spawn(binary, command, working_dir);
+            if (!gate) child->spawn(binary, command, working_dir);
         } else {
             if (args.size() == 2 && args.front() == "--job-file") {
                 const auto base = working_dir.empty() ? fs::current_path() : fs::absolute(gui_path(working_dir));
                 files->expect(parse_job_request(read_job_file(base / gui_path(args.back()))), base);
             }
-            child->spawn(binary, args, working_dir);
+            if (!gate) child->spawn(binary, args, working_dir);
         }
         // One thread owns the native resources. stop() can never signal a
         // recycled process ID or handle, or block the GUI during escalation.
-        worker_ = std::thread([this, files = std::move(files), child = std::move(child)]() mutable {
+        worker_ = std::thread([this, binary, working_dir, gate = std::move(gate),
+                               files = std::move(files), child = std::move(child)]() mutable {
+            if (gate) {
+                try {
+                    gate();
+                    if (cancel_requested_) {
+                        std::lock_guard lock(mu_);
+                        status_ = GuiRunStatus::Cancelled;
+                        running_ = false;
+                        return;
+                    }
+                    child->spawn(binary, launch_args_, working_dir);
+                } catch (const std::exception& e) {
+                    std::lock_guard lock(mu_);
+                    status_ = GuiRunStatus::SpawnFailed;
+                    status_detail_ = e.what();
+                    exit_code_ = 1;
+                    running_ = false;
+                    return;
+                }
+            }
             int code = 0;
             bool cancelled = false;
             std::string error;

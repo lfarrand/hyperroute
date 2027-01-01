@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -52,6 +53,13 @@ public:
     // Immediately revoke background admission. Wait for the in-flight batch
     // and memory drain before granting foreground ownership. Fail closed.
     [[nodiscard]] Claim claim(Workload foreground);
+    // Revoke on the UI thread. Keep the claim until the foreground job ends.
+    // Call drain on the job thread before the first device submission.
+    [[nodiscard]] std::shared_ptr<Claim> revoke(Workload foreground);
+    void drain();
+    using Warm = std::function<bool(std::stop_token)>;
+    [[nodiscard]] std::future<bool> project_open(Warm warm, std::uint64_t required_bytes,
+                                                 std::stop_token cancel = {});
     Admission admission(Workload ai, Clock::time_point now = Clock::now()) const;
 
     // Submit on project open. Cancel and join before switching projects.
@@ -60,6 +68,7 @@ public:
         ai_kv_offload::KvPrefixKey key, std::uint64_t required_bytes, std::stop_token cancel = {});
 
 private:
+    void interrupt(Workload);
     const std::uint64_t idle_bytes_, foreground_bytes_;
     const std::chrono::milliseconds hysteresis_;
     Drain drain_;
@@ -71,6 +80,8 @@ private:
     bool running_ = false;
     std::stop_source interrupt_;
 };
+
+Arbiter& shared_device();
 
 using Token = std::int32_t;
 using Tokens = std::vector<Token>;

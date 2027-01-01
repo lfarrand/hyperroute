@@ -387,6 +387,31 @@ std::vector<std::string> Provider::serve_args() const {
             "--host", "127.0.0.1", "--port", std::to_string(port_)};
 }
 
+std::future<bool> Provider::project_open(ai_worker_proto::Request request, std::stop_token cancel,
+                                          Transport post) const {
+    return ai_gpu::shared_device().project_open(
+        [provider = *this, request = std::move(request), post = std::move(post)](std::stop_token stop) mutable {
+            HardwareProfile profile;
+            profile.xdna2 = profile.flm_trusted = true;
+            const auto admission = ai_gpu::shared_device().admission(ai_gpu::Workload::AiBackgroundPrewarm);
+            const PromptWorkload work{ai_moe::Tier::Fast4B, provider.config_.context_tokens, 1, 0, true, 0};
+            if (admit_backend(profile, work, admission) != Backend::XDNA2_NPU_FLM) return false;
+            request.op = ai_worker_proto::Operation::infer_stream;
+            request.prompt = "Read the board.";
+            request.max_tokens = 1;
+            auto body = chat_body(provider.config_, request, false);
+            if (stop.stop_requested()) return false;
+            const auto deadline = Clock::now() + provider.config_.timeout;
+            try {
+                auto reply = post ? post(provider.port_, endpoint, body, deadline, stop) :
+                                    native_post(provider.port_, body, deadline, stop);
+                return reply.status == 200 && reply.body.size() <= limit && Clock::now() < deadline;
+            } catch (const std::exception&) {
+                return false;
+            }
+        }, 1, cancel);
+}
+
 Reply Provider::complete(const ai_worker_proto::Request& request, bool stream, std::stop_token stop,
                          const Transport& post) const {
     try {
@@ -406,7 +431,7 @@ Reply Provider::complete(const ai_worker_proto::Request& request, bool stream, s
     }
 }
 
-Selection select_local_ai_backend(const HardwareProfile& host, const PromptWorkload& work) {
+static Selection select_backend(const HardwareProfile& host, const PromptWorkload& work, bool forecast) {
     using enum Backend;
     using Tier = ai_moe::Tier;
     require(work.prompt_tokens && work.output_tokens && work.cached_prefix_tokens <= work.prompt_tokens,
@@ -415,6 +440,8 @@ Selection select_local_ai_backend(const HardwareProfile& host, const PromptWorkl
     require(fast || work.tier == Tier::Pro8B || work.tier == Tier::ProMoe30B_A3B, "Unsupported LLM tier");
 
     const auto estimate = [&](Backend backend, Rates rates, const char* reason) {
+        if (!forecast && !(rates.prefill_tps > 0 && rates.decode_tps > 0))
+            return Selection{backend, 0, 0, 0, reason};
         require(std::isfinite(rates.prefill_tps) && rates.prefill_tps > 0 &&
                 std::isfinite(rates.decode_tps) && rates.decode_tps > 0 &&
                 std::isfinite(rates.prefix_speedup) && rates.prefix_speedup >= 1, "Invalid backend rates");
@@ -438,7 +465,9 @@ Selection select_local_ai_backend(const HardwareProfile& host, const PromptWorkl
         auto npu = estimate(XDNA2_NPU_FLM, host.npu, audit ?
             "Fast board audit uses XDNA2 prefill and prefix reuse with zero renderer VRAM contention." :
             "Trusted XDNA2 keeps GPU memory free for the viewport.");
-        if (host.vulkan_igpu && !work.structured && work.output_tokens > 384) {
+        if (host.vulkan_igpu && !work.structured && work.output_tokens > 384 &&
+            (forecast || (host.igpu.decode_tps > 0 && host.npu.decode_tps > 0 &&
+                          host.igpu.prefill_tps > 0 && host.npu.prefill_tps > 0))) {
             auto gpu = estimate(VULKAN_IGPU, host.igpu, "Faster Vulkan decode outweighs the prefill cost.");
             if (gpu.estimated_decode_ms < npu.estimated_decode_ms &&
                 gpu.estimated_ttft_ms + gpu.estimated_decode_ms < npu.estimated_ttft_ms + npu.estimated_decode_ms)
@@ -453,14 +482,29 @@ Selection select_local_ai_backend(const HardwareProfile& host, const PromptWorkl
     return estimate(CPU, host.cpu, "No eligible accelerator for this model. Use local CPU inference.");
 }
 
-std::optional<Selection> select_local_ai_backend(HardwareProfile host, const PromptWorkload& work,
-                                                  ai_gpu::Admission admission) {
+Selection select_local_ai_backend(const HardwareProfile& host, const PromptWorkload& work) {
+    return select_backend(host, work, true);
+}
+
+static std::optional<Selection> admitted(HardwareProfile host, const PromptWorkload& work,
+                                         ai_gpu::Admission admission, bool forecast) {
     if (admission.paused) return std::nullopt;
     if (!work.gpu_allocation_mib || work.gpu_allocation_mib > (admission.gpu_budget_bytes >> 20)) {
         host.apple_metal = false;
         host.vulkan_igpu = false;
         host.discrete_available_mib = 0;
     }
-    return select_local_ai_backend(host, work);
+    return select_backend(host, work, forecast);
+}
+
+std::optional<Selection> select_local_ai_backend(HardwareProfile host, const PromptWorkload& work,
+                                                  ai_gpu::Admission admission) {
+    return admitted(host, work, admission, true);
+}
+
+std::optional<Backend> admit_backend(HardwareProfile host, const PromptWorkload& work, ai_gpu::Admission admission) {
+    const auto choice = admitted(host, work, admission, false);
+    if (!choice) return {};
+    return choice->backend;
 }
 } // namespace kr::ai_flm

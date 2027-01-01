@@ -14,6 +14,9 @@
 #include <vector>
 
 namespace kr::ai_stream {
+// Keep the latch until the host loads another model pair.
+bool greedy_match(ai_worker_proto::Response&, bool& disabled, std::int32_t batch, std::int32_t standalone);
+
 enum class Tool { ReadingDatasheet, CheckingDrc, RunningSpice, ComputingGhostDiff };
 struct Evidence {
     std::string output;

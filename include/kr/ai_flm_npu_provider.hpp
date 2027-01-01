@@ -50,6 +50,9 @@ public:
     // The supervisor owns the child. Keep the executable stable and confirm the
     // child owns the listening port before sending any board data.
     explicit Provider(Config config, ProbeXdna2 probe = {}, VerifyPublisher verify = {});
+    // The supervisor has verified that the signed child owns the port.
+    // The one-token warm-up response never enters an answer or a tool.
+    std::future<bool> project_open(ai_worker_proto::Request, std::stop_token, Transport = {}) const;
     const std::filesystem::path& executable() const { return config_.binary; }
     std::vector<std::string> serve_args() const;
     // Join infer_stream with prewarm_board.prefix_text for the same board_sha256.
@@ -99,5 +102,8 @@ Selection select_local_ai_backend(const HardwareProfile&, const PromptWorkload&)
 // No selection while prewarm is paused. Interactive work may fall back to
 // a trusted NPU or CPU when GPU residency would exceed the live budget.
 std::optional<Selection> select_local_ai_backend(HardwareProfile, const PromptWorkload&, ai_gpu::Admission);
+
+// Load a pack before calibration. Do not report timing estimates without rates.
+std::optional<Backend> admit_backend(HardwareProfile, const PromptWorkload&, ai_gpu::Admission);
 
 } // namespace kr::ai_flm

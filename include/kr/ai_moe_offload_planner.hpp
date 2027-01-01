@@ -71,6 +71,8 @@ struct PackRecommendation {
     int pro8b_bits_per_weight = 0;
 };
 
+// Keep renderer headroom even if another process has already allocated VRAM.
+[[nodiscard]] std::uint64_t available_vram(std::uint64_t free, std::uint64_t total, std::uint64_t ceiling);
 [[nodiscard]] OffloadPlan plan_moe_offload(const MoeModelSpec& model, const Hardware& host, int minimum_cpu_layers = 0);
 // On a 16 GB discrete card the recommender reserves at least 8 GB for rendering.
 [[nodiscard]] PackRecommendation recommend_4tier_pack(const Hardware& host);

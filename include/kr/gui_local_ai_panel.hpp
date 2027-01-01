@@ -18,6 +18,7 @@
 
 namespace kr {
 namespace gui_ai { class VisualLasso; }
+namespace ai_flm { class Provider; }
 
 // Only the desktop host can supply trust roots and a confined worker.
 // Neither project files nor a pack can authorize their own execution.
@@ -35,6 +36,8 @@ struct GuiLocalAiHost {
     std::shared_ptr<ai_kv_offload::Slot0Manager> slot;
     // Only the application can grant network access or confirm accelerator parity.
     bool network_enabled = false, flm_verified = false;
+    // Set only for an active, supervised FastFlowLM session.
+    std::shared_ptr<const ai_flm::Provider> flm;
     std::function<std::filesystem::path(bool public_key)> choose_file;
     std::function<std::string(std::string_view, std::uint64_t, std::size_t)> read_range;
     std::function<void(const GuiPackPlan&)> configure;
@@ -60,6 +63,7 @@ public:
     void import_async(const std::filesystem::path&);
     ai_autopilot::Gauges gauges() const;
     bool verified() const;
+    bool has_warm_prefix() const;
     std::string selection_facts() const;
     std::string active_pack() const;
     local_ai_manager::Hardware detected_hardware() const;

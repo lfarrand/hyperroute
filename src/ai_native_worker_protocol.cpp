@@ -45,7 +45,7 @@ using Value = detail::JsonValue;
 using Kind = Value::Kind;
 constexpr std::array ops{"probe_capabilities", "load_model", "infer_stream", "cancel",
                          "onnx_score",         "self_test",  "shutdown", "prewarm_board",
-                         "load_vision", "infer_vision", "evict_kv", "restore_kv", "engineering"};
+                         "load_vision", "infer_vision", "evict_kv", "restore_kv", "engineering", "yield_kv"};
 constexpr std::array events{"capabilities", "loaded", "token", "done", "score", "self_test", "shutdown", "error"};
 
 void check(bool ok) {
@@ -330,6 +330,8 @@ std::string encode(const Request& r) {
     auto out = start(r.id) + ",\"op\":" + quote(ops.at(static_cast<std::size_t>(r.op)));
     if (r.op == Operation::load_model || r.op == Operation::onnx_score)
         out += ",\"pack_path\":" + quote(r.pack_path) + ",\"sha256\":" + quote(r.sha256);
+    if (r.gpu_budget_bytes && (r.op == Operation::load_model || r.op == Operation::prewarm_board))
+        out += ",\"gpu_budget_bytes\":" + std::to_string(*r.gpu_budget_bytes);
     if (r.strict_fp32) out += ",\"strict_fp32\":true";
     if (r.op == Operation::onnx_score && r.int8_qdq) out += ",\"int8_qdq\":true";
     if (r.op == Operation::engineering) {
@@ -355,6 +357,7 @@ std::string encode(const Request& r) {
     } else if (r.op == Operation::load_vision) {
         out += ",\"mmproj_path\":" + quote(r.mmproj_path) + ",\"expected_sha256\":" + quote(r.expected_sha256);
     } else if (r.op == Operation::prewarm_board) {
+        if (r.persist_prefix) out += ",\"persist_prefix\":true";
         out += ",\"board_sha256\":" + quote(r.board_sha256) + ",\"prefix_text\":" + quote(r.prefix_text) +
                ",\"slot_id\":" + std::to_string(r.slot_id);
     } else if (r.op == Operation::infer_stream || r.op == Operation::infer_vision) {
@@ -423,6 +426,7 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
     if (unknown_operation) *unknown_operation = std::find(ops.begin(), ops.end(), op) == ops.end();
     r.op = lookup<Operation>(ops, op);
     r.id = f.str("id", "");
+    if (f.root.obj_val.contains("gpu_budget_bytes")) r.gpu_budget_bytes = f.bytes("gpu_budget_bytes");
     if (f.root.obj_val.contains("request_id")) {
         auto alias = f.str("request_id");
         check(!f.root.obj_val.contains("id") || alias == r.id);
@@ -479,6 +483,7 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
             return r;
         }
         if (r.op == Operation::prewarm_board) {
+            r.persist_prefix = f.optional_flag("persist_prefix");
             r.prefix_text = f.str("prefix_text");
             r.slot_id = f.integer("slot_id", 0, 0, 0);
             return r;
@@ -628,6 +633,9 @@ std::string encode(const Response& r) {
         out += boolean(r.prewarm_cancelled);
         out += ",\"speculative_enabled\":";
         out += boolean(r.speculative_enabled);
+        if (r.speculative_fallback) out += ",\"speculative_fallback\":true";
+        if (r.restored_prefix) out += ",\"restored_prefix\":true";
+        if (!r.token_ids_sha256.empty()) out += ",\"token_ids_sha256\":" + quote(r.token_ids_sha256);
         out += ",\"speculative_draft_tokens\":" + std::to_string(r.speculative_draft_tokens) +
                ",\"speculative_accepted_tokens\":" + std::to_string(r.speculative_accepted_tokens) +
                ",\"speculative_acceptance_rate\":" + number(r.speculative_acceptance_rate) +
@@ -728,6 +736,11 @@ Response decode_response(std::string_view line) {
         r.prewarmed = f.optional_flag("prewarmed");
         r.prewarm_cancelled = f.optional_flag("prewarm_cancelled");
         r.speculative_enabled = f.optional_flag("speculative_enabled");
+        r.speculative_fallback = f.optional_flag("speculative_fallback");
+        r.restored_prefix = f.optional_flag("restored_prefix");
+        r.token_ids_sha256 = f.str("token_ids_sha256", "");
+        check(r.token_ids_sha256.empty() || (r.token_ids_sha256.size() == 64 &&
+              r.token_ids_sha256.find_first_not_of("0123456789abcdef") == std::string::npos));
         r.speculative_draft_tokens = f.integer("speculative_draft_tokens", 0, 16 * 32768, 0);
         r.speculative_accepted_tokens = f.integer("speculative_accepted_tokens", 0, r.generated_tokens, 0);
         r.speculative_acceptance_rate = f.metric("speculative_acceptance_rate");
@@ -1143,7 +1156,12 @@ struct NativeWorkerClient::Process {
         // Do not inherit the shell search path or runtime loader variables.
         std::string tmp = "TMPDIR=" + fs::temp_directory_path().string();
         char paths[] = "PATH=/usr/bin:/usr/local/bin:/opt/homebrew/bin";
-        char* env[] = {tmp.data(), paths, nullptr};
+        // Pass a dedicated root. Never accept a cache path or key on the wire.
+        const auto* home = std::getenv("HOME");
+        std::string root = "KR_SLOT_HOME=";
+        if (fixture) root += fs::temp_directory_path().string();
+        else if (home) root += home;
+        char* env[] = {tmp.data(), paths, root.data(), nullptr};
         io(posix_spawn(&pid, path.c_str(), &actions, &attr, argv, env) == 0);
     }
     ~Process() {

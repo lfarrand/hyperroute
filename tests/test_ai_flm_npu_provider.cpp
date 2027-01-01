@@ -401,3 +401,32 @@ TEST_CASE("FLM native WinHTTP uses the pinned listener and can cancel a pending 
 }
 #endif
 } // namespace
+
+TEST_CASE("A foreground claim stops FLM warm-up and retries only after release", "[ai][flm][slot819]") {
+    using namespace kr::ai_gpu;
+    const Provider provider(config(), ready, trusted);
+    std::promise<void> start;
+    std::atomic_int attempts = 0;
+    Transport post = [&](auto, auto, std::string_view body, auto, std::stop_token token) {
+        if (body.find("\"max_tokens\":1") == body.npos) return HttpReply{400, {}};
+        if (++attempts == 1) {
+            std::promise<void> pause;
+            std::stop_callback stop(token, [&] { pause.set_value(); });
+            start.set_value();
+            pause.get_future().wait();
+            throw std::runtime_error("Cancelled");
+        }
+        return HttpReply{200, "ignored"};
+    };
+    std::stop_source close;
+    auto job = provider.project_open(question(), close.get_token(), post);
+    start.get_future().wait();
+    {
+        auto claim = shared_device().claim(Workload::StudioGpuRender);
+        CHECK(attempts == 1);
+        CHECK(job.wait_for(1ms) == std::future_status::timeout);
+    }
+    REQUIRE(job.get());
+    CHECK(attempts == 2);
+    CHECK_FALSE(provider.project_open(question(), {}, response("", 500)).get());
+}

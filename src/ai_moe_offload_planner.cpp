@@ -81,6 +81,12 @@ void overrides(OffloadPlan& p, int layers) {
 
 } // namespace
 
+std::uint64_t available_vram(std::uint64_t free, std::uint64_t total, std::uint64_t ceiling) {
+    const auto reserve = std::clamp<std::uint64_t>(total / 5, 512ULL << 20, 4ULL << 30);
+    if (free > total || free <= reserve) return 0;
+    return std::min(ceiling, free - reserve);
+}
+
 OffloadPlan plan_moe_offload(const MoeModelSpec& m, const Hardware& h, int minimum_cpu_layers) {
     if (!valid_model(m))
         return OffloadPlan(Status::InvalidSpec);

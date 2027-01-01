@@ -6,6 +6,7 @@
 #include "gui_dialogs.hpp"
 #include "gui_ai_worker.hpp"
 #include "gui_visual_lasso.hpp"
+#include "kr/ai_flm_npu_provider.hpp"
 #include "kr/ai_fastpath_prefix_delta.hpp"
 #include "gui_ai_engineering.hpp"
 #include "gui_runner.hpp"
@@ -530,6 +531,25 @@ struct GuiLocalAiPanel::State {
     cp::TurnId turn = 0;
     std::shared_ptr<Mailbox> mail;
     std::future<void> worker;
+    std::stop_source project;
+    struct Project {
+        std::shared_ptr<gui_ai::Worker> owner;
+        std::future<bool> task;
+    };
+    std::vector<Project> projects;
+    void warm_project() {
+        project.request_stop();
+        if (!board || host.slot) return;
+        project = std::stop_source{};
+        if (host.flm) {
+            ai_worker_proto::Request warm;
+            warm.board_sha256 = board->board_sha256;
+            warm.prefix_text = cp::pack_context(*board, {}).board_prefix;
+            projects.push_back({{}, host.flm->project_open(std::move(warm), project.get_token())});
+        } else if (native && (active || host.fixture_mode) && native->supports_kv_offload()) {
+            projects.push_back({native, native->project_open(board, project.get_token())});
+        }
+    }
     std::vector<std::future<void>> draining;
     std::vector<Reply> replies;
     std::uint64_t revision = 0;
@@ -599,6 +619,7 @@ struct GuiLocalAiPanel::State {
     }
     ~State() {
         if (loading.valid()) progress->cancel = true;
+        project.request_stop();
         placement_progress.cancel = true;
         stop();
     }
@@ -736,6 +757,9 @@ local_ai_manager::Hardware GuiLocalAiPanel::detected_hardware() const {
 std::string GuiLocalAiPanel::npu_summary() const {
     return state_->native ? gui_ai::format_npu_summary(state_->native->caps) : "not probed";
 }
+bool GuiLocalAiPanel::has_warm_prefix() const {
+    return state_->board && state_->native && state_->native->has_warm_prefix();
+}
 bool GuiLocalAiPanel::verified() const {
     return !state_->failed && state_->active && state_->native && state_->native->chat_ready();
 }
@@ -856,6 +880,7 @@ void GuiLocalAiPanel::State::select(const GuiPcb& view, const std::optional<Boar
 
 void GuiLocalAiPanel::invalidate_board() {
     auto& s = *state_;
+    s.project.request_stop();
     s.stop();
     s.placement_progress.cancel = true;
     s.focus_board = false;
@@ -1001,6 +1026,7 @@ void GuiLocalAiPanel::sync(GuiDocument& doc, const GuiPcb& pcb, const std::optio
     s.controller = std::make_unique<cp::Controller>(board);
     s.revision = snapshot.revision;
     s.board = board;
+    s.warm_project();
     s.owner = &doc;
     s.select(pcb, hit);
 } catch (...) {
@@ -1347,6 +1373,12 @@ void GuiLocalAiPanel::State::poll() {
     finish_setup();
     visual.poll();
     visual.pack = active && native ? native->vision(host.worker_path, registry) : gui_ai::VisionPack{};
+    std::erase_if(projects, [this](auto& job) {
+        if (job.task.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+        try { job.task.get(); }
+        catch (const std::exception& e) { if (job.owner == native) pack_message = e.what(); }
+        return true;
+    });
     std::erase_if(draining, [](auto& task) {
         return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
     });
@@ -2001,6 +2033,7 @@ bool GuiLocalAiPanel::State::activate(packs::Result result, string id, string ve
     pack_id = std::move(id);
     pack_version = std::move(version);
     active = native->chat_ready();
+    warm_project();
     installed = parse(manager->to_json()).obj_val.at("installed").arr_val;
     if (board) {
         controller = std::make_unique<cp::Controller>(board);
@@ -2071,6 +2104,7 @@ packs::SelfTestReport GuiLocalAiPanel::State::test() {
     if (!native) throw std::runtime_error("Worker unavailable. " + worker_error);
     probes = native->test();
     active = native->chat_ready() && !pack_id.empty();
+    warm_project();
     return *probes;
 }
 
@@ -2538,7 +2572,8 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
     }
     s.focus_board = false;
     try {
-        if (board_visible || s.drawer || s.setup || s.pdf_revision || s.board) sync(doc, pcb, hit);
+        if (board_visible || s.drawer || s.setup || s.pdf_revision || s.board || s.active || s.host.fixture_mode || s.host.flm)
+            sync(doc, pcb, hit);
         if (s.board && s.revision == doc.revision()) s.watch.tick(doc, now_ms());
         if (s.suggestions.valid() && s.suggestions.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             auto cards = s.suggestions.get();

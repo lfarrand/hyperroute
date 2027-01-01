@@ -8,6 +8,7 @@
 #include <chrono>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <system_error>
@@ -67,6 +68,10 @@ inline std::string gui_generic_path(const std::filesystem::path& path) {
 
 class GuiProcessRunner {
 public:
+    // Keep the returned function alive through child exit. Run it off the UI
+    // thread before spawn to wait for the previous device owner.
+    using Gate = std::function<void()>;
+    std::function<Gate(const std::vector<std::string>&)> reserve;
     GuiProcessRunner() = default;
     ~GuiProcessRunner();
 

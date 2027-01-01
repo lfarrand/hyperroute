@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "gui_ai_worker.hpp"
 #include "kr/ai_flm_npu_provider.hpp"
+#include "kr/ai_gpu_arbiter.hpp"
 
 #include <algorithm>
 #include <array>
@@ -52,6 +53,66 @@ ai_autopilot::Hardware detected_devices(ai_moe::Hardware memory, const Response*
     return machine;
 }
 
+std::function<void()> reserve_foreground(const std::vector<std::string>& args) {
+    using enum ai_gpu::Workload;
+    auto workload = Autoroute;
+    for (const auto& arg : args) {
+        if (arg.starts_with("--studio-")) workload = StudioGpuRender;
+        if (arg.starts_with("--em3d") || arg.starts_with("--fdtd") || arg.starts_with("--spice"))
+            workload = Em3dSpiceSweep;
+    }
+    auto claim = ai_gpu::shared_device().revoke(workload);
+    return [claim] { ai_gpu::shared_device().drain(); };
+}
+
+void Worker::clear_prefix() {
+    warm_ = false;
+    prefix_board_.clear();
+    prefix_text_.clear();
+}
+
+std::future<bool> Worker::project_open(ai_copilot::Board board, std::stop_token cancel) {
+    const auto required = std::max<std::uint64_t>(1, caps.plan.kv_bytes);
+    return ai_gpu::shared_device().project_open([this, board = std::move(board)](std::stop_token stop) {
+        Request req;
+        req.op = Operation::prewarm_board;
+        req.board_sha256 = board->board_sha256;
+        req.prefix_text = ai_copilot::pack_context(*board, {}).board_prefix;
+        const auto admission = ai_gpu::shared_device().admission(ai_gpu::Workload::AiBackgroundPrewarm);
+        if (admission.paused) return false;
+        req.gpu_budget_bytes = admission.gpu_budget_bytes;
+        req.persist_prefix = true;
+        auto flag = std::make_shared<std::atomic_bool>(false);
+        std::stop_callback interrupt(stop, [flag] { *flag = true; });
+        std::unique_lock lock(session_);
+        if (!client_ || stop.stop_requested() || (!caps.fixture && !chat_ready())) return false;
+        clear_prefix();
+        try {
+            auto done = receive(req, {0, {}, {}, flag, {}}, {});
+            if (done.prewarmed && !stop.stop_requested()) {
+                prefix_board_ = req.board_sha256;
+                prefix_text_ = req.prefix_text;
+                warm_ = true;
+                // Release the transport for questions while the prefix is resident.
+                std::condition_variable_any revoke;
+                revoke.wait(lock, stop, [] { return false; });
+            }
+            // This acknowledgement precedes foreground spawn. Never save here.
+            clear_prefix();
+            Request release;
+            release.op = Operation::yield_kv;
+            call(release, Event::done, 5s);
+        } catch (...) {
+            clear_prefix();
+            if (stop.stop_requested()) {
+                failed_ = true;
+                client_.reset();
+            }
+            throw;
+        }
+        return false;
+    }, required, cancel);
+}
 std::string format_npu_summary(const Response& caps) {
     if (caps.npu.detected) {
         std::string out = caps.npu.vendor.empty() ? "NPU" : caps.npu.vendor;
@@ -157,8 +218,7 @@ lm::SelfTestReport Worker::test() {
     if (failed_) throw std::runtime_error("Worker unavailable. Reload the local pack.");
     Request req;
     req.op = Operation::self_test;
-    prefix_board_.clear();
-    prefix_text_.clear();
+    clear_prefix();
     const auto start = std::chrono::steady_clock::now();
     const auto out = call(req, Event::self_test, 30s);
     if (!out.sandbox_enforced || !out.chat_user || out.fixture != caps.fixture || out.locality != caps.locality) {
@@ -223,53 +283,76 @@ ai_vlm::VisionStream VisionPack::open(const std::atomic_bool& cancel) const try 
     return {};
 }
 
+ModelFiles model_files(const lm::Manifest& pack) {
+    ModelFiles files;
+    const bool score = pack.tier == lm::Tier::Tier1_OnnxMicro;
+    const auto pair = !score && pack.approved() && std::ranges::count_if(pack.files,
+        [](const auto& file) { return file.path.ends_with(".gguf") && !is_projector(file.path); }) == 2;
+    for (const auto& file : pack.files) {
+        if (!file.path.ends_with(score ? ".onnx" : ".gguf")) continue;
+        if (!score && is_projector(file.path)) continue;
+        auto& entry = pair && file.path == "draft.gguf" ? files.draft : files.target;
+        if (!entry.path.empty()) throw std::runtime_error("Ambiguous model payload");
+        entry = file;
+    }
+    if (files.target.path.empty()) throw std::runtime_error("No matching model payload");
+    return files;
+}
+
+void ModelFiles::bind(Request& model, const fs::path& directory) const {
+    const auto path = [&](const lm::PackFile& file) {
+        if (file.path.empty()) return std::string{};
+        const auto full = (directory / std::u8string(file.path.begin(), file.path.end())).u8string();
+        return std::string(full.begin(), full.end());
+    };
+    model.pack_path = path(target);
+    model.sha256 = target.sha256;
+    model.draft_model_path = path(draft);
+    model.draft_sha256 = draft.sha256;
+}
+
 void Worker::installed_at(const fs::path& directory) {
     if (!projector_.empty()) {
         const auto path = (directory / projector_).u8string();
         projector_path_.assign(path.begin(), path.end());
     }
-    if (payload_.empty()) return;
-    const auto path = (directory / payload_).u8string();
-    model_.pack_path.assign(path.begin(), path.end());
+    if (!files_.target.path.empty()) files_.bind(model_, directory);
 }
 
 void Worker::load(const fs::path& directory, const lm::Manifest& pack,
                   std::optional<ai_autopilot::Preset> preset) {
-    if (preset) {
-        using enum ai_autopilot::Backend;
-        if (preset->backend == FastFlowLM)
-            throw std::runtime_error("Use the verified AMD provider for this pack.");
-        model_.backend = preset->backend == Metal ? "metal" : preset->backend == Vulkan ? "vulkan" : "cpu";
-        model_.n_cpu_moe = preset->cpu_expert_layers;
-    }
+    if (preset && preset->backend == ai_autopilot::Backend::FastFlowLM)
+        throw std::runtime_error("Use the verified AMD provider for this pack.");
     loaded_ = false;
-    payload_.clear();
+    files_ = {};
     projector_.clear();
     projector_path_.clear();
     projector_hash_.clear();
     model_ = {};
+    if (preset) {
+        using enum ai_autopilot::Backend;
+        model_.backend = preset->backend == Metal ? "metal" : preset->backend == Vulkan ? "vulkan" : "cpu";
+        model_.n_cpu_moe = preset->cpu_expert_layers;
+    }
     approved_ = !caps.fixture && pack.approved();
     qualified_ = false;
     model_.op = Operation::load_model;
     model_.context_size = 8192;
+    model_.gpu_budget_bytes = ai_gpu::shared_device().admission(ai_gpu::Workload::AiInteractiveQuery).gpu_budget_bytes;
     if (caps.fixture) model_.pack_path = "fixture";
     else {
         const bool score = pack.tier == lm::Tier::Tier1_OnnxMicro;
         if (score ? !caps.onnxruntime : !caps.llamacpp) throw std::runtime_error("Rebuild worker with the pack runtime");
-        for (const auto& file : pack.files) {
-            if (!file.path.ends_with(score ? ".onnx" : ".gguf")) continue;
-            if (!score && is_projector(file.path)) {
+        if (!score) {
+            for (const auto& file : pack.files) {
+                if (!file.path.ends_with(".gguf") || !is_projector(file.path)) continue;
                 if (!projector_.empty()) throw std::runtime_error("Ambiguous projector payload");
                 projector_ = fs::path(std::u8string(file.path.begin(), file.path.end()));
                 projector_hash_ = file.sha256;
-                continue;
             }
-            if (!payload_.empty()) throw std::runtime_error("Ambiguous model payload");
-            payload_ = fs::path(std::u8string(file.path.begin(), file.path.end()));
-            model_.sha256 = file.sha256;
         }
+        files_ = model_files(pack);
         installed_at(directory);
-        if (model_.pack_path.empty()) throw std::runtime_error("No matching model payload");
         if (score) {
             model_.op = Operation::onnx_score;
             model_.features = {0, 0};
@@ -277,31 +360,33 @@ void Worker::load(const fs::path& directory, const lm::Manifest& pack,
             return;
         }
     }
-    const auto loaded = call(model_, Event::loaded, 120s);
+    const auto loaded = call(model_, Event::loaded, model_.draft_model_path.empty() ? 120s : 10min);
     if (loaded.plan.kv_type != model_.kv_type)
         throw std::runtime_error("The worker did not use the selected memory setting.");
     loaded_ = !caps.fixture;
     caps.plan = loaded.plan;
     caps.kv_residency = loaded.kv_residency.empty() ? "resident" : loaded.kv_residency;
     caps.snapshot_bytes = loaded.snapshot_bytes;
-    prefix_board_.clear();
+    clear_prefix();
 }
 
 Response Worker::apply_plan(std::string kv_type, std::optional<bool> flash_attn, int n_cpu_moe) {
     if (kv_type != "f16" && kv_type != "q8_0")
         throw std::invalid_argument("This memory setting can give incorrect answers. Select standard precision.");
+    std::unique_lock guard(session_, std::try_to_lock);
+    if (!guard) throw std::runtime_error("Local worker is busy.");
     qualified_ = false;
     model_.kv_type = std::move(kv_type);
     model_.flash_attn = flash_attn;
     model_.n_cpu_moe = std::max(0, n_cpu_moe);
     if (!model_.pack_path.empty() && model_.op == Operation::load_model) {
-        const auto loaded = call(model_, Event::loaded, 120s);
+        const auto loaded = call(model_, Event::loaded, model_.draft_model_path.empty() ? 120s : 10min);
         if (loaded.plan.kv_type != model_.kv_type)
             throw std::runtime_error("The worker did not use the selected memory setting.");
         caps.plan = loaded.plan;
         caps.kv_residency = loaded.kv_residency.empty() ? "resident" : loaded.kv_residency;
         caps.snapshot_bytes = loaded.snapshot_bytes;
-        prefix_board_.clear();
+        clear_prefix();
         return loaded;
     }
     Response out;
@@ -314,17 +399,21 @@ Response Worker::apply_plan(std::string kv_type, std::optional<bool> flash_attn,
 }
 
 Response Worker::prewarm_board(const std::string& board_hash, const std::string& prefix_text) {
+    std::unique_lock guard(session_, std::try_to_lock);
+    if (!guard) throw std::runtime_error("Local worker is busy.");
     if (!supports_kv_offload() || board_hash.empty() || prefix_text.empty())
         throw std::runtime_error("Board prefix prewarming unavailable.");
     Request req;
     req.op = Operation::prewarm_board;
     req.board_sha256 = board_hash;
     req.prefix_text = prefix_text;
+    req.persist_prefix = true;
     req.slot_id = 0;
     const auto out = call(req, Event::done, 30s);
     if (out.prewarmed) {
         prefix_board_ = board_hash;
         prefix_text_ = prefix_text;
+        warm_ = true;
         caps.kv_residency = "resident";
         caps.snapshot_bytes = 0;
     }
@@ -332,6 +421,8 @@ Response Worker::prewarm_board(const std::string& board_hash, const std::string&
 }
 
 Response Worker::evict_kv(const std::string& storage) {
+    std::unique_lock guard(session_, std::try_to_lock);
+    if (!guard) throw std::runtime_error("Local worker is busy.");
     if (!supports_kv_offload() || prefix_board_.empty())
         throw std::runtime_error("No warm board prefix to offload.");
     Request req;
@@ -345,6 +436,8 @@ Response Worker::evict_kv(const std::string& storage) {
 }
 
 Response Worker::restore_kv() {
+    std::unique_lock guard(session_, std::try_to_lock);
+    if (!guard) throw std::runtime_error("Local worker is busy.");
     if (!supports_kv_offload() || prefix_board_.empty())
         throw std::runtime_error("No evicted board prefix to restore.");
     Request req;
@@ -370,17 +463,18 @@ bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::stri
     const auto& prefix = request.context.board_prefix;
     const bool cache = !hash.empty() && !prefix.empty();
     if (cache && (prefix_board_ != hash || prefix_text_ != prefix)) {
-        prefix_board_.clear();
-        prefix_text_.clear();
+        clear_prefix();
         Request warm;
         warm.op = Operation::prewarm_board;
         warm.board_sha256 = hash;
         warm.prefix_text = prefix;
+        warm.persist_prefix = true;
         const auto done = receive(warm, request, {});
         if (*request.cancelled) return false;
         if (!done.prewarmed) throw std::runtime_error("Board prefix was not retained.");
         prefix_board_ = hash;
         prefix_text_ = prefix;
+        warm_ = true;
         caps.kv_residency = "resident";
         caps.snapshot_bytes = 0;
     }
@@ -390,13 +484,12 @@ bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::stri
     req.prefix_reuse = cache;
     req.prompt = request.context.selection_focus + "\n" + request.question;
     if (!cache) {
-        prefix_board_.clear();
-        prefix_text_.clear();
+        clear_prefix();
         req.prompt = prefix + "\n" + req.prompt;
     }
     if (*request.cancelled) return false;
     const auto done = receive(req, request, emit);
-    if (!done.prewarmed || done.cancelled || *request.cancelled) prefix_board_.clear();
+    if (!done.prewarmed || done.cancelled || *request.cancelled) clear_prefix();
     return done.kv_cache_hit;
 }
 
@@ -408,13 +501,13 @@ Response Worker::receive(Request req, const ai_copilot::InferenceRequest& reques
         client_->send(req);
         out = drain(req, request, emit);
     } catch (...) {
-        prefix_board_.clear();
+        clear_prefix();
         failed_ = true;
         client_.reset(); // Reap a lost or unsynchronized child off the GUI thread.
         throw;
     }
     if (out.event == Event::error) {
-        prefix_board_.clear();
+        clear_prefix();
         throw std::runtime_error("Local inference: " + out.error);
     }
     return out;
@@ -434,7 +527,7 @@ Response Worker::drain(const Request& req, const ai_copilot::InferenceRequest& r
             cancelling = true;
             deadline = std::chrono::steady_clock::now() + 2s;
         }
-        auto out = read(20ms);
+        auto out = read(req.op == Operation::prewarm_board ? 1ms : 20ms);
         if (!out) continue;
         if (cancelling && !out->cancelled && (out->event == Event::done || out->event == Event::error))
             late_cancel_ = req.id;

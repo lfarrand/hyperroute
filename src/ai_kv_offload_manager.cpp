@@ -5,6 +5,10 @@
 
 #include <algorithm>
 #include <chrono>
+#ifdef KR_SLOT_OPENSSL
+#include <openssl/evp.h>
+#include <memory>
+#endif
 #include <cstdio>
 #ifdef __APPLE__
 #include <CommonCrypto/CommonDigest.h>
@@ -30,7 +34,31 @@ bool valid_digest(const std::string& value) {
     return value.size() == 64 && value.find_first_not_of("0123456789abcdef") == std::string::npos;
 }
 
-std::string checksum(const Snapshot& bytes) {
+std::string checksum(const Snapshot& bytes, std::stop_token stop = {}) {
+    if (stop.stop_requested()) return {};
+#ifdef KR_SLOT_OPENSSL
+    // Check cancellation between 1 MiB blocks. Do not copy the entire payload.
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    if (ctx && EVP_DigestInit_ex(ctx.get(), EVP_sha256(), nullptr) == 1) {
+        bool ok = true;
+        constexpr std::size_t block = 1 << 20;
+        for (std::size_t pos = 0; ok && pos < bytes.size(); pos += block) {
+            if (stop.stop_requested()) return {};
+            ok = EVP_DigestUpdate(ctx.get(), bytes.data() + pos, std::min(block, bytes.size() - pos)) == 1;
+        }
+        unsigned char digest[32];
+        unsigned length = 0;
+        if (ok && EVP_DigestFinal_ex(ctx.get(), digest, &length) == 1 && length == 32) {
+            constexpr char hex[] = "0123456789abcdef";
+            std::string result;
+            for (auto byte : digest) {
+                result += hex[byte >> 4];
+                result += hex[byte & 15];
+            }
+            return result;
+        }
+    }
+#endif
 #ifdef __APPLE__
     // Avoid staging another copy of the whole KV allocation on unified memory.
     if (bytes.size() <= UINT32_MAX) {
@@ -257,7 +285,7 @@ bool publish(const fs::path& root, const Snapshot& bytes, const std::string& dig
             const auto count = std::min(chunk, bytes.size() - pos);
             written = !stop.stop_requested() && std::fwrite(bytes.data() + pos, 1, count, file) == count;
         }
-        if (std::fclose(file) == 0 && written) {
+        if (std::fclose(file) == 0 && written && !stop.stop_requested()) {
             fs::rename(temp, target, ec);
             if (!ec) return true;
         }
@@ -364,7 +392,8 @@ bool Slot0Manager::yield_gpu(std::uint64_t budget_bytes) {
 
 bool Slot0Manager::persist(const KvPrefixKey& key, const Snapshot& bytes, std::stop_token stop) {
     if (stop.stop_requested() || bytes.empty() || bytes.size() > policy_.max_snapshot_bytes) return false;
-    const auto header = fingerprint(key) + checksum(bytes);
+    const auto header = fingerprint(key) + checksum(bytes, stop);
+    if (stop.stop_requested()) return false;
     if (!publish(policy_.cache_directory, bytes, header + authenticate(policy_.persistence_key, header), stop))
         return false;
     stats_.disk_kv_bytes = bytes.size();
@@ -415,8 +444,9 @@ Acquisition Slot0Manager::restore_persistent(const KvPrefixKey& key, std::stop_t
     }
     const bool complete = file && file.peek() == EOF;
     file.close();
-    if (!complete || checksum(bytes) != view.substr(64, 64)) return reject(false);
+    const auto digest = checksum(bytes, stop);
     if (stop.stop_requested()) return Acquisition::BackendFailure;
+    if (!complete || digest != view.substr(64, 64)) return reject(false);
     const bool restored = backend_.restore(bytes);
     stats_.gpu_kv_bytes = backend_.gpu_bytes();
     if (!restored || !stats_.gpu_kv_bytes) {

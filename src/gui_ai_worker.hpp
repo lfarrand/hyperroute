@@ -6,6 +6,8 @@
 #include "kr/ai_visual_lasso.hpp"
 #include <mutex>
 #include "kr/ai_autopilot_setup.hpp"
+#include <future>
+#include <stop_token>
 
 namespace kr::gui_ai {
 std::filesystem::path sibling_worker();
@@ -16,7 +18,15 @@ struct Badges {
     const char* isolation;
 };
 Badges setup_badges(bool failed, bool verified, bool qualified, bool isolated);
+std::function<void()> reserve_foreground(const std::vector<std::string>& args);
 std::string format_npu_summary(const ai_worker_proto::Response& caps);
+
+// Resolve only entries from a manifest that the manager has verified.
+struct ModelFiles {
+    local_ai_manager::PackFile target, draft;
+    void bind(ai_worker_proto::Request&, const std::filesystem::path&) const;
+};
+ModelFiles model_files(const local_ai_manager::Manifest&);
 
 struct TrustedKeyStore {
     static local_ai_manager::VerifyEd25519 load(const std::filesystem::path&);
@@ -47,7 +57,9 @@ public:
     bool score_only() const { return model_.op == ai_worker_proto::Operation::onnx_score; }
     bool supports_plan() const { return caps.kv_quant_supported || caps.moe_offload_supported; }
     bool supports_kv_offload() const { return caps.fixture || caps.llamacpp; }
-    bool has_warm_prefix() const { return !prefix_board_.empty(); }
+    bool has_warm_prefix() const { return warm_; }
+    // The caller keeps this worker alive until the returned future is ready.
+    std::future<bool> project_open(ai_copilot::Board board, std::stop_token);
     bool kv_evicted() const { return caps.kv_residency == "ram" || caps.kv_residency == "nvme"; }
     VisionPack vision(const std::filesystem::path& executable, const std::filesystem::path& scratch) const;
     void installed_at(const std::filesystem::path&);
@@ -61,12 +73,13 @@ public:
                 const std::function<void(std::string)>&);
     ai_worker_proto::Response caps;
 private:
+    void clear_prefix();
     std::mutex session_;
     mutable std::mutex metrics_;
     ai_autopilot::Gauges gauges_;
     std::chrono::steady_clock::time_point started_;
     std::optional<ai_worker_proto::NativeWorkerClient> client_;
-    std::atomic_bool qualified_{false}, failed_{false};
+    std::atomic_bool qualified_{false}, failed_{false}, warm_{false};
     bool loaded_ = false, approved_ = false;
     ai_worker_proto::Response drain(const ai_worker_proto::Request&, const ai_copilot::InferenceRequest&,
                                     const std::function<void(std::string)>&);
@@ -75,7 +88,8 @@ private:
     ai_worker_proto::Response call(ai_worker_proto::Request, ai_worker_proto::Event,
                                     std::chrono::milliseconds);
     ai_worker_proto::Request model_;
-    std::filesystem::path payload_, projector_;
+    ModelFiles files_;
+    std::filesystem::path projector_;
     std::string projector_hash_, projector_path_;
     std::string prefix_board_, prefix_text_;
     std::string late_cancel_;

@@ -12,6 +12,7 @@
 #include "gui_pdf_fixture.hpp"
 #include "kr/input_sha256.hpp"
 #include "kr/ai_hrpack_bundle.hpp"
+#include "kr/ai_flm_npu_provider.hpp"
 #include <algorithm>
 #include "imgui_internal.h"
 #include "kr/gui_telemetry_tokens.hpp"
@@ -355,6 +356,66 @@ TEST_CASE_METHOD(Workspace, "Board facts stay scoped on large boards with repeat
         std::this_thread::yield();
     }
     CHECK(panel.transcript()->buffer().find("Z0 unavailable") != std::string::npos);
+}
+
+TEST_CASE_METHOD(Workspace, "Closing a board cancels an FLM prefill behind a foreground claim", "[gui_local_ai_panel][slot819]") {
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    auto claim = gui_ai::reserve_foreground({"--spice"});
+    ai_flm::Config config;
+    config.binary = gui_path(KR_NATIVE_WORKER);
+    GuiLocalAiHost host;
+    host.flm = std::make_shared<ai_flm::Provider>(config, [] { return true; },
+        [](const auto&) { return true; });
+    auto panel = std::make_unique<GuiLocalAiPanel>(host);
+    panel->sync(doc, view);
+    CHECK(host.flm.use_count() == 2);
+    CHECK_FALSE(panel->has_warm_prefix());
+    panel->invalidate_board();
+    // The panel must join the cancelled task while the device is still busy.
+    panel.reset();
+    CHECK(host.flm.use_count() == 1);
+    CHECK(ai_gpu::shared_device().admission(ai_gpu::Workload::AiBackgroundPrewarm).paused);
+}
+
+TEST_CASE_METHOD(Workspace, "Project open warms the native prefix before the first question", "[gui_local_ai_panel][slot819]") {
+    using namespace std::chrono_literals;
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    GuiLocalAiHost host;
+    host.worker_path = gui_path(KR_NATIVE_WORKER);
+    host.fixture_mode = true;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs");
+    auto ready = [&] {
+        const auto end = std::chrono::steady_clock::now() + 5s;
+        while (!panel.has_warm_prefix() && std::chrono::steady_clock::now() < end) {
+            panel.poll();
+            std::this_thread::sleep_for(1ms);
+        }
+        REQUIRE(panel.has_warm_prefix());
+    };
+    {
+        auto claim = gui_ai::reserve_foreground({"--studio-render"});
+        panel.sync(doc, view);
+        claim();
+        CHECK_FALSE(panel.has_warm_prefix());
+    }
+    ready();
+    {
+        auto claim = gui_ai::reserve_foreground({"--em3d"});
+        claim();
+        CHECK_FALSE(panel.has_warm_prefix());
+    }
+    ready();
+    panel.invalidate_board();
+    CHECK_FALSE(panel.has_warm_prefix());
 }
 
 TEST_CASE_METHOD(Workspace, "Native sandbox worker streams and accepts Esc cancellation", "[gui_local_ai_panel]") {
