@@ -99,6 +99,7 @@ void GuiGhostReview::request(GhostDomain domain, std::string replacement, std::s
         edit_.reset();
         optimizer_.reset();
         gallery_.reset();
+        replay_.reset();
         preview_.reset();
         original_studio_.reset();
         const auto live = snapshot();
@@ -131,6 +132,7 @@ void GuiGhostReview::check(const GhostEdit& edit, GhostProject project, ai_prove
     if (!edit_ || edit_->base_sha256 != edit.base_sha256 || edit_->replacement != edit.replacement ||
         edit_->domain != edit.domain) intent_id_.clear();
     intent_fix_.reset();
+    replay_.reset();
     edit_ = edit;
     project_ = std::move(project);
     using ai_autofix_studio::AutoFix;
@@ -195,8 +197,11 @@ void GuiGhostReview::draw_gallery() {
         if (ImGui::Button(label.c_str())) {
             check(c.edit, project_, pareto::optimization_turn(snapshot(), *optimizer_));
             const bool changed = !preview_ || preview_->delta().json() != c.evidence.json();
+            if (!changed) {
+                replay_ = *c.replay;
+                scrub(static_cast<int>(replay_->size()));
+            }
             gallery_.reset();
-            optimizer_.reset();
             if (changed) {
                 reject();
                 message_ = "The evidence changed. Compare the copies again.";
@@ -272,7 +277,7 @@ void GuiGhostReview::configure() {
 }
 
 bool GuiGhostReview::accept() {
-    if (busy_ || !preview_ || !preview_->can_accept()) return false;
+    if (busy_ || !preview_ || !preview_->can_accept() || !ready()) return false;
     Busy guard(busy_);
     if (!current()) {
         message_ = "The design changed. Request a new preview.";
@@ -347,6 +352,7 @@ bool GuiGhostReview::reject() {
     if (busy_ || !edit_ || (preview_ && preview_->state() != State::Pending)) return false;
     if (preview_ && current()) preview_->reject(snapshot(), "Local editor");
     edit_.reset();
+    replay_.reset();
     gallery_.reset();
     optimizer_.reset();
     browsing_ = false;
@@ -367,6 +373,7 @@ bool GuiGhostReview::undo() {
     }
     else board_.undo();
     edit_.reset();
+    replay_.reset();
     gallery_.reset();
     optimizer_.reset();
     return true;
@@ -531,6 +538,126 @@ void GuiGhostReview::teardrop_dialog() {
     if (!drop_open_) clear_teardrops();
 }
 
+namespace {
+void pins(const replay::NativeTimeline& timeline, int cursor, const auto& pixel, ImU32 color) {
+    auto* list = ImGui::GetWindowDrawList();
+    for (int i = 1; i <= cursor; ++i) {
+        const auto& c = *timeline.scrub(i)->callout;
+        const auto p = pixel(c.anchor_um);
+        const auto& b = c.bounds_um;
+        if (i == cursor)
+            list->AddRect(pixel({b.x0, b.y0}), pixel({b.x1, b.y1}), color, 0, 0, 2);
+        const auto text = c.label();
+        const auto size = ImGui::CalcTextSize(text.c_str());
+        const ImVec2 label{p.x + 10, p.y - size.y - 10};
+        list->AddLine(p, label, color, 2);
+        list->AddCircleFilled(p, 3, color);
+        list->AddRectFilled({label.x - 3, label.y - 2}, {label.x + size.x + 3, label.y + size.y + 2},
+                            IM_COL32(22, 30, 42, 255), 3);
+        list->AddText(label, IM_COL32_WHITE, text.c_str());
+    }
+}
+} // namespace
+
+void GuiGhostReview::scrub(int step) {
+    const auto frame = replay_.value().scrub(step);
+    cursor_ = step;
+    records_.clear();
+    if (frame->callout)
+        for (const auto& record : frame->callout->records) records_.push_back(record.replacement);
+    dirty_ = false;
+}
+
+bool GuiGhostReview::ready() const {
+    return !replay_ || (!dirty_ && replay_->ready() && static_cast<std::size_t>(cursor_) == replay_->size() &&
+                        replay_->scrub(cursor_)->pcb == edit_->replacement);
+}
+
+bool GuiGhostReview::revise(const std::vector<std::string>& records) {
+    if (busy_ || !replay_ || !current() || preview_->state() != State::Pending) return false;
+    if (!replay_->revise(cursor_, records)) return false;
+    return check_replay();
+}
+
+void GuiGhostReview::rebase_replay() {
+    try {
+        auto source = snapshot();
+        source.pcb = replay_->scrub(0)->pcb;
+        if (source.sha256() != edit_->base_sha256)
+            throw std::invalid_argument("The sheet or enclosure changed.");
+        if (!replay_->rebase(board_.snapshot())) {
+            const auto& issue = replay_->conflicts().front();
+            message_ = "Step #" + std::to_string(issue.step_index) + ": " + issue.reason;
+            return;
+        }
+        check_replay();
+    } catch (const std::exception& e) { message_ = e.what(); }
+}
+
+bool GuiGhostReview::check_replay() {
+    const auto live = snapshot();
+    GhostEdit proposal{edit_->domain, live.sha256(), replay_->scrub(replay_->size())->pcb};
+    auto turn = pareto::optimization_turn(live, *optimizer_);
+    turn.prompt_sha256 = input_sha256(turn.prompt_sha256 + replay_->scrub(replay_->size())->timeline_sha256);
+    auto timeline = *replay_;
+    check(proposal, project_, std::move(turn));
+    replay_ = std::move(timeline);
+    scrub(static_cast<int>(replay_->size()));
+    return preview_->can_accept();
+}
+
+void GuiGhostReview::draw_replay(GuiThemeId theme) {
+    ImGui::SeparatorText("Build replay");
+    int step = cursor_;
+    const auto last = static_cast<int>(replay_->size());
+    if (ImGui::SliderInt("Step", &step, 0, last)) scrub(step);
+    if (ImGui::Button("Previous") && cursor_) scrub(cursor_ - 1);
+    ImGui::SameLine();
+    if (ImGui::Button("Next") && cursor_ < last) scrub(cursor_ + 1);
+    const auto frame = replay_->scrub(cursor_);
+    ImGui::SameLine();
+    ImGui::Text("%d / %d   SHA-256 %.12s", cursor_, last, frame->board_sha256.c_str());
+    const auto origin = ImGui::GetCursorScreenPos();
+    ImVec2 size{std::max(1.f, ImGui::GetContentRegionAvail().x), ImGui::GetFontSize() * 12};
+    ImGui::InvisibleButton("##Replay", size);
+    const auto& b = frame->bounds_um;
+    const auto scale = .8 * std::min(size.x / std::max(1., b.x1 - b.x0), size.y / std::max(1., b.y1 - b.y0));
+    const auto pixel = [&](Vec2 p) {
+        return ImVec2{origin.x + size.x / 2 + static_cast<float>((p.x - (b.x0 + b.x1) / 2) * scale),
+                      origin.y + size.y / 2 + static_cast<float>((p.y - (b.y0 + b.y1) / 2) * scale)};
+    };
+    auto* list = ImGui::GetWindowDrawList();
+    list->PushClipRect(origin, {origin.x + size.x, origin.y + size.y}, true);
+    const auto pal = ghost_palette(theme == GuiThemeId::Dark);
+    for (const auto& s : frame->copper) {
+        const auto radius = std::max(1.f, static_cast<float>(s.r * scale));
+        if (s.kind == Shape::Kind::Polygon) {
+            std::vector<ImVec2> points;
+            for (auto p : s.pts) points.push_back(pixel(p));
+            list->AddConcavePolyFilled(points.data(), static_cast<int>(points.size()), ink(pal.after));
+        } else if (s.kind == Shape::Kind::Circle)
+            list->AddCircleFilled(pixel(s.a), radius, ink(pal.after));
+        else
+            list->AddLine(pixel(s.a), pixel(s.b), ink(pal.after), 2 * radius);
+    }
+    pins(*replay_, cursor_, pixel, ink(pal.before));
+    list->PopClipRect();
+    for (const auto& issue : replay_->conflicts())
+        ImGui::TextWrapped("Step #%zu: %s", issue.step_index, issue.reason.c_str());
+    if (!frame->callout) return;
+    const auto& c = *frame->callout;
+    ImGui::TextWrapped("%s  %s  (%.6f, %.6f) mm   %s. %s", c.label().c_str(), c.layer.c_str(),
+                       c.anchor_um.x / 1000, c.anchor_um.y / 1000, c.rationale.c_str(), c.delta.c_str());
+    if (ImGui::CollapsingHeader("Revise this decision")) {
+        ImGui::TextWrapped("Edit the KiCad records. For a part, change only its position or angle.");
+        for (std::size_t i = 0; i < records_.size(); ++i) {
+            const auto id = "##Record" + std::to_string(cursor_) + "/" + std::to_string(i);
+            if (ImGui::InputTextMultiline(id.c_str(), &records_[i], {-1, ImGui::GetFontSize() * 5})) dirty_ = true;
+        }
+        if (ImGui::Button("Check revision")) revise(records_);
+    }
+}
+
 void GuiGhostReview::overlay(const GuiPcb& pcb, Vec2 origin, GuiThemeId theme) const {
     if (drops_ && drop_revision_ == board_.revision() && pcb.revision() == board_.revision() &&
         !board_.preview() && (!preview_ || preview_->state() != State::Pending)) {
@@ -550,6 +677,13 @@ void GuiGhostReview::overlay(const GuiPcb& pcb, Vec2 origin, GuiThemeId theme) c
     }
     if (!preview_ || preview_->state() != State::Pending || (!browsing_ && !preview_->delta().complete) ||
         pcb.revision() != board_revision_ || !current()) return;
+    if (replay_) {
+        pins(*replay_, cursor_, [&](Vec2 p) {
+            const auto q = origin + pcb.camera().screen(p);
+            return ImVec2(static_cast<float>(q.x), static_cast<float>(q.y));
+        }, ink(ghost_palette(theme == GuiThemeId::Dark).before));
+        if (!ready()) return;
+    }
     paint(*preview_, theme, pcb.camera().scale * 1000, [&](const Point& p) {
         auto v = origin + pcb.camera().screen({1000 * p[0], 1000 * p[1]});
         return ImVec2(static_cast<float>(v.x), static_cast<float>(v.y));
@@ -622,6 +756,8 @@ void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
         }
         if (!message_.empty()) ImGui::TextWrapped("%s", message_.c_str());
         if (edit_ && !valid) ImGui::TextWrapped("The design changed. Request a new preview.");
+        if (!valid && edit_ && replay_ && preview_ && preview_->state() == State::Pending &&
+            ImGui::Button("Check with current board")) rebase_replay();
         if (valid && !preview_ && gallery_) draw_gallery();
         else if (valid && !preview_) {
             if (optimizer_) {
@@ -666,13 +802,14 @@ void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
             }
         }
         if (valid && preview_ && preview_->state() == State::Pending) {
-            if (preview_->delta().complete) {
-                canvas(theme);
+            if (replay_) draw_replay(theme);
+            if (preview_->delta().complete && ready()) {
+                if (!replay_) canvas(theme);
                 ImGui::TextWrapped("%s", readings(preview_->delta()).c_str());
             }
             const bool hidden = (!show_before_ || preview_->geometry().before.empty()) &&
                                 (!show_after_ || preview_->geometry().after.empty());
-            ImGui::BeginDisabled(!preview_->can_accept() || hidden || (!intent_id_.empty() && !intent_fix_));
+            ImGui::BeginDisabled(!preview_->can_accept() || hidden || (!intent_id_.empty() && !intent_fix_) || !ready());
             if (ImGui::Button("Accept")) accept();
             ImGui::EndDisabled();
             ImGui::SameLine();

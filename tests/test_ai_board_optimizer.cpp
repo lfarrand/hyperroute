@@ -36,6 +36,12 @@ TEST_CASE("Optimize My Board verifies each native path and restores the exact de
                 const auto& b = repeat.front[i];
                 CHECK(a.path == b.path);
                 CHECK(a.steps == b.steps);
+                REQUIRE(a.replay);
+                REQUIRE(b.replay);
+                REQUIRE(a.replay->size() == a.steps.size());
+                REQUIRE(a.replay->scrub(a.steps.size())->pcb == a.edit.replacement);
+                for (std::size_t step = 0; step <= a.steps.size(); ++step)
+                    CHECK(a.replay->scrub(step)->timeline_sha256 == b.replay->scrub(step)->timeline_sha256);
                 CHECK(a.delta == b.delta);
                 CHECK(a.evidence.json() == b.evidence.json());
                 CHECK(a.edit.replacement == b.edit.replacement);

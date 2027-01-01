@@ -4,6 +4,7 @@
 
 #include "kr/ai_ghost_diff_preview.hpp"
 #include "kr/ai_pareto_explorer.hpp"
+#include "kr/native_build_replay.hpp"
 
 namespace kr::pareto {
 
@@ -21,6 +22,7 @@ struct Trajectory {
     GhostEdit edit{};
     Score baseline, result, delta;
     VerificationDelta evidence;
+    std::shared_ptr<const replay::NativeTimeline> replay;
 };
 
 struct Comparison {

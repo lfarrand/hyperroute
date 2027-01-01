@@ -12954,6 +12954,58 @@ matches the line and pitch. An unassessed result gives no program.
 strip losses and exhaustive small cut orders. `tests/test_ai_cost_cliff_native.cpp`
 also checks the native shop review.
 
+## Native build replay (item 912)
+
+`include/kr/native_build_replay.hpp` and `src/native_build_replay.cpp` use
+the decision types in `include/kr/build_replay_callouts.hpp`. Each optimizer
+path has a private timeline. Step 0 contains the source PCB. Step 1 through N
+contain the exact output of the native writer, a SHA-256 of the board bytes
+and a SHA-256 that includes the preceding digest and the decision. A read
+returns a shared, read-only frame. The canvas uses native XY in micrometres,
+with positive Y down. Each pin is at the centre of the output bounds.
+The bounds include track and pad widths. A via uses its first copper layer.
+
+In **Board tools > Optimize My Board**, select **Preview path**. Use **Step**,
+**Previous** or **Next** to inspect the copper. Select **Revise this decision**
+to edit its KiCad records. Select **Check revision**. The controller keeps the
+prefix, applies the edited records and checks each later step in order.
+The CPU checks placement, native DRC, pad and plane clearance, saved fills,
+`copper_connected()` and the pad groups on each net. It compares each result
+with both the preceding frame and the original frame at that step. A failure
+shows the step number and blocks **Accept**. A failed edit leaves all stored
+frames intact. Correct the edit and check it again.
+
+If the board changed, use **Check with current board**. This action repeats
+the decisions on the new bytes. A changed source record, ambiguous match or
+change to the project rules stops the operation. The desktop checks the final
+design with Ghost Diff. Only **Accept** at the last step changes the document.
+One **Undo** restores the bytes from immediately before acceptance.
+
+### Operating limits
+
+- Use a native PCB with a closed outline and a positive project clearance.
+  The controller accepts moves of existing parts, straight tracks, vias and
+  saved copper pours. A placement block can move several parts. A part edit
+  can change only its position and angle. The controller rejects routed arcs,
+  removal of a record, missing fills and rules that it cannot check.
+- Use the native writer to add records. The controller verifies the full
+  output against the writer bytes. A decision cannot edit a locked record.
+  The optimizer keeps planes fixed. Other native producers can record plane
+  decisions with `Kind::PowerPour`. The controller does not generate fills.
+  Refill zones in KiCad and run final DRC before manufacture.
+- An unfinished step can have open nets. A step must keep each verified
+  connection. The copper check uses saved fills for pad groups and a separate
+  check for pads, tracks and vias. The canvas is a copper view. It does not
+  show silkscreen or a fabrication mask.
+- Storage increases with the sum of the PCB and geometry sizes for all steps.
+  Each check can compare all copper pairs. Use the optimizer step limit to
+  control memory use. Scrubbing does not run a solver.
+
+`tests/test_native_build_replay.cpp` checks the two commit paths and Undo.
+Set `KR_TEST_REPLAY_KICAD=1` to run both boards through KiCad 10.0.9.
+`tests/test_gui_build_replay.cpp` drives the ImGui controls.
+`tests/test_ai_board_optimizer.cpp` compares the frames across worker counts.
+
 ## Desktop AI edit review
 
 The canvas command bar ranks up to three edits on the editor thread. The ranker

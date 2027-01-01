@@ -322,7 +322,9 @@ void run(Trial& trial, unsigned path, const GhostDesign& base, const GhostProjec
     // to detect a broken connection even if another path closed an open.
     std::optional<NativeBoardModel> copy;
     const NativeBoardModel* current = &initial;
-    auto step = [&](string label, auto propose) {
+    using replay::Kind;
+    std::shared_ptr<replay::NativeTimeline> timeline;
+    auto step = [&](Kind kind, string label, auto propose) {
         if (c.steps.size() == cap) {
             trial.exhausted = true;
             return false;
@@ -344,6 +346,16 @@ void run(Trial& trial, unsigned path, const GhostDesign& base, const GhostProjec
             trial.refusal = review.refusal().empty() ? "DRC violation." : review.refusal();
             return false;
         }
+        if (!timeline)
+            timeline = std::make_shared<replay::NativeTimeline>(base.pcb, project.project_json, project.custom_rules);
+        const auto reason = goal == CloseRemainingOpens ? " to close the open net." :
+                            goal == ReduceThermalHotspots ? " to reduce the peak temperature." :
+                            " to improve the supply and return paths.";
+        if (!timeline->record(kind, c.steps.back() + reason, c.edit.replacement)) {
+            trial.refusal = timeline->conflicts().front().reason;
+            return false;
+        }
+        c.replay = timeline;
         c.evidence = d;
         copy.emplace(native(c.edit.replacement, project));
         current = &*copy;
@@ -353,8 +365,8 @@ void run(Trial& trial, unsigned path, const GhostDesign& base, const GhostProjec
         if (f.open.empty()) throw std::invalid_argument("No open two-pad net on a movable IC.");
         constexpr std::array<Vec2, 5> shifts{{{1500, 0}, {0, 1500}, {-1500, 0}, {0, -1500}, {3000, 0}}};
         c.edit.domain = GhostDomain::Placement;
-        if (!step("Move " + f.chip, [&] { return move_part(initial, f.chip, shifts[path], path == 4); })) return;
-        if (!step("Route " + f.open, [&] {
+        if (!step(Kind::PlacementBlock, "Move " + f.chip, [&] { return move_part(initial, f.chip, shifts[path], path == 4); })) return;
+        if (!step(Kind::CriticalBusRoute, "Route " + f.open, [&] {
             const auto found = std::ranges::find(current->board.nets, f.open, &Net::name);
             if (found == current->board.nets.end()) throw std::invalid_argument("Missing open net.");
             const auto& net = *found;
@@ -363,7 +375,7 @@ void run(Trial& trial, unsigned path, const GhostDesign& base, const GhostProjec
     } else {
         if (goal == ReduceThermalHotspots && !f.hot.empty()) {
             c.edit.domain = GhostDomain::Placement;
-            if (!step("Spread " + f.hot, [&] {
+            if (!step(Kind::PlacementBlock, "Spread " + f.hot, [&] {
                 return move_part(initial, f.hot, f.away * (1500. * (path + 1)), false);
             })) return;
         }
@@ -371,7 +383,7 @@ void run(Trial& trial, unsigned path, const GhostDesign& base, const GhostProjec
             c.edit.domain = GhostDomain::Placement;
             const auto target = initial.pcb.find_footprint(f.chip)->position_um;
             const auto offset = target - initial.pcb.find_footprint(f.cap)->position_um;
-            if (!step("Move " + f.cap + " toward " + f.chip, [&] {
+            if (!step(Kind::DecouplingMove, "Move " + f.cap + " toward " + f.chip, [&] {
                 return move_part(initial, f.cap, offset * ((path + 1.) / 7), false);
             })) return;
         }
@@ -392,11 +404,11 @@ void run(Trial& trial, unsigned path, const GhostDesign& base, const GhostProjec
             return best;
         };
         if (const auto* span = nearest(false))
-            if (!step("Widen " + o.supply, [&] { return widen(current->pcb, *span, path); })) return;
+            if (!step(Kind::CriticalBusRoute, "Widen " + o.supply, [&] { return widen(current->pcb, *span, path); })) return;
         if (path % 2 == 0 || c.steps.size() < 2) {
             if (const auto* span = nearest(true)) {
                 const auto point = span->start_um + (span->end_um - span->start_um) * ((path + 1.) / 6);
-                if (!step(goal == ReduceThermalHotspots ? "Add thermal via" : "Add return via",
+                if (!step(Kind::CriticalBusRoute, goal == ReduceThermalHotspots ? "Add thermal via" : "Add return via",
                           [&] { return stitch(*current, *span, point); })) return;
             }
         }

@@ -37,6 +37,9 @@ public:
     void check(const GhostEdit&, GhostProject, ai_provenance::ReviewTurn);
     const GhostDiffPreview* preview() const { return preview_.get(); }
     const std::string& message() const { return message_; }
+    const auto& replay() const { return replay_; }
+    void scrub(int step);
+    bool revise(const std::vector<std::string>& records);
     bool accept();
     bool reject();
     bool undo();
@@ -85,6 +88,14 @@ private:
     bool current() const;
     std::optional<pareto::Optimization> optimizer_;
     std::optional<pareto::Comparison> gallery_;
+    std::optional<replay::NativeTimeline> replay_;
+    int cursor_ = 0;
+    bool dirty_ = false;
+    std::vector<std::string> records_;
+    bool ready() const;
+    bool check_replay();
+    void rebase_replay();
+    void draw_replay(GuiThemeId);
     GhostProject limits() const;
     void compare();
     void draw_gallery();

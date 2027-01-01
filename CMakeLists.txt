@@ -697,6 +697,7 @@ add_library(kr_core STATIC
   src/ai_intent_watch.cpp
   src/ai_design_review_room.cpp
   src/build_replay_callouts.cpp
+  src/native_build_replay.cpp
   src/design_time_machine.cpp
   src/em3d_blackbox_comp.cpp
   src/em3d_field_calc.cpp
@@ -1741,6 +1742,7 @@ if(KR_BUILD_TESTS)
       tests/test_gui_local_ai_panel.cpp
       tests/test_gui_datasheet_digitizer.cpp
       tests/test_gui_bench_diag.cpp
+      tests/test_gui_build_replay.cpp
       tests/test_order_file_gate.cpp
       tests/test_gui_multiboard_systems_page.cpp
       tests/test_gui_onboarding_wizard.cpp
