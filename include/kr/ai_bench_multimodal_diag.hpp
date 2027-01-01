@@ -111,6 +111,8 @@ struct Capture {
     double eps_eff = 4, nominal_ohm = 50, min_deviation_ohm = 5;
     std::optional<std::size_t> reference_plane; // Board::planes index for TDR
     double min_field_dbuv_m = 40;
+    Vec2 probe_offset_mm{};
+    double probe_angle_deg = 0, tdr_rise_ps = 20;
 };
 
 enum class Feature { Pad, Package, Wire, Pour };

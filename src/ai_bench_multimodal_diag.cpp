@@ -2,7 +2,11 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_bench_multimodal_diag.hpp"
 
+#include "kr/cascaded_tdr_correlator.hpp"
+#include "kr/inductor_stray_nearfield.hpp"
+
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <iomanip>
 #include <locale>
@@ -166,6 +170,11 @@ Registration register_image(std::span<const Fiducial> points, double limit) {
     Registration result;
     result.residuals_mm.assign(points.size(), infinity);
     if (points.size() < 4) return result;
+    std::set<std::pair<double, double>> image, board;
+    for (const auto& p : points)
+        if (!finite(p.pixel) || !finite(p.mm) || !image.emplace(p.pixel.x, p.pixel.y).second ||
+            !board.emplace(p.mm.x, p.mm.y).second)
+            return result;
     const Frame from = frame(points, &Fiducial::pixel), to = frame(points, &Fiducial::mm);
     if (!(from.scale > 0 && to.scale > 0 && std::isfinite(from.scale) && std::isfinite(to.scale)))
         return result;
@@ -565,6 +574,10 @@ void scope(const Design& d, const Capture& c, const Target& t, Diagnosis& out) {
 void signals(const Design& d, const Capture& c, Diagnosis& out) {
     const auto& b = d.board;
     require(!c.samples.empty());
+    ProbeRegistration probe{};
+    probe.offset_mm = c.probe_offset_mm;
+    probe.angle_deg = c.probe_angle_deg;
+    require(finite(probe.offset_mm) && std::isfinite(probe.angle_deg));
     double last = -infinity;
     for (auto s : c.samples) {
         require(finite({s.x, s.y}));
@@ -572,7 +585,7 @@ void signals(const Design& d, const Capture& c, Diagnosis& out) {
             require(std::isfinite(c.min_field_dbuv_m) && std::isfinite(s.field_dbuv_m) && s.freq_mhz > 0 &&
                     std::isfinite(s.freq_mhz * 1e6));
             if (s.field_dbuv_m < c.min_field_dbuv_m) continue;
-            const Vec2 mm{s.x, s.y};
+            const Vec2 mm = probe.board_mm({s.x, s.y});
             auto hit = locate(d, c, mm * 1000, false);
             if (!hit) continue;
             auto f = finding(Kind::Field, mm, *hit);
@@ -601,7 +614,22 @@ void signals(const Design& d, const Capture& c, Diagnosis& out) {
         require(plane.layer != w.layer && connected(b, plane.net) && plane.net != w.net);
         reference = pour(plane);
     }
-    const double vp_mm_s = 299792458000.0 / std::sqrt(c.eps_eff);
+    TdrRoute route{};
+    if (c.format == Format::TdrTime) {
+        require(c.tdr_rise_ps > 0 && std::isfinite(c.tdr_rise_ps));
+        route.reference_ohm = route.load_ohm = c.nominal_ohm;
+        route.velocity_uncertainty_fraction = 0;
+        const auto point = [&](Vec2 p) {
+            return TdrPoint{p.x * .001, p.y * .001, b.layers[w.layer].name, std::to_string(c.wire)};
+        };
+        route.end = point(w.pts.back());
+        for (std::size_t i = 1; i < w.pts.size(); ++i) {
+            const double length = norm(w.pts[i] - w.pts[i - 1]) * .001;
+            if (length > 0)
+                route.sections.push_back({point(w.pts[i - 1]), length, std::sqrt(c.eps_eff) / .299792458,
+                                          c.nominal_ohm});
+        }
+    }
     // Keep one peak per contiguous impedance excursion of the same sign.
     for (std::size_t i = 0; i < c.samples.size();) {
         const auto first = c.samples[i++];
@@ -614,7 +642,13 @@ void signals(const Design& d, const Capture& c, Diagnosis& out) {
             if (std::abs(next) > std::abs(peak.y - c.nominal_ohm)) peak = c.samples[i];
             ++i;
         }
-        const double distance = c.format == Format::TdrTime ? peak.x * vp_mm_s / 2 : peak.x;
+        double distance = peak.x;
+        if (c.format == Format::TdrTime) {
+            // Keep the measured distance. The display point can snap to a section end.
+            auto echo = locate_echo(route, peak.x * 1e12, c.tdr_rise_ps);
+            if (!echo) continue;
+            distance = echo->distance_mm;
+        }
         const auto mm = along(w, distance);
         if (!mm || !on_board(b, *mm * 1000)) continue;
         const bool gap = reference && !point_in_shape(*mm * 1000, *reference);
@@ -644,7 +678,7 @@ void corroborate(const Design& d, const Capture& c, const LocalCritique& local, 
             return claim.kind == f.kind && t.layer == claim.layer && claim.ref == t.ref &&
                    !claim.net.empty() && claim.net == t.net && norm(claim.mm - f.mm) <= c.tolerance_mm &&
                    on_board(d.board, point) &&
-                   (c.format != Format::Thermal ||
+                   (c.format == Format::Optical ? norm(claim.mm - f.mm) <= kZeroGap * .001 :
                     (hit && hit->feature == t.feature && hit->index == t.index && hit->net == t.net));
         });
         if (match == out.findings.end())
@@ -788,6 +822,13 @@ Diagnosis diagnose(const Design& d, const Capture& c, const LocalCritique& local
         if (out.registration->status != RegistrationStatus::Aligned) return out;
         require(c.height && c.width && c.width <= std::numeric_limits<std::size_t>::max() / 4 / c.height &&
                 (c.rgba.empty() || c.rgba.size() == 4 * c.width * c.height));
+        // A projective pole inside the image makes part of the overlay invalid.
+        for (Vec2 p : std::array<Vec2, 4>{{{0, 0}, {double(c.width), 0}, {0, double(c.height)},
+                                           {double(c.width), double(c.height)}}})
+            if (!out.registration->project(p)) {
+                out.registration->status = RegistrationStatus::Misaligned;
+                return out;
+            }
         if (c.format == Format::Thermal)
             thermal(d, c, out);
         else

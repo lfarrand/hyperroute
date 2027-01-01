@@ -7,6 +7,7 @@
 #include "kr/ai_fastpath_prefix_delta.hpp"
 #include "gui_ai_engineering.hpp"
 #include "gui_runner.hpp"
+#include "gui_bench_diag.hpp"
 #include "kr/native_pdf_datasheet.hpp"
 #include <future>
 #include "imgui.h"
@@ -382,6 +383,7 @@ struct GuiLocalAiPanel::State {
     string scan_summary;
     const GuiSchematicEditor* schematic = nullptr;
     GuiGhostReview* ghost = nullptr;
+    std::unique_ptr<gui_ai::BenchReview> bench;
     double width_mm = 0;
     string cutout;
     void finish_index();
@@ -645,6 +647,7 @@ void GuiLocalAiPanel::invalidate_board() {
     s.question.clear();
     s.pdf_revision = s.scan_revision = 0;
     s.pending_pdf.clear();
+    s.bench.reset();
     if (s.board || !s.watched.empty()) s.dropped.clear();
     s.open_page = false;
     s.watch.controller = AiWatchController{};
@@ -2021,7 +2024,18 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         }
         s.finish_index();
         s.poll();
-        if (!s.dropped.empty()) s.attach(std::exchange(s.dropped, {}));
+        if (s.bench && !s.bench->current(*s.ghost)) s.bench.reset();
+        if (!s.dropped.empty()) {
+            auto file = std::exchange(s.dropped, {});
+            if (file.extension() == ".png" || file.extension() == ".csv") {
+                s.bench.reset();
+                if (!s.ghost || !s.schematic) throw std::runtime_error("Open the board and its schematic.");
+                auto bench = std::make_unique<gui_ai::BenchReview>();
+                bench->load(file, doc, *s.schematic, *s.ghost,
+                            s.native ? s.native->vision(s.host.worker_path, s.workspace) : gui_ai::VisionPack{});
+                s.bench = std::move(bench);
+            } else s.attach(file);
+        }
         s.finish_pdf();
     } catch (const std::exception& e) { s.message = e.what(); }
     if (!s.drawer && !s.setup) return;
@@ -2056,6 +2070,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         const auto names = join(s.selected.refs) + (s.selected.nets.empty() ? "" : "  " + join(s.selected.nets));
         ImGui::TextWrapped("Selected: %s", names.empty() ? "No selection" : names.c_str());
         if (!s.facts.empty()) ImGui::TextWrapped("%s", s.facts.c_str());
+        if (s.bench) s.bench->draw(*s.ghost, pcb, theme);
         if (s.source_point && ImGui::Button("Locate selection")) s.focus(pcb, *s.source_point);
         ImGui::TextWrapped("%s  ·  %s", verified() ? "Local model" : "Board tools only",
                            s.prefix_hit ? "KV Prefix Hit" : "Fresh Context");

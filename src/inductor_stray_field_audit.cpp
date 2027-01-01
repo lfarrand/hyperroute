@@ -178,7 +178,6 @@ std::optional<ScanComparison> compare_rows(std::string_view csv, Columns columns
     if (!positive(radius)) return std::nullopt;
     ScanComparison out;
     out.absolute = p.calibrated && !p.magnitude_only && columns != Columns::Magnitude;
-    const Vec2 u = rotate({1, 0}, p.angle_deg), v{-u.y, u.x};
     double max_sample = -1, max_sim = -1;
     while (!csv.empty()) {
         std::array<double, 4> data{};
@@ -186,7 +185,7 @@ std::optional<ScanComparison> compare_rows(std::string_view csv, Columns columns
             return std::nullopt;
         if (columns == Columns::Magnitude && data[2] < 0) return std::nullopt;
         const double measured = std::hypot(data[2], data[3]);
-        const Vec2 xy = p.offset_mm + u * data[0] + v * data[1];
+        const Vec2 xy = p.board_mm({data[0], data[1]});
         const auto simulated = probe_average(plane, grid, xy, radius);
         if (!simulated || !std::isfinite(measured)) return std::nullopt;
         const bool visible = measured > p.floor;
