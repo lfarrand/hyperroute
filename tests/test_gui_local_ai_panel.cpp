@@ -39,7 +39,7 @@ TEST_CASE("Local AI controls have visible text and boundaries", "[gui_local_ai_p
     }
 }
 
-TEST_CASE("The copilot shortcut leaves a focused text field alone", "[gui_local_ai_panel]") {
+TEST_CASE("The copilot shortcut toggles through a focused text field", "[gui_local_ai_panel]") {
     auto* ctx = ImGui::CreateContext();
     auto& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -71,7 +71,7 @@ TEST_CASE("The copilot shortcut leaves a focused text field alone", "[gui_local_
     io.AddKeyEvent(ImGuiKey_K, true);
     frame();
     frame();
-    CHECK(drawer->Active);
+    CHECK_FALSE(drawer->Active);
     ImGui::DestroyContext(ctx);
 }
 
@@ -1764,7 +1764,7 @@ TEST_CASE_METHOD(LassoBoard, "Native lasso keeps pixel edges and exact artwork a
             if (view == ViewKind::Assembly3D) {
                 GuiCamera3D cam;
                 cam.inspect_plane = true;
-                cam.pitch_deg = bottom ? -37 : 37;
+                cam.pitch_deg = bottom ? -37.f : 37.f;
                 cam.target_x_mm = 5;
                 cam.target_y_mm = 4;
                 const auto projected = cam.project(2, 3, 7, 30, 40, 200, 160);

@@ -2098,8 +2098,8 @@ void GuiLocalAiPanel::State::show_plan() {
         submit([selected = plan](State& task) {
             if (task.host.configure) task.host.configure(selected);
             else {
-                const bool small = selected.precision == ai_kv_quant::KvQuantType::Q8_0;
-                task.native->apply_plan(small ? "q8_0" : "f16", small || selected.flash, selected.split.n_cpu_moe);
+                const bool quantized = selected.precision == ai_kv_quant::KvQuantType::Q8_0;
+                task.native->apply_plan(quantized ? "q8_0" : "f16", quantized || selected.flash, selected.split.n_cpu_moe);
             }
             task.test();
         });
