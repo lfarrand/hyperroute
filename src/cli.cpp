@@ -324,6 +324,13 @@ Options:
   --studio-device NAME   Render Device (auto, cpu, default auto)
   --focal-mm N           Focal Length in mm (35..105, default 65)
   --f-stop N             F-Stop (1.8..16, default 8)
+  --orbit-yaw N          Orbit Yaw in degrees (-360..360, default 0)
+  --orbit-pitch N        Orbit Pitch in degrees (-180..180, default 0)
+  --studio-zoom N        Zoom after camera fit (0.25..12, default 1)
+  --pan-x N              Horizontal Pan in frame widths (-2..2, default 0)
+  --pan-y N              Vertical Pan in frame heights (-2..2, default 0)
+  --focus-x N            Focus X from the left with --focus-y (0..1, default off)
+  --focus-y N            Focus Y from the top with --focus-x (0..1, default off)
   --focus-mm N           Focus Distance in mm (0..1000000, default 0)
   --spp N                samples per pixel (1..256, default 32)
   --inspect-hr FILE      verify an entire .hr file and print JSON counts
@@ -3946,6 +3953,7 @@ static AiRoutingGuidance::NetOrder guided_order(const Board& board, double alpha
 
 static int run_studio(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
     StudioShot s;
+    Vec2 focus{-1, -1};
     s.width = 1024;
     s.height = 700;
     std::string input, output;
@@ -3996,9 +4004,18 @@ static int run_studio(const std::vector<std::string>& args, std::ostream& out, s
             else if (a == "--studio-device") s.accelerate = choose({"auto", "cpu"}) == 0;
             else if (a == "--focal-mm") s.focal_mm = scalar(35, 105);
             else if (a == "--f-stop") s.f_stop = scalar(1.8, 16);
+            else if (a == "--orbit-yaw") s.yaw_deg = scalar(-360, 360);
+            else if (a == "--orbit-pitch") s.pitch_deg = scalar(-180, 180);
+            else if (a == "--studio-zoom") s.zoom = scalar(0.25, 12);
+            else if (a == "--pan-x") s.pan_x = scalar(-2, 2);
+            else if (a == "--pan-y") s.pan_y = scalar(-2, 2);
+            else if (a == "--focus-x") focus.x = scalar(0, 1);
+            else if (a == "--focus-y") focus.y = scalar(0, 1);
             else if (a == "--focus-mm") s.focus_um = scalar(0, 1000000) * 1000;
             else throw std::invalid_argument("Unexpected studio option " + a);
         }
+        if ((focus.x < 0) != (focus.y < 0) || (focus.x >= 0 && seen.contains("--focus-mm")))
+            throw std::invalid_argument("Use --focus-x and --focus-y together without --focus-mm");
         auto ext = lower_extension(output);
         if (lower_extension(input) != ".kicad_pcb" || (ext != ".png" && ext != ".exr") ||
             same_file(input, output) || s.width * s.height > 8388608)
@@ -4011,6 +4028,14 @@ static int run_studio(const std::vector<std::string>& args, std::ostream& out, s
         StudioModelRoots roots;
         roots.project = std::filesystem::absolute(input).parent_path();
         auto scene = studio_scene(read_kicad_pcb(read_file(input), UnknownBoardToken::Preserve), roots, s);
+        if (focus.x >= 0) {
+            StudioDock dock;
+            dock.configure(s);
+            Vec2 pixel{std::clamp(focus.x * s.width - .5, 0., s.width - 1.),
+                       std::clamp(focus.y * s.height - .5, 0., s.height - 1.)};
+            if (dock.focus(scene.bounds, scene.parts, pixel, scene.board.triangles))
+                s.focus_um = dock.request().shot.focus_um;
+        }
         bool gpu = false;
         auto image = studio_trace(scene, {s, 0, 1, {}}, gpu);
         auto filter = studio_filter(image, s.filter);

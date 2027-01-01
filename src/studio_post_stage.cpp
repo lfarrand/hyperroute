@@ -4,6 +4,7 @@
 #include "kr/checkpoint.hpp"
 #include <algorithm>
 #include <bit>
+#include <numbers>
 
 namespace kr {
 using namespace studio_math;
@@ -265,6 +266,18 @@ StudioLens studio_lens(const Box3& box, const StudioShot& s) {
     }
     auto axis = unit(dir), target = mul(add(box.min, box.max), .5);
     auto right = unit(cross({0, 1, 0}, axis)), down = cross(axis, right);
+    // Tilt about the camera right axis. Turn the full frame about board Z.
+    if (s.pitch_deg || s.yaw_deg) {
+        const double pitch = s.pitch_deg * std::numbers::pi / 180;
+        const double yaw = s.yaw_deg * std::numbers::pi / 180;
+        auto turn = [yaw](Vec3 v) {
+            return Vec3{v.x * std::cos(yaw) - v.y * std::sin(yaw),
+                        v.x * std::sin(yaw) + v.y * std::cos(yaw), v.z};
+        };
+        axis = turn(add(mul(axis, std::cos(pitch)), mul(down, std::sin(pitch))));
+        right = turn(right);
+        down = cross(axis, right);
+    }
     double slope = 36. / s.focal_mm / s.width, distance = 0;
     for (double x : {box.min.x, box.max.x})
         for (double y : {box.min.y, box.max.y})
@@ -276,13 +289,19 @@ StudioLens studio_lens(const Box3& box, const StudioShot& s) {
             }
     require(distance > 0);
     if (s.preset == StudioPreset::HeroMacro) distance *= .7;
+    // Set the crop after the fit. Keep the eye and target parallel during a pan.
+    require(s.zoom >= .25 && s.zoom <= 12 && abs(s.pan_x) <= 2 && abs(s.pan_y) <= 2);
+    slope /= s.zoom;
+    target = sub(target, mul(add(mul(right, s.pan_x * s.width), mul(down, s.pan_y * s.height)),
+                             distance * slope));
     return {add(target, mul(axis, distance)),
             mul(axis, -1),
             right,
             down,
+            target,
             s.focus_um > 0 ? s.focus_um : distance,
             slope,
-            500 * s.focal_mm / s.f_stop};
+            500 * s.focal_mm * s.zoom / s.f_stop};
 }
 void StudioDock::cancel() {
     ++*epoch_;

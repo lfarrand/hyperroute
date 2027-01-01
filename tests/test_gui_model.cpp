@@ -649,11 +649,20 @@ TEST_CASE("Studio settings round trip without routing options", "[873][gui_model
     state.set_string("tone_map", "aces");
     state.set_string("denoise", "oidn");
     state.set_string("studio_device", "cpu");
+    state.set_double("focus_x", 0);
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_double("focus_y", .75);
+    state.set_double("orbit_pitch", 23);
+    state.set_double("orbit_yaw", -90);
+    state.set_double("pan_x", .25);
+    state.set_double("pan_y", -.25);
+    state.set_double("studio_zoom", 1.5);
     state.set_int("threads", 4);
     CHECK(kr::gui_validate_state(state).empty());
     auto args = kr::gui_build_cli_args(state);
     for (auto flag : {"--studio-render", "--stage", "--finish", "--mask-color", "--tone-map",
-                      "--denoise", "--studio-device", "--threads", "--output"})
+                      "--denoise", "--studio-device", "--threads", "--output", "--orbit-pitch", "--orbit-yaw",
+                      "--focus-x", "--focus-y", "--studio-zoom", "--pan-x", "--pan-y"})
         REQUIRE(std::count(args.begin(), args.end(), flag) == 1);
     kr::GuiOptionState restored;
     std::vector<std::string> error;

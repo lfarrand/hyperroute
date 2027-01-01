@@ -1293,6 +1293,13 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--studio-device` | NAME | Render Device (auto, cpu, default auto). |
 | `--focal-mm` | N | Focal Length in mm (35..105, default 65). |
 | `--f-stop` | N | F-Stop (1.8..16, default 8). |
+| `--orbit-yaw` | N | Orbit Yaw in degrees (-360..360, default 0). |
+| `--orbit-pitch` | N | Orbit Pitch in degrees (-180..180, default 0). |
+| `--studio-zoom` | N | Zoom after camera fit (0.25..12, default 1). |
+| `--pan-x` | N | Horizontal Pan in frame widths (-2..2, default 0). |
+| `--pan-y` | N | Vertical Pan in frame heights (-2..2, default 0). |
+| `--focus-x` | N | Focus X from the left with --focus-y (0..1, default off). |
+| `--focus-y` | N | Focus Y from the top with --focus-x (0..1, default off). |
 | `--focus-mm` | N | Focus Distance in mm (0..1000000, default 0). |
 | `--spp` | N | Samples per pixel, 1–256. Defaults to 32. |
 | `--ai-guide-alpha` | N | Set a finite weight in [0, 1]. Defaults to 0.35 with `--ai-guide`. Without the flag the effective weight is zero. Zero bypasses ordering and telemetry. |
