@@ -11,11 +11,12 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/em3d_field_calc.hpp"
 #include "kr/geometry.hpp"
 
 namespace kr {
 
-// All distances in this API (including Vec2) are millimetres. Local and world
+// Slice distances (including Vec2) are in millimetres. Local and world
 // axes are right-handed, +Z out of the board, positive angles counterclockwise.
 enum class EmFieldQuantity { B, Bz, E, J };
 enum class EmFieldRamp { Viridis, Turbo };
@@ -65,6 +66,7 @@ struct EmFieldBundle {
     std::string curve_unit;
     std::vector<EmFieldPose> poses;  // expected samples, even if both fields are absent
     std::vector<EmFieldPlane> planes;
+    std::vector<EmRecipe> recipes;  // Optional. The index is stable across runs.
 
     Vec2 world_from_kicad(Vec2 board_mm) const;
     Vec2 kicad_from_world(Vec2 world_mm) const;
@@ -77,6 +79,15 @@ struct EmFieldFiles {
 // Both the codec and the viewer throw std::invalid_argument on contract errors.
 EmFieldFiles encode_em_field_slices(EmFieldBundle bundle);
 EmFieldBundle decode_em_field_slices(std::string_view json, std::string_view float32_le);
+
+// The 3D file uses SI units and peak phasors. Keep it separate from the
+// binary32 slice magnitudes. Load only the file for the pose in use.
+struct EmFieldDump {
+    EmFieldKey key;
+    std::string board_sha256;
+    EmFieldRecord record;
+};
+EmFieldDump decode_em_field_dump(std::string_view bytes);
 
 struct EmFieldSparkline {
     std::vector<double> parameters, reference_curve, measured_or_fitted_curve;
@@ -123,6 +134,8 @@ public:
     void play(bool enabled);
     void tick();  // one host playback tick, no wall clock
     std::string gap(EmFieldSide side) const;
+    EmQuantity evaluate_recipe(std::size_t recipe, const EmFieldDump& dump,
+                               std::size_t cell = 0, EmPoint local = {}) const;
 
     // Both panes use the same world centre and pixel pitch. Pixel (0,0)
     // is the centre of the upper left pixel. Probe and frame use the same cells.

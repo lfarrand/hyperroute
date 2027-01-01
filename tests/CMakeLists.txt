@@ -432,6 +432,7 @@ add_executable(kr_tests
   test_phase_cu_pbr_post.cpp
   test_phase_cx_dfm_replay_tutorial.cpp
   test_phase_cy_cx_timemachine_viewonly.cpp
+  test_em3d_field_calc.cpp
   test_phase_db_sbr_fieldcalc_comp.cpp
   test_phase_dc_thermal_mqs_vibro.cpp
   test_gui_ai_design_review_board.cpp
