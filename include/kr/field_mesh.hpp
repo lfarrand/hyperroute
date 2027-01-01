@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -13,12 +14,35 @@
 
 namespace kr {
 
+struct FdtdDebye {
+    double delta, tau_s;
+};
+struct FdtdLorentz {
+    double delta, omega_rad_s, gamma_per_s;
+};
+struct FdtdMedium {
+    double infinity = 1;
+    std::vector<FdtdDebye> debye{};
+    std::vector<FdtdLorentz> lorentz{};
+    std::complex<double> at(double hz) const; // exp(+jwt)
+};
+
+// The high-frequency limit is the static relative permeability without poles.
+struct FieldMagnetic {
+    FdtdMedium mu_r{};
+    double conductivity = 0; // magnetic conductivity, ohm/m
+    bool active() const {
+        return mu_r.infinity != 1 || !mu_r.debye.empty() || !mu_r.lorentz.empty() || conductivity != 0;
+    }
+};
+
 // Use the KiCad axes in micrometres. The top of the first copper layer is at z = 0.
 // Positive z points into the board.
 struct FieldBody {
     std::string reference, material_source;
     Box bounds;
     double top = 0, bottom = 0, epsilon_r = 1;
+    FieldMagnetic magnetic{};
 };
 
 struct FieldMeshRequest {
@@ -40,6 +64,7 @@ struct FieldMeshRequest {
 struct FieldLayer {
     std::string name, source;
     double top, bottom, epsilon_r, loss_tangent;
+    FieldMagnetic magnetic{};
 };
 
 struct FieldCell {

@@ -42,8 +42,7 @@ void validate(const std::vector<FdtdNetworkPort>& ports) {
         require((along_x(p.direction) || p.direction == FdtdDirection::positive_y ||
                  p.direction == FdtdDirection::negative_y) && !p.strips.empty() &&
                 p.signal.conductor != p.ground.conductor && p.signal.z < p.ground.z, "Invalid gap");
-        require(p.band.model == first.band.model && p.band.low_hz == first.band.low_hz &&
-                p.band.high_hz == first.band.high_hz && p.frequencies_hz == first.frequencies_hz &&
+        require(p.band == first.band && p.frequencies_hz == first.frequencies_hz &&
                 !p.frequencies_hz.empty(), "Ports must share a sweep");
     }
     double last = 0;
@@ -89,6 +88,7 @@ struct Experiment final : detail::FdtdCoupling {
           incident(ports[drive].gap.frequencies_hz.size()), outgoing(ports.size(), incident) {
         const auto& source = ports[drive].gap;
         const auto band = source.band;
+        if (band.model == FdtdLoss::djordjevic_sarkar) dispersion = &source.band;
         const double centre = std::midpoint(band.low_hz, band.high_hz);
         omega = turn * centre;
         width = 1 / (turn * (source.pulse_sigma_hz ? source.pulse_sigma_hz : (band.high_hz - band.low_hz) / 2));
@@ -127,6 +127,7 @@ struct Experiment final : detail::FdtdCoupling {
     }
 
     void edge(FdtdSite site, double& field, double length, double area, double c, double loss) override {
+        if (dispersion) loss = 0;
         auto it = site.component == FdtdSite::Ez ? locations.find({site.x, site.y, site.z}) : locations.end();
         if (it != locations.end()) {
             auto& strip = strips[it->second];
@@ -144,6 +145,7 @@ struct Experiment final : detail::FdtdCoupling {
         if (band.model == FdtdLoss::debye) relax = dt / (1 / omega + dt / 2);
         for (const auto& strip : strips) {
             require(strip.edges.size() == strip.depth && positive(strip.area), "Interrupted gap");
+            for (auto i : strip.edges) gap_capacitances.emplace(&edges[i].field, &edges[i].c);
             areas[strip.port] += strip.area;
         }
         for (auto& e : edges) {
@@ -156,6 +158,7 @@ struct Experiment final : detail::FdtdCoupling {
         const double time = (step + 0.5) * dt, t = time - 8 * width, u = t / width;
         const double source = u > 8 ? 0 : std::exp(-0.5 * u * u) * std::cos(omega * t);
         for (auto& e : edges) {
+            if (dispersion) e.resistance = dt / (2 * e.c);
             const double displacement = e.c * (e.field * e.length - e.old) / dt;
             const double g = e.loss * (relax ? 2 * relax / dt : omega);
             e.mid = e.old + e.resistance * (displacement + g * (e.pole - e.old));

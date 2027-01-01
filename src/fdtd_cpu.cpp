@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_cpu.hpp"
-#include "kr/fdtd_accel.hpp"
+#include "kr/fdtd_materials.hpp"
 #include "kr/fdtd_checkpoint.hpp"
 
 #include <algorithm>
@@ -372,12 +372,16 @@ public:
 }  // namespace
 
 FdtdResult solve_fdtd_cpu(const FieldMesh& mesh, const FdtdRequest& request) {
+    if (detail::magnetic_mesh(mesh)) return solve_fdtd_materials(mesh, request, {}).run;
     return detail::solve_coupled(mesh, request, nullptr);
 }
 
 namespace {
 FdtdResult run_fdtd_impl(const FieldMesh& mesh, const FdtdRequest& request, detail::FdtdCoupling* coupling,
                          detail::FieldKernel* kernel, std::size_t bins, detail::FdtdObserver* observer) {
+    const bool material = kernel && kernel->material();
+    require(material || !detail::magnetic_mesh(mesh), "This field path cannot store magnetic state");
+    require(material || !coupling || !coupling->dispersion, "This field path cannot store broadband state");
     Grid grid(mesh, request, coupling);
     auto& result = grid.result;
     for (const auto& seed : request.initial) {
@@ -396,14 +400,19 @@ FdtdResult run_fdtd_impl(const FieldMesh& mesh, const FdtdRequest& request, deta
                         for (double& v : pair) archive.value(v);
         if (observer && observer->drive) observer->drive(archive);
     };
+    // Include the high-frequency mass before the first limit or decay check.
+    if (material) {
+        grid.describe(*kernel);
+        kernel->prepare(result, bins);
+        grid.extra_energy = kernel->seed_energy(result, coupling);
+    }
     bool advance = observer && observer->restore ? observer->restore(result, history) : grid.sample();
     if (advance) {
         std::optional<Team> team;
-        if (kernel) {
+        if (!kernel) team.emplace(grid);
+        else if (!material) {
             grid.describe(*kernel);
             kernel->prepare(result, bins);
-        } else {
-            team.emplace(grid);
         }
         do {
             if (kernel) kernel->advance(result);
@@ -412,6 +421,7 @@ FdtdResult run_fdtd_impl(const FieldMesh& mesh, const FdtdRequest& request, deta
                 team->advance(true);
             }
             if (coupling) grid.extra_energy = coupling->after_curl(result.steps);
+            if (material) grid.extra_energy = (coupling ? grid.extra_energy : 0) + kernel->after_drive(result);
             ++result.steps;
             if (request.observe) request.observe(result);
             advance = grid.sample();

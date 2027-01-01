@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_materials.hpp"
+#include "fdtd_kernel.hpp"
+#include <cstdio>
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -205,26 +207,28 @@ struct Geometry {
         }
         return h / 2;
     }
-    double base_er(Index p, bool driven) const {
+    struct Cell {
+        double er = 1;
+        const FieldLayer* layer = nullptr;
+        const FieldMagnetic* magnetic = nullptr;
+    };
+    Cell cell(Index p) const {
         auto centre = [&](int d) { return std::midpoint((*axes[d])[p[d]], (*axes[d])[p[d] + 1]); };
         Vec2 q{centre(0), centre(1)};
-        double z = centre(2), er = 1, loss = 0;
+        double z = centre(2);
+        Cell result;
         if ((mesh.outlines.empty() || std::any_of(mesh.outlines.begin(), mesh.outlines.end(),
                                                   [&](auto& ring) { return point_in_polygon(q, ring); })) &&
             std::none_of(mesh.cutouts.begin(), mesh.cutouts.end(),
                          [&](auto& hole) { return point_in_shape(q, hole); }))
             for (auto& layer : mesh.layers)
                 if (layer.epsilon_r && z >= layer.top && z < layer.bottom) {
-                    er = layer.epsilon_r;
-                    loss = layer.loss_tangent;
+                    result = {layer.epsilon_r, &layer, &layer.magnetic};
                 }
         for (auto& body : mesh.bodies)
-            if (body.bounds.contains(q) && z >= body.top && z < body.bottom) {
-                er = body.epsilon_r;
-                loss = 0;
-            }
-        check(!driven || !loss, "Port drive and electric override would both model layer loss");
-        return er;
+            if (body.bounds.contains(q) && z >= body.top && z < body.bottom)
+                result = {body.epsilon_r, nullptr, &body.magnetic};
+        return result;
     }
 };
 
@@ -236,7 +240,7 @@ struct Sheet {
     double area;
 };
 
-struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
+struct Solver final : detail::FieldKernel {
     Geometry grid;
     const FdtdMaterials& materials;
     FdtdMaterialBudget budget;
@@ -258,18 +262,39 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
     std::vector<Channel> channels;
     std::size_t samples = 0;
     bool monitor = false;
-    struct InitialStop {
-        FdtdResult result;
-    };
-    FdtdRequest* settings = nullptr;
-    double energy_limit = 0;
+    const FdtdBand* band;
+    const FdtdOptions* options = nullptr;
+    FdtdProfile* profile = nullptr;
+    std::map<const FieldLayer*, FdtdMedium> stack;
+    bool magnetic;
+    std::vector<std::size_t> driven;
+    std::set<std::size_t> overrides;
     std::size_t nodes = 0, electric = 0;
     double dt = 0, extra = 0;
 #ifdef KR_FDTD_METAL
     std::unique_ptr<detail::MaterialDevice> device;
 #endif
 
-    Solver(const FieldMesh& mesh, const FdtdMaterials& m) : grid{mesh}, materials(m) {
+    Solver(const FieldMesh& mesh, const FdtdMaterials& m, const FdtdBand* drive)
+        : grid{mesh}, materials(m), band(drive), magnetic(detail::magnetic_mesh(mesh)) {
+        auto validate_magnetic = [](const FieldMagnetic& model) {
+            model.mu_r.at(0);
+            check(nonnegative(model.conductivity), "Invalid magnetic conductivity");
+        };
+        check(!drive || !m.dielectric_band, "Set the dielectric band on the port only");
+        const auto* fit = drive ? drive : (m.dielectric_band ? &*m.dielectric_band : nullptr);
+        if (m.dielectric_band)
+            check(fit->model == FdtdLoss::djordjevic_sarkar, "Use a broadband band for undriven fields");
+        if (fit && fit->model == FdtdLoss::djordjevic_sarkar) {
+            const double ref = fit->reference_hz ? fit->reference_hz : std::midpoint(fit->low_hz, fit->high_hz);
+            fit_djordjevic_sarkar(1, 0, ref, fit->low_hz, fit->high_hz, fit->poles);
+            for (const auto& layer : mesh.layers)
+                if (layer.epsilon_r && layer.loss_tangent)
+                    stack.emplace(&layer, fit_djordjevic_sarkar(layer.epsilon_r, layer.loss_tangent, ref,
+                                                                 fit->low_hz, fit->high_hz, fit->poles));
+        }
+        for (const auto& layer : mesh.layers) validate_magnetic(layer.magnetic);
+        for (const auto& body : mesh.bodies) validate_magnetic(body.magnetic);
         for (auto& r : m.regions) {
             for (int d = 0; d < 3; ++d)
                 check(r.first[d] < r.end[d] && r.end[d] < grid.axes[d]->size(), "Invalid material region");
@@ -283,7 +308,11 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
                 check(!overlap, "Overlapping regions");
             }
         }
-        for (auto& [id, z] : m.surfaces) z.at(0);
+        for (auto& [id, z] : m.surfaces) {
+            z.at(0);
+            check(id < mesh.conductors.size() || std::any_of(mesh.copper.begin(), mesh.copper.end(),
+                  [id](const auto& cell) { return cell.conductor == id; }), "Unknown sheet conductor");
+        }
         nodes = mesh.x.size() * mesh.y.size() * mesh.z.size();
     }
 
@@ -318,7 +347,9 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
             if (it == materials.surfaces.end()) continue;
             Index p{cell.x, cell.y, cell.z};
             for (bool high : {false, true}) {
-                add(p, 2, high, it->second);
+                Index cap = p;
+                if (cell.vertical && high) ++cap[2];
+                add(cap, 2, high, it->second);
                 if (cell.vertical) {
                     for (int d : {0, 1}) {
                         Index wall = p;
@@ -330,15 +361,12 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
         }
     }
 
-    // The port kernel has its own coupling. The grid always calls add after
-    // validation, so defer geometry access until then.
-    void edge(FdtdSite, double&, double, double, double, double) override {}
-    void prepare(double step) override { dt = step; }
-    double after_curl(std::size_t) override { return extra; }
+    bool impedance_sheet() const override { return !sheets.empty(); }
+    bool material() const override { return true; }
 
     void branch(Kind kind, double strength, double a, double b, double x, double loss) {
         if (!strength) return;
-        check(positive(strength) && positive(a) && positive(loss), "Invalid ADE scale");
+        check(positive(strength) && positive(a) && positive(loss) && nonnegative(b) && nonnegative(x), "Invalid ADE scale");
         poles.push_back({strength, a, b, x, loss});
         kinds.push_back(kind);
     }
@@ -354,8 +382,7 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
         }
     }
     void add(std::size_t index, double scale, Difference u, Difference v) override {
-        // The port drive owns prepare(dt), so defer coefficient assembly
-        // until prepare(result) supplies the exact Courant step.
+        // Assemble after the grid supplies the exact Courant step.
         sites.push_back({index, 0, 0, u, v, scale, 0, 0});
     }
 
@@ -370,36 +397,47 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
                           : grid.dual(p, d) * grid.length(p, a) * grid.length(p, b);
         double change = 0, sheet_loss = 0, conductivity = 0, inductance = 0;
         site.begin = poles.size();
-        for (auto& r : materials.regions) {
-            if (e && !r.electric) continue;
-            double fraction = 0;
-            // Four incident cells on an E edge, two on an H face.
-            for (int i = 0; i < (e ? 4 : 2); ++i) {
-                Index q = p;
-                if (i & 1) --q[e ? a : d];
-                if (i & 2) --q[b];
+        // Use the same cell centres, cutouts and body precedence as the grid.
+        // Four cells share an E edge. Two half cells share an H face.
+        for (int i = 0; i < (e ? 4 : 2); ++i) {
+            Index q = p;
+            if (i & 1) --q[e ? a : d];
+            if (i & 2) --q[b];
+            if (q[0] >= grid.mesh.x.size() - 1 || q[1] >= grid.mesh.y.size() - 1 ||
+                q[2] >= grid.mesh.z.size() - 1) continue;
+            const FdtdMaterialRegion* region = nullptr;
+            for (const auto& r : materials.regions) {
                 bool inside = true;
                 for (int j = 0; j < 3; ++j) inside &= q[j] >= r.first[j] && q[j] < r.end[j];
-                if (!inside) continue;
-                double weight = e ? grid.length(q, a) * grid.length(q, b) / (4 * grid.dual(p, a) * grid.dual(p, b))
-                                  : grid.length(q, d) / (2 * grid.dual(p, d));
-                fraction += weight;
-                if (e) change += weight * eps * (r.electric->infinity - grid.base_er(q, port != nullptr));
-            }
-            if (!fraction) continue;
-            if (e) {
-                if (port && component == FdtdSite::Ez && p[2] >= port->signal.z && p[2] < port->ground.z) {
-                    bool x = port->direction == FdtdDirection::positive_x ||
-                             port->direction == FdtdDirection::negative_x;
-                    check(p[x ? 0 : 1] != port->plane || std::find(port->strips.begin(), port->strips.end(),
-                                                                   p[x ? 1 : 0]) == port->strips.end(),
-                          "Electric override intersects port gap");
+                if (inside) {
+                    region = &r;
+                    break;
                 }
-                medium(*r.electric, Dielectric, fraction * eps);
+            }
+            if (e) {
+                const FdtdMedium* model = region && region->electric ? &*region->electric : nullptr;
+                if (!model && stack.empty()) continue;
+                auto cell = grid.cell(q);
+                if (model) {
+                    check(!(band || !stack.empty()) || !cell.layer || !cell.layer->loss_tangent,
+                          "Two electric loss models in one cell");
+                    overrides.insert(site.index);
+                } else {
+                    auto it = stack.find(cell.layer);
+                    if (it == stack.end()) continue;
+                    model = &it->second;
+                }
+                double fraction = grid.length(q, a) * grid.length(q, b) / (4 * grid.dual(p, a) * grid.dual(p, b));
+                change += fraction * eps * (model->infinity - cell.er);
+                medium(*model, Dielectric, fraction * eps);
             } else {
-                change += fraction * mu * (r.magnetic.infinity - 1);
-                conductivity += fraction * r.magnetic_conductivity;
-                medium(r.magnetic, Magnetic, fraction * mu);
+                const auto* local = magnetic ? grid.cell(q).magnetic : nullptr;
+                if (!region && (!local || !local->active())) continue;
+                const auto& model = region ? region->magnetic : local->mu_r;
+                double fraction = grid.length(q, d) / (2 * grid.dual(p, d));
+                change += fraction * mu * (model.infinity - 1);
+                conductivity += fraction * (region ? region->magnetic_conductivity : local->conductivity);
+                medium(model, Magnetic, fraction * mu);
             }
         }
         if (!e) {
@@ -440,27 +478,64 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
 
     void prepare(FdtdResult& result, std::size_t count) override {
         dt = result.dt;
+        if (materials.dielectric_band)
+            check(materials.dielectric_band->high_hz * dt < 0.5, "Band exceeds the sampling limit");
         bins.resize(count);
         map_sheets();
         for (auto& s : sites) assemble(s);
-        fields.resize(6 * nodes);
-        for (std::size_t i = 0; i < sites.size(); ++i) {
-            auto index = sites[i].index;
-            auto value = result.fields[index % nodes][index / nodes];
-            result.energy.front().joules +=
-                0.5 * weights[i].volume * (weights[i].change + weights[i].inductance) * value * value;
+        const auto backend = options ? options->backend : materials.backend;
+        if (profile) {
+            const auto buffers = 6 * nodes * sizeof(double) + sites.size() * sizeof(MaterialSite) +
+                                 poles.size() * sizeof(MaterialPole);
+            auto storage = buffers + weights.size() * sizeof(Weight) + kinds.size() * sizeof(Kind) +
+                           bins.size() * sizeof(detail::Phasors);
+            if (backend == FdtdBackend::metal) {
+                if (buffers > options->device_limit) throw detail::FieldRefusal("Material device memory limit");
+                profile->peak_device = buffers;
+                storage += buffers;
+            }
+            if (storage > options->host_limit - profile->peak_host)
+                throw detail::FieldRefusal("Material host memory limit");
+            profile->peak_host += storage;
         }
-        if (settings) {
-            settings->energy_limit_j = energy_limit;
-            if (result.energy.front().joules > energy_limit) {
-                result.stop = FdtdStop::energy_limit;
-                throw InitialStop{std::move(result)};
+        fields.resize(6 * nodes);
+#ifdef KR_FDTD_METAL
+        if (backend == FdtdBackend::metal) {
+            try {
+                device = detail::open_material_device(nodes, electric, sites.size(), poles.size(), budget.device);
+            } catch (const std::runtime_error& error) {
+                throw detail::FieldRefusal(error.what());
+            }
+            if (profile) {
+                if (!options->device_name.empty() && options->device_name != budget.device)
+                    throw detail::FieldRefusal("Requested material GPU is unavailable");
+                std::snprintf(profile->device.name, sizeof profile->device.name, "%s", budget.device.c_str());
+                profile->precision = "binary64 (software)";
             }
         }
-#ifdef KR_FDTD_METAL
-        if (materials.backend == FdtdBackend::metal)
-            device = detail::open_material_device(nodes, electric, sites.size(), poles.size(), budget.device);
 #endif
+    }
+
+    double seed_energy(FdtdResult& result, detail::FdtdCoupling* drive) override {
+        double stored = 0;
+        for (std::size_t i = 0; i < sites.size(); ++i) {
+            const auto& site = sites[i];
+            auto& value = result.fields[site.index % nodes][site.index / nodes];
+            const auto& w = weights[i];
+            stored += 0.5 * w.volume * (w.change + w.inductance) * value * value;
+            if (!drive || i >= electric) continue;
+            auto gap = drive->gap_capacitances.find(&value);
+            if (gap == drive->gap_capacitances.end()) continue;
+            check(!overrides.contains(site.index), "Electric override intersects port gap");
+            if (site.begin == site.end) continue;
+            // Replace the reference capacitance with the Schur complement
+            // of the implicit Debye equations. The port solves for current.
+            double base = 1 / site.inverse - w.change;
+            for (auto j = site.begin; j < site.end; ++j) base -= poles[j].strength * poles[j].a / 2;
+            *gap->second /= base * site.inverse;
+            driven.push_back(i);
+        }
+        return stored;
     }
 
     double derivative(std::size_t n, Difference diff, double& psi) {
@@ -526,7 +601,7 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
     void half(std::size_t first, std::size_t end) {
         for (auto i = first; i < end; ++i) {
 #if defined(__aarch64__) && defined(__ARM_NEON)
-            if (materials.backend == FdtdBackend::planes && i + 1 < end) {
+            if ((options ? options->backend : materials.backend) == FdtdBackend::planes && i + 1 < end) {
                 auto& a = sites[i];
                 auto& b = sites[i + 1];
                 bool match = a.end - a.begin == b.end - b.begin;
@@ -585,9 +660,6 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
     }
 
     void advance(FdtdResult& r) override {
-        // A port owns the grid coupling. Fold the previous material sample
-        // into its energy history before the drive assesses the tail.
-        if (port && r.steps) r.energy.back().joules += extra;
         for (auto& s : sites) fields[s.index] = r.fields[s.index % nodes][s.index / nodes];
 #ifdef KR_FDTD_METAL
         if (device) {
@@ -600,6 +672,24 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
             half(0, electric);
         }
         for (auto& s : sites) r.fields[s.index % nodes][s.index / nodes] = fields[s.index];
+        if (profile) profile->vector_pairs = budget.vector_pairs;
+    }
+
+    double after_drive(FdtdResult& r) override {
+        // The terminal current changes the midpoint on a gap edge. Apply
+        // the same linear correction to each Debye state before measuring.
+        for (auto i : driven) {
+            auto& s = sites[i];
+            const double field = r.fields[s.index % nodes][s.index / nodes];
+            const double correction = (field - fields[s.index]) / 2;
+            s.mid += correction;
+            fields[s.index] = field;
+            for (auto j = s.begin; j < s.end; ++j) {
+                auto& p = poles[j];
+                p.rate += p.a * correction;
+                p.q += p.a * correction;
+            }
+        }
         account();
         ++samples;
         if (monitor) {
@@ -611,19 +701,10 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
                 }
             }
         }
+        return extra;
     }
 
-    void finish_port(FdtdReflection& result) {
-        // The last sample has no subsequent advance. Bound the residual
-        // conservatively by adding its positive correction to the tail max.
-        result.residual_j += std::max(0.0, extra);
-        if (result.converged && result.residual_j > 1e-12 * result.peak_j) {
-            result.converged = false;
-            for (auto& bin : result.bins) {
-                bin.state = FdtdBinState::truncated;
-                bin.s11.reset();
-            }
-        }
+    void finish_port() {
         if (!monitor || !samples) return;
         double scale = 2.0 / samples;
         for (std::size_t i = 0; i < port->frequencies_hz.size(); ++i) {
@@ -655,54 +736,62 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
     }
 };
 
-bool legacy(const FdtdMaterials& m) {
-    bool valid = m.backend == FdtdBackend::reference || m.backend == FdtdBackend::planes;
+void validate_backend(FdtdBackend backend) {
+    bool valid = backend == FdtdBackend::reference || backend == FdtdBackend::planes;
 #ifdef KR_FDTD_METAL
-    valid |= m.backend == FdtdBackend::metal;
+    valid |= backend == FdtdBackend::metal;
 #endif
     check(valid, "Unsupported material backend");
-    for (auto& [id, z] : m.surfaces)
-        if (z.dc || z.inductance_h || !z.branches.empty()) return false;
-    for (auto& r : m.regions)
-        if (r.magnetic.infinity != 1 || r.magnetic_conductivity || !r.magnetic.debye.empty() ||
-            !r.magnetic.lorentz.empty() || r.electric)
-            return false;
-    return true;
 }
 } // namespace
 
+bool detail::magnetic_mesh(const FieldMesh& mesh) {
+    auto active = [](const auto& item) { return item.magnetic.active(); };
+    return std::any_of(mesh.layers.begin(), mesh.layers.end(), active) ||
+           std::any_of(mesh.bodies.begin(), mesh.bodies.end(), active);
+}
+
+bool detail::uses_materials(const FieldMesh& mesh, const FdtdMaterials& m, const FdtdBand* band) {
+    if (magnetic_mesh(mesh) || m.dielectric_band || (band && band->model == FdtdLoss::djordjevic_sarkar))
+        return true;
+    for (auto& [id, z] : m.surfaces)
+        if (z.dc || z.inductance_h || !z.branches.empty()) return true;
+    for (auto& r : m.regions)
+        if (r.magnetic.infinity != 1 || r.magnetic_conductivity || !r.magnetic.debye.empty() ||
+            !r.magnetic.lorentz.empty() || r.electric)
+            return true;
+    return false;
+}
+
+std::unique_ptr<detail::FieldKernel> detail::material_kernel(const FieldMesh& mesh, const FdtdRequest&,
+        const FdtdMaterials& m, const FdtdBand* band, const FdtdOptions& options, FdtdProfile& profile) {
+    auto solver = std::make_unique<Solver>(mesh, m, band);
+    solver->options = &options;
+    solver->profile = &profile;
+    return solver;
+}
+
 FdtdMaterialResult solve_fdtd_materials(const FieldMesh& mesh, const FdtdRequest& request,
                                         const FdtdMaterials& materials) {
-    Solver solver(mesh, materials);
-    if (legacy(materials)) return {solve_fdtd_cpu(mesh, request), {}};
-    // The pinned grid samples seed energy before describing the kernel.
-    // Delay its limit test until the corrected mass is available, then
-    // restore the ordinary grid guard for every subsequent sample.
-    auto settings = request;
-    if (positive(request.energy_limit_j) && !request.initial.empty()) {
-        solver.settings = &settings;
-        solver.energy_limit = request.energy_limit_j;
-        settings.energy_limit_j = 0;
-    }
-    try {
-        auto run = detail::solve_kernel(mesh, settings, &solver, &solver, 0);
-        return {std::move(run), std::move(solver.budget)};
-    } catch (Solver::InitialStop& stop) {
-        return {std::move(stop.result), {}};
-    }
+    validate_backend(materials.backend);
+    Solver solver(mesh, materials, nullptr);
+    if (!detail::uses_materials(mesh, materials, nullptr)) return {solve_fdtd_cpu(mesh, request), {}};
+    auto run = detail::solve_kernel(mesh, request, nullptr, &solver, 0);
+    return {std::move(run), std::move(solver.budget)};
 }
 
 FdtdReflection solve_fdtd_material_port(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port,
                                         const FdtdMaterials& materials, FdtdMaterialBudget* budget) {
-    Solver solver(mesh, materials);
-    if (legacy(materials)) {
+    validate_backend(materials.backend);
+    Solver solver(mesh, materials, &port.band);
+    if (!detail::uses_materials(mesh, materials, &port.band)) {
         if (budget) *budget = {};
         return solve_fdtd_port(mesh, request, port);
     }
     solver.port = &port;
     solver.monitor = budget != nullptr;
     auto result = detail::port_kernel(mesh, request, port, &solver);
-    solver.finish_port(result);
+    solver.finish_port();
     if (budget) *budget = std::move(solver.budget);
     return result;
 }

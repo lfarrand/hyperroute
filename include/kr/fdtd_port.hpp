@@ -12,12 +12,15 @@
 
 namespace kr {
 
-enum class FdtdLoss { conductivity, debye };
+enum class FdtdLoss { conductivity, debye, djordjevic_sarkar };
 enum class FdtdDirection { positive_x, negative_x, positive_y, negative_y };
 
 struct FdtdBand {
     double low_hz, high_hz;
     FdtdLoss model;
+    double reference_hz = 0; // Zero selects the arithmetic band centre.
+    unsigned poles = 8;
+    bool operator==(const FdtdBand&) const = default;
 };
 
 // Use exp(+jwt). The imaginary part is negative for a passive dielectric.
@@ -70,7 +73,7 @@ struct FdtdReflection {
     std::vector<std::size_t> blocked;
     std::vector<FdtdBin> bins;
     double dt = 0, peak_j = 0, residual_j = 0;
-    bool converged = false;
+    bool converged = false, impedance_sheet = false;
 
     std::string json() const;
     void write_s1p(const std::filesystem::path&) const;

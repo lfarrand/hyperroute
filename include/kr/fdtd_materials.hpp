@@ -8,19 +8,6 @@
 
 namespace kr {
 
-struct FdtdDebye {
-    double delta, tau_s;
-};
-struct FdtdLorentz {
-    double delta, omega_rad_s, gamma_per_s;
-};
-struct FdtdMedium {
-    double infinity = 1;
-    std::vector<FdtdDebye> debye{};
-    std::vector<FdtdLorentz> lorentz{};
-    std::complex<double> at(double hz) const; // exp(+jwt)
-};
-
 // Quadrature of the log-uniform relaxation spectrum between the two
 // break frequencies. The complex value at reference_hz is anchored exactly.
 FdtdMedium fit_djordjevic_sarkar(double er, double tan_delta, double reference_hz, double low_hz, double high_hz,
@@ -71,6 +58,8 @@ struct FdtdMaterials {
     std::vector<FdtdMaterialRegion> regions;
     std::map<std::size_t, FdtdSurface> surfaces;  // FieldCell::conductor, exposed foil and link faces
     FdtdBackend backend = FdtdBackend::reference; // reference, planes (NEON where available), metal
+    // For an undriven run. A port supplies its own band.
+    std::optional<FdtdBand> dielectric_band{};
 };
 
 // Peak-phasor losses for FdtdHuygens::port_pattern. Add any external
@@ -91,12 +80,15 @@ struct FdtdMaterialResult {
     FdtdMaterialBudget budget;
 };
 FdtdMaterialResult solve_fdtd_materials(const FieldMesh&, const FdtdRequest&, const FdtdMaterials&);
-// Keep the original drive gap free of electric overrides. The baseline
-// JSON export describes PEC, so use the bins directly for material solves.
+// Keep the drive gap free of explicit electric overrides. Stackup loss can cross it.
 FdtdReflection solve_fdtd_material_port(const FieldMesh&, const FdtdRequest&, const FdtdPort&,
                                         const FdtdMaterials&, FdtdMaterialBudget* budget = nullptr);
 
 namespace detail {
+bool magnetic_mesh(const FieldMesh&);
+bool uses_materials(const FieldMesh&, const FdtdMaterials&, const FdtdBand*);
+std::unique_ptr<FieldKernel> material_kernel(const FieldMesh&, const FdtdRequest&, const FdtdMaterials&,
+                                             const FdtdBand*, const FdtdOptions&, FdtdProfile&);
 // Flat ABI also read by the software binary64 shader. q follows the field,
 // p is its Lorentz velocity divided by resonance frequency.
 struct MaterialPole {

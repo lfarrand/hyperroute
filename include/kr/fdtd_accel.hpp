@@ -15,6 +15,7 @@ namespace kr {
 // Class D experiment. No automatic selection or changes to routing.
 enum class FdtdBackend { reference, planes, vulkan, hip, metal, cuda, level_zero };
 
+struct FdtdMaterials;
 struct FdtdOptions {
     FdtdBackend backend = FdtdBackend::reference;
     bool separate_cpml = false;
@@ -23,6 +24,7 @@ struct FdtdOptions {
     std::uint64_t device_limit = std::numeric_limits<std::uint64_t>::max();
     std::string device_name;  // Empty selects the first suitable compute device.
     bool compact_coefficients = true;  // Share identical entries across spans.
+    const FdtdMaterials* materials = nullptr; // Borrow for this run. The options select the backend.
 };
 
 struct FdtdProfile {
@@ -73,6 +75,10 @@ struct FieldKernel {
     virtual ~FieldKernel() = default;
     virtual void add(std::size_t start, double scale, Difference u, Difference v) = 0;
     virtual void prepare(FdtdResult&, std::size_t bins) = 0;
+    virtual double after_drive(FdtdResult&) { return 0; }
+    virtual bool impedance_sheet() const { return false; }
+    virtual bool material() const { return false; }
+    virtual double seed_energy(FdtdResult&, FdtdCoupling*) { return 0; }
     virtual void advance(FdtdResult&) = 0;
     virtual void accumulate(std::span<Phasors>) = 0;
 };

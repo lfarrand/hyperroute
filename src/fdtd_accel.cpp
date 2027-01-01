@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "fdtd_kernel.hpp"
+#include "kr/fdtd_materials.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -728,7 +729,7 @@ struct Metal final : Kernel {
 
 template<class Result, class Solve>
 std::optional<Result> run(const FieldMesh& mesh, const FdtdRequest& request, const FdtdOptions& options,
-                          FdtdProfile& profile, Solve solve) {
+                          FdtdProfile& profile, const FdtdBand* band, Solve solve) {
     const auto start = Clock::now();
     profile = {};
     profile.backend = options.backend;
@@ -749,8 +750,17 @@ std::optional<Result> run(const FieldMesh& mesh, const FdtdRequest& request, con
         }
         if (bytes > options.host_limit) throw Refusal("Host memory limit exceeded");
         profile.peak_host = bytes;
-        std::unique_ptr<Kernel> kernel;
-        switch (options.backend) {
+        std::unique_ptr<detail::FieldKernel> kernel;
+        const FdtdMaterials empty;
+        const auto& materials = options.materials ? *options.materials : empty;
+        if (detail::uses_materials(mesh, materials, band)) {
+            if (options.backend != FdtdBackend::reference && options.backend != FdtdBackend::planes
+#ifdef KR_FDTD_METAL
+                && options.backend != FdtdBackend::metal
+#endif
+            ) throw Refusal("Material backend unavailable in this build");
+            kernel = detail::material_kernel(mesh, request, materials, band, options, profile);
+        } else switch (options.backend) {
         case FdtdBackend::reference: break;
         case FdtdBackend::planes:
             kernel = std::make_unique<Planes>(options, profile, n, bytes);
@@ -782,7 +792,7 @@ std::optional<Result> run(const FieldMesh& mesh, const FdtdRequest& request, con
         }
         if (options.backend == FdtdBackend::planes || options.backend == FdtdBackend::reference) {
             auto& device = profile.device;
-            std::snprintf(device.name, sizeof device.name, "%s", kernel ? "CPU planes" : "CPU reference");
+            std::snprintf(device.name, sizeof device.name, "%s", options.backend == FdtdBackend::planes ? "CPU planes" : "CPU reference");
             device.flags.float64 = device.flags.unified_memory = gpu::Flag::Yes;
         }
         auto result = solve(kernel.get());
@@ -804,8 +814,7 @@ FdtdParity compare_fdtd(const FdtdReflection& ref, const FdtdReflection& run,
     FdtdParity p;
     p.same_route = reference_route == candidate_route;
     p.same_physics = ref.converged && run.converged && ref.blocked == run.blocked && ref.dt == run.dt &&
-                     ref.z0 == run.z0 && ref.band.low_hz == run.band.low_hz &&
-                     ref.band.high_hz == run.band.high_hz && ref.band.model == run.band.model &&
+                     ref.z0 == run.z0 && ref.band == run.band && ref.impedance_sheet == run.impedance_sheet &&
                      ref.bins.size() == run.bins.size();
     for (std::size_t i = 0; i < std::min(ref.bins.size(), run.bins.size()); ++i) {
         const auto& a = ref.bins[i];
@@ -832,14 +841,14 @@ std::optional<FdtdResult> run_fdtd(const FieldMesh& mesh, const FdtdRequest& r, 
 
 std::optional<FdtdResult> detail::run_coupled(const FieldMesh& mesh, const FdtdRequest& r, FdtdCoupling* coupling,
                                               const FdtdOptions& options, FdtdProfile& profile) {
-    return run<FdtdResult>(mesh, r, options, profile, [&](detail::FieldKernel* kernel) {
+    return run<FdtdResult>(mesh, r, options, profile, coupling ? coupling->dispersion : nullptr, [&](detail::FieldKernel* kernel) {
         return detail::solve_kernel(mesh, r, coupling, kernel, 0);
     });
 }
 
 std::optional<FdtdReflection> run_fdtd_port(const FieldMesh& mesh, const FdtdRequest& r, const FdtdPort& port,
                                             const FdtdOptions& options, FdtdProfile& profile) {
-    return run<FdtdReflection>(mesh, r, options, profile, [&](detail::FieldKernel* kernel) {
+    return run<FdtdReflection>(mesh, r, options, profile, &port.band, [&](detail::FieldKernel* kernel) {
         return detail::port_kernel(mesh, r, port, kernel);
     });
 }

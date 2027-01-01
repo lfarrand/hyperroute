@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <vector>
 
 #include "kr/field_mesh.hpp"
@@ -24,6 +25,7 @@ struct FdtdSeed {
 };
 
 struct FdtdResult;
+struct FdtdBand;
 
 struct FdtdRequest {
     std::size_t steps = 0, step_limit = 0, check_every = 1, workers = 1;
@@ -68,6 +70,9 @@ namespace detail {
 // The solver calls these functions on the main thread. The edge references
 // stay valid until the solver returns. Supply the extra stored energy in J.
 struct FdtdCoupling {
+    // The implicit port solve uses the material update's effective capacitance.
+    std::map<double*, double*> gap_capacitances;
+    const FdtdBand* dispersion = nullptr;
     virtual ~FdtdCoupling() = default;
     virtual void edge(FdtdSite site, double& field, double length, double area,
                       double capacitance, double loss_capacitance) = 0;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_port.hpp"
-#include "kr/fdtd_accel.hpp"
+#include "kr/fdtd_materials.hpp"
 #include "kr/fdtd_checkpoint.hpp"
 
 #include <algorithm>
@@ -31,7 +31,9 @@ void check(bool valid, const char* message) {
 void check_band(FdtdBand b, double hz) {
     check(b.low_hz > 0 && b.low_hz < b.high_hz && std::isfinite(b.high_hz) &&
           hz >= b.low_hz && hz <= b.high_hz &&
-          (b.model == FdtdLoss::conductivity || b.model == FdtdLoss::debye),
+          (b.model == FdtdLoss::conductivity || b.model == FdtdLoss::debye ||
+           (b.model == FdtdLoss::djordjevic_sarkar && b.poles >= 4 && b.poles <= 8 &&
+            (!b.reference_hz || (b.reference_hz >= b.low_hz && b.reference_hz <= b.high_hz)))),
           "Invalid frequency or loss band");
 }
 
@@ -91,6 +93,7 @@ struct Drive final : detail::FdtdCoupling {
         : port(p), result{p.z0, p.band, {}, {}},
           along_x(p.direction == FdtdDirection::positive_x || p.direction == FdtdDirection::negative_x),
           omega(turn * centre(p.band)) {
+        if (p.band.model == FdtdLoss::djordjevic_sarkar) dispersion = &p.band;
         const auto& load = p.load;
         check(p.z0 > 0 && std::isfinite(p.z0) && load.henry >= 0 && std::isfinite(load.henry) &&
               load.farad >= 0 && std::isfinite(load.farad) &&
@@ -139,6 +142,7 @@ struct Drive final : detail::FdtdCoupling {
     }
 
     void edge(FdtdSite s, double& field, double length, double area, double c, double loss) override {
+        if (dispersion) loss = 0; // The material kernel owns the stackup poles.
         if (s.component == FdtdSite::Ez && (along_x ? s.x : s.y) == port.plane &&
             s.z >= port.signal.z && s.z < port.ground.z) {
             auto it = paths.find(along_x ? s.y : s.x);
@@ -169,6 +173,7 @@ struct Drive final : detail::FdtdCoupling {
         }
         check(total > 0 && std::isfinite(total), "No live strip connects the terminals");
         for (auto& [node, path] : paths) {
+            for (auto i : path.edges) gap_capacitances.emplace(&edges[i].field, &edges[i].capacitance);
             path.weight /= total;
             for (auto& bin : result.bins) bin.strips.push_back({node, {}, {}, 0});
         }
@@ -305,11 +310,17 @@ std::string export_text(const FdtdReflection& r, bool json) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<double>::max_digits10);
-    if (json)
+    if (json) {
         out << "{\"z0_ohm\":" << r.z0 << ",\"band_hz\":[" << r.band.low_hz << ',' << r.band.high_hz
-            << "],\"model\":\"" << (r.band.model == FdtdLoss::debye ? "debye" : "conductivity")
-            << "\",\"conductor\":\"PEC\",\"omitted\":[\"skin effect\",\"roughness\",\"body loss\",\"layers without a loss tangent\"],"
-               "\"s11_hz_ri\":[";
+            << "],\"model\":\"";
+        if (r.band.model == FdtdLoss::djordjevic_sarkar)
+            out << "djordjevic_sarkar\",\"reference_hz\":" << (r.band.reference_hz ? r.band.reference_hz : centre(r.band))
+                << ",\"poles\":" << r.band.poles;
+        else out << (r.band.model == FdtdLoss::debye ? "debye\"" : "conductivity\"");
+        if (r.impedance_sheet) out << ",\"conductor\":\"SIBC\",\"omitted\":[";
+        else out << ",\"conductor\":\"PEC\",\"omitted\":[\"skin effect\",\"roughness\",";
+        out << "\"body loss\",\"layers without a loss tangent\"],\"s11_hz_ri\":[";
+    }
     else
         out << "# Hz S RI R " << r.z0 << '\n';
     double previous = 0;
@@ -338,6 +349,9 @@ Complex fdtd_permittivity(const FieldLayer& l, FdtdBand b, double hz) {
     check_material(l, b.model);
     const double ratio = hz / centre(b);
     const double loss = l.epsilon_r * l.loss_tangent;
+    if (b.model == FdtdLoss::djordjevic_sarkar)
+        return fit_djordjevic_sarkar(l.epsilon_r, l.loss_tangent, b.reference_hz ? b.reference_hz : centre(b),
+                                     b.low_hz, b.high_hz, b.poles).at(hz);
     if (b.model == FdtdLoss::conductivity) return {l.epsilon_r, -loss / ratio};
     return l.epsilon_r - loss + 2 * loss / Complex(1, ratio);
 }
@@ -366,11 +380,14 @@ FdtdReflection run_port_impl(const FieldMesh& mesh, const FdtdRequest& request, 
         run = detail::solve_kernel(mesh, settings, &drive, kernel, port.strips.size() * port.frequencies_hz.size());
     }
     drive.evaluate(run);
+    drive.result.impedance_sheet = kernel && kernel->impedance_sheet();
     return std::move(drive.result);
 }
 }  // namespace
 
 FdtdReflection solve_fdtd_port(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port) {
+    if (detail::magnetic_mesh(mesh) || port.band.model == FdtdLoss::djordjevic_sarkar)
+        return solve_fdtd_material_port(mesh, request, port, {});
     FdtdResult run;
     return run_port_impl(mesh, request, port, nullptr, nullptr, run);
 }
