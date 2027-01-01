@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2027 Lee Farrand
 """Check port geometry, mode separation and the Palace file interface."""
+import cmath
 import contextlib
 import io
 import itertools
@@ -34,7 +35,7 @@ def request():
                 Boundaries=dict(PEC=dict(Attributes=[1, 2, 3])))
 
 
-def guide(mesh, ny=1, nz=1, line=None, length=1):
+def guide(mesh, ny=1, nz=1, line=None, length=1, symmetric=False):
     ys = [22.86*y/ny for y in range(ny+1)]
     zs = [10.16*z/nz for z in range(nz+1)]
     if line:
@@ -50,13 +51,15 @@ def guide(mesh, ny=1, nz=1, line=None, length=1):
     ids = {p: i for i, p in enumerate(points, 1)}
     cells, surfaces = [], {}
     for y, z in itertools.product(range(ny), range(nz)):
+        # Mirror the diagonals to preserve even and odd mode symmetry.
+        flip = symmetric and y >= ny//2
         for axes in itertools.permutations(range(3)):
-            p = [0, y, z]
+            p = [0, y + int(flip), z]
             tet = [ids[tuple(p)]]
             for axis in axes:
-                p[axis] += 1
+                p[axis] += -1 if flip and axis == 1 else 1
                 tet.append(ids[tuple(p)])
-            if axes in ((0, 2, 1), (1, 0, 2), (2, 1, 0)):
+            if flip != (axes in ((0, 2, 1), (1, 0, 2), (2, 1, 0))):
                 tet[1], tet[2] = tet[2], tet[1]
             substrate = 2 if line == "stripline" else 1
             cells.append((4, 2 if line and zs[z] < substrate else 1, tet))
@@ -116,7 +119,7 @@ class WavePort(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.mesh = self.root/"guide.msh"
+        self.mesh = self.root/"mesh.msh"
         self.job = request()
         guide(self.mesh)
 
@@ -132,7 +135,11 @@ class WavePort(unittest.TestCase):
             self.assertEqual(ports[0]["Attributes"], [i//2+7])
             self.assertEqual(ports[0]["Offset"], .25)
             self.assertEqual(sum(p["Excitation"] for p in ports), 1)
-            self.assertEqual(sorted(p["Attributes"] for p in ports if p["Active"]), [[7], [8]])
+            self.assertEqual(sorted((p["Attributes"], p["Mode"]) for p in ports if p["Active"]),
+                             [([7], i % 2 + 1), ([8], i % 2 + 1)])
+        self.job["faces"][1] = face(1000000, 8, 1)
+        ports = wp.decks(self.job)[5]["Boundaries"]["WavePort"]
+        self.assertEqual([p["Mode"] for p in ports if p["Active"]], [2, 1])
 
     @patch.object(wp.shutil, "which", return_value=None)
     def test_missing_solver_and_existing_directory(self, _):
@@ -260,6 +267,23 @@ class WavePort(unittest.TestCase):
         for i, j in itertools.product(range(2), repeat=2):
             a, b = (complex(*s[i][j]) for s in results)
             self.assertLess(abs(a-b), .005)
+
+    @unittest.skipUnless(shutil.which("palace"), "Palace is unavailable")
+    def test_live_mode_terminations(self):
+        self.job["hz"] = [14e9]
+        for loss in (0., .01):
+            with self.subTest(loss=loss):
+                guide(self.mesh, 12, 4, symmetric=loss == 0)
+                self.job["Domains"]["Materials"][0]["LossTan"] = loss
+                result = wp.run(self.root/f"pair-{loss}", self.mesh, self.job)
+                self.assertEqual(result["status"], "pass", result)
+                sample, = result["samples"]
+                # The two 0.25 mm offsets leave 0.5 mm of uniform guide.
+                for j, channel in enumerate(sample["channels"]):
+                    gamma = complex(*channel["gamma_per_m"])
+                    for i, row in enumerate(sample["s"]):
+                        target = cmath.exp(-.0005*gamma) if abs(i-j) == 2 else 0
+                        self.assertLess(abs(complex(*row[j])-target), .005)
 
     @unittest.skipUnless(shutil.which("palace"), "Palace is unavailable")
     def test_live_te_dispersion(self):

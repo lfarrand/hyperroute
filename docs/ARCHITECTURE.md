@@ -4338,8 +4338,8 @@ python3 tools/em3d_palace_waveport.py job.json mesh.msh new-run > report.json
 The adapter checks the area and the tetrahedron count at each port triangle.
 It writes a BoundaryMode job for each face and frequency. Palace extracts
 the 2D mesh from the marked triangles. Each driven job excites one mode.
-Palace permits one active termination per face. The drive has priority on
-its face. On other faces the first mode is active. The other modes measure
+Palace permits one active termination per face. Each face uses the driven
+mode if available. Otherwise it uses the first mode. The other modes measure
 the field projections. Check the sensitivity to that termination before
 you use the results for a strongly coupled guide. Use a new directory for
 each run. If Palace is absent, the adapter writes the jobs and reports

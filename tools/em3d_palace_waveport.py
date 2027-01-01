@@ -113,7 +113,10 @@ def decks(job):
     for drive in range(len(channels)):
         # Palace checks active ports in index order. Put the drive first.
         # Other modes on that face measure the projections without a second termination.
-        order = [drive] + [i for i in range(len(channels)) if i != drive]
+        # Terminate the same mode at the far end when it exists. A mode 1
+        # termination reflects a mode 2 drive even in a uniform guide.
+        mode = channels[drive]["Mode"]
+        order = sorted(range(len(channels)), key=lambda i: (i != drive, channels[i]["Mode"] != mode))
         ports, active = [], set()
         for i in order:
             port = channels[i]
