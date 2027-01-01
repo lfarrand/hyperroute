@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "fixtures.hpp"
+#include "teardrop_review.hpp"
 #include "kr/audit_report.hpp"
 #include "kr/cli.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -1353,6 +1354,11 @@ TEST_CASE("audit_report: Round-2 DRU, geometry, partition, native DRC, and CLI r
             "  (constraint disallow zone)\n"
             ")\n";
 
+        CHECK_THROWS_AS(checked_teardrop_preview(pcb_text, opt.teardrops, {}, opt.raw_dru_text),
+                        std::invalid_argument);
+        auto excluded = opt.teardrops;
+        excluded.net_denylist.insert("SIG");
+        CHECK(checked_teardrop_preview(pcb_text, excluded, {}, opt.raw_dru_text).after == pcb_text);
         const UnifiedAuditResult res = run_unified_board_audit(pcb, nullptr, opt);
         CHECK_FALSE(res.pcb_modified);
         REQUIRE(res.gate_history.size() == 1);

@@ -9,7 +9,7 @@
 #include "kr/gui_schematic_editor.hpp"
 #include "kr/input_sha256.hpp"
 #include "kr/version.hpp"
-#include "kr/teardrops_parity.hpp"
+#include "teardrop_review.hpp"
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 
@@ -350,7 +350,8 @@ void GuiGhostReview::preview_teardrops(std::string_view settings) {
     if (design.rules) rules.custom_rules = parse_kicad_dru_rules(*design.rules);
     auto options = parse_teardrop_options(settings);
     options.project_json = design.project.value_or("");
-    auto result = std::make_unique<TeardropParityPreview>(kr::preview_teardrops(design.board, options, &rules));
+    auto result = std::make_unique<TeardropParityPreview>(
+        checked_teardrop_preview(design.board, options, rules, design.rules.value_or("")));
     // Compare native objects by UUID and bytes. This also shows both sides of an update.
     auto shapes = [](const std::string& bytes) {
         const auto pcb = read_kicad_pcb(bytes, UnknownBoardToken::Preserve);
