@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/dft_coverage.hpp"
+#include "kr/boundary_scan_ict_proof.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -133,12 +134,12 @@ void read_ports(Tokens& t, Ports& ports) {
 
 struct Binding {
     std::string pin;
-    bool can_drive;
+    std::string mode;
 };
 
 using PinMap = std::map<std::string, Binding>;
 
-PinMap package_map(Tokens t, const Ports& ports) {
+PinMap package_map(Tokens t, const Ports& ports, bool complete) {
     PinMap map;
     std::set<std::string> used, mapped;
     do {
@@ -155,7 +156,7 @@ PinMap package_map(Tokens t, const Ports& ports) {
             if (port.mode != "LINKAGE") {
                 auto signal = name;
                 if (port.vector) signal += "(" + std::to_string(index) + ")";
-                map.emplace(signal, Binding{std::move(pin), port.mode != "IN"});
+                map.emplace(signal, Binding{std::move(pin), port.mode});
             }
             if (!group || !t.accept(",")) break;
             if (port.vector) {
@@ -169,6 +170,8 @@ PinMap package_map(Tokens t, const Ports& ports) {
         require(index == port.last);
     } while (t.accept(","));
     require(t.done());
+    if (complete)
+        for (const auto& [name, port] : ports) require(port.mode == "LINKAGE" || mapped.contains(name));
     return map;
 }
 
@@ -177,7 +180,7 @@ bool supported_cell(std::string_view type) {
            type == "BC_10";
 }
 
-void read_cells(Tokens t, const PinMap& map, BoundaryScanModel& model) {
+void read_cells(Tokens t, const PinMap& map, BoundaryScanModel& model, scan::Register* reg) {
     std::set<int> indices, controls, required;
     do {
         const int index = t.number();
@@ -193,17 +196,25 @@ void read_cells(Tokens t, const PinMap& map, BoundaryScanModel& model) {
         t.expect(",");
         const auto function = t.word();
         t.expect(",");
-        t.word();  // Safe value.
+        const auto safe = t.word();
         const bool gated = t.accept(",");
-        int control = 0;
+        int control = -1, disable = -1;
+        std::string result;
         if (gated) {
             control = t.number();
             t.expect(",");
-            require(t.number() <= 1);
+            disable = t.number();
+            require(disable <= 1);
             t.expect(",");
-            t.word();  // Disable result.
+            result = t.word();
         }
         t.expect(")");
+        if (reg) {
+            require(index < reg->length && (port == "*" || map.contains(port)));
+            const auto pin = port == "*" ? std::string{} : map.at(port).pin;
+            reg->cells.emplace(index, scan::Cell{type, port, pin, function, safe, result, control, disable});
+            continue;
+        }
         if (!supported_cell(type)) continue;
         if (function == "CONTROL" || function == "CONTROLR") controls.insert(index);
         const bool bidir = function == "BIDIR";
@@ -213,7 +224,7 @@ void read_cells(Tokens t, const PinMap& map, BoundaryScanModel& model) {
         if (gated) required.insert(control);
         require(map.contains(port));
         const auto& binding = map.at(port);
-        require(!drive || binding.can_drive);
+        require(!drive || binding.mode != "IN");
         auto& access = model.pins[binding.pin];
         access.control |= drive;
         access.observe |= sense;
@@ -222,9 +233,18 @@ void read_cells(Tokens t, const PinMap& map, BoundaryScanModel& model) {
     require(t.done());
 }
 
-}  // namespace
+void opcodes(Tokens t, scan::Register& reg) {
+    do {
+        const auto name = t.word();
+        t.expect("(");
+        const auto bits = t.word();
+        require(reg.opcodes.emplace(name, bits).second);
+        t.expect(")");
+    } while (t.accept(","));
+    require(t.done());
+}
 
-BoundaryScanModel read_bsdl(std::string_view text) {
+BoundaryScanModel parse(std::string_view text, scan::Register* reg) {
     Tokens t(text);
     while (!t.done() && !t.accept("ENTITY")) t.advance();
     BoundaryScanModel model;
@@ -255,7 +275,29 @@ BoundaryScanModel read_bsdl(std::string_view text) {
             require(packages.emplace(name, t.literal()).second);
         } else if (t.accept("ATTRIBUTE")) {
             const bool mapping = t.accept("PIN_MAP");
-            if (!mapping && !t.accept("BOUNDARY_REGISTER")) continue;
+            const bool boundary = !mapping && t.accept("BOUNDARY_REGISTER");
+            if (reg && !mapping && !boundary) {
+                const auto key = t.word();
+                if (key != "BOUNDARY_LENGTH" && key != "INSTRUCTION_LENGTH" && key != "INSTRUCTION_OPCODE")
+                    continue;
+                t.expect("OF");
+                t.expect(model.entity);
+                t.expect(":");
+                t.expect("ENTITY");
+                t.expect("IS");
+                if (key == "INSTRUCTION_OPCODE") {
+                    require(reg->opcodes.empty());
+                    opcodes(Tokens(t.literal()), *reg);
+                } else {
+                    int& length = key == "BOUNDARY_LENGTH" ? reg->length : reg->ir_length;
+                    require(!length);
+                    length = t.number();
+                    require(length > 0 && length <= 65536);
+                    t.expect(";");
+                }
+                continue;
+            }
+            if (!mapping && !boundary) continue;
             t.expect("OF");
             t.expect(model.entity);
             t.expect(":");
@@ -286,8 +328,26 @@ BoundaryScanModel read_bsdl(std::string_view text) {
         require(packages.contains(package));
         pins = packages.at(package);
     }
-    read_cells(Tokens(cells), package_map(Tokens(pins), ports), model);
+    const auto bindings = package_map(Tokens(pins), ports, reg != nullptr);
+    if (reg) {
+        require(reg->length && reg->ir_length && !bindings.empty());
+        reg->entity = model.entity;
+        for (const auto& [name, binding] : bindings) reg->modes.emplace(binding.pin, binding.mode);
+    }
+    if (!reg || !cells.empty()) read_cells(Tokens(cells), bindings, model, reg);
     return model;
+}
+
+}  // namespace
+
+BoundaryScanModel read_bsdl(std::string_view text) {
+    return parse(text, nullptr);
+}
+
+scan::Register scan::parse_bsdl(std::string_view text) {
+    Register reg;
+    parse(text, &reg);
+    return reg;
 }
 
 }  // namespace kr

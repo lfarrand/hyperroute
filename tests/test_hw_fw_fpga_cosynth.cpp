@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2027 Lee Farrand
 #include "kr/hw_fw_fpga_cosynth.hpp"
+#include "kr/boundary_scan_ict_proof.hpp"
 
 #include "kicad_drc.hpp"
 #include "kr/input_sha256.hpp"
@@ -157,9 +158,41 @@ pub const UART: (&str, u8, [&str; 4]) = ("PA1", 7, ["D1", "_", "_", "_"]);
     return f;
 }
 
+TEST_CASE("Bind the repaired schematic to the test chain at sleep entry", "[960][973]") {
+    const auto result = synthesize(fixture(), supply());
+    REQUIRE(result.transaction);
+    scan::Board board;
+    board.pads = pad_states(result.transaction->after(), supply(), Phase::Sleep);
+    board.powered.insert("IO");
+    board.permit.emplace("U1", "PA1");
+    board.chain = {
+        {"U1", R"bsdl(entity MCU is port(TX: out bit; A, B, C: in bit);
+          attribute PIN_MAP of MCU: entity is "TX:PA1, A:PA0, B:PA2, C:PA3";
+          attribute INSTRUCTION_LENGTH of MCU: entity is 2;
+          attribute INSTRUCTION_OPCODE of MCU: entity is "PRELOAD(01),EXTEST(00)";
+          attribute BOUNDARY_LENGTH of MCU: entity is 2;
+          attribute BOUNDARY_REGISTER of MCU: entity is "0(BC_1,*,control,1),1(BC_1,TX,output3,X,0,1,Z)";
+          end MCU;)bsdl"},
+        {"U2", R"bsdl(entity FPGA is port(RX, A, B, C: in bit);
+          attribute PIN_MAP of FPGA: entity is "RX:A3, A:A1, B:A2, C:A4";
+          attribute INSTRUCTION_LENGTH of FPGA: entity is 3;
+          attribute INSTRUCTION_OPCODE of FPGA: entity is "PRELOAD(100),EXTEST(001)";
+          attribute BOUNDARY_LENGTH of FPGA: entity is 1;
+          attribute BOUNDARY_REGISTER of FPGA: entity is "0(BC_4,RX,input,X)";
+          end FPGA;)bsdl"}};
+    const auto program = scan::generate(board);
+    REQUIRE_FALSE(program.proof.failure);
+    CHECK(program.proof.accessible == std::vector<std::string>{"SPI"});
+    CHECK(program.proof.stuck_at == 2);
+    CHECK(program.scans.at(0).tdi == "10001");
+    CHECK(program.scans.at(2).tdi == "00100");
+    CHECK(program.proof.trace.at(4).mask == "001");
+}
+
 TEST_CASE("POR contention has the same witness in the proof and in native SPICE", "[960]") {
     const auto f = fixture();
     const auto power = supply();
+    CHECK_THROWS_AS(pad_states(f, power, Phase::Por), std::invalid_argument);
     const auto proof = prove(f, power);
     REQUIRE(proof.verdict == Verdict::Fail);
     REQUIRE(proof.fault == Fault::Contention);
@@ -288,6 +321,13 @@ TEST_CASE("One reversible assignment changes all views and respects resource own
     const auto& next = tx.after();
     CHECK(tx.before() == original);
     CHECK(prove(next, supply()).verdict == Verdict::Pass);
+    const auto states = pad_states(next, supply(), Phase::Runtime);
+    const auto& spi = states.at({"U1", "PA1"});
+    CHECK(spi.net == "SPI");
+    CHECK(spi.rail == "IO");
+    CHECK(spi.mv == 3300);
+    CHECK(spi.owner == Drive::High);
+    CHECK(states.at({"U1", "PA3"}).pull_up == true);
     CHECK(next.dtsi.find("STM32_PINMUX('A', 1, AF6)>; kr,resources = \"D2\"") != std::string::npos);
     CHECK(next.rust.find("(\"PA1\", 6, [\"D2\"") != std::string::npos);
     CHECK(next.schematic_map.find("U1 PA1 SPI") != std::string::npos);

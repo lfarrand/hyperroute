@@ -61,6 +61,16 @@ struct Proof {
 // These entry points reject invalid input with std::invalid_argument.
 Proof prove(const Files&, const Power&, Limits = {});
 
+// Pin states at entry to a fixture test. An absent bias means no pull.
+struct PadState {
+    std::string net, rail;
+    unsigned mv;
+    Drive owner;
+    std::optional<bool> pull_up;
+};
+using PadStates = std::map<SwapPad, PadState>;
+PadStates pad_states(const Files&, const Power&, Phase);
+
 struct Solution;
 class Transaction {
   public:

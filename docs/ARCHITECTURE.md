@@ -6843,6 +6843,75 @@ Rust tables with timing assertions. Use the period and compare counts
 with the specified tick and epoch. Keep interrupt error within the
 specified bound.
 
+## Boundary scan and ICT proof (item 973)
+
+Use `include/kr/boundary_scan_ict_proof.hpp` and
+`src/boundary_scan_ict_proof.cpp` for local test preparation.
+The library has no connection to a tester. It does not change the board.
+
+### Input model
+
+`src/bsdl.cpp` shares the Item 610 tokenizer and package reader.
+The scan reader keeps each register index, cell function, safe value,
+control index, disable value and disable result. It requires a complete
+signal map. The boundary and instruction registers each have 1 to 65536 bits.
+Use one binary code for each instruction. Use PRELOAD, EXTEST and, for
+devices on an AC path, EXTEST_PULSE. Bit zero leaves the device first.
+
+The supported profile uses BC_1 to BC_7 and AC_1 to AC_7 cells. The AC
+profile uses a pulse transmitter and an edge receiver. Identify each
+AC path by its positive and negative nets. The receiver reports the
+level after the return edge. Both transmitters must be on the same device.
+Check the cell functions and pulse timing against the device data.
+
+The safe register holds all three-state outputs at high impedance.
+A control bit must have a known control cell and a disable result of Z.
+The disable value takes precedence over the safe value. The reader fixes
+unused bits with safe value X at zero. It masks gaps, unknown cells and
+groups with a shared control. A missing output with no verified isolation
+stops generation. A two-state output can only hold a specified actuator
+at its fixed safe level.
+
+`cosynth::pad_states` checks the Item 960 power and ownership proof.
+It reads the net, bank, voltage, drive and pull for each pad from the
+same revision. The fixture supplies the power state, physical isolation,
+drive permissions and inactive actuator levels. An Item 682 contact can
+sample a DC net if the fixture assigned a pin and accepted the contact.
+
+### Proof and coverage
+
+The generator loads the safe register before it selects the test instruction.
+It assigns a different binary pattern to each independent net. It also
+tests both polarities. It releases all three-state drivers before a change
+of owner and at the end of the sequence.
+
+`scan::check` reads the board and the serial input again. It does not use
+the generator's list of patterns or trust its proof. Each witness gives
+the capture step, the drivers and levels, and the update step. All step
+numbers start at zero. Each intervening clock shifts one bit. Capture and
+shift cannot change the output latches. Thus the same driver set holds for
+every clock in this interval. After N shifts into an N-bit register,
+position k contains serial input k.
+
+At update, the checker takes the union of the old and new driver sets
+on each net. This set can contain at most one pad, even with update skew.
+A drive or pull requires power and equal nominal voltages at all connected
+pads. An actuator must stay inactive. A released actuator needs a pull
+to the inactive level. The checker also resolves the inverted and restored
+AC levels. An unsafe transition prevents all three exports.
+
+A net needs a permitted driver and a separate observation point.
+The checker counts a stuck fault when a capture shows the opposite value.
+It counts a bridge when two nets have different values at the same capture.
+This model assumes that a bridge forces equal logic levels. It excludes
+analog transients, fault current, contact resistance and device faults.
+The proof assumes fixed rails, correct fixture isolation, stable pulls
+and separate shift and output latches. It covers the specified scan sequence.
+It does not cover TAP reset, fixture removal or a return to normal operation.
+
+See `tests/test_boundary_scan_ict_proof.cpp` for the synthetic two-device
+chain. See `tests/test_hw_fw_fpga_cosynth.cpp` for the Item 960 connection.
+
 ## Pad ownership and handoff (item 960)
 
 Use `include/kr/hw_fw_fpga_cosynth.hpp` and `src/hw_fw_fpga_cosynth.cpp`

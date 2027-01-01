@@ -265,6 +265,7 @@ add_library(kr_core STATIC
   src/test_access_audit.cpp
   src/probe_instrument_audit.cpp
   src/bsdl.cpp
+  src/boundary_scan_ict_proof.cpp
   src/dft_coverage.cpp
   src/bond_burial_gate.cpp
   src/fmeda_safety.cpp

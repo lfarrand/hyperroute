@@ -68,6 +68,7 @@ add_executable(kr_tests
   test_placement_rules.cpp
   test_test_access_audit.cpp
   test_dft_coverage.cpp
+  test_boundary_scan_ict_proof.cpp
   test_bond_burial_gate.cpp
   test_test_point_inserter.cpp
   test_prog_recovery_access.cpp

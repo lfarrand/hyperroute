@@ -419,6 +419,48 @@ These checks keep their own results without probe or scan access.
 Read `uncovered_nets` for nets without assigned faults and nets with any required
 fault that still lacks evidence.
 
+## Prepare boundary scan and ICT vectors
+
+Use the C++ library in `kr/boundary_scan_ict_proof.hpp`. The library reads
+local data only. Use the synthetic example in
+`tests/test_boundary_scan_ict_proof.cpp` to prepare a `kr::scan::Board`.
+
+1. Put the device reference and BSDL text in `chain` for each device.
+   Start at TDO and continue to TDI. Check the package and register lengths.
+2. Set `pads` from `kr::cosynth::pad_states(files, power, phase)`.
+   Include each other connected terminal, its voltage in mV and its pull.
+   Use the same schematic revision for all inputs.
+3. List the live rails in `powered`. List only physically disconnected
+   pads in `isolated`. Add each permitted output to `permit`.
+   Release its system driver before the test.
+4. Set `clamps` for each power enable, FET gate and relay control.
+   Use `false` for inactive low and `true` for inactive high.
+   Supply a pull that holds the safe level when the driver releases the net.
+5. Put each AC path in `differential`, positive net first. Use a common
+   signal name for both ends of each path across the coupling capacitor.
+   Check that the devices support the two-clock EXTEST_PULSE profile.
+6. Copy the fixed ICT contacts from the electrical test program to
+   `contacts`. Use one high impedance input per selected fixture pin.
+   Keep these inputs connected during capture. Do not apply a probe voltage.
+
+Call `kr::scan::generate(board)`. Invalid input can cause
+`std::invalid_argument`. If `program.proof.failure` has a value, stop.
+Read the scan number, step, net, pin and reason. Correct the model or
+the fixture. Do not bypass a mask.
+
+Use `kr::scan::check(board, program.scans)` to repeat the proof.
+The JSON output gives the serial bits in time order. A mask bit of one
+selects a comparison. Each ICT entry gives the site, fixture pin and
+expected value at capture. The SVF and STAPL outputs use hexadecimal
+words. Keep the JSON probe schedule with these files.
+
+Compare `accessible` and `excluded` with the required net list.
+For N accessible nets, require 2N stuck faults and N(N - 1)/2 bridge faults
+for full model coverage. An empty list gives no test evidence. The results
+describe the test model. They do not show that a board passed a test.
+Before use on hardware, verify the rail sequence, pulse timing, current
+limits and safe exit procedure with the fixture manufacturer.
+
 ## Find an input pin without a connection
 
 An open input can float and change the function of the circuit. The board audit finds such a pin:

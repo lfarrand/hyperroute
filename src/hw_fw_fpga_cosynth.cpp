@@ -725,6 +725,20 @@ SwapSchematicApproval Transaction::publish_project(const std::filesystem::path& 
     });
 }
 
+PadStates pad_states(const Files& f, const Power& power, Phase phase) {
+    require(phase <= Phase::Sleep && prove(f, power).verdict == Verdict::Pass, "unverified pad state");
+    const auto d = parse(f);
+    const auto states = frame(d, d.initial, static_cast<unsigned>(phase));
+    PadStates pads;
+    for (const auto& [signal, choice] : d.initial) {
+        const auto& pad = d.pads.at(choice.pad);
+        PadState state{signal.second, pad.rail, pad.mv, states.outputs.at(choice.pad), std::nullopt};
+        if (pad.bias != Pull::none) state.pull_up = pad.bias == Pull::up;
+        pads.emplace(choice.pad, state);
+    }
+    return pads;
+}
+
 Proof prove(const Files& f, const Power& power, Limits limits) {
     const auto d = parse(f);
     Budget b(limits);
