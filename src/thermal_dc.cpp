@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/thermal_dc.hpp"
+#include "kr/multiphysics_materials.hpp"
 #include "kr/thermal_validation.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/board_workflow_checks.hpp"
@@ -3971,7 +3972,23 @@ void record_sink_comparison(
 // ThermalDcMaterials & cited primary-source table
 // ---------------------------------------------------------------------------
 
+void ThermalDcMaterials::select_copper(const MaterialSelection& selection) {
+    // The fill model needs the same reference values as the wall model.
+    // Resolve both before we change the board.
+    const double k = selection.require("k", "W/(m K)");
+    const double sigma = selection.require("sigma", "S/m", 293.15);
+    if (!(sigma > 0)) throw std::invalid_argument("Copper conductivity must be positive");
+    copper_record = std::make_shared<const MaterialSelection>(selection);
+    copper_k_w_mk = k;
+    copper_sigma_20c_s_m = sigma;
+}
+
 double ThermalDcMaterials::copper_sigma_at(double temp_c) const {
+    if (copper_record) {
+        const double sigma = copper_record->require("sigma", "S/m", temp_c + 273.15);
+        if (!(sigma > 0)) throw std::invalid_argument("Copper conductivity must be positive");
+        return sigma;
+    }
     const double factor = std::max(0.1, 1.0 + copper_alpha_per_c * (temp_c - 20.0));
     return copper_sigma_20c_s_m / factor;
 }
@@ -3989,7 +4006,7 @@ double ThermalDcMaterials::via_barrel_area_mm2(double drill_um, double plating_u
 }
 
 std::vector<MaterialConstantRef> cited_material_table(const ThermalDcMaterials& mat) {
-    return {
+    std::vector<MaterialConstantRef> table{
         {
             "copper_electrical_conductivity_20c",
             mat.copper_sigma_20c_s_m,
@@ -4054,6 +4071,15 @@ std::vector<MaterialConstantRef> cited_material_table(const ThermalDcMaterials& 
             "Reference sink temperature T_amb",
         },
     };
+    if (mat.copper_record) {
+        const auto& record = mat.copper_record->material;
+        table[0] = {"copper_electrical_conductivity_ambient", mat.copper_sigma_at(mat.ambient_c), "S/m",
+                    record.source, "Cell temperature sets conductivity. " + record.license};
+        table[2] = {"copper_thermal_conductivity", mat.copper_k_w_mk, "W/(m*K)",
+                    record.source, "Fixed at the selected condition. " + record.license};
+        table.erase(table.begin() + 1); // The selected curve replaces the linear coefficient.
+    }
+    return table;
 }
 
 // ---------------------------------------------------------------------------

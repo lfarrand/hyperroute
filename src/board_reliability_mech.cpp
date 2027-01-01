@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 
 #include "kr/board_reliability_mech.hpp"
+#include "kr/multiphysics_materials.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -128,9 +129,28 @@ MechWarpage laminate(const MechBoard& b) {
     for (std::size_t i = 0; i < b.layers.size(); ++i) {
         const auto& layer = b.layers[i];
         const double f = layer.copper_fill;
+        const double low = b.reflow_c ? *b.reflow_c : b.interface_c[i];
+        const double high = b.reflow_c ? *b.reflow_c : b.interface_c[i + 1];
+        if (!std::isfinite(low) || !std::isfinite(high)) return {};
+        auto matrix = layer.matrix;
+        if (layer.matrix_record && f < 1) {
+            // One isotropic constitutive matrix per ply. Check the entire
+            // excursion, then evaluate the matrix at the ply midpoint.
+            auto sample = [&](double celsius) {
+                const auto& record = *layer.matrix_record;
+                const double t = celsius + 273.15;
+                return MechMaterial{record.require("E", "Pa", t) * 1e-9,
+                                    record.require("nu", "1", t),
+                                    record.require("CTE", "1/K", t) * 1e6, {}, {}, {}};
+            };
+            sample(b.reference_c);
+            sample(low);
+            sample(high);
+            matrix = sample((low + high) / 2);
+        }
         Ply ply;
         if (!(f >= 0 && f <= 1) || !std::isfinite(layer.angle_deg) ||
-            !mix(ply, layer.matrix, 1 - f, layer.angle_deg * (pi / 180)) ||
+            !mix(ply, matrix, 1 - f, layer.angle_deg * (pi / 180)) ||
             !mix(ply, b.copper, f, 0)) return {};
         const double t = layer.thickness_mm * 1e-3;
         const double mid = z + t / 2;
@@ -139,9 +159,6 @@ MechWarpage laminate(const MechBoard& b) {
         w.a_n_m = w.a_n_m + t * ply.q;
         w.b_n = w.b_n + (t * mid) * ply.q;
         w.d_nm = w.d_nm + (t * (mid * mid + t * t / 12)) * ply.q;
-        const double low = b.reflow_c ? *b.reflow_c : b.interface_c[i];
-        const double high = b.reflow_c ? *b.reflow_c : b.interface_c[i + 1];
-        if (!std::isfinite(low) || !std::isfinite(high)) return {};
         const double dt = (high + low) / 2 - b.reference_c;
         force = force + (t * dt) * ply.thermal;
         moment = moment + (t * (mid * dt + t * (high - low) / 12)) * ply.thermal;

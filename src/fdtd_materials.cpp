@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_materials.hpp"
+#include "kr/multiphysics_materials.hpp"
 #include "fdtd_kernel.hpp"
 #include "scheduler.hpp"
 #include <algorithm>
@@ -270,6 +271,7 @@ struct Solver final : detail::FieldKernel {
     const FdtdOptions* options = nullptr;
     FdtdProfile* profile = nullptr;
     std::map<const FieldLayer*, FdtdMedium> stack;
+    std::map<const FdtdMaterialRegion*, FdtdMedium> dielectrics;
     bool magnetic;
     std::vector<std::size_t> driven;
     std::set<std::size_t> overrides;
@@ -308,6 +310,20 @@ struct Solver final : detail::FieldKernel {
                 check(r.first[d] < r.end[d] && r.end[d] < grid.axes[d]->size(), "Invalid material region");
             r.magnetic.at(0);
             if (r.electric) r.electric->at(0);
+            if (r.dielectric) {
+                check(!r.electric && fit && fit->model == FdtdLoss::djordjevic_sarkar,
+                      "Select one dielectric and specify its broadband interval");
+                // The fit uses one anchor. Check both limits for both properties
+                // before we apply that fit to the full excitation band.
+                for (double hz : {fit->low_hz, fit->high_hz}) {
+                    r.dielectric->require("Dk", "1", {}, hz);
+                    r.dielectric->require("Df", "1", {}, hz);
+                }
+                const double ref = fit->reference_hz ? fit->reference_hz : std::midpoint(fit->low_hz, fit->high_hz);
+                const double dk = r.dielectric->require("Dk", "1", {}, ref);
+                const double df = r.dielectric->require("Df", "1", {}, ref);
+                dielectrics.emplace(&r, fit_djordjevic_sarkar(dk, df, ref, fit->low_hz, fit->high_hz, fit->poles));
+            }
             check(nonnegative(r.magnetic_conductivity), "Invalid magnetic conductivity");
             for (auto& other : m.regions) {
                 if (&other == &r) break;
@@ -435,6 +451,7 @@ struct Solver final : detail::FieldKernel {
             }
             if (e) {
                 const FdtdMedium* model = region && region->electric ? &*region->electric : nullptr;
+                if (region && region->dielectric) model = &dielectrics.at(region);
                 if (!model && stack.empty()) continue;
                 auto cell = grid.cell(q);
                 if (model) {
@@ -808,7 +825,7 @@ bool detail::uses_materials(const FieldMesh& mesh, const FdtdMaterials& m, const
         if (z.dc || z.inductance_h || !z.branches.empty()) return true;
     for (auto& r : m.regions)
         if (r.magnetic.infinity != 1 || r.magnetic_conductivity || !r.magnetic.debye.empty() ||
-            !r.magnetic.lorentz.empty() || r.electric)
+            !r.magnetic.lorentz.empty() || r.electric || r.dielectric)
             return true;
     return false;
 }

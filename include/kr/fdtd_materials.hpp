@@ -7,6 +7,7 @@
 #include <memory>
 
 namespace kr {
+struct MaterialSelection;
 
 // Quadrature of the log-uniform relaxation spectrum between the two
 // break frequencies. The complex value at reference_hz is anchored exactly.
@@ -52,6 +53,7 @@ struct FdtdMaterialRegion {
     FdtdMedium magnetic{};
     double magnetic_conductivity = 0; // ohm/m
     std::optional<FdtdMedium> electric{};
+    std::shared_ptr<const MaterialSelection> dielectric{}; // Use the solve band for the fit.
 };
 
 struct FdtdMaterials {

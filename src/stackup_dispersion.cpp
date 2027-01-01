@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/stackup_dispersion.hpp"
+#include "kr/multiphysics_materials.hpp"
 
 #include "kr/board_audit.hpp"
 #include "rule_json.hpp"
@@ -43,6 +44,13 @@ double skin_um(double hz) {
 // Integral of 1/(1+j f/p) over d(log p). A positive density of Debye poles
 // gives a causal response with finite static and optical permittivities.
 DielectricSample dispersion(const Laminate& m, double hz) {
+    if (m.record) {
+        require(hz >= m.min_hz && hz <= m.max_hz, "frequency outside declared laminate range");
+        const double dk = m.record->require("Dk", "1", {}, hz);
+        const double df = m.record->require("Df", "1", {}, hz);
+        require(std::isfinite(dk * df), "invalid dielectric loss");
+        return {{dk, -dk * df}};
+    }
     require(positive(m.reference_hz) && m.dk >= 1 && nonnegative(m.df),
             "unverified Dk/Df or reference frequency, glass style alone is insufficient");
     require(m.min_hz >= 1e6 && m.max_hz <= 1e11 && m.min_hz <= m.reference_hz &&
@@ -648,6 +656,7 @@ std::string StackupModel::to_json() const {
     auto out = output_stream();
     out << R"({"schema_version":1,"materials":{)";
     for (const auto& [id, m] : library.materials) {
+        require(!m.record, "Save selected records with materials_json before exporting a scalar stackup");
         if (id != library.materials.begin()->first) out << ',';
         out << std::quoted(id) << R"(:{"glass_style":)" << m.glass_style << R"(,"resin_percent":)" << m.resin_percent
             << R"(,"dk":)" << m.dk << R"(,"df":)" << m.df << R"(,"reference_hz":)" << m.reference_hz

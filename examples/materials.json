@@ -1,0 +1,25 @@
+{
+  "schema": "kr.materials.v1",
+  "materials": {
+    "analytical-epoxy": {
+      "process_form": "cured",
+      "source": "HyperRoute Item 940 analytical coupon, examples/materials.json. Synthetic test values only. No product measurements.",
+      "license": "AGPL-3.0-or-later",
+      "properties": {
+        "Tg": {"unit":"K","temperature_k":[],"frequency_hz":[],"values":[350],"plus_minus":1,"log_log":false},
+        "CTE": {"unit":"1/K","temperature_k":[300,350,400],"frequency_hz":[],"values":[0.00001,0.00002,0.00006],"plus_minus":0.000002,"log_log":false},
+        "E": {"unit":"Pa","temperature_k":[300,400],"frequency_hz":[],"cure_fraction":[0.5,1],"values":[4e9,2e9,8e9,4e9],"plus_minus":1e8,"log_log":false},
+        "nu": {"unit":"1","temperature_k":[],"frequency_hz":[],"values":[0.3],"plus_minus":0.02,"log_log":false},
+        "Dk": {"unit":"1","temperature_k":[300,400],"frequency_hz":[1e9,9e9],"cure_fraction":[0.5,1],"values":[4,3,5,4,6,5,7,6],"plus_minus":0.1,"log_log":false},
+        "Df": {"unit":"1","temperature_k":[300,400],"frequency_hz":[1e9,9e9],"values":[0.01,0.02,0.02,0.03],"plus_minus":0.001,"log_log":false},
+        "D_m": {"unit":"m^2/s","temperature_k":[300,400],"frequency_hz":[],"values":[9e-12,16e-12],"plus_minus":1e-12,"log_log":true},
+        "C_sat": {"unit":"kg/m^3","temperature_k":[],"frequency_hz":[],"values":[10],"plus_minus":1,"log_log":false},
+        "beta_m": {"unit":"m^3/kg","temperature_k":[],"frequency_hz":[],"values":[0.0001],"plus_minus":0.00001,"log_log":false},
+        "Prony.g.1": {"unit":"1","temperature_k":[],"frequency_hz":[],"values":[0.3],"plus_minus":0.01,"log_log":false},
+        "Prony.tau.1": {"unit":"s","temperature_k":[],"frequency_hz":[],"values":[2],"plus_minus":0.2,"log_log":false},
+        "Prony.g.2": {"unit":"1","temperature_k":[],"frequency_hz":[],"values":[0.2],"plus_minus":0.01,"log_log":false},
+        "Prony.tau.2": {"unit":"s","temperature_k":[],"frequency_hz":[],"values":[8],"plus_minus":0.5,"log_log":false}
+      }
+    }
+  }
+}

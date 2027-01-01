@@ -3,11 +3,13 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace kr {
+struct MaterialSelection;
 
 enum class MechVerdict { UNASSESSED, PASS, FAIL };
 enum class MechMount { unknown, simply_supported_4_edges, clamped_corners, standoff_grid,
@@ -30,6 +32,7 @@ struct MechLayer {
     MechMaterial matrix; // resin or laminate in the non-copper area
     double copper_fill = 0; // fraction, 1 for solid foil
     double angle_deg = 0; // material x counterclockwise from board x
+    std::shared_ptr<const MaterialSelection> matrix_record{}; // Replaces matrix at the ply temperature.
 };
 
 struct MechPart {

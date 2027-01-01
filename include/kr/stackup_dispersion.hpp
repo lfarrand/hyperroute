@@ -4,6 +4,7 @@
 
 #include <complex>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,6 +14,7 @@
 #include "kr/pex_extract.hpp"
 
 namespace kr {
+struct MaterialSelection;
 
 // Item 650. Dimensions in um. All results are quasi-static engineering estimates.
 // Invalid inputs and unsupported cross sections throw std::invalid_argument.
@@ -23,6 +25,7 @@ struct Laminate {
     double reference_hz = 0;         // 0 = unverified scalar data, cannot solve
     double min_hz = 1e6, max_hz = 1e11;
     double pole_low_hz = 1e3, pole_high_hz = 1e13;
+    std::shared_ptr<const MaterialSelection> record{}; // Sample Dk and Df at the trace frequency.
 };
 
 struct DielectricSample {

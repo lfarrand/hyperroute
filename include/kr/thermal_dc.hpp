@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -36,6 +37,7 @@
 #include "kr/thermal_contacts.hpp"
 
 namespace kr {
+struct MaterialSelection;
 
 // Mandatory non-validation disclaimer required on every report (Plan Item 45 / Decision 39).
 inline constexpr const char* kThermalDcDisclaimer =
@@ -93,6 +95,8 @@ struct ThermalDcMaterials {
 
     // Nominal still-air ambient temperature (JEDEC JESD51-2 / IPC-2152).
     double ambient_c = 25.0;
+    // Evaluate sigma at each cell temperature. Hold k at the selected temperature.
+    void select_copper(const MaterialSelection& selection);
 
     double effective_film_top() const {
         return film_coeff_top_w_m2k.value_or(film_coeff_w_m2k);
@@ -109,6 +113,10 @@ struct ThermalDcMaterials {
     // Exact hollow cylindrical plated via barrel cross-section in mm^2:
     // pi * (d_drill - t_plate) * t_plate (clamped to solid cylinder pi/4 * d_drill^2 if 2*t_plate >= d_drill).
     static double via_barrel_area_mm2(double drill_um, double plating_um);
+
+private:
+    std::shared_ptr<const MaterialSelection> copper_record;
+    friend std::vector<MaterialConstantRef> cited_material_table(const ThermalDcMaterials&);
 };
 
 // Return the full cited primary-source material table for the active parameters.

@@ -382,6 +382,7 @@ add_executable(kr_tests
   test_phase_da_canvas_carousel_quickfill.cpp
   test_phase_db_cma_floquet_thermal.cpp
   test_phase_db_optimetrics.cpp
+  test_multiphysics_materials.cpp
   test_phase_dc_materials_eval_tsv.cpp
   test_phase_dc_mech_moisture_gasket.cpp
   test_phase_dd_fastpath_progressive_trust.cpp
