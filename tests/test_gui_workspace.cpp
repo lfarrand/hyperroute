@@ -543,6 +543,7 @@ TEST_CASE("IPC registration resolves bare commands and installs the standard plu
     const auto resources = kr::gui_path(KR_SOURCE_DIR);
     REQUIRE(kr::detail::ipc_check(true, resources, command, dest).status == Status::Ready);
     CHECK(fs::file_size(dest / "bin" / kr::gui_sibling_binary(command).filename()) == fs::file_size(router));
+    CHECK(fs::is_regular_file(dest / "drc_physical_compare.py"));
     CHECK(kr::detail::ipc_check(false, resources, "hyperroute", dest).status == Status::Ready);
     // A partially installed plugin must never be replaced by a second install.
     fs::remove(dest / "plugin.json");
@@ -610,6 +611,24 @@ TEST_CASE_METHOD(Workspace, "First launch shows setup and Skip survives a restar
     CHECK(restarted->setup_wizard_open());
 }
 
+TEST_CASE_METHOD(Workspace, "CF-009 Resume Step 3 with a private workspace", "[onboarding][CF-009]") {
+    const WorkspaceTemp temp;
+    const auto path = kr::gui_path_text(temp.dir / "gui_prefs.json");
+    kr::GuiUserPrefs prefs;
+    kr::GuiOnboardingWizard setup;
+    setup.next();
+    setup.next();
+    prefs.onboarding = setup.save_state_json();
+    std::string error;
+    REQUIRE(kr::save_gui_user_prefs(path, prefs, error));
+    app.initialize({}, path, true);
+    REQUIRE(app.setup_wizard_open());
+    frame();
+    frame();
+    CHECK(std::filesystem::is_directory(temp.dir / "projects"));
+    CHECK(std::filesystem::is_empty(temp.dir / "projects"));
+}
+
 TEST_CASE_METHOD(Workspace, "Double click enters an empty new child and finishes its first frame", "[subsheet][gui_workspace]") {
     const WorkspaceTemp temp;
     const auto& dir = temp.dir;
@@ -653,6 +672,19 @@ TEST_CASE_METHOD(Workspace, "Double click enters an empty new child and finishes
     REQUIRE(editor.sheet().camera.scale > 0);
     draw();
     CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
+}
+
+TEST_CASE_METHOD(Workspace, "Empty enclosure gives the board path before it checks the outline", "[gui_workspace][AG-017]") {
+    app.open_enclosure_studio();
+    frame();
+    ImGui::NewFrame();
+    ImGui::LogToBuffer();
+    app.render_frame();
+    const std::string text = context->LogBuffer.c_str();
+    ImGui::LogFinish();
+    ImGui::Render();
+    CHECK(text.find("Open a KiCad or .hr board") != text.npos);
+    CHECK(text.find("Expected a closed board outline") == text.npos);
 }
 
 TEST_CASE_METHOD(Workspace, "Quick Start publishes the working board to the studios", "[gui_workspace]") {
@@ -704,19 +736,80 @@ TEST_CASE_METHOD(Workspace, "Quick Start publishes the working board to the stud
     resize({640, 480});
 }
 
-TEST_CASE_METHOD(Workspace, "At 192 DPI board matches have space below the search field", "[gui_workspace]") {
+TEST_CASE_METHOD(Workspace, "Board matches and the footer fit both themes at 96 and 192 DPI", "[gui_workspace][CF-004][AG-006]") {
+    const auto dpi = GENERATE(1.0f, 2.0f);
+    const auto theme = GENERATE(kr::GuiThemeMode::Dark, kr::GuiThemeMode::Light);
+    app.set_theme_mode(theme);
     REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
     frame();
     click(60, 110);
-    io.DisplaySize = {2048, 1400};
-    io.FontGlobalScale = 2;
-    app.set_dpi_scale(2);
+    io.DisplaySize = {1024 * dpi, 700 * dpi};
+    io.FontGlobalScale = dpi;
+    app.set_dpi_scale(dpi);
     frame();
     frame();
     const auto field = item("##Board3D", "##BoardSearch");
     const auto panel = find_pane("##Board3D")->InnerRect;
     CHECK(panel.Max.y - field.Max.y >= 2 * field.GetHeight() / 3);
-    CHECK(find_pane("##Sidebar")->ScrollMax.y == 0);
+    const auto* sidebar = find_pane("##Sidebar");
+    CHECK(sidebar->ScrollMax.y == 0);
+    const auto expected = theme == kr::GuiThemeMode::Light ? kr::GuiThemeId::Light : kr::GuiThemeId::Dark;
+    REQUIRE(app.active_theme_id() == expected);
+    const auto tokens = kr::gui_theme_tokens(expected);
+    CHECK(kr::gui_contrast_ratio(tokens.text_primary, tokens.canvas_bg) >= 4.5);
+    CHECK(sidebar->DrawList->VtxBuffer.Size > 0);
+}
+
+TEST_CASE_METHOD(Workspace, "CF-011 One click changes the guidance weight from 0.35 to 0.40", "[gui_workspace][CF-011]") {
+    kr::MeasurementFields fields;
+    const auto* spec = kr::gui_find_option("ai_guide_alpha");
+    REQUIRE(spec);
+    double value = 0.35;
+    auto draw = [&] {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize({540, 180});
+        ImGui::Begin("Guidance");
+        fields.option(*spec, value);
+        const auto center = ImGui::GetItemRectMin();
+        ImGui::End();
+        ImGui::Render();
+        return center;
+    };
+    draw();
+    const auto plus = draw();
+    io.AddMousePosEvent(plus.x + 5, plus.y + 5);
+    draw();
+    io.AddMouseButtonEvent(0, true);
+    draw();
+    io.AddMouseButtonEvent(0, false);
+    draw();
+    CHECK(std::abs(value - 0.40) < 1e-10);
+}
+
+TEST_CASE_METHOD(Workspace, "CF-013 A successful process does not certify a clean board", "[gui_workspace][CF-013]") {
+    kr::GuiQuickViewState view;
+    std::string error;
+    REQUIRE(kr::gui_load_quick_board_file("native-front.kicad_pcb", view.scene, error));
+    kr::GuiRunSnapshot result;
+    result.route_input = view.scene.file_path;
+    result.status = kr::GuiRunStatus::Finished;
+    result.lines = {"2 unresolved findings"};
+    const auto theme = kr::gui_theme_tokens(kr::GuiThemeId::Dark);
+    for (int i = 0; i < 2; ++i) {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize({1280, 800});
+        ImGui::Begin("Results");
+        ImGui::LogToBuffer();
+        kr::gui_render_quick_start_body(view, theme, {}, 1, 1200, 720, {}, result, {});
+        const std::string text = context->LogBuffer.c_str();
+        ImGui::LogFinish();
+        ImGui::End();
+        ImGui::Render();
+        if (i) {
+            CHECK(text.find("Process finished") != text.npos);
+            CHECK(text.find("CLEAN") == text.npos);
+        }
+    }
 }
 
 TEST_CASE_METHOD(Workspace, "Compact Quick Start keeps dirty schematic close confirmation", "[gui_workspace]") {

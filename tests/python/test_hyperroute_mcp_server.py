@@ -79,6 +79,24 @@ class HyperRouteMcpServerTests(unittest.TestCase):
         self.tmp_path = Path(self._tmp.name)
         self.project = shutil.copytree(FIXTURES / "release_jobset", self.tmp_path / "board")
 
+    def test_wizard_discovery_refuses_sockets(self):
+        mcp.deny_network("open", ())
+        for event in ("socket.__new__", "socket.connect", "socket.getaddrinfo"):
+            with self.assertRaises(PermissionError):
+                mcp.deny_network(event, ())
+        bridge = ROOT / "kicad_plugin/hyperroute_ipc/mcp_onboarding_bridge.py"
+        command = [sys.executable, "-I", "-S", "-B", str(bridge), str(self.project)]
+        checked = subprocess.run(command, capture_output=True, check=True, timeout=20)
+        self.assertEqual(checked.stderr, b"")
+        self.assertTrue(0 < int(checked.stdout) < 2000)
+        # Exercise the installed hook in a separate interpreter. No connection is necessary.
+        code = ("import runpy,sys; script=sys.argv.pop(1); "
+                "runpy.run_path(script,run_name='__main__'); import socket; socket.socket()")
+        refused = subprocess.run(command[:4] + ["-c", code, str(SCRIPT), "--project", str(self.project)],
+                                 input=b"", capture_output=True, timeout=20)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn(b"PermissionError: MCP uses local", refused.stderr)
+
     def test_listing_requires_successful_initialization(self):
         data = request("tools/list") + request("initialize", {}) + request("tools/list")
         replies = wire(self.project, data).splitlines()
@@ -161,7 +179,7 @@ class HyperRouteMcpServerTests(unittest.TestCase):
             encoder = tiktoken.get_encoding("o200k_base")
             counts = [len(encoder.encode(x.decode())) for x in (compact, full)]
             print("o200k_base compact/full", counts)
-            self.assertLess(counts[0], 3000)
+            self.assertLess(counts[0], 2000)
             self.assertLess(counts[0], counts[1])
         visible, eager = [{t["name"]: t for t in json.loads(x)["result"]["tools"]} for x in (compact, full)]
         self.assertEqual(visible.keys(), {"read_pcb", "read_schematic", "get_checks", "verify_claims",

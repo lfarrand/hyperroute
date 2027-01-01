@@ -448,7 +448,7 @@ class ControllerTests(unittest.TestCase):
             for word in (label, "U3", "HPWL", "-1.125 mm", "Crossings", "Δ -2", "+0.03125 nH"):
                 self.assertIn(word, text)
             self.assertFalse(calls)
-            self.assertEqual(c.apply_move()[1], ai.SOLVER)
+            self.assertEqual(c.apply_move(c.approve_patch(user_approved=True))[1], ai.SOLVER)
             self.assertEqual(calls, [(placement(kind)["changes"], False)])
             with self.assertRaises(ValueError):
                 c.apply_move()
@@ -463,7 +463,7 @@ class ControllerTests(unittest.TestCase):
         c.commit_move = mock.Mock(return_value=True)
         c.preview_move()
         with mock.patch.object(c, "sync_selection", side_effect=OSError("editor unavailable")):
-            text, badge = c.apply_move()
+            text, badge = c.apply_move(c.approve_patch(user_approved=True))
         self.assertIn("Applied placement", text)
         self.assertIn("Refresh", text)
         self.assertEqual(badge, ai.SOLVER)
@@ -487,19 +487,19 @@ class ControllerTests(unittest.TestCase):
         c.preview_move()
         c.ghost["changes"][0]["after"]["angle_deg"] = 90
         with self.assertRaisesRegex(ValueError, "Preview"):
-            c.apply_move()
+            c.apply_move(c.approve_patch(user_approved=True))
         c.preview_move()
         self.live.digest = "b" * 64
         with self.assertRaisesRegex(ValueError, "Stale"):
-            c.apply_move()
+            c.apply_move(c.approve_patch(user_approved=True))
         c.commit_move.assert_not_called()
         self.live.digest = SHA
         c.preview_move()
         with self.assertRaisesRegex(RuntimeError, "failed"):
-            c.apply_move()
+            c.apply_move(c.approve_patch(user_approved=True))
         c.preview_move()
         c.commit_move.return_value = True
-        c.apply_move()
+        c.apply_move(c.approve_patch(user_approved=True))
         self.live.digest = "c" * 64
         with self.assertRaises(ValueError):
             c.undo_move()
@@ -650,7 +650,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(badge, ai.SOLVER)
         board = self.live.board
         self.assertEqual(board.copper, ["old"])
-        self.assertIn("Undo", self.ctrl.apply_patch()[0])
+        self.assertIn("Undo", self.ctrl.apply_patch(self.ctrl.approve_patch(user_approved=True))[0])
         self.assertEqual(len(board.copper), 2)
         self.assertEqual(len(board.undo), 1)
         board.copper, name = board.undo.pop()
@@ -660,6 +660,9 @@ class ControllerTests(unittest.TestCase):
             self.ctrl.apply_patch()
 
     def test_pending_user_approval_is_bound_to_one_exact_host_preview(self):
+        self.ctrl.preview_patch()
+        with self.assertRaisesRegex(ValueError, "approval"):
+            self.ctrl.apply_patch()
         self.ctrl.preview_patch()
         token = self.ctrl.approve_patch(user_approved=True)
         with self.assertRaisesRegex(ValueError, "approval"):
@@ -673,7 +676,7 @@ class ControllerTests(unittest.TestCase):
         self.ctrl.preview_patch()
         self.live.board.partial = True
         with self.assertRaisesRegex(RuntimeError, "Partial write"):
-            self.ctrl.apply_patch()
+            self.ctrl.apply_patch(self.ctrl.approve_patch(user_approved=True))
         self.assertEqual(self.live.board.copper, ["old"])
         self.assertEqual(self.live.board.undo, [])
 
@@ -694,7 +697,7 @@ class ControllerTests(unittest.TestCase):
         self.ctrl.preview_patch()
         self.live.digest = "f" * 64
         with self.assertRaisesRegex(ValueError, "Stale board"):
-            self.ctrl.apply_patch()
+            self.ctrl.apply_patch(self.ctrl.approve_patch(user_approved=True))
         self.ctrl.sync_selection()
         with self.assertRaisesRegex(ValueError, "Stale patch"):
             self.ctrl.preview_patch()
@@ -707,12 +710,12 @@ class ControllerTests(unittest.TestCase):
         self.ctrl.preview_patch()
         self.route.preview["drc"]["new"] = [FINDING]
         with self.assertRaisesRegex(ValueError, "Unverified"):
-            self.ctrl.apply_patch()
+            self.ctrl.apply_patch(self.ctrl.approve_patch(user_approved=True))
         self.route.preview["drc"]["new"] = []
         self.ctrl.preview_patch()
         self.route.reviewed_changes["add"].clear()
         with self.assertRaisesRegex(ValueError, "Unverified"):
-            self.ctrl.apply_patch()
+            self.ctrl.apply_patch(self.ctrl.approve_patch(user_approved=True))
         self.ctrl.patch = None
         with self.assertRaisesRegex(ValueError, "No verified"):
             self.ctrl.preview_patch()
@@ -907,6 +910,16 @@ class DialogTests(unittest.TestCase):
         self.drain()
         host.editor.push_commit.assert_called_once()
         self.assertEqual(state["width"], 2)
+        picker = self.module.wx.FileDialog.return_value.__enter__.return_value
+        picker.ShowModal.return_value = self.module.wx.ID_CANCEL
+        d._bom(None)
+        picker.GetPath.assert_not_called()
+        picker.ShowModal.return_value = self.module.wx.ID_OK
+        picker.GetPath.return_value = "local.json"
+        with mock.patch.object(c, "verify_index", return_value=("checked", ai.UNKNOWN)) as check:
+            d._bom(None)
+            self.drain()
+            check.assert_called_once_with("local.json")
         for control, action in ((d.review, "review_selection"), (d.lasso, "inspect_selection")):
             with mock.patch.object(c, action, return_value=("host result", ai.UNKNOWN)) as check:
                 control.Bind.call_args.args[1](None)

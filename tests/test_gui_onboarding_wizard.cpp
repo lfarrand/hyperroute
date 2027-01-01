@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_onboarding_wizard.hpp"
 #include "strict_json.hpp"
+#include "gui_runner.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <stdexcept>
@@ -258,10 +259,15 @@ TEST_CASE("MCP client config quotes each local argv value and retains compact re
         REQUIRE(server.size() == 2);
         CHECK(server.at("command").str_val == host.python);
         const auto& args = server.at("args").arr_val;
-        REQUIRE(args.size() == 3);
-        CHECK(args[0].str_val == host.server_script);
-        CHECK(args[1].str_val == "--project");
-        CHECK(args[2].str_val == dir);
+        REQUIRE(args.size() == 8);
+        CHECK(args[0].str_val == "-I");
+        CHECK(args[1].str_val == "-S");
+        CHECK(args[2].str_val == "-B");
+        CHECK(args[3].str_val == host.server_script);
+        CHECK(args[4].str_val == "--project");
+        CHECK(args[5].str_val == dir);
+        CHECK(args[6].str_val == "--compact");
+        CHECK(args[7].str_val == "--read-only");
     }
     host.python = R"(\\remote\python.exe)";
     CHECK(w.mcp_config_json(host).empty());
@@ -277,8 +283,10 @@ TEST_CASE("Setup can copy a scoped read-only configuration before opening a boar
     Wizard::Host host;
     host.server_script = "/app/tools/hyperroute_mcp_server.py";
     host.workspace = "/private/projects";
+    CHECK(w.mcp_config_json(host).empty());
+    host.python = "/usr/bin/python3";
     CHECK(w.mcp_config_json(host).find("\"--project\",\"/private/projects\"") != std::string::npos);
-    for (const auto* dir : {"/", "/boards/..", "/./projects", "C:\\", "relative", "//share"}) {
+    for (const auto* dir : {"/", "/boards/..", "/./projects", "C:\\", "relative", "//share", "/a/https://site", "/a/$USER", "/a/%HOME%"}) {
         host.workspace = dir;
         CHECK(w.mcp_config_json(host).empty());
     }
@@ -288,6 +296,7 @@ TEST_CASE("A board at filesystem root cannot grant an agent the entire drive", "
     Wizard w;
     Wizard::Host host;
     host.server_script = "/app/tools/hyperroute_mcp_server.py";
+    host.python = "/usr/bin/python3";
     w.next();
     for (auto file : {"/pcb.kicad_pcb", R"(D:\pcb.kicad_pro)", "/boards/../pcb.kicad_pcb",
                       R"(C:\design\..\pcb.kicad_pro)"}) {
@@ -295,6 +304,59 @@ TEST_CASE("A board at filesystem root cannot grant an agent the entire drive", "
         REQUIRE(w.choose(host, Entry::Open));
         CHECK(w.mcp_config_json(host).empty());
     }
+}
+
+void set_probe(Wizard::Host& host, kr::GuiProcessRunner& probe) {
+    const auto root = std::filesystem::path(__FILE__).parent_path().parent_path();
+    host.server_script = kr::gui_path_text(root / "tools/hyperroute_mcp_server.py");
+    host.workspace = kr::gui_path_text(root / "tests/fixtures/release_jobset");
+#ifdef _WIN32
+    host.python = kr::gui_path_text(kr::gui_resolve_command("python.exe"));
+#else
+    host.python = kr::gui_path_text(kr::gui_resolve_command("python3"));
+#endif
+    host.mcp_probe = &probe;
+}
+
+void wait_for_probe(kr::GuiProcessRunner& probe) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (probe.is_running() && std::chrono::steady_clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    REQUIRE_FALSE(probe.is_running());
+}
+
+TEST_CASE("CF-009 Step 3 requires a live read-only probe for this project", "[onboarding][CF-009]") {
+    Wizard w;
+    Wizard::Host host;
+    kr::GuiProcessRunner probe;
+    set_probe(host, probe);
+    w.start_mcp(host);
+    REQUIRE(probe.snapshot().status == kr::GuiRunStatus::Idle);
+    w.next();
+    w.next();
+    w.start_mcp(host);
+    wait_for_probe(probe);
+    INFO(probe.snapshot().status_detail);
+    REQUIRE_FALSE(w.mcp_config_json(host).empty());
+    CHECK(w.poll_mcp(host) == w.mcp_config_json(host));
+    CHECK(w.mcp_status().status == Status::Ready);
+    CHECK(w.poll_mcp(host).empty());
+    w.start_mcp(host);
+    host.workspace += "/missing";
+    wait_for_probe(probe);
+    CHECK(w.poll_mcp(host).empty());
+    CHECK(w.mcp_status().status == Status::Attention);
+    w.start_mcp(host);
+    wait_for_probe(probe);
+    CHECK(w.poll_mcp(host).empty());
+    CHECK(w.mcp_status().status == Status::Attention);
+    host.python = host.workspace + "/missing-python";
+    w.start_mcp(host);
+    wait_for_probe(probe);
+    CHECK(w.poll_mcp(host).empty());
+    CHECK(w.mcp_status().status == Status::Attention);
+    w.back();
+    CHECK(w.mcp_status().detail.empty());
 }
 
 TEST_CASE("Both onboarding palettes meet AA contrast for normal text", "[onboarding]") {
@@ -415,8 +477,10 @@ TEST_CASE("ImGui Tab crosses the card, Enter activates once and Escape dismisses
 
 TEST_CASE("ImGui opens a recent project, registers IPC, copies JSON and finishes", "[onboarding]") {
     Frames f;
-    f.host.recent_projects = {"/boards/test.kicad_pcb"};
-    f.host.server_script = "/app/tools/hyperroute_mcp_server.py";
+    kr::GuiProcessRunner probe;
+    set_probe(f.host, probe);
+    const auto board = f.host.workspace + "/test.kicad_pcb";
+    f.host.recent_projects = {board};
     f.host.choose_project = [&](Entry entry, std::string_view recent) {
         CHECK(entry == Entry::Recent);
         auto result = std::string(recent);
@@ -431,7 +495,7 @@ TEST_CASE("ImGui opens a recent project, registers IPC, copies JSON and finishes
     f.tab_to("Start a design");
     f.key(ImGuiKey_Tab);
     f.key(ImGuiKey_Enter);
-    REQUIRE(f.w.project() == "/boards/test.kicad_pcb");
+    REQUIRE(f.w.project() == board);
     REQUIRE(f.w.visible());
     f.tab_to("Next");
     f.key(ImGuiKey_Enter);
@@ -439,8 +503,10 @@ TEST_CASE("ImGui opens a recent project, registers IPC, copies JSON and finishes
     f.tab_to("Register plugin");
     f.key(ImGuiKey_Enter);
     CHECK(f.w.checks().ipc.status == Status::Ready);
-    f.tab_to("Copy configuration");
+    f.tab_to("Verify and copy configuration");
     f.key(ImGuiKey_Enter);
+    wait_for_probe(probe);
+    f.frame();
     CHECK_FALSE(f.clipboard.empty());
     CHECK(f.clipboard == f.w.mcp_config_json(f.host));
     f.tab_to("Open workspace");

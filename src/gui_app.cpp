@@ -3021,7 +3021,8 @@ GuiOnboardingWizard::Check detail::ipc_check(bool install, const fs::path& resou
             if (item.is_regular_file() && item.path().filename() != "plugin.json")
                 fs::copy_file(item.path(), stage / item.path().filename());
         for (const auto* script : {"kicad_roundtrip.py", "kicad_noswig.py", "session_copper.py",
-                                   "connectivity_score.py", "connectivity_diff.py", "board_fact_verify.py"})
+                                   "connectivity_score.py", "connectivity_diff.py", "board_fact_verify.py",
+                                   "drc_physical_compare.py"})
             fs::copy_file(resources / "tools" / script, stage / script);
         fs::create_directory(stage / "bin");
         fs::copy_file(router, stage / "bin" / binary.filename());
@@ -3071,6 +3072,12 @@ void GuiApp::render_onboarding_wizard() {
     if (onboarding_wizard_.step() == GuiOnboardingWizard::Step::Agents) {
         fs::create_directories(workspace, ec);
         if (!ec) host.workspace = gui_path_text(workspace);
+        host.mcp_probe = &mcp_probe_;
+#ifdef _WIN32
+        host.python = gui_path_text(gui_resolve_command("python.exe"));
+#else
+        host.python = gui_path_text(gui_resolve_command("python3"));
+#endif
     }
     host.choose_project = [&](Entry entry, std::string_view recent) -> std::optional<std::string> {
         if (document_.dirty() || document_.preview()) throw std::runtime_error("Save or discard Local Board edits first.");
@@ -3113,6 +3120,8 @@ void GuiApp::render_onboarding_wizard() {
         onboarding_wizard_.probe_versions(host);
     }
     draw_onboarding_wizard(onboarding_wizard_, host, tokens_, fonts_.title, fonts_.bold);
+    if ((!onboarding_wizard_.visible() || onboarding_wizard_.step() != GuiOnboardingWizard::Step::Agents)
+            && mcp_probe_.is_running()) mcp_probe_.stop();
     if (!onboarding_wizard_.visible()) {
         if (kicad_probe_.is_running()) kicad_probe_.stop();
         if (ngspice_probe_.is_running()) ngspice_probe_.stop();

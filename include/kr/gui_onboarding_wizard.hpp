@@ -17,6 +17,8 @@ struct ImFont;
 
 namespace kr {
 
+class GuiProcessRunner;
+
 class GuiOnboardingWizard {
 public:
     static constexpr int kKiCadMajor = 10;
@@ -48,7 +50,8 @@ public:
         std::vector<std::string> recent_projects;
         std::string workspace;
         std::string server_script;  // Absolute path to the installed hyperroute_mcp_server.py
-        std::string python = "python";
+        std::string python;
+        GuiProcessRunner* mcp_probe = nullptr;
     };
 
     bool visible() const { return !completed_ && !dismissed_; }
@@ -79,12 +82,17 @@ public:
     bool load_state_json(std::string_view json, std::string& error);
     // A selected project or a dedicated local workspace scopes the server.
     std::string mcp_config_json(const Host&) const;
+    void start_mcp(const Host&);
+    std::string poll_mcp(const Host&);
+    const Check& mcp_status() const { return mcp_status_; }
 
 private:
     Step step_ = Step::Tools;
     bool completed_ = false, dismissed_ = false, probed_ = false;
     std::string project_, project_error_;
     Checks checks_;
+    Check mcp_status_;
+    std::string pending_config_;
 };
 
 #ifdef KR_HAS_IMGUI

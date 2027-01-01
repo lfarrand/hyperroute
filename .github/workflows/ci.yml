@@ -172,6 +172,7 @@ jobs:
           unset DISPLAY WAYLAND_DISPLAY
           (cd tests/fixtures && ../../build/tests/kr_gui_tests)
           build/hyperroute-gui --version
+          python3 tests/full_app_qa.py build
           pids=()
           for i in 0 1 2 3; do
             build/tests/kr_tests --order rand --rng-seed 1 --shard-index "$i" --shard-count 4 \

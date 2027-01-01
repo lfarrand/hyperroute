@@ -750,6 +750,16 @@ class WxUi:
         btn_row.Add(apply_btn, 0, wx.ALL, 6)
         btn_row.Add(discard_btn, 0, wx.ALL, 6)
         btn_row.Add(why_btn, 0, wx.ALL, 6)
+        if isinstance(controller, rp.RoutePreviewController):
+            def on_copilot(event):
+                import ai_copilot
+                ai_copilot.show_copilot(dialog, live=controller.live, patch=controller)
+                if controller.status == "applied":
+                    dialog.EndModal(wx.ID_OK)
+
+            copilot = wx.Button(dialog, getattr(wx, "ID_ANY", -1), "Review Auto-Fix")
+            copilot.Bind(wx.EVT_BUTTON, on_copilot)
+            btn_row.Add(copilot, 0, wx.ALL, 6)
         root.Add(btn_row, 0, wx.EXPAND | wx.ALL, 6)
 
         def on_apply(event):

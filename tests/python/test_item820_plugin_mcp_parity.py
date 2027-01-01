@@ -90,8 +90,10 @@ class CanvasTests(unittest.TestCase):
         c.zoom_finding(dict(x_mm=10, y_mm=5, layer="B.Cu"))
         self.assertEqual(self.live.pan_and_zoom.call_args.args[0]["layer"], "B.Cu")
         self.live.pan_and_zoom.return_value = {"supported": False}
+        c.zoom_finding(dict(x_mm=2, y_mm=3, layer="F.Cu"))
+        self.live.focus_connection.assert_called_with(["p1"], None)
         with self.assertRaisesRegex(ValueError, "viewport"):
-            c.zoom_finding(dict(x_mm=2, y_mm=3))
+            c.zoom_finding(dict(x_mm=2, y_mm=3, layer="B.Cu"))
 
     def test_unknown_ambiguous_outside_or_stale_never_focus(self):
         for bad in ({}, dict(ref="X1"), dict(pad="1"), dict(ref="R1", net="CLK"),
@@ -138,6 +140,45 @@ class CanvasTests(unittest.TestCase):
         self.assertNotIn("image_path", self.request)
         self.assertNotIn("CLK", self.request["geometry_context"])
 
+    def test_lasso_focus_uses_one_track_and_rejects_unknown_ids(self):
+        self.reply = '[{"item":0,"text":"Check the track"}]'
+        self.worker.infer_stream.side_effect = self.infer
+        self.ctrl.visual_lasso((4, 1, 5, 4, "F.Cu"), self.render)
+        anchor = self.render.call_args.args[0][0]["anchor"]
+        self.ctrl.zoom_finding(anchor)
+        self.assertEqual(self.live.focus_connection.call_args.args[0], ["t"])
+        for bad in [dict(object_uuid="other"), dict(object_uuid="t", net="GND")]:
+            with self.assertRaises(ValueError):
+                self.ctrl.zoom_finding(bad)
+
+    def test_copy_review_links_only_known_items_and_preserves_original(self):
+        import route_preview
+        with tempfile.TemporaryDirectory() as tmp:
+            original = Path(tmp) / "board.kicad_pcb"
+            original.write_text("original")
+            original.with_suffix(".kicad_dru").write_text("rules")
+            self.live.path = lambda: str(original)
+            self.live.kicad_binary = lambda name: name
+            self.live.save_copy = lambda path: Path(path).write_text("unsaved")
+
+            def check(board, report, **kwargs):
+                self.assertEqual(Path(board).read_text(), "unsaved")
+                self.assertEqual(Path(board).with_suffix(".kicad_dru").read_text(), "rules")
+                issue = dict(severity="error", type="clearance", description="Too close")
+                return dict(violations=[dict(issue, items=[dict(uuid="t")])], unconnected_items=[issue])
+
+            with mock.patch.object(route_preview, "_run_kicad_drc", check):
+                text, badge = self.ctrl.review_selection()
+            self.assertEqual(badge, ai.SOLVER)
+            self.assertIn("2 issues", text)
+            self.assertIn("[anchor:0]", text)
+            self.assertTrue(self.ctrl.jump("[anchor:0]", self.ctrl.focus))
+            self.assertEqual(self.live.focus_connection.call_args.args[0], ["t"])
+            self.assertEqual(original.read_text(), "original")
+            self.live.path = lambda: None
+            with self.assertRaises(ValueError):
+                self.ctrl.review_board()
+
     def test_lasso_clips_tracks_with_both_ends_outside(self):
         self.live.copper_records = lambda: [
             dict(layer="F.Cu", net="GND", start=[0, 2000000], end=[15000000, 2000000]),
@@ -146,6 +187,24 @@ class CanvasTests(unittest.TestCase):
         items = self.ctrl.canvas.crop((4, 1, 5, 4, "F.Cu"))["items"]
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["segment_mm"], [[4, 2], [5, 2]])
+
+    def test_offline_lasso_uses_the_live_selection_on_the_active_layer(self):
+        live = self.live
+        live.selected_graphics = lambda: []
+        live.board.get_selection.return_value = [object()]
+        live.board.get_active_layer.return_value = 0
+        ctrl = ai.PluginCopilotController(live, ai.NativeWorkerBridge(), render=self.render)
+        text, badge = ctrl.inspect_selection()
+        self.assertIn("Local geometry only", text)
+        self.assertIn("[anchor:0]", text)
+        self.assertEqual(badge, ai.UNKNOWN)
+        self.render.assert_called_once()
+        live.board.get_item_bounding_box.return_value = [None]
+        with self.assertRaisesRegex(ValueError, "bounds"):
+            ctrl.inspect_selection()
+        live.board.get_selection.return_value = []
+        with self.assertRaisesRegex(ValueError, "Select"):
+            ctrl.inspect_selection()
 
     def test_default_lasso_uses_kicad_selected_graphics(self):
         self.live.selected_graphics = mock.Mock(return_value=[
@@ -156,6 +215,7 @@ class CanvasTests(unittest.TestCase):
         self.ctrl.inspect_selection()
         self.assertEqual(json.loads(self.request["prompt"].splitlines()[2])["bounds_mm"], [0, 0, 5, 6])
         self.live.selected_graphics.return_value = []
+        self.live.board.get_selection.return_value = []
         with self.assertRaises(ValueError):
             self.ctrl.inspect_selection()
 
@@ -223,6 +283,15 @@ class CanvasTests(unittest.TestCase):
             self.assertEqual(missing[0]["ratings"]["voltage"]["status"], "unassessed")
             file = Path(tmp) / "P-23.pdf"
             file.write_bytes(pdf)
+            index = Path(tmp) / "bom.json"
+            payload = dict(entries=[row], index={"P-23": source}, board_sha256=SHA)
+            index.write_text(json.dumps(payload))
+            text, _ = self.ctrl.verify_index(index)
+            self.assertIn("[ref:U1]", text)
+            self.assertIn("exceeded", text)
+            index.write_text(json.dumps(dict(payload, board_sha256="b" * 64)))
+            with self.assertRaises(ValueError):
+                self.ctrl.verify_index(index)
             ratings = read()
             self.assertEqual([r["status"] for r in ratings.values()], ["pass", "exceeded", "pass"])
             self.assertEqual(ratings["thermal"]["bbox"], rating["bbox"])
@@ -295,7 +364,7 @@ class GhostTests(unittest.TestCase):
             self.assertEqual(c.apply_patch(token)[1], ai.SOLVER)
             self.assertEqual(self.host.state["width"], 2)
             self.host.editor.push_commit.assert_called_once_with({"width": 1}, "HyperRoute Auto-Fix")
-            self.assertEqual(self.host.drc.call_count, 3)
+            self.assertEqual(self.host.drc.call_count, 7)
             self.host.restore(self.host.editor.push_commit.call_args.args[0])
             with self.assertRaises(ValueError):
                 c.apply_patch(token)
@@ -325,12 +394,25 @@ class GhostTests(unittest.TestCase):
         self.diff.apply(self.diff.approve(user_approved=True))
         self.assertEqual(self.host.state, dict(width=2))
 
+    def test_preview_blocks_replacement_and_duplicate_before_approval(self):
+        for result in (["new"], ["old", "old"], None):
+            self.host.drc.side_effect = [["old"], result]
+            with self.assertRaises(ValueError):
+                self.diff.preview("board", self.edit)
+            with self.assertRaises(ValueError):
+                self.diff.approve(user_approved=True)
+        self.host.drc.side_effect = [["old", "old"], ["old"]]
+        card = self.diff.preview("board", self.edit)
+        self.assertEqual(card["drc"], dict(before=2, after=1, resolved=["old"], new=[]))
+        self.host.editor.begin_commit.assert_not_called()
+
     def test_no_commit_when_drc_unknown_new_replaced_duplicate_or_stale(self):
         for result in (None, True, [""], ["new"], ["old", "old"]):
             token = self.approved()
             self.host.drc.side_effect = [["old"], result]
             with self.assertRaises(ValueError):
                 self.diff.apply(token)
+            self.host.drc.side_effect = None
         token = self.approved()
         self.host.state["width"] = 3
         with self.assertRaisesRegex(ValueError, "Stale"):
@@ -356,7 +438,7 @@ class GhostTests(unittest.TestCase):
                         return failure == "wrong"
                     host.write.side_effect = fail
                 elif failure in ("verify", "regression"):
-                    host.drc.side_effect = [[], [], OSError("DRC") if failure == "verify" else ["new"]]
+                    host.drc.side_effect = [[], [], [], [], OSError("DRC") if failure == "verify" else ["new"]]
                 elif failure == "push":
                     host.editor.push_commit.side_effect = OSError("rejected")
                 else:
@@ -432,7 +514,7 @@ class OnboardingTests(unittest.TestCase):
 
     def test_no_remote_uris_or_unvalidated_client(self):
         with mock.patch.object(subprocess, "run") as run:
-            for path in ("https://invalid/project", "file:/tmp", "//server/share", r"\\host\share",
+            for path in ("relative", "https://invalid/project", "file:/tmp", "//server/share", r"\\host\share",
                          "tcp:123", "ssh:user@host", "file\nname", "${workspaceFolder}", "%TEMP%"):
                 with self.subTest(path=path), self.assertRaises(ValueError):
                     bridge.export_config("codex", path)

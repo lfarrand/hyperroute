@@ -210,7 +210,7 @@ private:
     bool show_systems_page_ = false;
     std::string systems_page_error_;
     GuiOnboardingWizard onboarding_wizard_;
-    GuiProcessRunner kicad_probe_, ngspice_probe_;
+    GuiProcessRunner kicad_probe_, ngspice_probe_, mcp_probe_;
     double probe_deadline_ = 0;
     bool probing_tools_ = false;
     GuiEnclosureStudio enclosure_studio_;

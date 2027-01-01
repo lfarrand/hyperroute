@@ -54,7 +54,7 @@ On first launch, **HyperRoute setup** has three steps. Select **Next** to advanc
 
 1. **Tools & Local AI** checks for KiCad 10 through `kicad-cli`, optional `ngspice`, local hardware and an installed model pack. **Run local self-test** needs an active pack. You can continue without one.
 2. **Your Project** offers **Open existing**, **Recent projects** and **Start a design**. The last option makes a working copy of the starter board. For EasyEDA, choose **Import project** and check `conversion_report.json` for missing parts or rules.
-3. **Agents & Editor Link** is optional. **Register plugin** sets up the KiCad IPC plugin. Enable the API in KiCad under **Preferences > Plugins**. **Copy configuration** copies the local, read-only MCP server configuration. Check the displayed workspace before you connect a client.
+3. **Agents & Editor Link** is optional. **Register plugin** sets up the KiCad IPC plugin. Enable the API in KiCad under **Preferences > Plugins**. Check the project folder. Select **Verify and copy configuration**. The wizard starts the local MCP server with Python 3.10 or later. It checks the compact tool list and calls a read-only tool. Only a successful check puts the JSON on the clipboard. Paste it into the local client. The wizard does not change the client files.
 
 Select **Finish** or **Open workspace**. **Skip** or `Esc` dismisses setup and the app remembers that choice. For one launch only, pass `--no-onboarding`. Reopen setup with **Setup Wizard...** in **All Options**.
 

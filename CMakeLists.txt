@@ -1402,9 +1402,10 @@ if(KR_BUILD_GUI)
        kicad_plugin/hyperroute_ipc/*.py kicad_plugin/hyperroute_ipc/*.png
        kicad_plugin/hyperroute_ipc/plugin.json kicad_plugin/hyperroute_ipc/requirements.txt)
   foreach(script IN ITEMS board_fact_verify cable_check compare_routes connectivity_diff connectivity_score
-      design_query_mcp fab_outline fab_output_check gerber_freshness hyperroute_mcp_server interface_diff
+      design_query_mcp drc_physical_compare fab_outline fab_output_check gerber_freshness hrjob_assembly_3d
+      hyperroute_mcp_server interface_diff
       kicad_noswig kicad_roundtrip multiboard_check netlist_check prompt_ai_translator prompt_schematic
-      prompt_spec prompt_studio_ui release_jobset release_manifest review_anchors review_record
+      prompt_spec prompt_studio_ui release_jobset release_manifest review_anchors review_record route_quality
       session_copper variant_fab_export verify_gerber_netlist visual_report)
     configure_file(tools/${script}.py setup/tools/${script}.py COPYONLY)
   endforeach()

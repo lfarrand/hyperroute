@@ -32,6 +32,8 @@ def local_path(value):
             raise ValueError("Expected a local filesystem path")
 
     check(os.fspath(value))
+    if not Path(value).is_absolute():
+        raise ValueError("Use an absolute path")
     path = Path(value).resolve(strict=True)
     check(str(path))
     return path
@@ -41,7 +43,7 @@ def _command(project):
     root = local_path(project)
     server = local_path(_SERVER)
     python = local_path(sys.executable)
-    if not root.is_dir() or not server.is_file() or not python.is_file():
+    if root == root.parent or not root.is_dir() or not server.is_file() or not python.is_file():
         raise ValueError("Missing local project, Python interpreter or MCP server")
     return [str(python), "-I", "-S", "-B", str(server), "--project", str(root),
             "--compact", "--read-only"]
@@ -142,3 +144,8 @@ def health_check(project, *, timeout=10):
         raise ValueError("Read-only MCP probe failed")
     return dict(transport="stdio", read_only=True, protocol=_VERSION, probe=_PROBE,
                 tools=sorted(catalog), discovery=budget)
+
+
+if __name__ == "__main__":
+    # Return only the count. The wizard must never copy a diagnostic.
+    print(health_check(sys.argv[1])["discovery"]["tokens"])

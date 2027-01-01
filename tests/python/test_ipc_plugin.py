@@ -2406,5 +2406,81 @@ class HeadlessCheck(unittest.TestCase):
                 self.assertEqual(err.getvalue(), "".join("FAIL: %s\n" % f for f in failures))
 
 
+@unittest.skipUnless(os.environ.get("KR_ITEM820_BOARD"), "Set KR_ITEM820_BOARD to a disposable pic_programmer copy")
+class LiveCopilot(unittest.TestCase):
+    def test_editor_review_and_copy_guard(self):
+        from pathlib import Path
+        import re
+        import shutil
+        import ai_copilot as ai
+        import route_preview as preview
+
+        live = hr_kicad.LiveBoard(hr_kicad.connect())
+        source = Path(os.environ["KR_ITEM820_BOARD"]).resolve(strict=True)
+        self.assertEqual(source, Path(live.path()).resolve(strict=True))
+        self.assertTrue(str(live.kicad.get_version()).startswith("10.0.9"))
+        saved = source.read_bytes()
+        ctrl = ai.PluginCopilotController(live, ai.NativeWorkerBridge())
+        previous = list(live.board.get_selection())
+        if previous:
+            self.addCleanup(live.board.add_to_selection, previous)
+        self.addCleanup(live.board.clear_selection)
+        part = next(p for p in live.footprints() if p["ref"] == "C1")
+        ctrl.zoom_finding(dict(ref="C1"))
+        self.assertEqual([item.id.value for item in live.board.get_selection()], [part["id"]])
+        notes, _ = ctrl.inspect_selection()
+        pad = next(p for p in live.board.get_pads() if p.id.value == part["pads"][0]["id"])
+        ctrl.zoom_finding(dict(x_mm=pad.position.x / 1e6, y_mm=pad.position.y / 1e6))
+        self.assertEqual([item.id.value for item in live.board.get_selection()], [pad.id.value])
+        self.assertIn("[anchor:0]", notes)
+        text, badge = ctrl.review_selection()
+        self.assertEqual(badge, ai.SOLVER)
+        self.assertIn("[anchor:0]", text)
+        self.assertTrue(ctrl.jump("[anchor:0]", ctrl.focus))
+        self.assertEqual([item.id.value for item in live.board.get_selection()],
+                         [ctrl._anchors["0"]["object_uuid"]])
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "check.kicad_pcb"
+            live.save_copy(str(board))
+            rt.copy_project_rules(str(source), str(board))
+            original = board.read_text(encoding="utf-8")
+
+            class Copy:
+                document = "board"
+                editor = live.board
+
+                def snapshot(self):
+                    return dict(pcb=original)
+
+                def simulate(self, state, edit):
+                    state["pcb"], count = re.subn(r"(\(segment\s+\(start [^)]+\)\s+\(end [^)]+\)\s+)"
+                                                  r"\(width [^)]+\)", lambda m: m[1] + edit["width"],
+                                                  state["pcb"], count=1)
+                    if not count:
+                        raise ValueError("The copy needs one track.")
+                    return state
+
+                def drc(self, state):
+                    board.write_text(state["pcb"], encoding="utf-8")
+                    report = preview._run_kicad_drc(str(board), str(board.with_suffix(".json")),
+                                                    kicad_cli=live.kicad_binary("kicad-cli"))
+                    return [rt.violation_signature(v) for v in report["violations"]]
+
+            diff = ai.GhostDiff(Copy())
+            card = diff.preview("board", {"width": "(width 0.800000)"})
+            self.assertEqual(card["drc"]["before"], card["drc"]["after"])
+            with self.assertRaisesRegex(ValueError, "New DRC"):
+                diff.preview("board", {"width": "(width 30)"})
+            with self.assertRaises(ValueError):
+                diff.approve(user_approved=True)
+            # An unrelated local document cannot establish a part rating.
+            shutil.copyfile(Path(ROOT) / "docs/AI_USER_GUIDE.pdf", Path(tmp) / "C1.pdf")
+            ratings = ctrl.check_bom([dict(ref="C1", mpn="C1", voltage=5)], tmp,
+                                     {"C1": {"sha256": "0" * 64}})
+            self.assertEqual(ratings[0]["ratings"]["voltage"]["status"], "unassessed")
+        self.assertEqual(live.fingerprint(), ctrl.board_sha256)
+        self.assertEqual(source.read_bytes(), saved)
+
+
 if __name__ == "__main__":
     unittest.main()

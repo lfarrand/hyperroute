@@ -326,6 +326,11 @@ The launcher needs `tools/prompt_studio_ui.py`. Set `HYPERROUTE_SOURCE` to the a
 
 *Figure 10. Native Copilot dialog with example data. The sandbox and evidence badges shown here do not demonstrate a working installed model.*
 
+- Select a footprint, or select graphics on one copper layer. Select **Visual Lasso**. Without a qualified worker, the dialog shows up to 16 geometry records. A host can supply an image crop and a local vision projector.
+- Select **Red-Team My Board** to check a private copy with KiCad DRC. Select a numbered link to locate the object. KiCad 10 can fit the selection. A location without an object needs a viewport command or one exact pad center. The dialog does not give a pass for a risk without measurements.
+- In a single route preview, select **Review Auto-Fix**. Select **Preview Auto-Fix** and check the DRC counts and the copper changes. A new DRC error or a broken connection blocks Apply. Select **Apply** only for the approved change. Use KiCad Undo to reverse the group.
+- Select **Verify BOM** and select a local JSON index. Supply `board_sha256`, `entries` and `index`. Each entry gives `ref`, `mpn` and the operating values in volts, amperes or degrees Celsius. Use `voltage`, `current` and `thermal` as the field names. Each part number in `index` gives the PDF `sha256`, the number of `pages` and a record for each limit. Each record gives `max`, a one-based `page` and a normalized `bbox` of four coordinates. Keep `<mpn>.pdf` beside the index. Check the cited page and box before you use the limit. A missing or changed PDF gives an unassessed result.
+
 The `ai_copilot.py` module includes Watch advisories, Ghost Diff previews and **Export Design Review Pack**. The default review folder is `HyperRoute/Reviews/` under your home directory. Each pack includes `SHA256SUMS`. The locality badge reports worker state. Evidence labels distinguish solver results, citations, estimates and unknowns.
 
 ---

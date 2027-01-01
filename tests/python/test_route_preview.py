@@ -1764,6 +1764,21 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
         self.assertIn("Route Preview: Route unrouted (demo)", buf.getvalue())
         self.assertIn("NET_A", buf.getvalue())
 
+    def test_copilot_receives_the_reviewed_route_and_closes_after_apply(self):
+        ctrl, live = self._make_sample_controller(with_new_drc=False)
+        wx = FakeWxPreview(lambda w: w.widgets["buttons"]["Review Auto-Fix"].handler(None))
+
+        def review(parent, **context):
+            self.assertIs(parent, wx.widgets["dialog"])
+            self.assertIs(context["live"], live)
+            self.assertIs(context["patch"], ctrl)
+            self.assertTrue(ctrl.apply()["applied"])
+
+        with mock.patch("ai_copilot.show_copilot", review):
+            self.assertEqual(hr_ui.WxUi(wx).preview(ctrl), "applied")
+        self.assertEqual(len(live.commits), 1)
+        self.assertIn(("end", FakeWxPreview.ID_OK), wx.log)
+
     def test_wx_ui_preview_selections_paint_apply_and_discard(self):
         # 1. Interactive inspection + clean Apply
         ctrl, live = self._make_sample_controller(with_new_drc=False)

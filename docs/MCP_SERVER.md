@@ -7,15 +7,21 @@ or newer. Use a dedicated project directory and a trusted PATH for local executa
 
 ## Connect a client
 
-Replace the two paths with absolute paths on the machine running the client. This
+In Step 3 of the setup wizard, select **Verify and copy configuration**.
+The local check uses standard input and output. It has a 10-second limit.
+It checks the server identity, the tool list and the response from `list_tool_groups`.
+The wizard copies the configuration only if the selected folder still agrees with the check.
+It does not open a port or edit the client files.
+
+For manual setup, replace the three paths with absolute paths on the client machine. This
 configuration gives the client eight tools and read-only access. Both flags are defaults.
 
 ```json
 {
   "mcpServers": {
     "hyperroute": {
-      "command": "python3",
-      "args": ["/opt/hyperroute/tools/hyperroute_mcp_server.py",
+      "command": "/usr/bin/python3",
+      "args": ["-I", "-S", "-B", "/opt/hyperroute/tools/hyperroute_mcp_server.py",
                "--project", "/work/controller", "--compact", "--read-only"]
     }
   }
@@ -128,12 +134,15 @@ including the JSON-RPC envelope and excluding transport framing.
 
 | Mode | Tools | Bytes | o200k_base tokens |
 | --- | ---: | ---: | ---: |
-| Compact | 8 | 7,973 | 1,900 |
-| Full | 22 | 14,861 | 3,468 |
+| Compact | 8 | 7,069 | 1,732 |
+| Full | 22 | 13,717 | 3,258 |
 
 Run `python3 -m pytest -s tests/python/test_hyperroute_mcp_server.py`. The test checks
-a strict limit of 3,000 tokens when `tiktoken` and its `o200k_base` encoding are installed.
+a strict limit of fewer than 2,000 compact tokens when `tiktoken` and its `o200k_base` encoding are installed.
 For offline use, cache the encoding before running the test. The server never loads it.
 The test always requires fewer than 9,500 bytes and an estimate below 2,800.
 It takes the larger of the byte count divided by three rounded up, and the count of word
-runs plus individual punctuation characters. The compact estimate is 2,742.
+runs plus individual punctuation characters. This estimate is 2,573.
+The wizard uses the larger of the word count and one quarter of the byte count, rounded up.
+It rejects 2,000 or more estimated tokens. The current estimate is 1,768.
+The exact count above uses the cached encoder.

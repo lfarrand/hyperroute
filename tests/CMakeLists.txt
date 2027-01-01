@@ -693,6 +693,11 @@ if(KR_BUILD_GUI)
 endif()
 
 find_program(KR_NODE_EXECUTABLE node)
+if(KR_BUILD_GUI AND Python3_Interpreter_FOUND AND KR_NODE_EXECUTABLE AND NOT CMAKE_CONFIGURATION_TYPES)
+  add_test(NAME full_app_qa COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/full_app_qa.py"
+           "${CMAKE_BINARY_DIR}")
+  set_tests_properties(full_app_qa PROPERTIES RUN_SERIAL TRUE)
+endif()
 if(KR_NODE_EXECUTABLE)
   add_test(NAME live_replay_controls COMMAND "${KR_NODE_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/live_replay.mjs")

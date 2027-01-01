@@ -1507,6 +1507,7 @@ TEST_CASE_METHOD(Workspace, "First run and setup show only plain controls until 
     visible_labels(draw);
     labels = visible_labels(draw);
     CHECK(labels.find("Pack planner") != labels.npos);
+    CHECK(labels.find("Item 634") == labels.npos);
     CHECK(labels.find("Idle offload") != labels.npos);
     ImGui::ActivateItemByID(setup->GetID("Run model probes"));
     visible_labels(draw);

@@ -3,6 +3,7 @@
 #include "kr/gui_onboarding_wizard.hpp"
 
 #include "strict_json.hpp"
+#include "gui_runner.hpp"
 
 #include <algorithm>
 #include <exception>
@@ -94,6 +95,8 @@ void GuiOnboardingWizard::next() {
 }
 
 void GuiOnboardingWizard::back() {
+    pending_config_.clear();
+    mcp_status_ = {};
     if (visible()) step_ = step_ == Step::Agents ? Step::Project : Step::Tools;
 }
 
@@ -110,6 +113,8 @@ void GuiOnboardingWizard::reopen_from_help() {
     completed_ = dismissed_ = probed_ = false;
     project_error_.clear();
     checks_ = {};
+    pending_config_.clear();
+    mcp_status_ = {};
 }
 
 void GuiOnboardingWizard::probe_versions(const Host& host) {
@@ -239,8 +244,12 @@ std::string GuiOnboardingWizard::mcp_config_json(const Host& host) const {
     const auto root = project_.empty() ? host.workspace : project_.substr(0, separator(project_));
     if (!local_path(root) || !local_path(host.server_script) ||
         host.server_script.substr(separator(host.server_script) + 1) != "hyperroute_mcp_server.py" ||
-        !valid_text(host.python) ||
-        (host.python.find_first_of("/\\") != std::string::npos && !local_path(host.python))) return {};
+        !local_path(host.python)) return {};
+    for (const auto* path : {&host.python, &host.server_script, &root}) {
+        const auto tail = path->substr(path->front() == '/' ? 1 : 3);
+        if (tail.find_first_of(":%$") != tail.npos || tail.find("//") != tail.npos ||
+            tail.find("\\\\") != tail.npos) return {};
+    }
     // The compact, read-only catalogue is the server default. Scope it to the
     // selected project directory and pass separate argv entries, never a shell.
     // Never offer a drive or filesystem root as the agent workspace.
@@ -255,7 +264,42 @@ std::string GuiOnboardingWizard::mcp_config_json(const Host& host) const {
         start = end + 1;
     }
     return "{\"mcpServers\":{\"hyperroute\":{\"command\":" + quote(host.python) +
-           ",\"args\":[" + quote(host.server_script) + ",\"--project\"," + quote(root) + "]}}}";
+           ",\"args\":[\"-I\",\"-S\",\"-B\"," + quote(host.server_script) + ",\"--project\"," +
+           quote(root) + ",\"--compact\",\"--read-only\"]}}}";
+}
+
+void GuiOnboardingWizard::start_mcp(const Host& host) {
+    const auto config = mcp_config_json(host);
+    if (!visible() || step_ != Step::Agents || config.empty() || !host.mcp_probe ||
+        host.mcp_probe->is_running()) return;
+    const auto root = project_.empty() ? host.workspace : project_.substr(0, separator(project_));
+    const auto bridge = gui_path(host.server_script).parent_path().parent_path() /
+                        "kicad_plugin/hyperroute_ipc/mcp_onboarding_bridge.py";
+    pending_config_.clear();
+    if (!host.mcp_probe->start(host.python, {"-I", "-S", "-B", gui_path_text(bridge), root})) {
+        mcp_status_ = {Status::Attention, "Cannot start the local MCP check."};
+        return;
+    }
+    pending_config_ = config;
+    mcp_status_ = {Status::Neutral, "Check in progress..."};
+}
+
+std::string GuiOnboardingWizard::poll_mcp(const Host& host) {
+    if (pending_config_.empty() || !host.mcp_probe || host.mcp_probe->is_running()) return {};
+    const auto config = std::exchange(pending_config_, {});
+    const auto result = host.mcp_probe->snapshot();
+    detail::JsonValue tokens;
+    std::string error;
+    if (!visible() || step_ != Step::Agents || config != mcp_config_json(host) ||
+        result.status != GuiRunStatus::Finished || result.exit_code || result.lines.size() != 1 ||
+        !detail::StrictJsonParser(result.lines.front()).parse(tokens, error) ||
+        !tokens.is_int || tokens.int_val <= 0 || tokens.int_val >= 2000) {
+        mcp_status_ = {Status::Attention, "MCP check failed. Check Python and the project folder."};
+        return {};
+    }
+    mcp_status_ = {Status::Ready, "Verified local stdio. Discovery uses " +
+                   std::to_string(tokens.int_val) + " estimated tokens."};
+    return config;
 }
 
 #ifdef KR_HAS_IMGUI
@@ -375,8 +419,13 @@ void agents_page(Wizard& w, const Wizard::Host& host, const GuiThemeTokens& t, I
     const auto config = w.mcp_config_json(host);
     if (!config.empty()) {
         if (w.project().empty()) note("Read-only workspace: " + host.workspace, t.text_secondary);
-        note(config, t.text_code);
-        if (ImGui::Button("Copy configuration")) ImGui::SetClipboardText(config.c_str());
+        ImGui::BeginDisabled(!host.mcp_probe || host.mcp_probe->is_running());
+        if (ImGui::Button("Verify and copy configuration")) w.start_mcp(host);
+        ImGui::EndDisabled();
+        if (const auto verified = w.poll_mcp(host); !verified.empty())
+            ImGui::SetClipboardText(verified.c_str());
+        if (!w.mcp_status().detail.empty())
+            note(w.mcp_status().detail, w.mcp_status().status == Status::Attention ? t.status_warn_fg : t.text_secondary);
     } else {
         note(w.project().empty() ? "Go back and select a project to generate the configuration."
                                  : "Check the local server path and choose a dedicated project folder.", t.text_secondary);
