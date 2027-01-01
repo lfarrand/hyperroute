@@ -141,6 +141,31 @@ RouteResult run_with_budget(const Board& b, const RouterOptions& raw, long long 
 
 }  // namespace
 
+TEST_CASE("Negotiation, endgame and repair keep signal tracks off power layers", "[power_guard]") {
+    for (int layers : {4, 6}) {
+        auto b = crowded_board(1);
+        for (int l = 1; l < layers - 1; ++l)
+            b.layers.insert(b.layers.begin() + l, {krtest::layer_name(l, layers), l <= 2});
+        auto o = base_opts();
+        o.max_iterations = 1;
+        o.parallel_endgame = true;
+        o.threads = 1;
+        const auto first = route_board(b, o);
+        check_sound(b, first);
+        CHECK(find_phase(first, "negotiate 1").batches > 0);
+        CHECK(find_phase(first, "endgame").expansions > 0);
+        CHECK(find_phase(first, "repair").expansions > 0);
+        for (const auto& net : first.nets) {
+            for (const auto& w : net.wires) CHECK_FALSE(b.layers.at(w.layer).power);
+            for (const auto& a : net.arcs) CHECK_FALSE(b.layers.at(a.layer).power);
+        }
+        o.threads = 4;
+        const auto other = route_board(b, o);
+        check_sound(b, other);
+        check_identical(b, first, other);
+    }
+}
+
 TEST_CASE("parallel repair: byte-identical sessions, work and self-check across thread counts and shuffle",
           "[router][parallel_repair]") {
     bool saw_repair_work = false;

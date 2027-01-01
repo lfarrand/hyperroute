@@ -5,7 +5,10 @@
 #include "kr/bus_router.hpp"
 #include "kr/native_board_model.hpp"
 #include "kr/power_layer_route_guard.hpp"
+#include "kr/routing_plan.hpp"
 #include "route_checks.hpp"
+
+#include <algorithm>
 
 namespace {
 using namespace kr;
@@ -42,7 +45,7 @@ TEST_CASE("Guarded native detours preserve connectivity and allow plated crossin
             REQUIRE(guard.allowed(n) == (six ? 57 : 9));
             for (bool wide : {false, true}) {
                 CAPTURE(six, via, wide);
-                auto opt = guard.filtered(model.options());
+                auto opt = model.options();
                 opt.wide_batch = wide;
                 opt.threads = 1;
                 opt.conflict_repair = opt.parallel_endgame = opt.escape_planner = true;
@@ -53,7 +56,14 @@ TEST_CASE("Guarded native detours preserve connectivity and allow plated crossin
                 CHECK(r.nets.at(n).vias.size() == (via ? 1 : 0));
                 const auto bytes = write_routed_kicad_pcb(b, r, model.pcb, true);
                 opt.threads = 4;
-                CHECK(write_routed_kicad_pcb(b, route_board(b, opt), model.pcb, true) == bytes);
+                const auto parallel = route_board(b, opt);
+                CHECK(write_routed_kicad_pcb(b, parallel, model.pcb, true) == bytes);
+                CHECK(parallel.notes == r.notes);
+                CHECK(parallel.expansions == r.expansions);
+                for (const auto* layer : {"In1.Cu", "In2.Cu"}) {
+                    const std::string note = std::string("power layer: skip ") + layer + " for 1 net(s)";
+                    CHECK(std::count(r.notes.begin(), r.notes.end(), note) == 1);
+                }
                 const auto output = read_kicad_pcb(bytes);
                 CHECK(guard.audit_export(AutomaticStage::WideBatch, output).empty());
                 CHECK(guard.audit(wide ? AutomaticStage::WideBatch : AutomaticStage::Negotiation, r, output).empty());
@@ -90,7 +100,7 @@ TEST_CASE("Four concurrent fine-pitch escapes export the same bytes as one worke
         }
         const auto model = make_native_board_for_routing(read_kicad_input(text + ")", "escape.kicad_pcb"));
         const PowerLayerRouteGuard guard(model.board, model.pcb);
-        auto opt = guard.filtered(model.options());
+        auto opt = model.options();
         opt.max_iterations = 1;
         opt.escape_planner = opt.parallel_endgame = opt.conflict_repair = opt.wide_batch = true;
         std::string reference;
@@ -100,6 +110,11 @@ TEST_CASE("Four concurrent fine-pitch escapes export the same bytes as one worke
             const auto result = route_board(model.board, opt);
             REQUIRE(result.connections_routed == 4);
             CHECK(result.workers == threads);
+            CHECK(std::any_of(result.notes.begin(), result.notes.end(), [](const std::string& note) {
+                return note.starts_with("escape planner: 4 of 4");
+            }));
+            for (int k = 4; k < 8; ++k)
+                CHECK(krtest::copper_connected(model.board, result, model.board.net_index("D" + std::to_string(k))));
             CHECK(verify_routes(model.board, result, opt).empty());
             const auto bytes = write_routed_kicad_pcb(model.board, result, model.pcb, true);
             const auto output = read_kicad_pcb(bytes);
@@ -108,6 +123,61 @@ TEST_CASE("Four concurrent fine-pitch escapes export the same bytes as one worke
             if (threads == 1) reference = bytes;
             else CHECK(bytes == reference);
         }
+    }
+}
+
+TEST_CASE("Only the plane owner or an exact plan grant can use the short path", "[power_guard]") {
+    for (bool six : {false, true}) {
+        auto model = make_native_board_for_routing(read_kicad_input(fixture(six, false), "power.kicad_pcb"));
+        auto& b = model.board;
+        const int n = b.net_index("DATA");
+        const auto check = [&](const RouteResult& r, const RouterOptions& opt, int layer) {
+            REQUIRE(r.connections_routed == 1);
+            CHECK(verify_routes(b, r, opt).empty());
+            CHECK(krtest::copper_connected(b, r, n, true));
+            REQUIRE_FALSE(r.nets.at(n).wires.empty());
+            for (const auto& w : r.nets.at(n).wires) {
+                if (layer < 0) CHECK_FALSE(b.layers.at(w.layer).power);
+                else CHECK(w.layer == layer);
+            }
+        };
+        auto opt = model.options();
+        opt.threads = 1;
+        b.fixed_wires.push_back({n, 1, 250, {{5000, -10000}, {25000, -10000}}});
+        opt.incremental = 1;
+        opt.reroute_nets = {"DATA"};
+        check(route_board(b, opt), opt, -1);
+        b.fixed_wires.clear();
+        opt.reroute_nets.clear();
+
+        const auto parsed = parse_routing_plan_json(R"({"schema_version":1,
+            "power_layer_allowlist":["DATA:In2.Cu"],"stages":[{"stage":"route"},{"stage":"verify"}]})");
+        REQUIRE(parsed.ok);
+        CHECK(parse_routing_plan_json(serialize_routing_plan_json(parsed.plan)).plan == parsed.plan);
+        RoutingPlanRunnerOptions runner;
+        runner.base_options = opt;
+        std::string reference;
+        for (int threads : {1, 4}) {
+            runner.threads_override = threads;
+            const auto report = RoutingPlanRunner(runner).run(b, parsed.plan);
+            REQUIRE(report.ok);
+            auto permit = opt;
+            permit.power_layer_allowlist = {"DATA:In2.Cu"};
+            check(report.result, permit, 2);
+            CHECK_FALSE(verify_routes(b, report.result, opt).empty());
+            const auto bytes = write_routed_kicad_pcb(b, report.result, model.pcb, true);
+            if (threads == 1) reference = bytes;
+            else CHECK(reference == bytes);
+        }
+        b.nets.at(n).name = "GND_SENSE";
+        opt.power_layer_allowlist = {"gnd_sense:In1.Cu", "GND*:In2.Cu"};
+        check(route_board(b, opt), opt, -1);
+        b.nets.at(n).name = "GND";
+        b.planes.push_back({n, 1, {{1000,-1000}, {29000,-1000}, {29000,-19000}, {1000,-19000}}, {}});
+        opt.power_layer_allowlist.clear();
+        check(route_board(b, opt), opt, 1);
+        opt.net_layer_restrictions.push_back({NetLayerRestriction::Target::Net, "GND", {"B.Cu"}});
+        check(route_board(b, opt), opt, 3 + 2 * static_cast<int>(six));
     }
 }
 
