@@ -1443,7 +1443,8 @@ TEST_CASE_METHOD(Workspace, "Route from the local board canvas and undo once", "
     frame();
     click(60, 110);
     tap("##SidebarScroll", "##BoardFile");
-    io.AddInputCharactersUTF8("interactive-866.kicad_pcb");
+    const bool planes = GENERATE(false, true);
+    io.AddInputCharactersUTF8(planes ? "interactive-878.kicad_pcb" : "interactive-866.kicad_pcb");
     frame();
     tap("##SidebarScroll", "Open");
     const auto& view = app.pcb();
@@ -1463,6 +1464,10 @@ TEST_CASE_METHOD(Workspace, "Route from the local board canvas and undo once", "
     route_click({18000, 5000});
     REQUIRE(view.board().segments.size() == (shape == 0 ? 1 : shape == 1 ? 0 : 2));
     REQUIRE(view.board().arcs.size() == (shape == 1 ? 1 : 0));
+    if (planes) {
+        REQUIRE(view.board().zones.size() == 1);
+        CHECK(view.board().zones[0].filled_polygons.size() == 2);
+    }
     const auto edited = view.board().raw_text;
     tap("##SidebarScroll", "Undo");
     CHECK(view.board().raw_text == original);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/zone_refiller.hpp"
+#include "zone_sweep.hpp"
 
 #include <algorithm>
 #include <array>
@@ -175,17 +176,8 @@ Ring land(const Pad& p, Nm clearance) {
 // Vertical decomposition of a Boolean expression over sets of simple rings.
 // Inside a slab the order of the edges is fixed. Use rational midpoint heights
 // for ordering and snap only output vertices and intersection x cuts to nm.
-enum Group { Edge, Outline, Block, Gap, Bridge, Core, Probe, Offset, Count };
-
-struct Bounds {
-    Point lo, hi;
-
-    bool meets(const Bounds& other, Nm margin = 0) const {
-        return lo.x <= other.hi.x + margin && lo.y <= other.hi.y + margin &&
-               hi.x + margin >= other.lo.x && hi.y + margin >= other.lo.y;
-    }
-};
-
+}  // namespace
+namespace sweep {
 Bounds bounds(const Ring& ring) {
     if (ring.empty()) throw std::invalid_argument("Empty copper ring.");
     Bounds box{ring.front(), ring.front()};
@@ -198,19 +190,16 @@ Bounds bounds(const Ring& ring) {
     return box;
 }
 
-struct Mask {
-    Group group;
-    Ring ring;
-    Bounds box = bounds(ring);
-};
-
-using Masks = std::vector<Mask>;
+}  // namespace sweep
+namespace {
+using namespace sweep;
 
 struct Line {
     Point a, b;
     std::size_t mask;
     Group group;
     int winding;
+    std::size_t vertex;
     std::size_t last = 0;
 
     Wide height(Nm twice_x) const {
@@ -220,14 +209,17 @@ struct Line {
     Nm y(Nm x) const { return nearest(height(2 * x), 2 * (b.x - a.x)); }
 };
 
-template <class Inside> Tiles slice(const Masks& masks, Inside inside) {
+template <class Predicate, class Emit>
+void sweep_masks(const Masks& masks, Predicate inside, Emit emit) {
     std::vector<Line> lines;
     std::vector<Nm> cuts;
     for (std::size_t i = 0; i < masks.size(); ++i) {
         const auto& ring = masks[i].ring;
         Point a = masks[i].group == Offset ? ring.front() : ring.back();
+        std::size_t vertex = 0;
         for (Point b : ring) {
-            if (a.x != b.x) lines.push_back({std::min(a, b), std::max(a, b), i, masks[i].group, a.x < b.x ? 1 : -1});
+            if (a.x != b.x) lines.push_back({std::min(a, b), std::max(a, b), i, masks[i].group, a.x < b.x ? 1 : -1, vertex});
+            ++vertex;
             cuts.push_back(b.x);
             a = b;
         }
@@ -264,6 +256,8 @@ template <class Inside> Tiles slice(const Masks& masks, Inside inside) {
     auto next = lines.begin();
     for (std::size_t k = 1; k < cuts.size(); ++k) {
         const Nm x = cuts[k - 1], end = cuts[k];
+        // A local set of offset edges can be open outside the tile.
+        depth.fill(0);
         std::erase_if(active, [x](auto l) { return l->b.x <= x; });
         while (next != lines.end() && next->a.x == x) active.push_back(&*next++);
         auto less = [mid = x + end](auto a, auto b) {
@@ -307,16 +301,49 @@ template <class Inside> Tiles slice(const Masks& masks, Inside inside) {
             }
         }
     }
+    for (const auto& s : slabs) emit(s.x, s.end, *s.top, *s.bottom);
+}
+
+void emit_tile(Tiles& result, Nm x, Nm end, const Line& top, const Line& bottom) {
+    const Nm a = top.y(x), b = top.y(end);
+    const Nm c = std::max(b, bottom.y(end)), d = std::max(a, bottom.y(x));
+    if (c > b || d > a) result.push_back({{x, a}, {end, b}, {end, c}, {x, d}});
+}
+
+template <class Predicate> Tiles slice(const Masks& masks, Predicate inside) {
     Tiles result;
-    result.reserve(slabs.size());
-    for (auto [x, end, top, bottom] : slabs) {
-        const Nm a = top->y(x), b = top->y(end);
-        const Nm c = std::max(b, bottom->y(end)), d = std::max(a, bottom->y(x));
-        if (c > b || d > a) result.push_back({{x, a}, {end, b}, {end, c}, {x, d}});
-    }
+    sweep_masks(masks, inside, [&](Nm x, Nm end, const Line& top, const Line& bottom) {
+        emit_tile(result, x, end, top, bottom);
+    });
+    return result;
+}
+}  // namespace
+
+namespace sweep {
+std::vector<Span> spans(const Masks& masks, Inside inside, Nm left, Nm right) {
+    std::vector<Span> result;
+    sweep_masks(masks, inside, [&](Nm x, Nm end, const Line& top, const Line& bottom) {
+        if (x < right && end > left)
+            result.push_back({std::max(x, left), std::min(end, right),
+                              {top.mask, top.vertex}, {bottom.mask, bottom.vertex}});
+    });
     return result;
 }
 
+Tiles finish(const Masks& masks, const std::vector<Span>& spans) {
+    auto line = [&](Side side) {
+        const auto& ring = masks[side.mask].ring;
+        const Point a = ring[side.vertex ? side.vertex - 1 : ring.size() - 1], b = ring[side.vertex];
+        return Line{std::min(a, b), std::max(a, b), side.mask, Edge, 0, side.vertex};
+    };
+    Tiles result;
+    result.reserve(spans.size());
+    for (const auto& s : spans) emit_tile(result, s.x, s.end, line(s.top), line(s.bottom));
+    return result;
+}
+}  // namespace sweep
+
+namespace {
 void border(Masks& masks, const Ring& ring, Nm radius) {
     if (!radius) return;
     Point a = ring.back();
@@ -519,13 +546,15 @@ void grow(Masks& masks, const Tiles& core, Nm radius) {
     }
 }
 
-Tiles opened(const Board& b, const Zone& z, const Masks& raw) {
+Tiles opened(const Board& b, const Zone& z, const Masks& raw, ZoneCache* cache) {
     const Nm r = z.min_thickness_nm - 1;
     auto bulk = [](const auto& d) { return available(d) && !d[Gap]; };
-    if (r <= 0) return slice(raw, bulk);
+    if (r <= 0) return cache ? cache->slice(cache->bulk, raw, bulk) : slice(raw, bulk);
     Masks m = raw;
-    grow(m, slice(eroded(b, z), bulk), r);
-    return slice(m, [&](auto& d) { return bulk(d) && d[Offset] > 0; });
+    const auto reduced = eroded(b, z);
+    grow(m, cache ? cache->slice(cache->erosion, reduced, bulk, 2) : slice(reduced, bulk), r);
+    auto opened_bulk = [](const auto& d) { return available(d) && !d[Gap] && d[Offset] > 0; };
+    return cache ? cache->slice(cache->bulk, m, opened_bulk) : slice(m, opened_bulk);
 }
 
 // Ray exit parameter of a convex pad, in coordinate steps (one step on
@@ -555,7 +584,8 @@ std::vector<Spoke> lanes(const Masks& raw, const Tiles& copper, const Pad& p, co
         return p.diagonal ? nearest(Wide(w) * 353553391, 1000000000) : (w + 1) / 2;
     };
     const Nm half = half_width(width), minimum = std::max<Nm>(1, half_width(z.min_thickness_nm));
-    const Point d{1, p.diagonal ? 1 : 0};
+    Point d{1, p.diagonal ? 1 : 0};
+    if (p.quarter_turn) d = {-d.y, d.x};
     const std::array<Point, 4> axes{d, Point{-d.x, -d.y}, Point{-d.y, d.x}, Point{d.y, -d.x}};
     std::vector<Spoke> result;
     for (int i = 0; i < p.spokes; ++i) {
@@ -621,9 +651,9 @@ std::vector<Island> components(Tiles tiles) {
     return islands;
 }
 
-Fill fill_zone(const Board& b, const Zone& z) {
+Fill fill_zone(const Board& b, const Zone& z, ZoneCache* cache = nullptr) {
     const Masks raw = boundaries(b, z, 0);
-    Tiles copper = opened(b, z, raw);
+    Tiles copper = opened(b, z, raw, cache);
     Fill result{z.id, {}, {}};
     Masks combined;
     Tiles anchors;
@@ -676,7 +706,8 @@ Fill fill_zone(const Board& b, const Zone& z) {
                             [&](const auto& lane) { return mask.box.meets(lane.box); }))
                 combined.push_back(mask);
         }
-        auto added = slice(combined, [](const auto& d) { return d[Bridge] && available(d); });
+        auto bridge = [](const auto& d) { return d[Bridge] && available(d); };
+        auto added = cache ? cache->slice(cache->bridges, combined, bridge) : slice(combined, bridge);
         // Most bulk tiles lie outside every spoke. Keep their exact coordinates.
         Masks local;
         for (auto& t : added) local.push_back({Bridge, std::move(t)});
@@ -688,7 +719,8 @@ Fill fill_zone(const Board& b, const Zone& z) {
         });
         for (auto it = split; it != copper.end(); ++it) local.push_back({Core, std::move(*it)});
         copper.erase(split, copper.end());
-        for (auto& t : slice(local, [](const auto& d) { return d[Core] || d[Bridge]; }))
+        auto both = [](const auto& d) { return d[Core] || d[Bridge]; };
+        for (auto& t : cache ? cache->slice(cache->union_fill, local, both) : slice(local, both))
             copper.push_back(std::move(t));
         std::sort(copper.begin(), copper.end());
     }
@@ -768,6 +800,12 @@ void validate(const Board& b) {
     }
 }
 } // namespace
+
+void sweep::validate_board(const Board& board) { validate(board); }
+
+Fill sweep::heal(const Board& board, const Zone& zone, ZoneCache& cache) {
+    return fill_zone(board, zone, &cache);
+}
 
 std::vector<Fill> refill_zones(const Board& board, unsigned threads) {
     validate(board);
@@ -968,14 +1006,17 @@ Board trial_board(const KiCadPcb& pcb, const KiCadDesignRules& rules, int min_sp
     }
     auto segment = [&](const KiCadSegment& s) {
         if (layers.contains(s.layer))
-            b.strokes.push_back({s.net_name, s.layer, native(s.start_um), native(s.end_um), nm(s.width_um),
-                                 clearance(s.net_name)});
+            add_trial_track(b, s, clearance(s.net_name));
     };
     for (const auto& s : pcb.segments) segment(s);
     for (const auto& a : pcb.arcs)
         for (const auto& s : a.chords(true)) segment(s);
     for (const auto& v : pcb.vias) add_via(b, v, clearance(v.net_name), hole);
     return b;
+}
+
+void add_trial_track(Board& trial, const KiCadSegment& s, Nm clearance) {
+    trial.strokes.push_back({s.net_name, s.layer, native(s.start_um), native(s.end_um), nm(s.width_um), clearance});
 }
 
 void apply_fills(KiCadPcb& pcb, const Board& trial, const std::vector<Fill>& fills) {

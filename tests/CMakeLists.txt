@@ -406,6 +406,7 @@ add_executable(kr_tests
   test_phase_cs_routing_p1.cpp
   test_phase_cs_zone_refiller.cpp
   test_zone_refiller.cpp
+  test_incremental_copper_healer.cpp
   test_phase_ct_p0.cpp
   test_phase_cv_cx_ext_spice_sandbox.cpp
   test_phase_cv_p1_hdi_wca_padstack.cpp

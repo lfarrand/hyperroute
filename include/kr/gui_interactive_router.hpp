@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "kr/gui_document.hpp"
+#include "kr/incremental_copper_healer.hpp"
 #include "kr/layer_impedance_preview.hpp"
 #include "kr/native_board_model.hpp"
 #include "kr/pns_shove.hpp"
@@ -29,6 +30,7 @@ struct CanvasRoute {
     bool gloss = true;
     bool arc = false;
     std::vector<Vec2> corners;
+    std::vector<zone::InstanceRule> copper_rules{};
 };
 
 class GuiInteractiveRouter {
@@ -37,6 +39,7 @@ public:
     const RouteAnchor& start() const { return start_; }
     impedance::Reading dimensions(const std::string& layer) const;
     const KiCadEditSet& preview(const std::string& layer, Vec2 end, const CanvasRoute& request);
+    const zone::IncrementalCopperHealer* copper() const { return draft_ ? copper_.get() : nullptr; }
     void commit(GuiDocument& document);
 
 private:
@@ -49,6 +52,10 @@ private:
     std::string mate_;
     int threads_;
     std::optional<KiCadEditSet> draft_;
+    zone::Board copper_sample(const KiCadEditSet& edits) const;
+    std::unique_ptr<zone::IncrementalCopperHealer> copper_;
+    zone::Board fixed_copper_;
+    zone::Nm track_clearance_ = 0;
 };
 
 // Draw the root first. Start each child near the end of its parent.

@@ -9902,6 +9902,36 @@ It checks clearance, pad connectivity and open ends before it sends one
 command to `GuiDocument`. Undo and Redo restore the complete file bytes.
 A net with pads that remain disconnected cannot pass this check.
 
+**Live copper fill (item 878).** `include/kr/incremental_copper_healer.hpp`
+and `src/incremental_copper_healer.cpp` accept a complete board snapshot.
+`src/zone_sweep.hpp` shares the sweep with `src/zone_refiller.cpp`.
+Each vertical tile is 4 mm wide and spans the height of the plane.
+The sweep compares the ordered masks for each tile. The masks include
+the actual clearance, thermal gap, spoke and minimum width offsets.
+A 1 nm margin includes intersections that round to a tile edge.
+The erosion pass uses twice the coordinate scale.
+
+Workers share only the input and completed tiles. A changed layer uses
+the cache for each zone and each Boolean operation. The join follows
+increasing tile index. It maps both sides of a span to the original
+edges before it rounds the endpoints. No extra vertex remains at a seam.
+The engine checks all connections on the affected plane again. A cut
+can isolate copper far from the edit. A failed update keeps the last
+complete snapshot. The file writer cancels common edges and joins holes
+with return paths. KiCad gets one polygon for each connected island.
+
+The canvas keeps pads, drills and vias in a fixed snapshot during a track
+gesture. Only the shove trial omits the old pour outlines. Loop protection
+still uses the plane nets. The controller checks the saved polygons and
+the route before it accepts one document command. The trial uses the
+largest project clearance floor when it cannot resolve a rule condition.
+The batch router and its session writer do not use the tile cache.
+
+`tests/test_incremental_copper_healer.cpp` compares each update with a
+full native refill. The optional `[heal878_latency]` test measures the
+update only. `tests/fixtures/interactive-878.kicad_pcb` supplies the two
+layers for the canvas, file, Undo, Redo and KiCad DRC tests.
+
 `include/kr/loop_removal.hpp` and `src/loop_removal.cpp` find the old path
 between the two new ends on the same net and layer. Each old track or
 arc is one edge. Internal nodes must have degree two. A second path,

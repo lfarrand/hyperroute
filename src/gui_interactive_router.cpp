@@ -7,6 +7,7 @@
 #include "kr/interactive_gloss.hpp"
 #include "kr/loop_removal.hpp"
 #include "kr/topological_sketch_router.hpp"
+#include "kr/zone_fill_check.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -39,6 +40,22 @@ void protect_planes(Board& b) {
         area.layer = plane.layer;
         area.shape = Shape::polygon(plane.outline, plane.windows);
     }
+}
+
+KiCadDesignRules copper_limits(const KiCadDesignRules& rules, const Board& routing, const RouterOptions& options) {
+    // The trial engine cannot evaluate rule conditions. Use the largest
+    // applicable lower bound even when the rule has a narrower scope.
+    auto limits = rules;
+    auto& floor = limits.board_rules.min_clearance_um;
+    auto raise = [&](double um) { floor = std::max(floor.value_or(0), um); };
+    raise(routing.default_clearance);
+    for (const auto& n : routing.nets) raise(n.clearance);
+    for (const auto& r : rules.layer_constraints) raise(r.min_clearance_um.value_or(0));
+    for (const auto& r : rules.custom_rules)
+        for (const auto& c : r.constraints)
+            if (c.kind == "clearance" || c.kind == "physical_clearance") raise(c.min_um.value_or(0));
+    *floor += options.clearance_margin_um;
+    return limits;
 }
 
 bool protected_track(const KiCadPcb& pcb, const KiCadSegment& s) {
@@ -92,6 +109,16 @@ GuiInteractiveRouter::GuiInteractiveRouter(const GuiSnapshot& snapshot, RouteAnc
     const auto& pcb = model_.pcb;
     auto& b = layout_.board;
     b = std::move(model_.board);
+    if (!b.planes.empty()) {
+        copper_ = std::make_unique<zone::IncrementalCopperHealer>(std::max(1, threads));
+        const auto limits = copper_limits(model_.rules, b, model_.options());
+        auto fixed = pcb;
+        fixed.segments.clear();
+        fixed.arcs.clear();
+        fixed_copper_ = zone::trial_board(fixed, limits);
+        track_clearance_ = std::llround(*limits.board_rules.min_clearance_um * 1000);
+        copper_->update(copper_sample({}));
+    }
     if (b.net_index(start_.net) < 0) throw std::invalid_argument("Select a net.");
     // Use real arcs in the contact graph. The native model uses enclosing chords.
     b.fixed_wires.resize(pcb.segments.size());
@@ -148,6 +175,21 @@ GuiInteractiveRouter::GuiInteractiveRouter(const GuiSnapshot& snapshot, RouteAnc
     }
 }
 
+zone::Board GuiInteractiveRouter::copper_sample(const KiCadEditSet& edits) const {
+    auto sample = fixed_copper_;
+    const std::set<std::size_t> removed(edits.remove_top_level_indices.begin(), edits.remove_top_level_indices.end());
+    auto add = [&](const KiCadSegment& s) { zone::add_trial_track(sample, s, track_clearance_); };
+    for (const auto& s : model_.pcb.segments)
+        if (!removed.contains(s.top_level_index)) add(s);
+    for (const auto& s : edits.add_segments) add(s);
+    for (const auto& a : model_.pcb.arcs)
+        if (!removed.contains(a.top_level_index))
+            for (const auto& s : a.chords(true)) add(s);
+    for (const auto& a : edits.add_arcs)
+        for (const auto& s : a.chords(true)) add(s);
+    return sample;
+}
+
 impedance::Reading GuiInteractiveRouter::dimensions(const std::string& layer) const {
     const auto& b = layout_.board;
     if (b.layer_index(layer) < 0) throw std::invalid_argument("Select a copper layer.");
@@ -167,6 +209,9 @@ const KiCadEditSet& GuiInteractiveRouter::preview(const std::string& layer, Vec2
     auto options = model_.options();
     options.threads = threads_;
     auto old = layout_;
+    // Let the pour part around the new route. Keep the original plane list
+    // for loop protection. Check the saved polygons before commit.
+    if (copper_) old.board.planes.clear();
     for (auto& a : old.arcs) a.locked = true;
 
     KiCadEditSet edits;
@@ -236,6 +281,7 @@ const KiCadEditSet& GuiInteractiveRouter::preview(const std::string& layer, Vec2
             throw std::invalid_argument("The rounded gap is too small.");
         leg(mate_, start_.point + shift, end + shift);
     }
+    if (copper_) copper_->update(copper_sample(edits), request.copper_rules);
     draft_ = std::move(edits);
     return *draft_;
 }
@@ -251,6 +297,7 @@ void GuiInteractiveRouter::commit(GuiDocument& document) {
     const auto& pcb = model_.pcb;
     // Verify the actual file coordinates. Check changed runs against the
     // old copper and against each other, including all shove victims.
+    if (copper_) zone::append_healed_fills(pcb, copper_->board(), copper_->fills(), edits);
     const auto readback = read_kicad_pcb(pcb.write_with_edits(edits), UnknownBoardToken::Preserve);
     RouteResult before, trial;
     before.nets.resize(b.nets.size());
@@ -280,7 +327,20 @@ void GuiInteractiveRouter::commit(GuiDocument& document) {
     auto options = model_.options();
     options.threads = threads_;
     auto check = b;
-    protect_planes(check);
+    if (copper_) {
+        if (check_zone_fills(readback).has_stale_fills())
+            throw std::invalid_argument("The healed copper touches another net.");
+        for (const auto& zone : readback.zones) {
+            for (const auto& poly : zone.filled_polygons) {
+                auto& area = check.keepouts.emplace_back();
+                area.allowed_net = b.net_index(zone.net_name);
+                area.layer = b.layer_index(poly.layer);
+                std::vector<Vec2> points;
+                for (auto p : poly.pts_um) points.push_back(flip(p));
+                area.shape = Shape::polygon(points);
+            }
+        }
+    }
     const auto violations = verify_routes(check, trial, options);
     if (!violations.empty()) throw std::invalid_argument(violations.front().what);
     for (int n : changed)

@@ -1231,6 +1231,31 @@ connect every selected net, it makes no edit. Check for an unused
 branch, an equal distance to two branch ends, a blocked via or an
 opening that is too small. Move the stroke or increase the width.
 
+### Check copper during a route
+
+Select **Route** on a board with a copper zone. Move the pointer from a
+contact. The tint shows the proposed fill on the active layer. A new
+track can cut a channel in the pour. When you move the track away, the
+copper can join again. The zone setting controls which islands remain.
+Press Esc to discard the preview. Finish the route to save the tracks and
+the new fill in one edit. **Undo** and **Redo** include both changes.
+
+The canvas moves tracks. Vias and parts stay fixed during a shove.
+An editor that moves a via or a part can pass the changed board to
+`zone::IncrementalCopperHealer::update`. Include all lands and drills.
+Use `InstanceRule` with the zone, pad or stroke index in that snapshot.
+Use a separate rule for each via land. Select solid, thermal or isolated
+copper. For relief, use two or four spokes and an angle in steps of
+45 degrees. Give widths, gaps and clearances in nanometres. A smaller
+clearance than the input floor stops the edit. These API settings affect
+the trial fill. They do not change the project rules or the KiCad zone
+settings. A later KiCad refill uses the saved KiCad settings.
+
+The preview uses the native trial engine. It approximates curves with
+polygons and uses a convex envelope for custom pads. The 16 ms target
+applies to a copper update. Board loading, drawing, route checks and file
+output take additional time. Refill the zones and run DRC in KiCad before
+you release the board.
 ### Automated screenshots and options
 
 Use `hyperroute-gui -h` or `--help` for the full list and `--version` for the build.
