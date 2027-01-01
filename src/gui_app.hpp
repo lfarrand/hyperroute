@@ -75,6 +75,7 @@ public:
     }
     GuiOptionState& state() { return state_; }
     void show_local_board() { app_mode_ = GuiAppMode::AllOptions; board_view_ = true; }
+    GuiCommandBar& commands() { return commands_; }
     GuiGhostReview& ghost() { return ghost_; }
     GuiLocalAiPanel& copilot() { return local_ai_; }
     GuiSchematicEditor& sheet() { return schematic_.editor(); }
@@ -189,6 +190,7 @@ private:
     std::optional<BoardSearchHit> board_hit_;
     GuiSchematicView schematic_;
     GuiGhostReview ghost_{document_, schematic_.editor(), enclosure_studio_};
+    GuiCommandBar commands_;
     GuiPcb pcb_;
     bool board_view_ = false;
     std::string part_value_;

@@ -89,6 +89,14 @@ std::string snapshot_bytes(const Board& b) {
 }
 std::string digest(const Board& b) { return input_sha256(snapshot_bytes(b)); }
 
+int Weights::accumulate(int messages, bool hit, bool finding) const {
+    return std::clamp(messages + hit * selected + finding * marker, -255, 255);
+}
+
+int Weights::residual(int messages, bool fault) const {
+    return std::clamp(std::max(0, messages + fault * issue) * readout, -100, 100);
+}
+
 Catalog synthesize(const Board& b, const Selection& s, std::optional<Weights> weights) {
     const auto start = std::chrono::steady_clock::now();
     Catalog out;
@@ -109,9 +117,7 @@ Catalog synthesize(const Board& b, const Selection& s, std::optional<Weights> we
         if (o.kind == Kind::Pin) remember(node.pin);
         if (o.kind == Kind::Stub && o.width_nm < b.stub_nm) remember(node.stub);
         if (weights)
-            node.messages = std::clamp(node.messages + hit * weights->selected +
-                                           (o.kind == Kind::Marker) * weights->marker,
-                                       -255, 255);
+            node.messages = weights->accumulate(node.messages, hit, o.kind == Kind::Marker);
     }
     for (const auto& [name, net] : b.nets) {
         ++out.work;
@@ -121,11 +127,7 @@ Catalog synthesize(const Board& b, const Selection& s, std::optional<Weights> we
         auto add = [&](std::string verb, std::string label, int rank, bool issue = false,
                        std::optional<Delta> edit = {}) {
             ++out.work;
-            int residual = 0;
-            if (weights) {
-                int hidden = std::max(0, node.messages + issue * weights->issue);
-                residual = std::clamp(hidden * weights->readout, -100, 100);
-            }
+            const int residual = weights ? weights->residual(node.messages, issue) : 0;
             out.ranked.push_back(
                 {verb + "/" + name, name + "  " + label, context + rank + residual, std::move(edit)});
         };

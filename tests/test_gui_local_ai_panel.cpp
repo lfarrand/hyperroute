@@ -5,6 +5,8 @@
 #include "kr/ai_remediation_loop.hpp"
 #include "test_environment.hpp"
 #include <future>
+#include <iostream>
+#include "kr/ai_command_bar_actions.hpp"
 #include "gui_ai_engineering.hpp"
 #include "gui_ai_worker.hpp"
 #include "gui_pdf_fixture.hpp"
@@ -41,7 +43,7 @@ TEST_CASE("Local AI controls have visible text and boundaries", "[gui_local_ai_p
     }
 }
 
-TEST_CASE("The copilot shortcut toggles through a focused text field", "[gui_local_ai_panel]") {
+TEST_CASE("The copilot shortcut leaves a focused text field active", "[gui_local_ai_panel]") {
     auto* ctx = ImGui::CreateContext();
     auto& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -73,7 +75,8 @@ TEST_CASE("The copilot shortcut toggles through a focused text field", "[gui_loc
     io.AddKeyEvent(ImGuiKey_K, true);
     frame();
     frame();
-    CHECK_FALSE(drawer->Active);
+    CHECK(drawer->Active);
+    CHECK(ctx->ActiveId == drawer->GetID("##Question"));
     ImGui::DestroyContext(ctx);
 }
 
@@ -1316,7 +1319,7 @@ TEST_CASE_METHOD(GhostWindow, "The desktop refuses new faults and missing eviden
     CHECK(review.snapshot().sha256() == base.sha256());
 }
 
-TEST_CASE_METHOD(GhostWindow, "The panel widens real KiCad copper and invalidates old evidence", "[815]") {
+GhostDesign trace_design() {
     auto base = design();
     base.pcb = R"pcb(
 (kicad_pcb (version 20260206) (generator "pcbnew")
@@ -1334,6 +1337,11 @@ TEST_CASE_METHOD(GhostWindow, "The panel widens real KiCad copper and invalidate
  (segment (start 20 20) (end 30 20) (width 0.21) (layer "F.Cu") (net "OUT"))
 )
 )pcb";
+    return base;
+}
+
+TEST_CASE_METHOD(GhostWindow, "The panel widens real KiCad copper and invalidates old evidence", "[815]") {
+    auto base = trace_design();
     load(base);
     app.copilot().toggle();
     frame(true);
@@ -1548,5 +1556,401 @@ TEST_CASE_METHOD(Workspace, "Selected copper and Code Mode share a private input
     REQUIRE(review.reject());
     CHECK(review.snapshot() == base);
     CHECK_FALSE(doc.preview());
+}
+} // namespace
+
+namespace {
+ImGuiWindow* canvas_window(std::string_view id) {
+    for (auto* window : ImGui::GetCurrentContext()->Windows)
+        if (window->Active && std::string_view(window->Name).find(id) != std::string_view::npos) return window;
+    throw std::runtime_error("Missing canvas");
+}
+
+void press_key(ImGuiKey key, const auto& frame, ImGuiKey modifier = ImGuiKey_None) {
+    auto& io = ImGui::GetIO();
+    if (modifier) io.AddKeyEvent(modifier, true);
+    io.AddKeyEvent(key, true);
+    frame();
+    io.AddKeyEvent(key, false);
+    if (modifier) io.AddKeyEvent(modifier, false);
+    frame();
+}
+
+void right_click(ImVec2 at, const auto& frame) {
+    auto& io = ImGui::GetIO();
+    io.AddMousePosEvent(at.x, at.y);
+    frame();
+    io.AddMouseButtonEvent(1, true);
+    frame();
+    io.AddMouseButtonEvent(1, false);
+    frame();
+}
+
+void check_overlay(ImGuiWindow* w, bool dark) {
+    const auto& palette = dark ? ai_command_bar::dark : ai_command_bar::light;
+    CHECK(palette.accessible());
+    const auto color = ghost_palette(dark).after;
+    const auto expected = IM_COL32(color[0], color[1], color[2], color[3]);
+    const auto focus = IM_COL32((palette.focus >> 16)&255, (palette.focus >> 8)&255, palette.focus&255, 255);
+    int ghost = 0, outline = 0;
+    Box bounds;
+    for (const auto& v : w->DrawList->VtxBuffer) {
+        if (v.col == expected) ++ghost;
+        if (v.col == focus) {
+            ++outline;
+            bounds.add(Vec2{v.pos.x, v.pos.y});
+        }
+    }
+    CHECK(ghost > 2);
+    REQUIRE(outline > 12);
+    CHECK(bounds.x0 >= w->Pos.x-1);
+    CHECK(bounds.y0 >= w->Pos.y-1);
+    CHECK(bounds.x1 <= w->Pos.x+w->Size.x+1);
+    CHECK(bounds.y1 <= w->Pos.y+w->Size.y+1);
+}
+
+TEST_CASE_METHOD(GhostWindow, "PCB commands preview real copper and publish one checked edit", "[838]") {
+    const auto base = trace_design();
+    load(base);
+    app.show_local_board();
+    auto& bar = app.commands();
+    auto& io = ImGui::GetIO();
+    auto& limits = review.inputs().limits;
+    limits = project();
+    limits.paths.clear();
+    bool dark = true;
+    const auto render = [&] { frame(dark); };
+    const auto key = [&](ImGuiKey k) { press_key(k, render); };
+    const auto original = base.sha256();
+    render();
+    render();
+    SECTION("The two shortcuts and all wedges use the same snapshot") {
+        for (float scale : {1.f, 2.f}) {
+            io.DisplaySize = {1600*scale, 1000*scale};
+            io.FontGlobalScale = scale;
+            app.set_dpi_scale(scale);
+            for (bool night : {true, false}) {
+                dark = night;
+                render();
+                render();
+                press_key(ImGuiKey_K, render, night ? ImGuiMod_Ctrl : ImGuiMod_Super);
+                REQUIRE(bar.open());
+                REQUIRE(bar.choices().size() == 3);
+                REQUIRE(review.browsing());
+                REQUIRE(review.preview()->can_accept());
+                CHECK(bar.choices()[0].kind == GuiCommandBar::Kind::Width);
+                auto* w = canvas_window("##Board2D");
+                check_overlay(w, dark);
+                key(ImGuiKey_Tab);
+                CHECK(bar.index() == 1);
+                key(ImGuiKey_DownArrow);
+                CHECK(bar.index() == 2);
+                key(ImGuiKey_UpArrow);
+                CHECK(bar.index() == 1);
+                key(ImGuiKey_1);
+                CHECK(bar.index() == 0);
+                key(ImGuiKey_Escape);
+                CHECK_FALSE(bar.open());
+                CHECK_FALSE(review.browsing());
+                const auto at = w->Rect().GetCenter();
+                right_click(at, render);
+                REQUIRE(bar.open());
+                REQUIRE(bar.radial());
+                check_overlay(w, dark);
+                key(ImGuiKey_LeftArrow);
+                CHECK(bar.index() == 2);
+                key(ImGuiKey_RightArrow);
+                CHECK(bar.index() == 1);
+                key(ImGuiKey_UpArrow);
+                CHECK(bar.index() == 0);
+                std::set<std::string> revisions;
+                const float em = ctx->FontSize;
+                for (auto pos : {ImVec2{0,-1.6f}, ImVec2{1.5f,.9f}, ImVec2{-1.5f,.9f}}) {
+                    io.AddMousePosEvent(at.x+pos.x*em, at.y+pos.y*em);
+                    render();
+                    REQUIRE(review.preview()->can_accept());
+                    revisions.insert(review.preview()->delta().after_sha256);
+                    CHECK(review.snapshot().sha256() == original);
+                }
+                CHECK(revisions.size() == 3);
+                key(ImGuiKey_Escape);
+            }
+        }
+    }
+    SECTION("Enter checks the private revision again") {
+        int solves = 0;
+        limits.models = [&](const GhostDesign& d) { ++solves; return project().models(d); };
+        press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
+        REQUIRE(review.browsing());
+        const auto& d = review.preview()->delta();
+        CHECK(d.before.at("hpwl_um") == 10000);
+        CHECK(d.before.at("hpwl_um") == d.after.at("hpwl_um"));
+        CHECK(d.thermal_delta_c == d.after.at("peak_c") - d.before.at("peak_c"));
+        CHECK(d.drc_after == 0);
+        CHECK(solves == 2);
+        key(ImGuiKey_Enter);
+        INFO(review.message());
+        REQUIRE_FALSE(bar.open());
+        CHECK(solves == 4);
+        CHECK(review.snapshot().sha256() == d.after_sha256);
+        CHECK(app.pcb().board().segments.at(0).width_um == 235);
+        if (const auto target = krtest::environment("KR_GHOST_DRC_DIR")) {
+            std::ofstream out(fs::path(*target) / "command.kicad_pcb", std::ios::binary);
+            REQUIRE(out << review.snapshot().pcb);
+        }
+        REQUIRE(review.undo());
+        CHECK(review.snapshot() == base);
+    }
+    SECTION("An incomplete solver has no authority") {
+        limits = {};
+        press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
+        REQUIRE(review.browsing());
+        CHECK_FALSE(review.preview()->can_accept());
+        key(ImGuiKey_Enter);
+        CHECK_FALSE(review.browsing());
+        CHECK_FALSE(review.preview());
+        CHECK(review.reject());
+    }
+    SECTION("Text input and a separate modal keep the keyboard") {
+        auto* search = canvas_window("##Board3D");
+        ImGui::ActivateItemByID(search->GetID("##BoardSearch"));
+        render();
+        render();
+        REQUIRE(ctx->ActiveId == search->GetID("##BoardSearch"));
+        press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
+        CHECK_FALSE(bar.open());
+        CHECK(ctx->ActiveId == search->GetID("##BoardSearch"));
+        key(ImGuiKey_Escape);
+        auto modal = [&] {
+            ImGui::NewFrame();
+            ImGui::OpenPopup("External");
+            if (ImGui::BeginPopupModal("External")) ImGui::EndPopup();
+            app.render_frame();
+            ImGui::Render();
+        };
+        press_key(ImGuiKey_K, modal, ImGuiMod_Super);
+        CHECK_FALSE(bar.open());
+    }
+    CHECK(review.snapshot().sha256() == original);
+}
+
+TEST_CASE_METHOD(Workspace, "Sheet commands keep the original sheet until Enter", "[838]") {
+    Frame ui;
+    auto base = design();
+    base.schematic = sheet(true);
+    std::ofstream(path, std::ios::binary) << base.pcb;
+    std::ofstream(root / "example.kicad_pro") << project().project_json;
+    std::ofstream(root / "example.kicad_sch", std::ios::binary) << base.schematic;
+    GuiDocument doc;
+    doc.open(path);
+    GuiSchematicView view;
+    auto& editor = view.editor();
+    editor.open(root / "example.kicad_sch");
+    GuiEnclosureStudio studio;
+    GuiGhostReview review(doc, editor, studio);
+    view.review = &review;
+    review.inputs().limits = project();
+    auto& bar = view.commands;
+    bool first = true, dark = false;
+    const auto render = [&] {
+        ImGui::NewFrame();
+        ImGui::Begin("Editor host");
+        if (first) ImGui::OpenPopup("Schematic Editor");
+        first = false;
+        view.render(gui_theme_tokens(dark ? GuiThemeId::Dark : GuiThemeId::Light));
+        ImGui::End();
+        ImGui::Render();
+    };
+    render();
+    render();
+    editor.activate(GuiSchematicEditor::Tool::Select);
+    editor.click({50.8,50.8});
+    for (float scale : {1.f, 2.f}) {
+        auto& io = ImGui::GetIO();
+        io.DisplaySize = {1600*scale, 1000*scale};
+        io.FontGlobalScale = scale;
+        for (bool night : {true, false}) {
+            dark = night;
+            render();
+            editor.sheet().camera.scale = 0;
+            render();
+            auto* w = canvas_window("##EditSheet");
+            press_key(ImGuiKey_K, render, night ? ImGuiMod_Ctrl : ImGuiMod_Super);
+            REQUIRE(bar.open());
+            REQUIRE(bar.choices().size() == 3);
+            INFO(bar.choices().at(0).label << " " << review.message());
+            REQUIRE(review.browsing());
+            REQUIRE(review.preview()->delta().complete);
+            check_overlay(w, dark);
+            press_key(ImGuiKey_3, render);
+            CHECK(bar.index() == 2);
+            CHECK(review.snapshot().sha256() == base.sha256());
+            press_key(ImGuiKey_Escape, render);
+            CHECK_FALSE(bar.open());
+            right_click(w->Rect().GetCenter(), render);
+            REQUIRE(bar.open());
+            CHECK(bar.radial());
+            press_key(ImGuiKey_Tab, render);
+            CHECK(review.snapshot().sha256() == base.sha256());
+            press_key(ImGuiKey_Escape, render);
+            editor.click({50.8,50.8});
+        }
+    }
+    // Moving the RESET label off its wire adds a dangling endpoint.
+    editor.click({63.5,54.61});
+    press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
+    INFO(bar.choices().front().label);
+    REQUIRE(review.browsing());
+    INFO(review.message());
+    REQUIRE(review.preview()->delta().erc_after > review.preview()->delta().erc_before);
+    press_key(ImGuiKey_Enter, render);
+    CHECK(bar.open());
+    CHECK(review.snapshot() == base);
+    press_key(ImGuiKey_Escape, render);
+    editor.click({55.88,46.99});
+    press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
+    INFO(review.message());
+    REQUIRE(bar.choices().at(0).kind == GuiCommandBar::Kind::Stroke);
+    REQUIRE(review.browsing());
+    REQUIRE(review.preview()->can_accept());
+    const auto hash = review.preview()->delta().after_sha256;
+    press_key(ImGuiKey_Enter, render);
+    CHECK(review.snapshot().sha256() == hash);
+    REQUIRE(review.undo());
+    CHECK(review.snapshot().sha256() == base.sha256());
+    CHECK(review.snapshot() == base);
+}
+} // namespace
+
+namespace {
+TEST_CASE_METHOD(GhostWindow, "Enter cannot widen a track into another pad", "[838]") {
+    auto base = trace_design();
+    base.pcb.insert(base.pcb.rfind(')'), R"(
+    (footprint "U4" (layer "F.Cu") (at 25 20.71)
+      (property "Reference" "U4" (at 0 -2) (layer "F.SilkS") (hide yes))
+      (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "VDD")))
+    )");
+    load(base);
+    app.show_local_board();
+    review.inputs().limits = project();
+    review.inputs().limits.paths.clear();
+    const auto render = [&] { frame(false); };
+    render();
+    render();
+    press_key(ImGuiKey_K, render, ImGuiMod_Super);
+    REQUIRE(review.browsing());
+    INFO(review.message());
+    const auto& d = review.preview()->delta();
+    CHECK(d.drc_before == 0);
+    CHECK(d.drc_after > 0);
+    press_key(ImGuiKey_Enter, render);
+    CHECK(app.commands().open());
+    CHECK(review.snapshot() == base);
+    CHECK_FALSE(review.undo());
+}
+
+TEST_CASE_METHOD(GhostWindow, "Canvas commands follow native targets, nets, regions and markers", "[838]") {
+    auto base = design();
+    base.schematic = sheet(true);
+    // Separate the via from the pad at the same point for the pick test.
+    base.pcb = replace(base.pcb, "(via (at 41 7)", "(via (at 41 6)");
+    load(base);
+    auto pcb = app.pcb();
+    pcb.resize({1600,1100});
+    pcb.fit();
+    using Kind = GuiCommandBar::Kind;
+    const auto actions = [&](const BoardSearchHit* target = nullptr, const Box& box = {}) {
+        auto a = GuiCommandBar::pcb_actions(pcb, target, {}, box);
+        REQUIRE(a.size() == 3);
+        return a.front();
+    };
+    pcb.pick(pcb.camera().screen({20000,6500}));
+    CHECK(actions().index == 2);
+    pcb.pick(pcb.camera().screen({41000,6000}));
+    REQUIRE(pcb.selected());
+    CHECK(pcb.selected()->kind == GuiPcbKind::Via);
+    CHECK(actions().kind == Kind::Diameter);
+    pcb.clear_selection();
+    CHECK(actions(nullptr, Box{19500,6400,20500,6600}).index == 2);
+    BoardSearchHit hit;
+    auto& t = hit.target;
+    t.kind = BoardObjectKind::Part;
+    t.primary_index = 2;
+    CHECK(actions(&hit).label.find("within 1.2 mm of C1") != std::string::npos);
+    t.kind = BoardObjectKind::Pin;
+    t.primary_index = 0;
+    CHECK(actions(&hit).label.find("CLK") != std::string::npos);
+    t.kind = BoardObjectKind::Net;
+    const auto& nets = pcb.board().nets;
+    const auto net = std::find_if(nets.begin(), nets.end(), [](const auto& a) { return a.name == "CLK"; });
+    REQUIRE(net != nets.end());
+    t.primary_index = static_cast<std::size_t>(net - nets.begin());
+    CHECK(actions(&hit).label.find("CLK") != std::string::npos);
+    t.kind = BoardObjectKind::AuditResult;
+    t.has_position = true;
+    t.position_um = {20000,6500};
+    t.finding_number = 17;
+    CHECK(actions(&hit).label.starts_with("DRC 17 / CLK"));
+    auto& e = app.sheet();
+    e.select_box({49,45}, {65,56});
+    REQUIRE(e.selection().size() > 1);
+    GuiSchematicCoach coach;
+    CopilotFinding f;
+    f.patch.emplace();
+    f.patch->revision = e.document().revision();
+    f.where.ref = "R1";
+    f.code = "pull-up";
+    coach.advice.findings.push_back(f);
+    auto items = GuiCommandBar::sheet_actions(e, coach, {});
+    CHECK(items.front().kind == Kind::Coach);
+    CHECK(items.front().label.starts_with("pull-up"));
+    CHECK(review.snapshot() == base);
+}
+
+TEST_CASE_METHOD(GhostWindow, "Replay canvas commands with one and four workers", "[838]") {
+    auto base = design(true);
+    base.schematic = sheet(true);
+    load(base);
+    const auto replay = [&] {
+        std::string bytes;
+        for (auto items : {GuiCommandBar::pcb_actions(app.pcb(), nullptr, {20000,6500}),
+                           GuiCommandBar::sheet_actions(app.sheet(), {}, {50.8,50.8})}) {
+            for (const auto& c : items)
+                bytes += c.label + "/" + std::to_string(c.score) + "/" + std::to_string(c.index) + "\n";
+        }
+        return input_sha256(bytes);
+    };
+    const auto expected = replay();
+    for (int run = 0; run < 3; ++run) {
+        CHECK(replay() == expected);
+        std::vector<std::future<std::string>> group;
+        for (int i = 0; i < 4; ++i) group.push_back(std::async(std::launch::async, replay));
+        for (auto& result : group) CHECK(result.get() == expected);
+    }
+    CHECK(review.snapshot().sha256() == base.sha256());
+}
+
+TEST_CASE_METHOD(GhostWindow, "Measure native canvas synthesis on the fixture boards", "[.][838_latency]") {
+    auto base = design(true);
+    base.schematic = sheet(true);
+    load(base);
+    const auto measure = [](const char* name, const auto& make) {
+        using namespace std::chrono;
+        REQUIRE(make().size() == 3);
+        std::vector<double> ms;
+        for (int i = 0; i < 100; ++i) {
+            const auto start = steady_clock::now();
+            auto choices = make();
+            const auto end = steady_clock::now();
+            REQUIRE(choices.size() == 3);
+            ms.push_back(duration<double, std::milli>(end-start).count());
+        }
+        std::sort(ms.begin(), ms.end());
+        std::cout << name << " ms min=" << ms.front() << " median=" << (ms[49]+ms[50])/2
+                  << " p95=" << ms[94] << " max=" << ms.back() << '\n';
+        CHECK(ms.back() < 50);
+    };
+    measure("PCB", [&] { return GuiCommandBar::pcb_actions(app.pcb(), nullptr, {20000,6500}); });
+    measure("Schematic", [&] { return GuiCommandBar::sheet_actions(app.sheet(), {}, {50.8,50.8}); });
 }
 } // namespace

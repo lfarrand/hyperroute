@@ -669,7 +669,7 @@ offer a different set. Round 6 and verifier-guided training are planned.
    Stop if any result fails. Chat requires a qualified pack and a sandboxed
    worker whose loaded model answers a known question and refuses a missing
    fact. A local file path and digest alone do not enable chat. Choose **Open
-   copilot**. Press Ctrl+K or Command+K to toggle the panel. Select **Ask** to
+   copilot**. Outside the editors, Ctrl+K or Command+K opens the panel. Select **Ask** to
    submit a board question or **Stop** (Esc) to cancel. Open the citations and
    check the board revision before acting. Use **Export Review Pack...** to
    save the local evidence.
@@ -679,6 +679,27 @@ offer a different set. Round 6 and verifier-guided training are planned.
    matching worker executable. **Local AI (offline)** identifies a translation.
    **Deterministic Fallback** means the rule parser ran. Inspect the parts,
    assumptions and proof before accepting either result.
+
+### Use canvas commands
+
+Open Local Board and the matching root sheet. Select a part, a track, a via,
+a net or a marker. You can also drag a box around an area. In the schematic
+editor, use the Select tool. Press **Ctrl+K** or **Command+K** to see up to
+three edits. Right-click to open the radial menu. A right drag pans the view.
+
+Point to an edit or use the arrow keys, Tab, Shift+Tab or 1 to 3. The canvas
+shows the proposed change after the CPU checks. Compare the DRC and ERC counts,
+the change in pad HPWL and the change in peak temperature. Press **Esc** to
+discard the preview. Press **Enter** or click an edit to repeat the checks and
+apply it. Use **Undo** in the review to restore the original document.
+
+If the project inputs are missing, **Enter** opens the review form below.
+Select **Use fixed loads for canvas commands on this revision** only if the
+same SPICE deck and heat loads are valid for all proposed edits. Enter the same
+values for both copies. Select **Check on CPU** and then **Reject** to return
+to the canvas with the approved inputs. A change to the design requires new
+inputs. For a pull-up or protection edit, first check the circuit limits in
+the schematic coach.
 
 ### Review an AI edit on the desktop
 

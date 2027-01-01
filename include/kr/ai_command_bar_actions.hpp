@@ -74,6 +74,8 @@ struct Catalog {
 // local Tier 2 weights, or disable the residual ranker with nullopt.
 struct Weights {
     std::int8_t selected = 6, marker = 3, issue = 5, readout = 2;
+    int accumulate(int messages, bool hit, bool finding) const;
+    int residual(int messages, bool fault) const;
 };
 Catalog synthesize(const Board&, const Selection&, std::optional<Weights> = Weights{});
 

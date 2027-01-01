@@ -309,6 +309,7 @@ void layout(Revision& r, const KiCadPcb& pcb, const KiCadDesignRules& rules) {
                     issue.part_ref + "/" + issue.other_ref + "/" + issue.rule);
     }
     std::map<std::string, Vec2> first;
+    std::map<std::string, Box> spans;
     for (const auto& part : placement.parts) {
         const auto layer = part.side == PlacementSide::Front ? "F.Cu" : "B.Cu";
         auto box = [&](GhostKind kind, Box b) {
@@ -319,6 +320,7 @@ void layout(Revision& r, const KiCadPcb& pcb, const KiCadDesignRules& rules) {
         for (const auto& pad : part.pads) {
             for (const auto& shape : pad.copper_shapes_world) body.add(shape.bbox());
             if (pad.net_name.empty()) continue;
+            spans[pad.net_name].add(pad.position_um);
             const auto [it, inserted] = first.emplace(pad.net_name, pad.position_um);
             if (!inserted)
                 r.shapes.push_back({GhostKind::Ratline, pad.net_name, layer,
@@ -333,6 +335,12 @@ void layout(Revision& r, const KiCadPcb& pcb, const KiCadDesignRules& rules) {
             r.shapes.push_back(std::move(polygon));
         }
     }
+    // Use the world coordinates of the pads in each private revision.
+    double hpwl = 0;
+    for (const auto& [net, box] : spans)
+        hpwl += (box.x1 - box.x0) + (box.y1 - box.y0);
+    require(std::isfinite(hpwl), "Invalid pad positions");
+    r.metrics["hpwl_um"] = hpwl;
     for (const auto& s : pcb.segments)
         r.shapes.push_back({GhostKind::Segment, s.net_name, s.layer,
                             {mm(s.start_um), mm(s.end_um)}, s.width_um / 1000});

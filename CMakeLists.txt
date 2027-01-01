@@ -1183,6 +1183,7 @@ if(KR_BUILD_GUI)
     src/gui_main.cpp
     src/gui_app.cpp
     src/gui_ghost_review.cpp
+    src/gui_command_bar.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
     src/gui_multiboard_systems_page.cpp
@@ -1530,6 +1531,7 @@ if(KR_BUILD_TESTS)
   if(TARGET kr_gui_tests)
     target_sources(kr_gui_tests PRIVATE
       src/gui_ghost_review.cpp
+      src/gui_command_bar.cpp
       src/gui_local_ai_panel.cpp
       src/gui_order_check_panel.cpp
       src/gui_multiboard_systems_page.cpp

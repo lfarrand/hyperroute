@@ -439,7 +439,7 @@ static bool inspector_fits(float width, bool library) {
 void GuiSchematicView::toolbar() {
     auto& e = editor_;
     const auto& io = ImGui::GetIO();
-    const bool keys = !io.WantTextInput && !e.pending() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+    const bool keys = !commands.open() && !io.WantTextInput && !e.pending() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
     const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
     const float toolbar_width = ImGui::GetContentRegionAvail().x;
     const float right = ImGui::GetCursorScreenPos().x + toolbar_width;
@@ -867,10 +867,10 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     const auto p = camera.center + cursor * (1 / camera.scale);
     const auto tolerance = std::clamp(7 / camera.scale, 0.08, 1.25);
     if (hovered || drag_) snap_ = e.snap_target(p, tolerance);
-    if (hovered && e.tool() == Tool::Select && ImGui::IsMouseDoubleClicked(0) &&
+    if (!commands.open() && hovered && e.tool() == Tool::Select && ImGui::IsMouseDoubleClicked(0) &&
         subsheet_nav_.on_canvas_double_click(e, p, tolerance)) {
         drag_.reset();
-    } else if (ImGui::IsItemClicked()) {
+    } else if (!commands.open() && ImGui::IsItemClicked()) {
         if (e.tool() == Tool::Select) {
             drag_ = p;
             box_ = !e.hit(p, tolerance);
@@ -980,6 +980,9 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
         schematic::draw_subsheet_hover(e, subsheet_nav_, center, p, tolerance);
     if (e.objects().empty() && sheet.strokes.empty() && e.tool() == Tool::Select)
         list.AddText({tl.x + 16, tl.y + 16}, color(theme.text_secondary), "Press A to add your first component");
+    if (review && !e.pending() && e.tool() == Tool::Select && !drag_)
+        commands.sheet(*review, e, coach_, {origin.x, origin.y}, theme.id);
+    else if (review) commands.close(*review);
     list.PopClipRect();
 }
 
@@ -996,6 +999,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
                                                            ImGuiWindowFlags_HorizontalScrollbar);
     ImGui::PopStyleVar();
     if (!keep_open) closing_ = editor_.dirty();
+    if ((!open || split_) && review) commands.close(*review);
     if (!open) return;
     if (std::exchange(closing_, false)) request_ = Request::Discard;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));

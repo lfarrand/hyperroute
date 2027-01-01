@@ -3,6 +3,7 @@
 #pragma once
 
 #include <functional>
+#include "gui_command_bar.hpp"
 #include "kr/gui_ghost_review.hpp"
 #include "kr/gui_schematic_view.hpp"
 #include "kr/gui_schematic_editor.hpp"
@@ -30,6 +31,7 @@ class GuiSchematicView {
 public:
     void render(const GuiThemeTokens& theme);
     std::function<void(std::string)> review_sheet;
+    GuiCommandBar commands;
     GuiGhostReview* review = nullptr;
     bool review_visible = false;
     void set_board(const GuiDocument* board) { board_ = board; split_ = false; }

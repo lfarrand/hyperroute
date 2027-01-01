@@ -513,7 +513,8 @@ void GuiApp::render_frame() {
     const bool zoom_mod = io.KeyCtrl;
 #endif
     if (zoom_mod) {
-        if (ImGui::IsKeyPressed(ImGuiKey_K, false)) local_ai_.toggle();
+        if ((app_mode_ != GuiAppMode::AllOptions || !board_view_ || document_.path().empty()) &&
+            !ImGui::IsAnyItemActive() && GuiCommandBar::shortcut()) local_ai_.toggle();
         if (ImGui::IsKeyPressed(ImGuiKey_F, false)) {
             focus_search_next_frame_ = true;
         }
@@ -710,6 +711,7 @@ void GuiApp::render_frame() {
     }
 
     const bool visible = app_mode_ == GuiAppMode::AllOptions && board_view_;
+    if (!visible || document_.path().empty()) commands_.close(ghost_);
     const auto revision = document_.revision();
     local_ai_.set_schematic(schematic_.editor());
     local_ai_.render(document_, pcb_, board_hit_, active_theme_id_, header_h, visible);
@@ -1461,6 +1463,7 @@ void GuiApp::render_sidebar(float width, float height) {
 }
 
 void GuiApp::sync_document_view(bool reset) {
+    commands_.close(ghost_);
     board_hit_.reset();
     const auto snapshot = document_.snapshot();
     pcb_.load(snapshot, reset);
@@ -1773,7 +1776,7 @@ void GuiApp::render_canvas(float width, float height) {
             (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
         const bool lasso = local_ai_.canvas(pcb_, {origin.x, origin.y});
-        if (!lasso && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
+        if (!lasso && !commands_.open() && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
             board_hit_.reset();
             pcb_.pick(pixel);
             const auto* obj = pcb_.selected();
@@ -1838,9 +1841,12 @@ void GuiApp::render_canvas(float width, float height) {
             draw->AddCircle(point(board_hit_->target.position_um), 10,
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
         }
-        ghost_.overlay(pcb_, {origin.x, origin.y}, active_theme_id_);
+        if (!ghost_.browsing()) ghost_.overlay(pcb_, {origin.x, origin.y}, active_theme_id_);
+        const bool applied = !lasso && !document_.preview() &&
+            commands_.pcb(ghost_, pcb_, board_hit_, origin, active_theme_id_);
         if (local_ai_.open()) local_ai_.pins(pcb_, {origin.x, origin.y});
         draw->PopClipRect();
+        if (applied) sync_document_view(false);
     }
     ImGui::EndChild();
     ImGui::PopStyleColor();

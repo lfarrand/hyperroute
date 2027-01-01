@@ -1838,13 +1838,13 @@ void GuiLocalAiPanel::header(float x, float y, GuiThemeId theme, bool compact) {
         if (ImGui::Button("Local AI: Setup")) setup();
         ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
         if (ImGui::Button("Copilot")) toggle();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", ImGui::GetIO().ConfigMacOSXBehaviors ? "Cmd+K" : "Ctrl+K");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s opens commands on the canvas and Copilot elsewhere.", ImGui::GetIO().ConfigMacOSXBehaviors ? "Cmd+K" : "Ctrl+K");
         return;
     }
     if (ImGui::Button("View")) ImGui::OpenPopup("Local AI view");
     if (ImGui::BeginPopup("Local AI view")) {
         if (ImGui::MenuItem("Local AI setup", nullptr, s.setup)) setup();
-        if (ImGui::MenuItem("Copilot", ImGui::GetIO().ConfigMacOSXBehaviors ? "Cmd+K" : "Ctrl+K", s.drawer)) toggle();
+        if (ImGui::MenuItem("Copilot", nullptr, s.drawer)) toggle();
         ImGui::EndPopup();
     }
 }

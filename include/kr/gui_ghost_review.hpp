@@ -32,7 +32,13 @@ public:
     bool accept();
     bool reject();
     bool undo();
-    bool sheet_active() const { return edit_ && edit_->domain == GhostDomain::Schematic; }
+    // A canvas command owns only its pending review. Keep other reviews intact.
+    bool available() const { return !busy_ && !edit_; }
+    bool browsing() const { return browsing_; }
+    void browse(const GhostEdit&);
+    void configure();
+    void sheet_overlay(Vec2 origin, double scale, GuiThemeId) const;
+    bool sheet_active() const { return !browsing_ && edit_ && edit_->domain == GhostDomain::Schematic; }
     void draw(GuiThemeId, bool embedded = false);
     void overlay(const GuiPcb&, Vec2 origin, GuiThemeId) const;
 
@@ -48,11 +54,15 @@ private:
     std::string message_;
     std::uint64_t board_revision_ = 0, sheet_revision_ = 0;
     Inputs inputs_;
+    GhostProject canvas_project_;
+    std::string canvas_base_;
+    bool browsing_ = false, fixed_loads_ = false;
     double yaw_ = -.6;
     bool busy_ = false, show_before_ = true, show_after_ = true;
     bool same_source() const;
     bool current() const;
     void check_inputs();
+    void evaluate(const GhostEdit&, GhostProject);
     void canvas(GuiThemeId);
 };
 
