@@ -36,6 +36,7 @@ add_executable(kr_tests
   test_fdtd_discontinuity_extract.cpp
   test_kicad_pcb.cpp
   test_kicad11_compat.cpp
+  test_circuit_json_io.cpp
   test_hr_format.cpp
   test_zone_polygon_editor.cpp
   test_kicad_pcb_stream.cpp

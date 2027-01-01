@@ -206,6 +206,8 @@ class Writer:
     def pad(self, e, center, angle, index):
         x, y = pcb.kicad_rotate(e["x"]-center["x"], center["y"]-e["y"], -angle)
         port = self.index.get(("pcb_port", e.get("pcb_port_id")), {})
+        if any(port.get(axis, e[axis]) != e[axis] for axis in "xy"):
+            self.report(port, "Port position differs from pad", "pad centre")
         source = self.index.get(("source_port", e.get("source_port_id") or port.get("source_port_id")), {})
         for item in (port, source):
             if item:
@@ -224,6 +226,8 @@ class Writer:
         if e["type"] == "pcb_plated_hole":
             if e.get("shape", "circle") != "circle":
                 self.report(e, "Non-circular plated hole", "circular hole")
+            if "layers" in e and set(e["layers"]) != set(self.copper):
+                self.report(e, "Partial plated hole span", "all copper layers")
             d = number(e["outer_diameter"])
             spec = (f'thru_hole circle {at} (size {d} {d}) (drill {number(e["hole_diameter"])}) '
                     '(layers "*.Cu" "*.Mask")')
@@ -267,8 +271,12 @@ class Writer:
         for key, item in self.index.items():
             if key[0] in ("source_component", "source_port", "pcb_port") and key not in self.used:
                 self.report(item, "No matching physical footprint or pad")
-            if key[0] == "source_trace" and not item.get("connected_source_port_ids"):
-                self.report(item, "No source ports", "net only")
+            if key[0] == "source_trace":
+                if not item.get("connected_source_port_ids"):
+                    self.report(item, "No source ports", "net only")
+                for port in item.get("connected_source_port_ids", []):
+                    if ("source_port", port) not in self.index:
+                        self.report(item, f"Missing source port {port}", "net only")
         for group in grouped.values():
             for pad in group:
                 self.report(pad, "Missing PCB component")
@@ -331,6 +339,8 @@ class Writer:
                               f'(effects (font (size {size} {size}) (thickness 0.15)) {mirror}))')
         else:
             points = e.get("points") or e.get("polygon")
+            if points and e.get("shape", "polygon") != "polygon":
+                self.report(e, "Non-polygon pour with points", "used polygon points")
             if not points and e.get("shape") == "rect":
                 points = rect(e["center"], e["width"], e["height"])
             if not points:
@@ -466,7 +476,7 @@ class Reader:
     def edge(self, n):
         if atom(n, "layer") != "Edge.Cuts" or not n.head.startswith(("fp_", "gr_")):
             return False
-        if n.head in self.skipped_edges:
+        if n.head in self.skipped_edges or n.head in ("gr_text", "fp_text"):
             self.report(n, "Unsupported outline")
             return True
         self.audit(n, "start end center mid pts stroke width fill layer")
@@ -558,6 +568,10 @@ class Reader:
         if n.head == "via":
             self.audit(n, "at size drill layers net")
             layers = [self.layers[p.value] for p in n.find("layers").items[1:]]
+            if n.atom(1):
+                self.report(n, f"Via type {n.atom(1)}", "diameters and layers only")
+            if set(layers) != {"top", "bottom"}:
+                self.report(n, "Nonstandard via span", "layer names only")
             self.add("pcb_via", **position(n.find("at")), **net, layers=layers,
                      outer_diameter=float(atom(n, "size")), hole_diameter=float(atom(n, "drill")))
             return

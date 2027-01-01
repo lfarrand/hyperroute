@@ -225,6 +225,9 @@ struct Import {
         const auto& j = e.row;
         for (auto name : {"outline", "points", "polygon"}) {
             if (!j.obj_val.contains(name)) continue;
+            if (std::string_view(name) == "outline" && field(j, name).arr_val.empty() &&
+                field(j, name).kind == Json::Kind::Array && j.obj_val.contains("width"))
+                continue;
             for (const auto& p : field(j, name).arr_val)
                 ring.push_back(point(p));
             if (ring.size() < 3) throw std::invalid_argument("Incomplete polygon");
@@ -235,7 +238,8 @@ struct Import {
             auto [x, y] = point(field(j, "center"));
             double w = num(j, "width") / 2, h = num(j, "height") / 2;
             ring = rectangle({x - w, y - h}, {x + w, y + h});
-        }
+        } else if (e.key.first == "pcb_copper_pour" && text(j, "shape", "polygon") != "polygon")
+            report.add(e.key, "Non-polygon pour with points", "used polygon points");
         std::string pts = "(pts";
         for (auto p : ring)
             pts += " (xy " + xy(p) + ")";
@@ -280,7 +284,10 @@ struct Import {
         const auto& j = e.row;
         auto [x, y] = point(j);
         auto local = rotate({x - center.first, y - center.second}, -angle);
-        const auto& port = lookup({"pcb_port", text(j, "pcb_port_id")});
+        Key port_key{"pcb_port", text(j, "pcb_port_id")};
+        const auto& port = lookup(port_key);
+        if (num(port, "x", x) != x || num(port, "y", y) != y)
+            report.add(port_key, "Port position differs from pad", "pad centre");
         Key source{"source_port", text(j, "source_port_id", text(port, "source_port_id"))};
         const auto& sp = lookup(source);
         const auto& hints = field(j, "port_hints").arr_val;
@@ -297,6 +304,15 @@ struct Import {
         std::string spec;
         if (e.key.first == "pcb_plated_hole") {
             if (!shape.empty() && shape != "circle") report.add(e.key, "Non-round hole", "circular hole");
+            if (j.obj_val.contains("layers")) {
+                std::set<std::string> span;
+                for (const auto& side : field(j, "layers").arr_val)
+                    span.insert(side.str_val);
+                if (span.size() != layers.size() ||
+                    !std::all_of(layers.begin(), layers.end(),
+                                 [&](const auto& side) { return span.contains(side.first); }))
+                    report.add(e.key, "Partial plated hole span", "all copper layers");
+            }
             auto d = number(num(j, "outer_diameter"));
             spec = "thru_hole circle" + at + " (size " + d + " " + d + ") (drill " +
                    number(num(j, "hole_diameter")) + ") (layers \"*.Cu\" \"*.Mask\")";
@@ -357,9 +373,13 @@ struct Import {
         for (auto kind : {"source_component", "source_port", "pcb_port"})
             for (const auto& e : groups[kind])
                 if (!used.contains(e.key)) report.add(e.key, "No matching footprint or pad");
-        for (const auto& e : groups["source_trace"])
-            if (field(e.row, "connected_source_port_ids").arr_val.empty())
-                report.add(e.key, "No source ports", "net only");
+        for (const auto& e : groups["source_trace"]) {
+            const auto& ports = field(e.row, "connected_source_port_ids").arr_val;
+            if (ports.empty()) report.add(e.key, "No source ports", "net only");
+            for (const auto& id : ports)
+                if (!index.contains({"source_port", id.str_val}))
+                    report.add(e.key, "Missing source port " + id.str_val, "net only");
+        }
     }
 
     void via(const Element& e, const Json& p) {
@@ -594,10 +614,14 @@ struct Export {
             }
             audit(n, "start end layer fill width", "stroke pts");
             if (auto stroke = n.find("stroke")) audit(*stroke, "width type");
-            if (n.head() == "gr_poly")
-                ring = polygon(n);
-            else
-                ring = rectangle(position(child(n, "start")), position(child(n, "end")));
+            try {
+                if (n.head() == "gr_poly")
+                    ring = polygon(n);
+                else
+                    ring = rectangle(position(child(n, "start")), position(child(n, "end")));
+            } catch (const std::runtime_error& ex) {
+                report.add(identity(n), ex.what());
+            }
         }
         // KiCad does not require the line records to be ordered or oriented.
         if (ring.empty() && !lines.empty()) {
@@ -749,6 +773,8 @@ struct Export {
                 if (!layers.contains(name)) throw std::runtime_error("Unknown via layer " + name);
                 sides.push_back(quote(layers.at(name)));
             }
+            if (n.size() > 1 && !n.items[1].is_list)
+                report.add(identity(n), "Via type " + n.atom_at(1), "diameters and layers only");
             if (span.size() != 3 || span.atom_at(1) != "F.Cu" || span.atom_at(2) != "B.Cu")
                 report.add(identity(n), "Nonstandard via span", "layer names only");
             add("pcb_via", coords(position(child(n, "at"))) + ",\"layers\":" + array(sides) +
