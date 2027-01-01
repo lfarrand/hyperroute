@@ -249,6 +249,7 @@ add_executable(kr_tests
   test_joint_pin_escape.cpp
   test_channel_swap.cpp
   test_swap_change_record.cpp
+  test_wide_bus_swizzle.cpp
   test_swap_schematic_apply.cpp
   test_conflict_sat.cpp
   test_core_grow.cpp

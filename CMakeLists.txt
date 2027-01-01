@@ -425,6 +425,7 @@ add_library(kr_core STATIC
   src/bus_router.cpp
   src/swap_contract.cpp
   src/swap_change_record.cpp
+  src/wide_bus_swizzle.cpp
   src/swap_schematic_apply.cpp
   src/multi_unit_reannotate.cpp
   src/gate_loop.cpp

@@ -6431,6 +6431,72 @@ signal rules, original constraint bytes and both maps. `apply` verifies the
 source, checks the permutation and verifies the result before returning a new
 snapshot. The inverse restores all three views. The caller owns file publication.
 
+## Wide bus swaps before routing (item 899)
+
+`include/kr/wide_bus_swizzle.hpp` and `src/wide_bus_swizzle.cpp` provide
+`optimize_wide_bus_swizzle()` and `verify_wide_bus_swizzle()`. Both functions
+read the original KiCad board text and a version 1 JSON contract. Use the
+second function to check moves from another tool. A move sends the source
+net to the destination pad. The functions do not write files or change the
+default route.
+
+Use one contract for each independent group of up to 16 bytes on one device.
+Each pair gives the local pad number and its expected net. Each net must
+connect to exactly one pad on another device. For example, this contract
+permits exchanges within each nibble of a byte.
+
+```json
+{
+  "schema_version": 1, "interface": "DDR5", "ref": "U1",
+  "locked_pins": ["A1", "CMD", "CK", "RESET"],
+  "allow_ecc_swap": false, "allow_dqs_reversal": false,
+  "lanes": [{
+    "group": "data", "ecc": false, "bit_groups": "00001111",
+    "dq": [["1","DQ0"], ["2","DQ1"], ["3","DQ2"], ["4","DQ3"],
+           ["5","DQ4"], ["6","DQ5"], ["7","DQ6"], ["8","DQ7"]],
+    "dqs_p": ["9","DQS0_P"], "dqs_n": ["10","DQS0_N"], "dm": ["11","DM0"],
+    "offset_um": 0, "tolerance_um": 500, "max_skew_um": 100
+  }]
+}
+```
+
+Select `DDR4`, `DDR5`, `LPDDR5` or `HBM`. The designer supplies the pin roles
+and limits from the device specifications. The reader does not infer them
+from net names. List fixed control pads in `locked_pins`. All pads outside
+the lanes stay fixed. Use equal group names to permit complete byte exchanges.
+Use one digit from 0 to 7 per bit in DQ order. Equal digits permit a bit
+exchange within that byte. All lanes in a group must have the same digits,
+ECC status and mask type (`dm` or `dbi`). Both permission flags default to
+false. ECC permission only permits changes within ECC groups. The DQS pair
+and the mask always follow their byte.
+
+The search rounds pad coordinates and lengths to integer micrometres.
+It uses Manhattan distance by default. Set `euclidean` for straight distance.
+For each source byte, subtract the mean DQS length and the signed offset
+from each DQ and mask length. Each absolute error must be at most
+`tolerance_um`. The difference between the DQS lengths must be at most
+`max_skew_um`. The cost in half micrometres includes length, absolute errors,
+pair skew and 1000 micrometres per proper crossing between bus connections.
+These estimates exclude package delays and routed copper. Check the routed
+paths and device timing with items 408, 571 and 652.
+
+The branch-and-bound search assigns DQS first. It uses minimum remaining
+lengths as a lower bound. It visits lanes in positive strobe pad order and
+tries the nearest eligible pads first. Pad IDs resolve ties. The original
+assignment wins an equal score. Up to 64 threads can prepare the distances.
+The serial search counts pin trials. At the default limit of 100000 trials,
+`limit_reached` indicates that the result can be suboptimal. If no assignment
+meets the limits, the function throws and returns no record.
+
+Item 256 checks the permutation. The bus verifier checks each complete byte
+again, including all unchanged pins. Item 260 applies the change and checks
+that the inverse restores the original board bytes. For a nonempty change,
+pass `schematic_contract_json` and the exact approved change record to
+`apply_swap_to_schematic()` with the sheet hashes, gate identities and
+verification callback from item 501. The pin groups describe the selected
+cycles only. Never use them as permission for a new search. Route a copy of
+the changed board before the final copper and KiCad checks.
+
 ## Native copper arcs and differential pairs
 
 For `--swap-pairs` (item 261), `select_pair_swap()` in `src/swap_contract.cpp` checks the proposed permutation against one pair group.
