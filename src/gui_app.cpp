@@ -1874,9 +1874,11 @@ void GuiApp::render_canvas(float width, float height) {
                     route_.emplace(document_.snapshot(), *anchor, route_pair_);
                 if (route_) {
                     const auto size_um = route_->dimensions(layer);
-                    route_status_ = route_->start().net + "  " + layer + "  Width " +
-                        std::to_string(size_um.width_um) + " um";
-                    if (size_um.gap_um) route_status_ += "  Gap " + std::to_string(*size_um.gap_um) + " um";
+                    std::ostringstream status;
+                    status << route_->start().net << "  " << layer << "  Width " << size_um.width_um << " um";
+                    if (size_um.gap_um) status << "  Gap " << *size_um.gap_um << " um";
+                    if (size_um.ohms) status << "  " << *size_um.ohms << " ohm";
+                    route_status_ = status.str();
                     const auto start = route_->start().point;
                     const auto color = to_imu32(tokens_.accent_secondary_fg);
                     draw->AddCircle(point(start), 6, color, 0, 2);

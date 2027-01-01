@@ -7,13 +7,19 @@
 #include "kr/interactive_gloss.hpp"
 #include "kr/loop_removal.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <set>
 #include <stdexcept>
 
 namespace kr {
 namespace {
 Vec2 flip(Vec2 p) { return {p.x, -p.y}; }
-Vec2 snap(Vec2 p) { return {std::round(p.x * 1000) / 1000, std::round(p.y * 1000) / 1000}; }
+Vec2 snap(Vec2 p) {
+    if (!valid_length_um(std::abs(p.x)) || !valid_length_um(std::abs(p.y)))
+        throw std::invalid_argument("The point is outside the board coordinate range.");
+    return {std::round(p.x * 1000) / 1000, std::round(p.y * 1000) / 1000};
+}
 
 NativeBoardModel load(const GuiDesign& d) {
     auto rules = d.project ? parse_kicad_project_rules(*d.project) : KiCadDesignRules{};
@@ -66,10 +72,12 @@ std::optional<RouteAnchor> route_anchor(const KiCadPcb& pcb, const std::string& 
 }
 
 GuiInteractiveRouter::GuiInteractiveRouter(const GuiSnapshot& snapshot, RouteAnchor start, bool pair, int threads)
-    : revision_(snapshot.revision), source_(snapshot.design), start_(std::move(start)), model_(load(*snapshot.design)), threads_(threads) {
+    : revision_(snapshot.revision), source_(snapshot.design), start_(std::move(start)),
+      model_(load(*snapshot.design)), threads_(threads) {
+    start_.point = snap(start_.point);
     const auto& pcb = model_.pcb;
     auto& b = layout_.board;
-    b = model_.board;
+    b = std::move(model_.board);
     const auto layers = pcb.copper_layer_names();
     for (std::size_t i = 0; i < layers.size(); ++i) b.layers.at(i).name = layers[i];
     if (b.net_index(start_.net) < 0) throw std::invalid_argument("Select a net.");
@@ -96,15 +104,23 @@ GuiInteractiveRouter::GuiInteractiveRouter(const GuiSnapshot& snapshot, RouteAnc
         }
         if (p.key.starts_with("RoutingProfile.")) profiles.push_back(RoutingProfile::from_json(p.value));
     }
+    // The canvas can replace only straight segments during a push.
+    for (auto& v : b.fixed_vias) v.locked = true;
+    for (auto& w : b.fixed_wires)
+        if (w.net < 0 || keep_loop(b, w.net) || b.layers.at(w.layer).power) w.locked = true;
     if (profiles.empty() && !pair) return;
     ConstraintWorkbook book(pcb, model_.rules);
+    std::set<std::pair<std::string, std::string>> scopes;
     for (const auto& profile : profiles) {
+        if (!scopes.emplace(profile.net_class, profile.layer).second ||
+            profile.stack.to_json() != profiles.front().stack.to_json())
+            throw std::invalid_argument("Conflicting routing profiles.");
         const auto preview = book.preview_profile(profile);
         if (!book.commit(preview)) throw std::invalid_argument(preview.error);
     }
+    const auto classes = model_.rules.net_classes_for_net(start_.net);
     for (const auto& profile : profiles) {
         const auto& layer = profile.layer;
-        const auto classes = model_.rules.net_classes_for_net(start_.net);
         if (std::ranges::find(classes, profile.net_class) == classes.end() &&
             !(classes.empty() && profile.net_class == "Default")) continue;
         // The binder restricts the output intent to this layer.
@@ -139,10 +155,7 @@ const KiCadEditSet& GuiInteractiveRouter::preview(const std::string& layer, Vec2
     auto options = model_.options();
     options.threads = threads_;
     auto old = layout_;
-    for (auto& v : old.board.fixed_vias) v.locked = true;
     for (auto& a : old.arcs) a.locked = true;
-    for (auto& w : old.board.fixed_wires)
-        if (w.net < 0 || keep_loop(b, w.net)) w.locked = true;
 
     KiCadEditSet edits;
     auto remove = [&](PnsId id) {
@@ -174,6 +187,7 @@ const KiCadEditSet& GuiInteractiveRouter::preview(const std::string& layer, Vec2
             if (!sample.legal()) throw std::invalid_argument("The route is blocked.");
             const auto& shown = engine.shown().board.fixed_wires;
             for (auto id : sample.moved) {
+                if (id.kind != PnsKind::Track) throw std::invalid_argument("Only a track can move.");
                 if (id.index == b.fixed_wires.size()) continue;
                 const auto& w = shown.at(id.index);
                 if (size.gap_um) throw std::invalid_argument("The pair needs a clear path.");
@@ -232,12 +246,17 @@ void GuiInteractiveRouter::commit(GuiDocument& document) {
     trial.nets.resize(b.nets.size());
     trial.fixed_wire_removed.resize(b.fixed_wires.size());
     std::set<int> changed;
+    const std::set<std::size_t> removed(edits.remove_top_level_indices.begin(), edits.remove_top_level_indices.end());
+    if (readback.segments.size() + readback.arcs.size() + removed.size() !=
+        pcb.segments.size() + pcb.arcs.size() + edits.add_segments.size() + edits.add_arcs.size() ||
+        readback.segments.size() < edits.add_segments.size())
+        throw std::invalid_argument("The track count changed during writeback.");
     for (std::size_t i = 0; i < pcb.segments.size(); ++i)
-        if (std::ranges::find(edits.remove_top_level_indices, pcb.segments[i].top_level_index) != edits.remove_top_level_indices.end())
-            trial.fixed_wire_removed[i] = 1;
+        if (removed.contains(pcb.segments[i].top_level_index)) trial.fixed_wire_removed[i] = 1;
     for (std::size_t i = readback.segments.size() - edits.add_segments.size(); i < readback.segments.size(); ++i) {
         const auto& s = readback.segments[i];
         const int n = b.net_index(s.net_name);
+        if (s.length_um() < kZeroGap) throw std::invalid_argument("The track has zero length.");
         trial.nets.at(n).wires.push_back({b.layer_index(s.layer), s.width_um, {flip(s.start_um), flip(s.end_um)}});
         changed.insert(n);
     }

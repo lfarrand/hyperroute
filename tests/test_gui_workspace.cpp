@@ -614,14 +614,19 @@ TEST_CASE_METHOD(Workspace, "Route from the local board canvas and undo once", "
     const auto original = view.board().raw_text;
     REQUIRE(view.board().segments.size() == 3);
     tap("##Board2D", "Route");
+    const int shape = GENERATE(0, 1, 2);
+    if (shape == 1) tap("##Board2D", "Arc");
+    if (shape == 2) tap("##Board2D", "Gloss");
     auto route_click = [&](kr::Vec2 p) {
         const auto canvas = find_pane("##Board2D")->WorkRect;
         const auto pixel = view.camera().screen(p);
         click(canvas.Min.x + float(pixel.x), canvas.Max.y + float(pixel.y - view.camera().size.y));
     };
     route_click({3000, 5000});
+    if (shape) route_click({10500, 3500});
     route_click({18000, 5000});
-    REQUIRE(view.board().segments.size() == 1);
+    REQUIRE(view.board().segments.size() == (shape == 0 ? 1 : shape == 1 ? 0 : 2));
+    REQUIRE(view.board().arcs.size() == (shape == 1 ? 1 : 0));
     const auto edited = view.board().raw_text;
     tap("##SidebarScroll", "Undo");
     CHECK(view.board().raw_text == original);
