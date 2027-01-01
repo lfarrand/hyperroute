@@ -266,6 +266,12 @@ Strings ProjectMemoryStore::ingest(std::string id, DatasheetSpec sheet) {
     return changes;
 }
 
+std::optional<DatasheetSpec> ProjectMemoryStore::datasheet(const std::string& id) const {
+    const auto it = entries_.find(id);
+    if (it == entries_.end() || it->second.note.category != Category::DatasheetSpec) return {};
+    return it->second.sheet;
+}
+
 void ProjectMemoryStore::put(Note note, const BoardSnapshot& board) {
     digest(board.board_sha256);
     validate_note(note);
