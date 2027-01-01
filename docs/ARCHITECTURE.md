@@ -3565,6 +3565,65 @@ The JSON report (`kr.em3d.verify`, version 1) and HTML report include the cutout
 limits, run data, runtime in seconds and audit results.
 `tests/test_em3d_verify.cpp` uses synthetic responses and checks both reports for byte equality.
 
+## 3D EM parameter studies (item 933)
+
+Use `include/kr/em3d_optimetrics.hpp` and `src/em3d_optimetrics.cpp` for offline studies.
+Start with a version 1 cutout from item 558.
+Bind each axis to one numeric path under `/geometry` or `/stackup`.
+For example, use `/geometry/0/end/0` for the first track end coordinate.
+Use `/stackup/1/dk` and `/stackup/1/df` for the first dielectric.
+Set `integral` for nanometers. The engine rounds these values before the clearance check.
+
+The cutout keeps its original board and request hashes.
+The engine changes only the selected numbers. It does not rebuild clip lists, fills or ports.
+Reject a change that invalidates any of these data in the clearance callback.
+Supply the KiCad clearance check for the complete candidate.
+The engine never writes the candidate to the board.
+
+Use `bind_solver` with a native FDTD, Palace, openEMS or PyPEEC adapter.
+The caller supplies the adapter and the objective function.
+The engine does not start external programs.
+The adapter must support the requested material, geometry and measurements.
+Return a failure for an unsupported case.
+`audit_em3d_run` in `include/kr/em3d_verify.hpp` and `src/em3d_verify.cpp` checks each mesh before scoring.
+It applies the single-run checks from item 559.
+Use `verify_em3d` for the full two-mesh comparison on an exported board.
+
+`sweep` checks the trial count against the budget before the first solve.
+The last grid axis changes first. An explicit list keeps its input order.
+Sobol sampling supports up to eight axes. Latin hypercube sampling uses stratum centers.
+Set a positive sigma for a normal distribution about the nominal value.
+Zero selects a uniform distribution over the bounds.
+The yield denominator includes all draws, including failures, timeouts and clearance rejections.
+
+Use deterministic callbacks. Use reentrant callbacks with multiple workers.
+Workers can finish out of order. The report keeps the original order.
+`manifest_json` records the axes, seed, backend, draws, candidate hashes, outcomes and objectives.
+`manifest_sha256` covers the complete JSON bytes, including the final line feed.
+Worker counts and elapsed times do not enter the manifest.
+
+`optimize` minimizes a positive weighted sum with pattern search, Powell direction search or Nelder-Mead.
+It gives priority to candidates that pass all requirements.
+Each rejection consumes one attempt. The engine reserves the last attempt for a fine mesh.
+It repeats the clearance check before that solve. Both meshes must pass.
+The adapter must increase the element count on the fine mesh.
+The search gives no guarantee of a global minimum.
+
+`adjoint` uses one nominal multiport field solution for all material regions at one frequency.
+Supply reciprocal, nondispersive media, real port references and normalized RMS fields.
+The electric field product uses no complex conjugation.
+Supply the participation of each region in the same simple mode for frequency slopes.
+These derivatives do not cover moving boundaries or degenerate modes.
+`verify_radius` checks four independent holdouts for one material after differentiation.
+It checks both signs of each axis against the specified S and frequency errors.
+The endpoint checks do not prove an error bound at every interior point.
+Read the absolute limits with `limits()`.
+`tune` rejects a different response or derivative set.
+It also rejects a change if the sum of the two absolute changes divided by their respective limits exceeds one.
+
+`tests/test_phase_db_optimetrics.cpp` checks the stub filter, yield, replay and independent material perturbations.
+It uses analytical responses and synthetic solver records.
+
 ## Passive field models for SPICE (item 563)
 
 `include/kr/em3d_macromodel.hpp` and `src/em3d_macromodel.cpp` define `make_em3d_macromodel`.

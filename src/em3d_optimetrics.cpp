@@ -448,11 +448,11 @@ public:
         else {
             ++out.attempts;
             auto replay = model.run(best.x, Em3dMesh::fine, &out.solves);
-            if (coarse_elements && replay.result.elements <= coarse_elements)
-                out.diagnostic = "refined holdout did not increase the element count";
-            else if (passed && replay.result.status == Status::pass && replay.result.objectives.size() == weights.size())
-                out.verified = std::move(replay);
-            else out.diagnostic = "refined holdout rejected: " + replay.result.reason;
+            if (!passed || replay.result.status != Status::pass || replay.result.objectives.size() != weights.size())
+                out.diagnostic = "refined holdout rejected: " + replay.result.reason;
+            else if (!coarse_elements || replay.result.elements <= coarse_elements)
+                out.diagnostic = "refined holdout did not demonstrate mesh refinement";
+            else out.verified = std::move(replay);
         }
         return out;
     }
@@ -502,7 +502,8 @@ Response predict(const Nominal& m, const Derivatives& d, Radius r, double de, do
     require(r.eps_r > 0 && r.tan_delta > 0 && std::isfinite(r.eps_r) && std::isfinite(r.tan_delta),
             "missing verified radius");
     if (!(std::abs(de) / r.eps_r + std::abs(dt) / r.tan_delta <= 1) ||
-        m.eps_r + de < 1 || m.tan_delta + dt < 0)
+        m.eps_r + de < 1 || m.tan_delta + dt < 0 ||
+        !std::isfinite(m.eps_r + de) || !std::isfinite(m.tan_delta + dt))
         throw std::out_of_range("outside verified material perturbation radius");
     Response y{m.sample.s, m.mode_hz + de * d.eps_r.mode_hz + dt * d.tan_delta.mode_hz};
     require(finite(y.mode_hz), "invalid tuned frequency");
@@ -549,6 +550,8 @@ Response tune(const Nominal& m, const Derivatives& d, const VerifiedRadius& veri
 VerifiedRadius verify_radius(const Nominal& m, const Derivatives& d, Radius r,
                              double max_s_error, double max_mode_error, const MaterialReplay& replay) {
     validate_sample(m.sample, m.mode_hz);
+    require(m.eps_r >= 1 && std::isfinite(m.eps_r) && m.tan_delta >= 0 &&
+            std::isfinite(m.tan_delta), "invalid nominal material");
     require(replay && std::isfinite(max_s_error) && std::isfinite(max_mode_error) &&
             max_s_error >= 0 && max_mode_error >= 0, "invalid holdout limits");
     for (int axis = 0; axis < 2; ++axis) {
