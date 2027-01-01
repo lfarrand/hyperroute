@@ -2220,6 +2220,20 @@ TEST_CASE("cli: --explain-unrouted reports blockers on stderr and in the report"
     CHECK(q.code == kExitPartial);
     CHECK_THAT(q.err, !ContainsSubstring("explained"));
     CHECK_THAT(read_file(rep), !ContainsSubstring("\"explain\""));
+    CHECK_THAT(read_file(rep), !ContainsSubstring("\"diagnose_opens\""));
+    const auto original = read_file(d.at("y.ses"));
+    for (bool json : {true, false}) {
+        std::vector<std::string> args{"--input", dsn, "--output", d.at("y.ses"), "--edge-clearance-um", "300",
+                                      "--max-iterations", "4", "--diagnose-opens"};
+        if (json) args.insert(args.end(), {"--report", rep});
+        const Run trial = cli(args);
+        CHECK(trial.code == kExitPartial);
+        CHECK(read_file(d.at("y.ses")) == original);
+        const auto diagnostic = json ? read_file(rep) : trial.err;
+        CHECK_THAT(diagnostic, ContainsSubstring(json ? "\"diagnose_opens\": [" : "diagnose_opens: ["));
+        CHECK_THAT(diagnostic, ContainsSubstring("\"kind\":\"bare_fixed\""));
+        if (json) CHECK_THAT(trial.err, !ContainsSubstring("diagnose_opens:"));
+    }
 }
 
 TEST_CASE("cli: a path beside a wider net is no longer refused by the reverse check alone", "[cli][explain][reverse]") {

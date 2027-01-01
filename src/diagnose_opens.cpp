@@ -14,6 +14,7 @@
 #include <queue>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <tuple>
 
 namespace kr {
@@ -150,7 +151,8 @@ struct Search {
         const detail::StaticChecker checker(trial, margins, &policy);
         const double width = track_width(b, job.net);
         const int via = b.nets[job.net].via;
-        const bool through = via >= 0 && effective_via_span(b, b.vias[via]).is_full_through(int(b.layers.size()));
+        const bool through = via >= 0 && via < int(b.vias.size()) &&
+                             effective_via_span(b, b.vias[via]).is_full_through(int(b.layers.size()));
         auto position = [&](int i) { return Vec2{xs[i % nx], ys[i % area / nx]}; };
         auto site = [&](Vec2 p) {
             return int(std::lower_bound(xs.begin(), xs.end(), p.x) - xs.begin()) +
@@ -173,6 +175,11 @@ struct Search {
             if (b.layers[l].power || !policy.is_layer_allowed(job.net, l)) continue;
             layers.push_back(l);
             if (from.on_layer(l)) enqueue(l * area + site(from.pos), -1, 0);
+        }
+        // A missing terminal gives no evidence of a fixed enclosure.
+        if (queue.empty() || std::none_of(layers.begin(), layers.end(), [&](int l) { return to.on_layer(l); })) {
+            if (job.net == report.net) report.reason = "no_terminal_layer";
+            return {};
         }
         while (!queue.empty()) {
             const auto [score, i, g] = queue.top();
@@ -233,7 +240,7 @@ struct Classes {
         const Vec2 a = b.pads[open.from].pos, z = b.pads[open.to].pos;
         std::map<int, std::pair<bool, bool>> proximity;
         auto note = [&](int net, Vec2 p, Vec2 q, double half) {
-            if (net < 0 || net == open.net) return;
+            if (net < 0 || net >= int(b.nets.size()) || net == open.net) return;
             auto& [local, terminal] = proximity[net];
             const double reach = radius + half;
             local |= dist_segment_segment(a, z, p, q) <= reach;
@@ -243,7 +250,9 @@ struct Classes {
             if (w.pts.size() == 1) note(w.net, w.pts.front(), w.pts.front(), w.width / 2);
             for (std::size_t k = 1; k < w.pts.size(); ++k) note(w.net, w.pts[k - 1], w.pts[k], w.width / 2);
         }
-        for (const auto& v : b.fixed_vias) note(v.net, v.pos, v.pos, b.vias[v.padstack].diameter / 2);
+        for (const auto& v : b.fixed_vias)
+            if (v.padstack >= 0 && v.padstack < int(b.vias.size()))
+                note(v.net, v.pos, v.pos, b.vias[v.padstack].diameter / 2);
         for (auto [net, where] : proximity) {
             all.push_back(net);
             if (locked(b, opt, net)) {
@@ -272,7 +281,8 @@ struct Trials {
         auto erase = [&](auto& pieces, std::size_t kept) {
             auto start = pieces.begin() + static_cast<std::ptrdiff_t>(probe ? 0 : kept);
             pieces.erase(std::remove_if(start, pieces.end(), [&](const auto& p) {
-                return contains(ids, p.net);
+                // The control lists follow net index order. A repair can lift at most two nets.
+                return probe ? std::binary_search(ids.begin(), ids.end(), p.net) : contains(ids, p.net);
             }), pieces.end());
         };
         std::size_t wires = 0, vias = 0;
@@ -298,11 +308,12 @@ struct Trials {
 
     bool probe(const std::string& kind, const Ids& remove) {
         auto& d = search.report;
+        if (search.exhausted || !d.reason.empty()) return false;
         search.blockers.clear();
         search.touched_boundary = false;
         const int start = d.expansions;
         auto path = search.run(lift(remove, true), open, step);
-        auto& log = d.probes.emplace_back(OpenProbe{kind, search.exhausted ? "inconclusive" :
+        auto& log = d.probes.emplace_back(OpenProbe{kind, search.exhausted || !d.reason.empty() ? "inconclusive" :
                                                     path ? "path" : "blocked", remove, {open.net}, d.expansions - start});
         if (path && kind == "budget_only") accept({open.from, open.to, {*path}}, log);
         return path.has_value();
@@ -350,7 +361,7 @@ struct Trials {
         const bool near = probe("all_near", classes.near);
         const bool far = probe("distant", classes.distant);
         const bool bare = probe("bare_fixed", classes.all);
-        if (d.witness || search.exhausted) return;
+        if (d.witness || search.exhausted || !d.reason.empty()) return;
         if (d.probes.front().outcome == "rejected") {
             d.reason = "path_failed_replay";
             return;
@@ -400,6 +411,7 @@ struct Trials {
 
 std::vector<OpenReport> diagnose_opens(const Board& b, const RouteResult& r, const RouterOptions& opt,
                                        OpenLimits limits) {
+    if (r.nets.size() != b.nets.size()) throw std::invalid_argument("The route and board net counts differ.");
     std::vector<OpenReport> reports;
     Board installed = detail::board_as_written(b, r);
     if (!opt.protected_areas.empty()) apply_protected_areas(installed, opt.protected_areas);
@@ -414,7 +426,8 @@ std::vector<OpenReport> diagnose_opens(const Board& b, const RouteResult& r, con
         std::map<int, Ids> groups;
         for (auto [pad, group] : components(b, r, n)) groups[group].push_back(pad);
         auto root = std::max_element(groups.begin(), groups.end(), [](const auto& a, const auto& z) {
-            return a.second.size() < z.second.size();
+            if (a.second.size() != z.second.size()) return a.second.size() < z.second.size();
+            return a.second.front() > z.second.front();
         });
         int left = route.connections - route.connections_routed;
         for (auto it = groups.begin(); it != groups.end() && left > 0; ++it) {
@@ -439,7 +452,7 @@ std::vector<OpenReport> diagnose_opens(const Board& b, const RouteResult& r, con
             const double step = r.grid_um > 0 ? r.grid_um : std::max(1.0, track_width(b, n) / 2);
             Trials trials{b, r, opt, installed, {n, d.from, d.to}, step, {b, opt, d, limits, false, false, {}}};
             trials.run();
-            if (trials.search.exhausted) d.reason = "budget_exhausted";
+            if (trials.search.exhausted && !d.witness) d.reason = "budget_exhausted";
         }
         // A count without two distinct pad groups cannot identify a safe repair.
         while (left-- > 0) {

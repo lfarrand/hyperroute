@@ -7,6 +7,7 @@
 #include "route_checks.hpp"
 
 #include <sstream>
+#include <stdexcept>
 
 namespace {
 using namespace kr;
@@ -225,7 +226,45 @@ TEST_CASE("Unknown endpoints and unsupported geometry keep a report", "[diagnose
     CHECK(f.check().reason == "no_distinct_pad_groups");
 }
 
-}  // namespace
+TEST_CASE("An exhausted control keeps a verified zero-lift witness", "[diagnose_opens][852]") {
+    Fixture f;
+    const auto d = f.check({20000, 1});
+    REQUIRE(d.witness);
+    CHECK(d.classification == "budget_only");
+    CHECK(d.reason.empty());
+    CHECK(d.searches == 1);
+    REQUIRE(d.probes.size() == 2);
+    CHECK(d.probes.back().outcome == "inconclusive");
+    const auto none = f.check({0, 32});
+    CHECK(none.classification == "inconclusive");
+    CHECK(none.reason == "budget_exhausted");
+    CHECK(none.probes.size() == 1);
+    CHECK(none.searches == 0);
+}
+
+TEST_CASE("An inaccessible terminal does not prove an enclosure", "[diagnose_opens][852]") {
+    Fixture f;
+    f.b.layers.push_back({"PWR", true});
+    for (int index : {0, 1}) {
+        f.b.pads[index].copper.front().layer = 1;
+        const auto d = f.check();
+        CHECK_FALSE(d.witness);
+        CHECK(d.reason == "no_terminal_layer");
+        CHECK(d.classification == "inconclusive");
+        CHECK(d.probes.front().outcome == "inconclusive");
+        f.b.pads[index].copper.front().layer = 0;
+    }
+    f.r.nets.clear();
+    CHECK_THROWS_AS(diagnose_opens(f.b, f.r, f.opt), std::invalid_argument);
+}
+
+TEST_CASE("Equal pad groups use the lowest board pad index", "[diagnose_opens][852]") {
+    Fixture f;
+    std::reverse(f.b.nets[0].pads.begin(), f.b.nets[0].pads.end());
+    const auto d = f.check();
+    CHECK(d.to == 0);
+    CHECK(d.from == 1);
+}
 
 TEST_CASE("A stopped router can leave a budget-only open", "[diagnose_opens][852]") {
     Fixture f;
@@ -246,3 +285,5 @@ TEST_CASE("A stopped router can leave a budget-only open", "[diagnose_opens][852
     CHECK(f.r.stopped_early);
     CHECK(f.r.connections_routed == 1);
 }
+
+}  // namespace

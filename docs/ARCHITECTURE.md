@@ -13772,7 +13772,9 @@ Each trial starts from the same copper. It keeps the original board and route in
 The engine uses the pad groups from `include/kr/copper_connected.hpp`.
 It pairs each separate group with the nearest pad pair on the largest group.
 It excludes pads outside the board. It reports one entry per missing connection.
-A missing pair, a locked target or routed arcs give an inconclusive result.
+For equal group sizes, the lowest board pad index selects the root group.
+For equal distances, the lowest pair of pad indices wins.
+A missing pair, an inaccessible pad layer, a locked target or routed arcs give an inconclusive result.
 
 The six controls test the current copper, locked nets, tracks or vias near either pad,
 all nearby copper, distant copper and all other named copper, in that order.
@@ -13787,8 +13789,9 @@ It checks each step with the static clearance checker. It treats installed route
 copper during each search. This can require more clearance than the main router.
 `fixed_enclosure_on_grid` applies only to the bare grid when the search cannot reach its rim.
 A search that reaches the rim without a path gives no enclosure proof.
-The limits are 32 searches and 20,000 node expansions per open. An exhausted search gives
-`inconclusive`. The search does not prove a minimum depth or global feasibility.
+The limits are 32 searches and 20,000 node expansions per open. An exhausted probe gives
+`inconclusive`. It cannot cancel a repair that already passed verification.
+The search does not prove a minimum depth or global feasibility.
 
 Repair trials move only complete, unlocked, two-pad routed nets on the search boundary.
 They keep all existing wires and vias. A chain protects the new path while it moves a second
