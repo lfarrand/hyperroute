@@ -10094,6 +10094,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 Plane pl;
                 pl.net = ni;
                 pl.layer = li;
+                pl.generated = native_zone_is_teardrop(*pcb_in_doc, kz);
                 pl.outline.reserve(kz.outline_um.size());
                 for (const Vec2& p : kz.outline_um) pl.outline.push_back({p.x, -p.y});
                 pl.windows = kz.cutouts_um;

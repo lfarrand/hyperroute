@@ -8,6 +8,9 @@
 
 namespace kr {
 
+// A teardrop is local pad or via copper. It does not assign a plane to the net.
+bool native_zone_is_teardrop(const KiCadPcb& pcb, const KiCadZone& zone);
+
 // Keep this model alive while the router uses the rule engine in options().
 struct NativeBoardModel {
     Board board;

@@ -1321,6 +1321,31 @@ rails. Setup is paid once. Cutting cost uses full score lengths or perimeter
 less the retained bridges. `json` records the baseline and frontier with
 zero-based sheet and design indices. `svg` draws a checked layout.
 
+## Automatic tracks on power layers (item 904)
+
+`PowerLayerRouteGuard::automatic_masks` in `src/power_layer_route_guard.cpp`
+uses the stack order in `Board`. The mask supports up to 64 layers. The guard
+rejects a larger stack that contains a power layer. A stack with only signal
+layers needs no masks. The DSN reader and the native reader set `Layer::power`.
+When the CLI has both inputs, `match_rule_areas` in `src/native_plan.cpp`
+keeps every power declaration and rejects a native power stack that it cannot
+match by position and name.
+
+An input plane gives permission to its net on that layer only. A generated
+pour or a teardrop gives no permission. The routing plan can also give exact
+`NET:LAYER` grants through `power_layer_allowlist`. A plane assignment in
+`plane_specs` gives the same permission. Neither option changes a clearance
+rule. The checkpoint records the grants.
+
+`PolicyContext::build` in `src/obstacles.cpp` intersects these masks with the
+design rules before the router builds the terminals. Negotiation, endgame,
+repair, escape planning, wide batches and incremental searches use this policy.
+The notes list skipped layers in stack order. The exact verifier checks tracks
+and arcs. The public router also checks the complete result after cleanup, even
+when clearance verification is off. It rejects the entire result if a track or
+arc has no permission. Existing copper stays in the input until the user selects
+it for removal. A via through a plane must still pass the via clearance checks.
+
 ## Regional routing (item 744)
 
 Build a `RegionalStackMap` from the three JSON documents in `RegionalSidecar`.

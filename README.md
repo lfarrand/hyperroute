@@ -610,6 +610,13 @@ the findings, DRC results, verdict or exit code.
 
 ### Apply design rules and power constraints
 
+Automatic routing keeps tracks and arcs off copper layers of type `power`.
+An input plane or an explicit `--plane NET:LAYER` assignment permits its own net.
+To permit a different net, add `"power_layer_allowlist": ["DATA:In2.Cu"]` to the
+top level of a pipeline plan. Use exact names, including the layer name in the DSN.
+Check the `notes` array in the route report for layers the router skipped.
+A grant cannot override a layer restriction or a clearance rule.
+
 ```bash
 hyperroute --input board.dsn --output rules.ses --net-layers "DPA*:F.Cu,B.Cu" --net-width-um DPA_P=200 --keep-away "net:DPA_P:net:DPB_P:0.25" --report rules.json
 hyperroute --input board.dsn --pcb-in board.kicad_pcb --output power.ses --pcb-out power.kicad_pcb --auto-planes --report power.json

@@ -184,6 +184,21 @@ TEST_CASE("Only the plane owner or an exact plan grant can use the short path", 
     }
 }
 
+TEST_CASE("A teardrop does not give the net permission to use a power layer", "[power_guard]") {
+    auto text = fixture(false, false);
+    text.pop_back();
+    text += R"((zone (net 1) (layer In2.Cu) (attr (teardrop (type padvia)))
+        (polygon (pts (xy 5 10) (xy 6 9.8) (xy 6 10.2))))))";
+    const auto model = make_native_board_for_routing(read_kicad_input(text, "teardrop.kicad_pcb"));
+    const auto& b = model.board;
+    const auto opt = model.options();
+    const auto r = route_board(b, opt);
+    REQUIRE(r.connections_routed == 1);
+    CHECK(verify_routes(b, r, opt).empty());
+    CHECK(krtest::copper_connected(b, r, b.net_index("DATA"), true));
+    CHECK(PowerLayerRouteGuard(b, model.pcb).audit(AutomaticStage::Negotiation, r, model.pcb).empty());
+}
+
 TEST_CASE("The input stack and the final copper use the same power layer rules", "[power_guard]") {
     auto model = make_native_board_for_routing(read_kicad_input(fixture(false, false), "power.kicad_pcb"));
     auto& b = model.board;
@@ -200,6 +215,11 @@ TEST_CASE("The input stack and the final copper use the same power layer rules",
     CHECK(verify_routes(b, result, opt).empty());
     CHECK(krtest::copper_connected(b, result, n, true));
     auto bad = result;
+    auto span = b;
+    span.vias.emplace_back().kind = ViaKind::Blind;
+    bad.nets.at(n).wires.push_back({2, 250, {{5000, -10000}, {25000, -10000}}});
+    CHECK_FALSE(verify_routes(span, bad, opt).empty());
+    bad = result;
     bad.nets.at(n).arcs.emplace_back().layer = 2;
     CHECK_THROWS_AS(PowerLayerRouteGuard::check_output(b, opt, bad), std::logic_error);
     b.planes.push_back({n, 2, {}, {}, true});
@@ -217,6 +237,7 @@ TEST_CASE("The input stack and the final copper use the same power layer rules",
     b.layers.resize(65);
     CHECK_THROWS_AS(PowerLayerRouteGuard::automatic_masks(b, opt), std::invalid_argument);
 
+    CHECK_FALSE(parse_routing_plan_json(R"({"power_layer_allow":["DATA:In2.Cu"]})").ok);
     auto plan = make_default_autoroute_plan();
     plan.power_layer_allowlist = {"DATA"};
     CHECK_FALSE(validate_routing_plan(plan).empty());
