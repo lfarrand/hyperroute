@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/length_match.hpp"
+#include "kr/stackup_profile_binder.hpp"
 
 #include "board_shapes.hpp"
 #include "edge_blocks.hpp"
@@ -1995,6 +1996,17 @@ void apply_kicad_pro_tuning_defaults(std::string_view pro_json, LengthMatchOptio
 // Multi-run spillover tuning for one single-ended chain (or one diff-pair leg)
 // ---------------------------------------------------------------------------
 
+// Unbound entries are legacy xSignal-only calibrations.
+double profile_delay(const LengthMatchOptions& options, const std::string& net, const std::string& layer,
+                     double length_um, double fallback_ps) {
+    if (!options.xsignal_profiles.empty()) {
+        auto it = options.xsignal_profiles.find({net, layer});
+        if (it != options.xsignal_profiles.end() && it->second.binding)
+            return length_um * (it->second.ps_per_mm / 1000);
+    }
+    return fallback_ps;
+}
+
 struct LegTuneOutcome {
     double added_length_um = 0.0;
     double added_delay_ps = 0.0;
@@ -2042,7 +2054,7 @@ LegTuneOutcome tune_chain_deficit(const KiCadPcb& pcb, const NetChainSpec& chain
             sr.start_um = seg->start_um;
             sr.end_um = seg->end_um;
             sr.length_um = len;
-            sr.ps_per_um = delay_model.ps_per_um(seg->layer);
+            sr.ps_per_um = profile_delay(options, seg->net_name, seg->layer, 1, delay_model.ps_per_um(seg->layer));
             sr.tangent = (seg->end_um - seg->start_um) * (1.0 / len);
             sr.preferred_normal = compute_preferred_normal(*seg, pcb, mate_net);
             sr.avoid_same_net_loops = true;
@@ -2633,9 +2645,10 @@ SeriesChainBreakdown measure_driver_to_receiver_path(const BranchCopperGraph& g,
         if (e.kind == CopperEdgeKind::Segment || e.kind == CopperEdgeKind::ArcChord) {
             const std::string& lname = pin_delay.copper_layers[static_cast<std::size_t>(e.layer_idx)];
             br.copper_length_um += e.length_um;
-            br.copper_delay_ps += e.delay_ps;
+            const auto delay = profile_delay(options, e.net_name, lname, e.length_um, e.delay_ps);
+            br.copper_delay_ps += delay;
             by_layer[lname].first += e.length_um;
-            by_layer[lname].second += e.delay_ps;
+            by_layer[lname].second += delay;
         } else if (e.kind == CopperEdgeKind::Via) {
             br.via_barrel_length_um += e.length_um;
             br.via_barrel_delay_ps += e.delay_ps;
@@ -2899,7 +2912,8 @@ LegTuneOutcome tune_branch_exclusive_deficit(
         sr.start_um = e.start_um;
         sr.end_um = e.end_um;
         sr.length_um = len;
-        sr.ps_per_um = pin_delay.track_ps_per_um(e.layer_idx, e.width_um);
+        sr.ps_per_um = profile_delay(options, e.net_name, e.orig_seg->layer, 1,
+                                     pin_delay.track_ps_per_um(e.layer_idx, e.width_um));
         sr.tangent = (e.end_um - e.start_um) * (1.0 / len);
         sr.preferred_normal = Vec2{-sr.tangent.y, sr.tangent.x};
         sr.has_mate = false;
@@ -3750,12 +3764,25 @@ LengthMatchResult match_board_lengths(const KiCadPcb& original, const KiCadDesig
     LengthMatchResult res;
     res.mode = options.mode;
     res.tuned_pcb_text = pcb.serialize();
+    auto refuse_profile = [&](const std::string& error) {
+        LengthMatchResult failed;
+        failed.mode = options.mode;
+        failed.ok = failed.all_matched = false;
+        failed.tuned_pcb_text = original.serialize();
+        failed.warnings.push_back(error);
+        return failed;
+    };
+    if (auto error = detail::profile_error(pcb, options.xsignal_profiles, rules); !error.empty())
+        return refuse_profile(error);
 
     // 1. Build per-layer propagation delay model.
     const BoardDelayModel delay_model = build_board_delay_model(pcb, options);
     res.delay_model_status = delay_model.overall_status;
     res.layer_models = delay_model.layers;
     res.model_assumptions = delay_model.assumptions;
+    for (const auto& [scope, rate] : options.xsignal_profiles)
+        if (rate.binding) res.model_assumptions.push_back("Stackup profile on " + scope.first + " / " +
+                                                         scope.second + " overrides the layer delay.");
 
     // 1b. First-class xSignal tuning dispatch when xsignal_config is supplied and no legacy groups are requested.
     if (options.xsignal_config && !options.xsignal_config->empty() && options.groups.empty()) {
@@ -4803,8 +4830,11 @@ LengthMatchResult match_board_lengths(const KiCadPcb& original, const KiCadDesig
 
     if (!res.edits.empty()) {
         res.tuned_pcb_text = original.write_with_edits(res.edits);
+        const auto reloaded = read_kicad_pcb(res.tuned_pcb_text);
+        if (auto error = detail::profile_error(reloaded, options.xsignal_profiles, rules); !error.empty())
+            return refuse_profile(error);
         if (auto broken = find_broken_connectivity_pair(extract_connectivity_partition(original),
-                                                       extract_connectivity_partition(read_kicad_pcb(res.tuned_pcb_text)))) {
+                                                       extract_connectivity_partition(reloaded))) {
             res.ok = res.all_matched = res.modified = false;
             res.edits = {};
             res.tuned_pcb_text = original.serialize();
@@ -5247,6 +5277,11 @@ XSignalTuneResult tune_xsignals(const KiCadPcb& pcb,
                                 const XSignalTuneOptions& options) {
     XSignalTuneResult out;
     out.tuned_pcb_text = pcb.serialize();
+    if (auto error = detail::profile_error(pcb, options.profiles, rules); !error.empty()) {
+        out.ok = out.all_matched = false;
+        out.warnings.push_back(error);
+        return out;
+    }
 
     // 1. Merge board properties, discoveries, and explicit definitions.
     std::map<std::string, XSignalSpec> merged_xs;
@@ -5818,6 +5853,10 @@ XSignalTuneResult tune_xsignals(const KiCadPcb& pcb,
         if (auto broken = find_broken_connectivity_pair(extract_connectivity_partition(pcb),
                                                        extract_connectivity_partition(reparsed))) {
             reject_edits("The edit disconnects " + *broken);
+            return out;
+        }
+        if (auto error = detail::profile_error(reparsed, options.profiles, rules); !error.empty()) {
+            reject_edits(error);
             return out;
         }
         out.tuned_pcb_text = std::move(text);

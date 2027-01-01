@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/stackup_dispersion.hpp"
+#include "kr/stackup_profile_binder.hpp"
 
 #include "kr/board_audit.hpp"
 #include "rule_json.hpp"
@@ -822,10 +823,7 @@ ProfileGeometry solve_routing_profile(const RoutingProfile& p) {
     const ImpedanceSynthesizer solver(p.stack);
     StackupTrace trace{p.region, p.layer, p.geometry, p.frequency_hz, 0, p.etch_um};
     auto round_grid = [&](double x, double lo, double hi) {
-        const double value = std::round(x / p.grid_um) * p.grid_um;
-        require(positive(value) && value >= lo && value <= hi && valid_length_um(value) &&
-                std::abs(value * 1000 - std::round(value * 1000)) < 1e-6, "off process or board grid");
-        return std::round(value * 1000) / 1000;
+        return detail::round_profile_dimension(x, p.grid_um, lo, hi);
     };
     if (p.min_width_um == p.max_width_um) trace.width_um = p.min_width_um;
     else trace = solver.synthesize(trace, SynthesisAxis::Width, p.z0_ohm, p.min_width_um, p.max_width_um);
