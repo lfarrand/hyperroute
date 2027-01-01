@@ -1,0 +1,387 @@
+{
+  "haasoscope_pro_max_test": {
+    "before": {
+      "platform": "Darwin",
+      "machine": "arm64",
+      "os_version": "macOS 27.3 (26C62)",
+      "model": "Mac17,6",
+      "cpu": {
+        "brand": "Apple M5 Max",
+        "logical_cpus": 18,
+        "physical_cpus": 18,
+        "active_cpus": 18,
+        "perflevels": [
+          {
+            "level": 0,
+            "name": "Super",
+            "physical_cpus": 6,
+            "logical_cpus": 6
+          },
+          {
+            "level": 1,
+            "name": "Performance",
+            "physical_cpus": 12,
+            "logical_cpus": 12
+          }
+        ],
+        "performance_cpus": 18,
+        "efficiency_cpus": 0
+      },
+      "memory_bytes": 137438953472,
+      "slot": {
+        "load_avg": [
+          3.62,
+          5.7,
+          6.94
+        ],
+        "competing_processes": [],
+        "exclusive": true
+      },
+      "power": {
+        "source": "ac",
+        "battery_percent": 79,
+        "power_mode": "automatic",
+        "power_mode_raw": 0,
+        "low_power_mode": false,
+        "sleep_prevented_by": [
+          "caffeinate"
+        ]
+      },
+      "thermal": {
+        "state": "nominal",
+        "state_code": 0,
+        "cpu_speed_limit": null,
+        "cpu_available_cpus": null,
+        "cpu_scheduler_limit": null,
+        "throttled": false,
+        "notes": [
+          "Note: No thermal warning level has been recorded",
+          "Note: No performance warning level has been recorded",
+          "Note: No CPU power status has been recorded"
+        ]
+      },
+      "kicad": {
+        "cli_version": "10.0.9",
+        "python_has_pcbnew": true,
+        "pcbnew_version": "10.0.9"
+      },
+      "warnings": []
+    },
+    "after": {
+      "platform": "Darwin",
+      "machine": "arm64",
+      "os_version": "macOS 27.3 (26C62)",
+      "model": "Mac17,6",
+      "cpu": {
+        "brand": "Apple M5 Max",
+        "logical_cpus": 18,
+        "physical_cpus": 18,
+        "active_cpus": 18,
+        "perflevels": [
+          {
+            "level": 0,
+            "name": "Super",
+            "physical_cpus": 6,
+            "logical_cpus": 6
+          },
+          {
+            "level": 1,
+            "name": "Performance",
+            "physical_cpus": 12,
+            "logical_cpus": 12
+          }
+        ],
+        "performance_cpus": 18,
+        "efficiency_cpus": 0
+      },
+      "memory_bytes": 137438953472,
+      "slot": {
+        "load_avg": [
+          8.91,
+          6.7,
+          6.92
+        ],
+        "competing_processes": [
+          "kicad-cli"
+        ],
+        "exclusive": false
+      },
+      "power": {
+        "source": "ac",
+        "battery_percent": 79,
+        "power_mode": "automatic",
+        "power_mode_raw": 0,
+        "low_power_mode": false,
+        "sleep_prevented_by": [
+          "caffeinate"
+        ]
+      },
+      "thermal": {
+        "state": "nominal",
+        "state_code": 0,
+        "cpu_speed_limit": null,
+        "cpu_available_cpus": null,
+        "cpu_scheduler_limit": null,
+        "throttled": false,
+        "notes": [
+          "Note: No thermal warning level has been recorded",
+          "Note: No performance warning level has been recorded",
+          "Note: No CPU power status has been recorded"
+        ]
+      },
+      "kicad": {
+        "cli_version": "10.0.9",
+        "python_has_pcbnew": true,
+        "pcbnew_version": "10.0.9"
+      },
+      "warnings": [
+        "Competing processes are active: kicad-cli. Wait for an exclusive slot."
+      ]
+    },
+    "summary": {
+      "variants": [
+        "base",
+        "arm"
+      ],
+      "boards": {
+        "haasoscope_pro_max_test": {
+          "variants": {
+            "base": {
+              "runs": 0,
+              "failures": 0
+            },
+            "arm": {
+              "runs": 0,
+              "failures": 0
+            }
+          },
+          "comparisons": {
+            "arm": {
+              "ratio": null,
+              "verdict": "error"
+            }
+          },
+          "sessions_match": true,
+          "expansions_match": true,
+          "unstable_variants": []
+        }
+      },
+      "failures": [
+        "Other processes use the Mac: kicad-cli"
+      ],
+      "differences": [],
+      "timing": {
+        "warmup": 1,
+        "valid": false,
+        "before": {
+          "source": "ac",
+          "power_mode": "automatic",
+          "low_power_mode": false,
+          "thermal_state": "nominal",
+          "cpu_speed_limit": null,
+          "throttled": false
+        },
+        "error": "Other processes use the Mac: kicad-cli"
+      },
+      "date": "2027-01-01",
+      "machine": "Darwin arm64, 18 logical CPUs, Apple M5 Max",
+      "machine_state": "idle",
+      "rounds": 3,
+      "runs": [],
+      "require_identical": true
+    }
+  },
+  "video": {
+    "before": {
+      "platform": "Darwin",
+      "machine": "arm64",
+      "os_version": "macOS 27.3 (26C62)",
+      "model": "Mac17,6",
+      "cpu": {
+        "brand": "Apple M5 Max",
+        "logical_cpus": 18,
+        "physical_cpus": 18,
+        "active_cpus": 18,
+        "perflevels": [
+          {
+            "level": 0,
+            "name": "Super",
+            "physical_cpus": 6,
+            "logical_cpus": 6
+          },
+          {
+            "level": 1,
+            "name": "Performance",
+            "physical_cpus": 12,
+            "logical_cpus": 12
+          }
+        ],
+        "performance_cpus": 18,
+        "efficiency_cpus": 0
+      },
+      "memory_bytes": 137438953472,
+      "slot": {
+        "load_avg": [
+          10.19,
+          11.34,
+          9.36
+        ],
+        "competing_processes": [],
+        "exclusive": true
+      },
+      "power": {
+        "source": "ac",
+        "battery_percent": 79,
+        "power_mode": "automatic",
+        "power_mode_raw": 0,
+        "low_power_mode": false,
+        "sleep_prevented_by": [
+          "caffeinate"
+        ]
+      },
+      "thermal": {
+        "state": "nominal",
+        "state_code": 0,
+        "cpu_speed_limit": null,
+        "cpu_available_cpus": null,
+        "cpu_scheduler_limit": null,
+        "throttled": false,
+        "notes": [
+          "Note: No thermal warning level has been recorded",
+          "Note: No performance warning level has been recorded",
+          "Note: No CPU power status has been recorded"
+        ]
+      },
+      "kicad": {
+        "cli_version": "10.0.9",
+        "python_has_pcbnew": true,
+        "pcbnew_version": "10.0.9"
+      },
+      "warnings": []
+    },
+    "after": {
+      "platform": "Darwin",
+      "machine": "arm64",
+      "os_version": "macOS 27.3 (26C62)",
+      "model": "Mac17,6",
+      "cpu": {
+        "brand": "Apple M5 Max",
+        "logical_cpus": 18,
+        "physical_cpus": 18,
+        "active_cpus": 18,
+        "perflevels": [
+          {
+            "level": 0,
+            "name": "Super",
+            "physical_cpus": 6,
+            "logical_cpus": 6
+          },
+          {
+            "level": 1,
+            "name": "Performance",
+            "physical_cpus": 12,
+            "logical_cpus": 12
+          }
+        ],
+        "performance_cpus": 18,
+        "efficiency_cpus": 0
+      },
+      "memory_bytes": 137438953472,
+      "slot": {
+        "load_avg": [
+          10.07,
+          6.77,
+          7.43
+        ],
+        "competing_processes": [
+          "cmake",
+          "ninja"
+        ],
+        "exclusive": false
+      },
+      "power": {
+        "source": "ac",
+        "battery_percent": 79,
+        "power_mode": "automatic",
+        "power_mode_raw": 0,
+        "low_power_mode": false,
+        "sleep_prevented_by": [
+          "caffeinate"
+        ]
+      },
+      "thermal": {
+        "state": "nominal",
+        "state_code": 0,
+        "cpu_speed_limit": null,
+        "cpu_available_cpus": null,
+        "cpu_scheduler_limit": null,
+        "throttled": false,
+        "notes": [
+          "Note: No thermal warning level has been recorded",
+          "Note: No performance warning level has been recorded",
+          "Note: No CPU power status has been recorded"
+        ]
+      },
+      "kicad": {
+        "cli_version": "10.0.9",
+        "python_has_pcbnew": true,
+        "pcbnew_version": "10.0.9"
+      },
+      "warnings": [
+        "Competing processes are active: cmake, ninja. Wait for an exclusive slot."
+      ]
+    },
+    "summary": {
+      "variants": [
+        "base",
+        "arm"
+      ],
+      "boards": {
+        "video": {
+          "variants": {
+            "base": {
+              "runs": 0,
+              "failures": 0
+            },
+            "arm": {
+              "runs": 0,
+              "failures": 0
+            }
+          },
+          "comparisons": {
+            "arm": {
+              "ratio": null,
+              "verdict": "error"
+            }
+          },
+          "sessions_match": true,
+          "expansions_match": true,
+          "unstable_variants": []
+        }
+      },
+      "failures": [
+        "Other processes use the Mac: cmake, ninja"
+      ],
+      "differences": [],
+      "timing": {
+        "warmup": 1,
+        "valid": false,
+        "before": {
+          "source": "ac",
+          "power_mode": "automatic",
+          "low_power_mode": false,
+          "thermal_state": "nominal",
+          "cpu_speed_limit": null,
+          "throttled": false
+        },
+        "error": "Other processes use the Mac: cmake, ninja"
+      },
+      "date": "2027-01-01",
+      "machine": "Darwin arm64, 18 logical CPUs, Apple M5 Max",
+      "machine_state": "idle",
+      "rounds": 3,
+      "runs": [],
+      "require_identical": true
+    }
+  }
+}

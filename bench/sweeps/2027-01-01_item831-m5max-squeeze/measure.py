@@ -126,5 +126,10 @@ if __name__ == "__main__":
     refs = [json.loads(row) for row in (root / "base6.jsonl").read_text().splitlines()]
     if len(refs) != 29:
         raise ValueError("Expected 29 baseline routes")
-    for ref in sorted(refs, key=lambda item: item["expansions"]):
+    # On restart, give each unfinished board a turn before retrying a busy block.
+    def order(item):
+        start = dest / item["board"] / "before.json"
+        return (start.stat().st_mtime_ns if start.exists() else 0, item["expansions"])
+
+    for ref in sorted(refs, key=order):
         block(ref["board"], lambda folder: board(folder, ref))
