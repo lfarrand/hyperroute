@@ -293,10 +293,13 @@ def classify_cause(rec):
     return "unclassified"
 
 
-def load_drc_violations(path):
+def load_drc_violations(path, *, include_warnings=False):
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    return data.get("violations", []), data
+    rows = data.get("violations", [])
+    if not include_warnings:
+        rows = [v for v in rows if v.get("severity", "error") == "error"]
+    return rows, data
 
 
 def summarize_stage_counts(violations):

@@ -345,8 +345,8 @@ def _violation_nets_map(violations, item_nets=None, pad_records=None):
 def classify_drc_findings(before_drc, after_drc, *, item_nets=None, pad_records=None):
     """Separate DRC findings into `existing` (already on board), `new` (introduced by the
     proposal), and `resolved` (fixed by the proposal), each with board (x_mm, y_mm) coordinates."""
-    before_list = list((before_drc or {}).get("violations") or ())
-    after_list = list((after_drc or {}).get("violations") or ())
+    before_list = [v for v in ((before_drc or {}).get("violations") or ()) if v.get("severity", "error") == "error"]
+    after_list = [v for v in ((after_drc or {}).get("violations") or ()) if v.get("severity", "error") == "error"]
 
     net_map = _violation_nets_map(before_list + after_list, item_nets=item_nets, pad_records=pad_records)
 
@@ -810,11 +810,22 @@ def build_route_preview(
         "kicad_unconnected": None,
     }
 
+    empty_base_drc = {"violations": []}
+    if isinstance(before_drc, dict) and "coordinate_units" in before_drc:
+        empty_base_drc = {
+            "coordinate_units": before_drc["coordinate_units"],
+            "included_severities": list(before_drc.get("included_severities") or ["error", "warning"]),
+            "violations": [],
+            "unconnected_items": [],
+        }
+        if "kicad_version" in before_drc:
+            empty_base_drc["kicad_version"] = before_drc["kicad_version"]
+
     before_score = cs.score_board_snapshot(
         board_name,
         unrouted_ref,
         before_snapshot,
-        baseline_drc={"violations": []},
+        baseline_drc=empty_base_drc,
         routed_drc=before_drc,
         include_pads=True,
     )
@@ -1780,8 +1791,8 @@ def _run_kicad_drc(board_path, report_path, *, refill=True, kicad_cli=None, save
     """Run kicad-cli DRC on `board_path` (with --refill-zones when refill=True) and return JSON."""
     if os.path.exists(report_path):
         os.remove(report_path)
-    cmd = [kicad_cli or "kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
-           "--output", report_path]
+    cmd = [kicad_cli or "kicad-cli", "pcb", "drc", "--format", "json",
+           "--severity-error", "--severity-warning", "--output", report_path]
     if refill:
         cmd.append("--refill-zones")
         if save:

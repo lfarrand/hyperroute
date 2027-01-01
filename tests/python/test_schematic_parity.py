@@ -174,9 +174,21 @@ class SchematicSchemaPreflightTests(unittest.TestCase):
                 with open(cmd[out_idx], "w", encoding="utf-8") as out_f:
                     json.dump(
                         {
+                            "coordinate_units": "mm",
+                            "included_severities": ["error", "warning"],
                             "violations": [
-                                {"type": "silk_overlap", "severity": "warning", "description": "warn", "items": []},
-                                {"type": "shorting_items", "severity": "error", "description": "err", "items": []},
+                                {
+                                    "type": "silk_overlap",
+                                    "severity": "warning",
+                                    "description": "warn",
+                                    "items": [{"description": "Silk line on F.SilkS", "pos": {"x": 1.0, "y": 2.0}}],
+                                },
+                                {
+                                    "type": "shorting_items",
+                                    "severity": "error",
+                                    "description": "err",
+                                    "items": [{"description": "Pad 1 [A] of R1 on F.Cu", "pos": {"x": 3.0, "y": 4.0}}],
+                                },
                             ],
                             "unconnected_items": [],
                             "schematic_parity": [
@@ -205,7 +217,16 @@ class SchematicSchemaPreflightTests(unittest.TestCase):
             def _fake_stderr_refusal(cmd, **_kwargs):
                 out_idx = cmd.index("--output") + 1
                 with open(cmd[out_idx], "w", encoding="utf-8") as out_f:
-                    json.dump({"violations": [], "unconnected_items": [], "schematic_parity": []}, out_f)
+                    json.dump(
+                        {
+                            "coordinate_units": "mm",
+                            "included_severities": ["error", "warning"],
+                            "violations": [],
+                            "unconnected_items": [],
+                            "schematic_parity": [],
+                        },
+                        out_f,
+                    )
                 return subprocess.CompletedProcess(
                     cmd, 0, "", "Failed to fetch schematic netlist for parity tests.\n"
                 )
@@ -252,7 +273,16 @@ class SchematicSchemaPreflightTests(unittest.TestCase):
             def _fake_clean_parity(cmd, **_kwargs):
                 out_idx = cmd.index("--output") + 1
                 with open(cmd[out_idx], "w", encoding="utf-8") as out_f:
-                    json.dump({"violations": [], "unconnected_items": [], "schematic_parity": []}, out_f)
+                    json.dump(
+                        {
+                            "coordinate_units": "mm",
+                            "included_severities": ["error", "warning"],
+                            "violations": [],
+                            "unconnected_items": [],
+                            "schematic_parity": [],
+                        },
+                        out_f,
+                    )
                 return subprocess.CompletedProcess(cmd, 0, "", "")
 
             clean_sp = noswig.run_schematic_parity(

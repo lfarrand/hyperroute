@@ -202,6 +202,33 @@ class MatcherAndClassifier(unittest.TestCase):
             self.assertEqual(diff_out["new_by_geometry"], 0)
             self.assertEqual(len(rep.sha256_file(orig)), 64)
 
+            # Error+warning reports include warning rows (e.g. via_dangling); error-only
+            # reproduction ignores them by default while include_warnings=True keeps them.
+            warn_v = {
+                "type": "via_dangling",
+                "severity": "warning",
+                "description": "Via is not connected or connected on only one layer",
+                "items": [{"uuid": "via-warn", "description": "Via [NetA] on F.Cu - B.Cu", "pos": {"x": 5.0, "y": 6.0}}],
+            }
+            all_path = os.path.join(d, "rt_all.drc.json")
+            with open(all_path, "w", encoding="utf-8") as f:
+                json.dump(
+                    {
+                        "kicad_version": "10.0.9",
+                        "included_severities": ["error", "warning"],
+                        "violations": [base_v, new_a, warn_v],
+                    },
+                    f,
+                )
+            err_only, _ = rep.load_drc_violations(all_path)
+            with_warn, _ = rep.load_drc_violations(all_path, include_warnings=True)
+            self.assertEqual(len(err_only), 2)
+            self.assertEqual(len(with_warn), 3)
+            self.assertEqual(
+                rep.compare_board_stages(unr, all_path)["new_by_cause"],
+                {"fp_copper_polygon_touching_pad_omitted": 1},
+            )
+
     def test_dsn_clearance_parsing(self):
         # Pad name contains "1016" without any `(clearance 1016)` rule
         dsn = '(padstack "Rect[T]Pad_1016.000000x1016.000000_um" (rule (clearance 200) (clearance 200 (type default_smd))))'

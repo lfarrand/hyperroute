@@ -151,8 +151,9 @@ def check_drc(drc, exact):
     raw = read(Path(drc["report"]))
     require(raw["kicad_version"] == KICAD and isinstance(raw["violations"], list)
             and isinstance(raw["unconnected_items"], list), "wrong KiCad DRC format")
-    require(len(raw["violations"]) == drc["violations"] < DRC_UNCONNECTED_CAP
-            and drc["signatures"] == list(map(rt.violation_signature, raw["violations"])),
+    errors = [v for v in raw["violations"] if v.get("severity", "error") == "error"]
+    require(len(errors) == drc["violations"] < DRC_UNCONNECTED_CAP
+            and drc["signatures"] == list(map(rt.violation_signature, errors)),
             "incomplete DRC violation list")
     listed = len(raw["unconnected_items"])
     require(listed == min(exact, DRC_UNCONNECTED_CAP)
@@ -185,8 +186,10 @@ def score(stripped, baseline, total, name):
     opened = counts["unconnected"]
     require(counts["unconnected_source"] == "pcbnew" and not counts["off_board_pads"],
             "need exact on-board connectivity")
+    new_v = rt.new_violations({"signatures": drc["signatures"]}, {"signatures": baseline["signatures"]})
+    require(new_v is not None, "incomplete DRC evidence")
     return dict(routed=total - opened, open=opened, vias=rt.copper_stats(str(routed))["vias"],
-                routed_drc=drc["violations"], new_drc=len(rt.new_violations(drc, baseline)),
+                routed_drc=drc["violations"], new_drc=len(new_v),
                 routed_signatures=sorted(drc["signatures"]), listed_open=check_drc(drc, opened))
 
 

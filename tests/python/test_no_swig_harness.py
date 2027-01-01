@@ -1569,9 +1569,23 @@ class OpenConnections(unittest.TestCase):
         path = _write_600_open(self.tmp.name)
         listed = {"n": ns.DRC_UNCONNECTED_CAP}
 
+        sample_open = {
+            "type": "unconnected_items",
+            "severity": "error",
+            "items": [{"description": "Pad 1 [N] of R1 on F.Cu", "pos": {"x": 1.0, "y": 2.0}}],
+        }
+
         def cli(cmd, **kwargs):
             with open(cmd[cmd.index("--output") + 1], "w", encoding="utf-8") as f:
-                json.dump({"violations": [], "unconnected_items": [{}] * listed["n"]}, f)
+                json.dump(
+                    {
+                        "coordinate_units": "mm",
+                        "included_severities": ["error", "warning"],
+                        "violations": [],
+                        "unconnected_items": [sample_open] * listed["n"],
+                    },
+                    f,
+                )
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
         reader = kr.BoardReader(True)
