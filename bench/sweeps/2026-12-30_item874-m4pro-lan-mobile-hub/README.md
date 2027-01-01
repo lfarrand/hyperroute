@@ -1,5 +1,9 @@
 # Item 874 — Mobile Studio on the M4 Pro
 
+The instructions below apply only to the December prototype. The current hub uses
+the Release CLI. See the [January check](../2027-01-01_item874-studio-cli/README.md)
+and the [operating instructions](../../../docs/USER_GUIDE.md#mobile-studio).
+
 Checked on 2026-12-30 on the Mac mini, from base
 `2829a362f608ff4308aba81e9cd347aa33ee9af8`. This checks rendering and local
 transport. It makes no router speed claim.
