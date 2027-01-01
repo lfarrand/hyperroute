@@ -155,8 +155,9 @@ bool GuiGhostReview::accept() {
             copy->edit(live.enclosure, read_kicad_pcb(live.pcb));
             if (!copy->solid() || !copy->solid()->exportable() || !copy->solid()->collisions().empty())
                 throw std::runtime_error("Check the wall, mesh and component clearance.");
-            // Keep the preset, compiled solid and camera with the original script.
-            std::swap(studio_, *copy);
+            // Keep the preset, compiled solid and camera with the original script,
+            // while preserving any live 2D/3D MCAD dock session on the host studio.
+            studio_.swap_code_mode(*copy);
             original_studio_ = std::move(copy);
         } else {
             board_.apply_placement(read_kicad_pcb(live.pcb), board_revision_);
@@ -185,7 +186,12 @@ bool GuiGhostReview::undo() {
     auto live = snapshot();
     if (!preview_->undo(live, "Local editor")) return false;
     if (edit_->domain == GhostDomain::Schematic) sheet_.undo();
-    else if (edit_->domain == GhostDomain::Enclosure) studio_ = std::move(*original_studio_);
+    else if (edit_->domain == GhostDomain::Enclosure) {
+        if (original_studio_) {
+            studio_.swap_code_mode(*original_studio_);
+            original_studio_.reset();
+        }
+    }
     else board_.undo();
     edit_.reset();
     return true;

@@ -41,6 +41,11 @@ class GuiEnclosureStudio {
   public:
     using ExportHook = std::function<void(EnclosureFormat, const std::string&)>;
     explicit GuiEnclosureStudio(EnclosureCodeOptions options = {});
+    GuiEnclosureStudio(const GuiEnclosureStudio& other);
+    GuiEnclosureStudio(GuiEnclosureStudio&&) noexcept = default;
+    GuiEnclosureStudio& operator=(GuiEnclosureStudio&&) noexcept = default;
+    ~GuiEnclosureStudio() = default;
+    void swap_code_mode(GuiEnclosureStudio& other) noexcept;
     void select(EnclosurePreset, const KiCadPcb&);
     void edit(std::string_view, const KiCadPcb&);
     void rebuild(const KiCadPcb&);

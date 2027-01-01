@@ -369,7 +369,7 @@ The tool reads the schematic and the PCB. A pin match does not prove firmware co
 Use the C++ library in `include/kr/ai_bringup_test_gen.hpp`.
 Give `kr::bringup::generate_project` the saved schematic, PCB, firmware,
 fitted parts, rated power tree and pin database. See Item 828 in
-[the architecture guide](docs/ARCHITECTURE.md) for the input limits.
+`docs/ARCHITECTURE.md` for the input limits.
 Stop if the guide has refusals. Open the saved HTML guide locally.
 Select a step to see the probe position and layer. Use
 `kr::bringup::audit_fixture` to check the fixture and get a board copy

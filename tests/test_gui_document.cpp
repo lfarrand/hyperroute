@@ -132,7 +132,7 @@ TEST_CASE_METHOD(BoardFiles, "907 View Only protects all project bytes and edito
     blocked([&] { editor.undo(); });
     blocked([&] { editor.redo(); });
     blocked([&] { editor.save(); });
-    blocked([&] { editor.apply_coach({}, {}); });
+    blocked([&] { editor.erase(); });
     std::string error;
     const std::uint8_t pixel[4]{};
     CHECK_FALSE(gui_write_png_rgba(board.string(), 1, 1, pixel, 4, error));

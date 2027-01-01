@@ -24,6 +24,38 @@ namespace kr {
 GuiEnclosureStudio::GuiEnclosureStudio(EnclosureCodeOptions options) : options_(options) {
 }
 
+GuiEnclosureStudio::GuiEnclosureStudio(const GuiEnclosureStudio& other)
+    : wireframe(other.wireframe),
+      options_(other.options_),
+      buffer_(other.buffer_),
+      solid_(other.solid_),
+      edges_(other.edges_),
+      diagnostic_(other.diagnostic_),
+      export_error_(other.export_error_),
+      error_line_(other.error_line_),
+      revision_(other.revision_),
+      preset_(other.preset_),
+      yaw_(other.yaw_),
+      pitch_(other.pitch_),
+      zoom_(other.zoom_) {
+}
+
+void GuiEnclosureStudio::swap_code_mode(GuiEnclosureStudio& other) noexcept {
+    std::swap(wireframe, other.wireframe);
+    std::swap(options_, other.options_);
+    std::swap(buffer_, other.buffer_);
+    std::swap(solid_, other.solid_);
+    std::swap(edges_, other.edges_);
+    std::swap(diagnostic_, other.diagnostic_);
+    std::swap(export_error_, other.export_error_);
+    std::swap(error_line_, other.error_line_);
+    std::swap(revision_, other.revision_);
+    std::swap(preset_, other.preset_);
+    std::swap(yaw_, other.yaw_);
+    std::swap(pitch_, other.pitch_);
+    std::swap(zoom_, other.zoom_);
+}
+
 void GuiEnclosureStudio::select(EnclosurePreset preset, const KiCadPcb& board) {
     if (preset == EnclosurePreset::Custom) {
         preset_ = preset;

@@ -5,9 +5,9 @@
 #include "imgui_internal.h"
 #include "kr/gui_schematic_editor.hpp"
 #include "kr/input_sha256.hpp"
+#include "test_environment.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
-#include <cstdlib>
 #include <fstream>
 #include <random>
 #if defined(__APPLE__) && defined(__BLOCKS__)
@@ -54,16 +54,16 @@ struct Lab {
     }
     VisionPack model() const {
         VisionPack pack;
-        const char* dir = std::getenv("KR_DIGITIZER_TEST_PACK");
+        const auto dir = krtest::environment("KR_DIGITIZER_TEST_PACK");
         REQUIRE(dir);
         pack.executable = gui_path(KR_NATIVE_WORKER);
         pack.scratch = root;
         pack.model.op = Operation::load_model;
-        pack.model.pack_path = gui_path_text(gui_path(dir) / "SmolVLM-256M-Instruct-Q8_0.gguf");
+        pack.model.pack_path = gui_path_text(gui_path(*dir) / "SmolVLM-256M-Instruct-Q8_0.gguf");
         pack.model.sha256 = "2a31195d3769c0b0fd0a4906201666108834848db768af11de1d2cef7cd35e65";
         pack.model.context_size = 8192;
         pack.projector.op = Operation::load_vision;
-        pack.projector.mmproj_path = gui_path_text(gui_path(dir) / "mmproj-SmolVLM-256M-Instruct-f16.gguf");
+        pack.projector.mmproj_path = gui_path_text(gui_path(*dir) / "mmproj-SmolVLM-256M-Instruct-f16.gguf");
         pack.projector.expected_sha256 = "0802360aca1748f112ea510b8ff277c65b1361c8ef30ed89b83c9c7a60d08e96";
         return pack;
     }
