@@ -1001,6 +1001,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_em3d_palace_floquet COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_floquet.py)
   add_test(NAME python_em3d_palace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace.py)
   add_test(NAME python_em3d_palace_waveport COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_waveport.py)
+  add_test(NAME python_em3d_field_dump COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_field_dump.py)
   add_test(NAME python_topor_lite_adapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_topor_lite_adapter.py)
   # Plan item 128: offline Kill-gate audit of Item 127's continuous-geometry pad-access ledger.
   add_test(NAME python_item128_access_patterns COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item128_access_patterns.py)
