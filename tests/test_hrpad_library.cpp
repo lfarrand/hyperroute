@@ -417,3 +417,72 @@ TEST_CASE("Offline authoring and snapshot export preserve source files", "[hrpad
     REQUIRE_THROWS(panel.load());
 }
 } // namespace
+
+TEST_CASE("A plated chamfer uses the shortest distance to each copper edge", "[hrpad][903]") {
+    const auto original = post();
+    auto pad = original;
+    ++pad.revision;
+    for (auto& land : pad.layers) {
+        land.diameter_nm = 1400000;
+        land.height_nm = 1200000;
+        land.chamfer_nm = 550000;
+    }
+    auto restored = HrPad::parse(pad.json());
+    REQUIRE(restored == pad);
+    CHECK(restored.sha256() == pad.sha256());
+    CHECK(restored.json() == pad.json());
+    CHECK(original.json().find("chamfer_nm") == std::string::npos);
+    const auto shape = pad.layers.front().copper({});
+    REQUIRE(shape.pts.size() == 8);
+    CHECK(shape.pts[0].x == -150);
+    CHECK(shape.pts[0].y == -600);
+    CHECK(shape.pts[2].x == 700);
+    CHECK(shape.pts[2].y == -50);
+    const auto ring = 750000 / std::sqrt(2.) - 250000;
+    CHECK(PadstackEditor::section(pad).front().annular_nm == ring);
+    CHECK(hrpad_geometry(pad).find("(chamfer_ratio 0.4583333333)") != std::string::npos);
+    const auto bytes = board(original, track);
+    HrPadLibrary library({original}, {{"test", bytes}});
+    auto review = library.preview(pad);
+    REQUIRE(review.changes.size() == 2);
+    REQUIRE(library.approve(review));
+    auto updated = library.boards().at("test");
+    CHECK(updated.find("thru_hole roundrect") != std::string::npos);
+    CHECK(updated.find("(shape roundrect)") != std::string::npos);
+    CHECK(HrPadLibrary({restored}, {{"test", updated}}).verify().empty());
+    auto bad = updated;
+    bad.replace(bad.find("0.4583333333"), 12, "0.45");
+    CHECK_THROWS(HrPadLibrary({restored}, {{"test", bad}}));
+    auto round = original;
+    round.revision = 3;
+    CHECK(library.approve(library.preview(round)));
+    CHECK(library.boards().at("test").find("chamfer") == std::string::npos);
+    HrPadLibrary strict({original}, {{"test", bytes}}, {280331, 200000});
+    auto rejected = strict.preview(pad);
+    CHECK(contains(rejected.holds, "annular ring"));
+    CHECK_FALSE(strict.approve(rejected));
+    HrPadLibrary exact({original}, {{"test", bytes}}, {280330, 200000});
+    CHECK(exact.preview(pad).holds.empty());
+    // A probe at the cut corner clears the bevel. A closer probe touches copper.
+    auto probe = [&](std::string at) {
+        HrPadLibrary test(
+            {original},
+            {{"test",
+              board(original, "(via (at " + at + ") (size 0.2) (drill 0.1) (layers \"F.Cu\" \"B.Cu\"))")}});
+        return test.preview(pad).holds;
+    };
+    CHECK(probe("10.6 10.6").empty());
+    CHECK(contains(probe("10.58 10.58"), "clearance to via"));
+    auto invalid = pad;
+    invalid.drill_nm = 1100000;
+    CHECK_THROWS(invalid.json());
+    invalid = pad;
+    invalid.layers.back().chamfer_nm = 600000;
+    CHECK_THROWS(invalid.json());
+    invalid = pad;
+    invalid.layers.front().height_nm = 0;
+    CHECK_THROWS(invalid.json());
+    invalid = pad;
+    invalid.plating_nm = 0;
+    CHECK_THROWS(invalid.json());
+}

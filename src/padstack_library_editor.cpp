@@ -20,6 +20,13 @@ void check(bool ok, const char* reason) {
     if (!ok) throw std::invalid_argument(reason);
 }
 
+double inner_radius(const HrPadLayer& l) {
+    if (!l.chamfer_nm) return l.diameter_nm * 0.5;
+    // The nearest edge can be a bevel. Its normal is (1,1) / sqrt(2).
+    const auto x = l.diameter_nm * 0.5, y = l.height_nm * 0.5;
+    return std::min({x, y, (x + y - l.chamfer_nm) / std::sqrt(2.)});
+}
+
 void validate(const HrPad& p) {
     check(!p.id.empty() &&
               p.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") ==
@@ -42,9 +49,16 @@ void validate(const HrPad& p) {
                          : !l.mask_expansion_nm && !l.paste_ppm) &&
                   (!l.paste_ppm || (*l.paste_ppm >= 0 && *l.paste_ppm <= 1000000)),
               "invalid land or mask");
+        if (l.height_nm || l.chamfer_nm) {
+            const auto side = std::min(l.diameter_nm, l.height_nm);
+            check(p.plating_nm > 0 && l.chamfer_nm > 0 && 2LL * l.chamfer_nm < side &&
+                      inner_radius(l) > p.drill_nm * 0.5 &&
+                      (!outer || inner_radius(l) + l.mask_expansion_nm.value_or(p.mask_expansion_nm) > 0),
+                  "invalid bevel, mask or drill clearance");
+        }
         check(((l.spokes == 0 && l.spoke_width_nm == 0) ||
                (l.spokes >= 2 && l.spokes <= 32 && l.spoke_width_nm > 0 &&
-                l.spoke_width_nm <= l.diameter_nm)) &&
+                l.spoke_width_nm <= 2 * inner_radius(l))) &&
                   l.angle_deg >= 0 && l.angle_deg < 360,
               "invalid thermal relief");
         check(l.ring_inner_nm >= 0 && (!l.route_outer_nm || l.route_outer_nm > l.ring_inner_nm) &&
@@ -70,6 +84,13 @@ void distinct(const std::vector<PadBinding>& bindings) {
 }
 } // namespace
 
+Shape HrPadLayer::copper(Vec2 center_um, double rotation_deg) const {
+    if (!chamfer_nm) return Shape::circle(center_um, diameter_nm / 2000.);
+    auto corners = chamfer_polygon(diameter_nm / 1000., height_nm / 1000., chamfer_nm / 1000.);
+    for (auto& point : corners) point = center_um + rotate(point, -rotation_deg);
+    return Shape::polygon(std::move(corners));
+}
+
 bool HrPadLayer::blocks(bool via, double distance, double radius) const {
     check(distance >= 0 && radius >= 0 && std::isfinite(distance + radius), "invalid query");
     const int outer = via ? via_outer_nm : route_outer_nm;
@@ -94,6 +115,8 @@ std::string HrPad::json() const {
           << ",\"spoke_width_nm\":" << l.spoke_width_nm << ",\"angle_deg\":" << l.angle_deg
           << ",\"ring_inner_nm\":" << l.ring_inner_nm << ",\"route_outer_nm\":" << l.route_outer_nm
           << ",\"via_outer_nm\":" << l.via_outer_nm;
+        if (l.chamfer_nm)
+            s << ",\"height_nm\":" << l.height_nm << ",\"chamfer_nm\":" << l.chamfer_nm;
         if (l.mask_expansion_nm) s << ",\"mask_expansion_nm\":" << *l.mask_expansion_nm;
         if (l.paste_ppm) s << ",\"paste_ppm\":" << *l.paste_ppm;
         s << '}';
@@ -121,11 +144,16 @@ HrPad HrPad::parse(std::string_view bytes) {
     p.entry = entry == "front" ? FabFace::Front : FabFace::Back;
     for (const auto& l : j::get(root, "layers", j::Kind::Array).arr_val) {
         j::fields(l, {"plane", "diameter_nm", "antipad_nm", "spokes", "spoke_width_nm", "angle_deg",
-                      "ring_inner_nm", "route_outer_nm", "via_outer_nm", "mask_expansion_nm", "paste_ppm"});
+                      "ring_inner_nm", "route_outer_nm", "via_outer_nm", "mask_expansion_nm", "paste_ppm",
+                      "height_nm", "chamfer_nm"});
         p.layers.push_back({j::get(l, "plane", j::Kind::Bool).bool_val, integer(l, "diameter_nm"),
                             integer(l, "antipad_nm"), integer(l, "spokes"), integer(l, "spoke_width_nm"),
                             integer(l, "angle_deg"), integer(l, "ring_inner_nm"),
                             integer(l, "route_outer_nm"), integer(l, "via_outer_nm")});
+        if (l.obj_val.contains("height_nm") || l.obj_val.contains("chamfer_nm")) {
+            p.layers.back().height_nm = integer(l, "height_nm");
+            p.layers.back().chamfer_nm = integer(l, "chamfer_nm");
+        }
         if (l.obj_val.contains("mask_expansion_nm"))
             p.layers.back().mask_expansion_nm = integer(l, "mask_expansion_nm");
         if (l.obj_val.contains("paste_ppm")) p.layers.back().paste_ppm = integer(l, "paste_ppm");
@@ -158,7 +186,7 @@ std::vector<PadSection> PadstackEditor::section(const HrPad& p) {
                                                                         : "In" + std::to_string(i) + ".Cu";
         const bool cut = p.backdrill_nm && (p.entry == FabFace::Front ? i < p.stop_layer : i > p.stop_layer);
         const int drill = cut ? p.backdrill_nm : p.drill_nm;
-        PadSection row{label, land, drill, (land.diameter_nm - drill) / 2.0};
+        PadSection row{label, land, drill, inner_radius(land) - drill * 0.5};
         row.barrel_nm = cut ? 0 : p.plating_nm;
         if (i == 0 || i + 1 == static_cast<int>(p.layers.size())) {
             row.mask_diameter_nm = land.diameter_nm + 2LL * land.mask_expansion_nm.value_or(p.mask_expansion_nm);
@@ -199,12 +227,13 @@ std::vector<PadChange> PadstackEditor::preview(const HrPad& draft, const Locatio
                 clearance_hold = true;
                 break;
             }
-            const auto distance = std::hypot(double(a.x_nm) - peer.location.x_nm,
-                                             double(a.y_nm) - peer.location.y_nm);
+            const Vec2 offset{(double(a.x_nm) - peer.location.x_nm) / 1000.,
+                              (double(a.y_nm) - peer.location.y_nm) / 1000.};
             for (std::size_t i = 0; i < stack.layers.size(); ++i) {
                 const auto& l = draft.layers[i];
                 const auto& r = stack.layers[i];
-                if (distance < (l.diameter_nm + double(r.diameter_nm)) / 2 + std::max(l.antipad_nm, r.antipad_nm))
+                auto gap = dist_shape_shape(l.copper(offset), r.copper({})) * 1000;
+                if (gap == 0 || gap + 0.00001 < std::max(l.antipad_nm, r.antipad_nm))
                     clearance_hold = true;
             }
         }

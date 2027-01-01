@@ -817,6 +817,24 @@ Object read_object(const Node& node, const Index& index, const Types& types) {
 }
 } // namespace
 
+std::vector<ReqIfTraceabilityEngine::Attributes>
+ReqIfTraceabilityEngine::verification_values(string_view xml) {
+    require(xml.size() <= 4 * 1024 * 1024, "ReqIF exceeds 4 MiB");
+    const auto root = Reader(xml).read();
+    const auto& content = root.child("CORE-CONTENT").child("REQ-IF-CONTENT");
+    Index index;
+    index_nodes(root, index);
+    check_hierarchy(content.child("SPECIFICATIONS"), index);
+    const Types types(content);
+    std::vector<Attributes> rows;
+    for (const auto& node : content.child("SPEC-OBJECTS").children) {
+        auto obj = read_object(node, index, types);
+        require(node.name == "SPEC-OBJECT" && obj.kind == "Verification", "expected a verification record");
+        rows.push_back(std::move(obj.values));
+    }
+    return rows;
+}
+
 // Emit a standalone scalar ReqIF exchange. Stable IDs keep unrelated evidence
 // current when requirements are split or inserted elsewhere in the specification.
 ReqIfTraceabilityEngine ReqIfTraceabilityEngine::create(std::vector<ReqIfRequirement> requirements,

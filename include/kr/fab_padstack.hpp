@@ -14,6 +14,8 @@ namespace kr {
 // All lengths are micrometres, in footprint coordinates (+Y down). Polygons
 // close implicitly. Pad-local polygons and the drill share the origin.
 using FabPolygon = std::vector<Vec2>;
+// Four equal 45 degree cuts. The bevel is the length removed from each adjacent edge.
+FabPolygon chamfer_polygon(double width, double height, double bevel);
 enum class FabFace { Front, Back };
 enum class FabPadShape { Circle, Oval, Rect, RoundRect, CustomPoly };
 

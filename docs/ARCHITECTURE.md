@@ -1004,7 +1004,8 @@ lengths. The SHA-256 digest covers the canonical JSON bytes and the final LF.
 local pin bindings for the controller in `include/kr/padstack_library_editor.hpp`.
 
 Use an even number of copper layers from 2 to 32. List them from front to back.
-Each layer has a circular land, an antipad gap and optional thermal spokes.
+Each layer has a circular or chamfered land, an antipad gap and optional
+thermal spokes.
 The route and via rings share an inner radius. A zero outer radius disables
 that ring. The mask value gives the radial expansion. The paste value gives
 the aperture diameter as a fraction of the land diameter in parts per million.
@@ -1021,8 +1022,8 @@ and `src/gui_padstack_editor.cpp`. The native window is in `src/gui_padstack_pan
 
 To bind a pad, select **Copy KiCad binding and geometry**. Put the first line
 in the footprint. This hidden property has the name `HRPAD.<pin>` and the value
-`<id>@<sha256>`. Put the second line in the circular through-hole pad as its
-geometry fields. Keep the original pin, position and net. Only unlocked
+`<id>@<sha256>`. Use the pad shape from the copy message. Put the second line
+in the through-hole pad as its geometry fields. Keep the original pin, position and net. Only unlocked
 front-side footprints with unique references and unique bound pins qualify.
 The board must have the same layer order. The checker rejects ambiguous or
 stale bindings. It rejects geometry that differs from the supplied definition.
@@ -1048,6 +1049,100 @@ for other angles, spoke counts, plating and keepout data.
 The check excludes zones, board edges and project-specific rule files.
 Run KiCad DRC before release. See `tests/test_hrpad_library.cpp`,
 `tests/test_gui_padstack_panel.cpp` and `tests/test_phase_cv_p1_hdi_wca_padstack.cpp`.
+
+## Verification records and Central Library Governance (item 903)
+
+Use the offline functions in `include/kr/mbe_reqif_library_gov.hpp` and
+`src/mbe_reqif_library_gov.cpp`. No operation starts a solver or changes a
+project file. See `tests/test_mbe_governance.cpp` and
+`tests/test_phase_cw_final_rom_msri_reqif.cpp`.
+
+### ReqIF verification records
+
+1. Read the project ReqIF 1.2 file with `ReqIfTraceabilityEngine::parse`.
+   Use a requirement SPEC-OBJECT identifier and links to named Check objects.
+   Use `DRC`, `DFM`, `SI`, `Thermal`, `Solver` or `SPICE`. An empty Variants
+   field selects all builds. Give each requirement at least one check.
+2. Call `kr::mbe::instantiate` for each revision. Supply the variant IDs, the
+   SHA-256 digests of the board and each variant definition, and the UTC
+   recording time. Keep this input independent of the reports.
+3. Give `populate` the original report bytes and the result of each check.
+   Each report must identify the requirement, its digest, the check, the
+   variant and both build digests. A duplicate, stale, empty or unbound
+   report stops the operation. The default mode also rejects missing reports.
+   Use `Missing::Unassessed` to record an absent report with an empty digest.
+   Only a full set of `pass` results can pass the suite.
+4. Save `Records::xml` and keep `head_sha256` in a separate trusted store.
+   Use `import_records` with the current suite and the trusted head. Use
+   `verify` with the original reports to check their contents again.
+
+The order is requirement ID, variant ID, then check name. Each SPEC-OBJECT
+contains the status, digests, previous hash and record hash. The initial
+hash covers the recording time. Each subsequent hash covers the ordered
+length and value of each field except the record hash itself. The reader
+in `src/eco_reqif_governance.cpp` resolves the scalar attributes. Import
+requires the exact canonical XML bytes, including order and hierarchy.
+The OMG schema fixes REQ-IF-VERSION at 1.0 for this exchange. Use printable
+ASCII identifiers of up to 1024 bytes, lowercase SHA-256 hex, at most
+1200 records and at most 4 MiB of XML. The chain cannot authenticate the
+report producer. Keep the trusted head and the run inputs under change control.
+
+### Symbols and local libraries
+
+Use `synthesize` for unit geometry in micrometres. Use `symbol` to get
+a `SchematicLibSymbol` for the schematic writer. Supply the complete set of
+package pin numbers, including no-connect pins. The electrical check rejects
+missing, extra and duplicate pins. Assign supply pins to Power or Ground.
+Give each Bank or Interface group a partition name. The sort keys are
+group, partition and pin number as text. The default limit is 64 pins per
+unit. The IEEE 315 profile uses a 2.54 mm pitch and inversion bubbles.
+The IEC 60617 profile uses a 2.5 mm pitch and polarity indicators.
+The profiles cover rectangular units and clock and polarity marks.
+Run circuit ERC after connection to check the actual nets.
+
+Open **All Options**, **Padstack Editor**, then **Central Library Governance**.
+Enter a trusted release folder and one project folder per line. Each project
+must contain the same library set. To allow a model to move, enter its
+lowercase UUID, one space and the release path relative to the release folder.
+Select **Text**, **JSON** or **HTML**, then **Check project libraries**.
+Use **Copy report** to save a copy. The scan reads the current release folder
+each time. Keep that folder read-only during review.
+
+The API function `baseline` records SHA-256 over exact file bytes. Keep the
+returned bindings to compare future projects against a fixed release.
+Supply known previous digests in `Binding::superseded` to identify stale
+files. Without that history, a changed digest gives a modified file or a
+model mismatch. Use `scan` for full comparison. The older `audit` function
+checks only the listed paths. The scan includes subfolders and recognizes
+`.kicad_sym`, `.kicad_mod`, `.hrpad`, `.step`, `.stp` and `.wrl`.
+It compares files, including all symbols in a library file. It does not
+read embedded board or schematic copies. A symbolic link, a read failure
+or a file above 256 MiB stops the scan. Use static local directories.
+
+Use `resolve` with the released UUID and SHA-256 and the local path index.
+If the indexed path exists, a different digest stops resolution. If the
+path is absent, only one free model with the same digest can replace it.
+A renamed file with new bytes gives a missing model and an orphan file
+during a scan. The code cannot infer the identity of the changed file.
+A content match does not check the mechanical fit of the model.
+
+### Chamfered through-hole lands
+
+For a circle, leave height and bevel at zero. For a plated rectangle, use
+`diameter_nm` for width. Set `height_nm` and `chamfer_nm` on each applicable
+layer. The bevel is the distance along each edge from each corner. It must
+be positive and less than half the shorter side. The four cuts are at
+45 degrees. The KiCad pad uses `roundrect`, zero corner radius and a bevel
+ratio with ten significant digits. The section shows the horizontal cut.
+A circular definition retains its original schema 1 bytes.
+
+For half dimensions X and Y and bevel C, the inner radius is the least
+of X, Y and (X + Y - C) / sqrt(2). Subtract half the tool diameter on
+that layer, including any backdrill. Compare the result to the minimum
+ring. The pad and board checks use the eight vertices from
+`src/fab_padstack.cpp` for copper distances. The fabrication API accepts
+2 to 256 layers. The KiCad library uses the item 886 limits above.
+See `tests/test_hrpad_library.cpp` and `tests/test_gui_padstack_panel.cpp`.
 
 ## Protocol compliance kits (item 652)
 

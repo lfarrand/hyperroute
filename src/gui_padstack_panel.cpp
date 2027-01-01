@@ -2,6 +2,8 @@
 // Copyright (C) 2027 Lee Farrand
 #include "gui_padstack_editor.hpp"
 #include "gui_runner.hpp"
+#include "kr/mbe_reqif_library_gov.hpp"
+#include <sstream>
 
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
@@ -10,6 +12,50 @@
 
 namespace kr {
 namespace {
+void governance_view(PadstackPanel& panel) {
+    bool changed = ImGui::InputText("Release folder", &panel.release_directory);
+    ImGui::TextWrapped("Enter one model UUID and relative path per line. Separate them with a space.");
+    changed |= ImGui::InputTextMultiline("Model index", &panel.model_index);
+    ImGui::TextWrapped("Enter one project folder per line. The scan includes all subfolders.");
+    changed |= ImGui::InputTextMultiline("Projects", &panel.project_directories);
+    changed |= ImGui::Combo("Report format", &panel.report_format, "Text\0JSON\0HTML\0");
+    if (changed) {
+        panel.audit_result.clear();
+        panel.message.clear();
+    }
+    if (ImGui::Button("Check project libraries")) {
+        try {
+            mbe::Registry models;
+            std::vector<std::filesystem::path> projects;
+            std::istringstream index(panel.model_index), dirs(panel.project_directories);
+            std::string line;
+            while (std::getline(index, line)) {
+                if (line.empty()) continue;
+                if (line.size() <= 37 || line[36] != ' ' ||
+                    !models.emplace(line.substr(0, 36), gui_path(line.substr(37))).second)
+                    throw std::invalid_argument("Check the model UUID and path. Use each UUID once.");
+            }
+            while (std::getline(dirs, line))
+                if (!line.empty()) projects.push_back(gui_path(line));
+            auto release = mbe::baseline(gui_path(panel.release_directory), models);
+            auto report = mbe::scan(projects, release);
+            panel.audit_result = panel.report_format == 0   ? std::move(report.text)
+                                 : panel.report_format == 1 ? std::move(report.json)
+                                                            : std::move(report.html);
+            panel.message = "Library findings: " + std::to_string(report.findings.size());
+        } catch (const std::exception& e) {
+            panel.audit_result.clear();
+            panel.message = e.what();
+        }
+    }
+    if (!panel.audit_result.empty()) {
+        ImGui::SameLine();
+        if (ImGui::Button("Copy report")) ImGui::SetClipboardText(panel.audit_result.c_str());
+        ImGui::InputTextMultiline("Findings", &panel.audit_result, {-1, 180}, ImGuiInputTextFlags_ReadOnly);
+    }
+    ImGui::TextWrapped("%s", panel.message.c_str());
+}
+
 void section(const PadstackView& view) {
     static constexpr std::array colors{
         IM_COL32(221, 151, 66, 255),  IM_COL32(60, 68, 83, 255),   IM_COL32(255, 220, 117, 255),
@@ -82,7 +128,9 @@ void fields(HrPad& pad, int& selected) {
         override_value("Override mask", l.mask_expansion_nm, pad.mask_expansion_nm);
         override_value("Override paste", l.paste_ppm, pad.paste_ppm);
     }
-    ImGui::InputInt("Land diameter (nm)", &l.diameter_nm);
+    ImGui::InputInt("Diameter or width (nm)", &l.diameter_nm);
+    ImGui::InputInt("Height (nm, 0 for circle)", &l.height_nm);
+    ImGui::InputInt("Corner bevel (nm, 0 for circle)", &l.chamfer_nm);
     ImGui::InputInt("Antipad gap (nm)", &l.antipad_nm);
     ImGui::InputInt("Spokes", &l.spokes);
     ImGui::InputInt("Spoke width (nm)", &l.spoke_width_nm);
@@ -121,6 +169,15 @@ void PadstackPanel::draw() {
     if (!open) return;
     ImGui::SetNextWindowSize({760, 760}, ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Padstack editor", &open)) {
+        if (ImGui::Checkbox("Central Library Governance", &governance)) {
+            message.clear();
+            audit_result.clear();
+        }
+        if (governance) {
+            governance_view(*this);
+            ImGui::End();
+            return;
+        }
         auto action = [&](const char* label, auto fn) {
             if (!ImGui::Button(label)) return;
             try {
@@ -173,7 +230,8 @@ void PadstackPanel::draw() {
         action("Copy KiCad binding and geometry", [&] {
             auto text = hrpad_property(form, pin) + "\n" + hrpad_geometry(form);
             ImGui::SetClipboardText(text.c_str());
-            message = "Copied the footprint property and pad fields.";
+            message = "Copied the footprint property and pad fields. Use thru_hole " +
+                      form.layers.front().shape() + ".";
         });
         ImGui::InputText("New output folder", &output);
         action("Export snapshot", [&] {

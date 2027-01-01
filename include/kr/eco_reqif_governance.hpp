@@ -111,6 +111,9 @@ class ReqIfTraceabilityEngine {
   public:
     static ReqIfTraceabilityEngine create(std::vector<ReqIfRequirement>, std::string_view creation_time);
     static ReqIfTraceabilityEngine parse(std::string_view xml);
+    // Read scalar verification attributes in document order. This does not establish trust.
+    using Attributes = std::map<std::string, std::string>;
+    static std::vector<Attributes> verification_values(std::string_view xml);
 
     const std::string& xml() const { return xml_; }
 

@@ -9,13 +9,17 @@
 namespace kr {
 
 // The .hrpad unit is one nanometre. Layers are ordered front to back.
-// The regular land is circular. The ring excludes route and via copper independently.
+// The default land is circular. The ring excludes route and via copper independently.
 struct HrPadLayer {
     bool plane{};
     int diameter_nm{}, antipad_nm{}, spokes{}, spoke_width_nm{}, angle_deg{};
     int ring_inner_nm{}, route_outer_nm{}, via_outer_nm{}; // zero outer disables that ring
     // Optional outer-face overrides. Omitted values inherit the common settings.
     std::optional<int> mask_expansion_nm{}, paste_ppm{};
+    // Set both fields for a chamfered rectangle. diameter_nm then gives the width.
+    int height_nm{}, chamfer_nm{};
+    std::string shape() const { return chamfer_nm ? "roundrect" : "circle"; }
+    Shape copper(Vec2 center_um, double rotation_deg = 0) const;
     bool operator==(const HrPadLayer&) const = default;
     bool blocks(bool via, double center_distance_nm, double radius_nm) const;
 };
@@ -74,8 +78,8 @@ struct HrPadReview {
     bool operator==(const HrPadReview&) const = default;
 };
 
-// Emit the owned fields of a circular KiCad thru_hole pad and its binding.
-// The caller supplies the pin, position, net and other instance metadata.
+// Emit the owned fields of a KiCad thru_hole pad and its binding.
+// Use layers.front().shape() after thru_hole. The caller supplies the instance metadata.
 std::string hrpad_geometry(const HrPad&);
 std::string hrpad_property(const HrPad&, std::string_view pin);
 

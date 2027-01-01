@@ -448,6 +448,7 @@ add_executable(kr_tests
   test_phase_cv_p1p2_si_console_dock.cpp
   test_si_pi_canvas_overlay.cpp
   test_phase_cw_final_rom_msri_reqif.cpp
+  test_mbe_governance.cpp
   test_phase_cw_p1_pdn_swizzle_multiboard.cpp
   test_multiboard_system_matcher.cpp
   test_multidomain_pdn_gen7.cpp

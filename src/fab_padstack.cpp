@@ -11,6 +11,14 @@
 #include <string_view>
 
 namespace kr {
+FabPolygon chamfer_polygon(double width, double height, double bevel) {
+    const double x = width / 2, y = height / 2;
+    if (!(std::isfinite(width + height) && bevel > 0 && bevel < std::min(x, y)))
+        throw std::invalid_argument("invalid land bevel");
+    return {{-x + bevel, -y}, {x - bevel, -y}, {x, -y + bevel}, {x, y - bevel},
+            {x - bevel, y}, {-x + bevel, y}, {-x, y - bevel}, {-x, -y + bevel}};
+}
+
 namespace {
 
 using Issues = std::vector<FabPadstackIssue>;

@@ -7,6 +7,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
+#include <locale>
+#include <sstream>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -32,7 +35,15 @@ std::string mm(int nm) {
 // format stores the thermal angle on the primary land and omits 45 degrees.
 std::string land(const HrPadLayer& l, bool primary) {
     const auto size = mm(l.diameter_nm), gap = mm(l.antipad_nm);
-    auto out = "(size " + size + " " + size + ")";
+    auto out = "(size " + size + " " + (l.chamfer_nm ? mm(l.height_nm) : size) + ")";
+    if (l.chamfer_nm) {
+        // KiCad writes ten significant digits. The error is less than half a nanometre.
+        std::ostringstream ratio;
+        ratio.imbue(std::locale::classic());
+        ratio << std::setprecision(10) << double(l.chamfer_nm) / std::min(l.diameter_nm, l.height_nm);
+        out += " (roundrect_rratio 0) (chamfer_ratio " + ratio.str() +
+               ") (chamfer top_left top_right bottom_left bottom_right)";
+    }
     if (l.spokes) out += " (thermal_gap " + gap + ") (thermal_bridge_width " + mm(l.spoke_width_nm) + ")";
     out += " (clearance " + gap + ")";
     if (l.spokes) {
@@ -62,7 +73,7 @@ struct Instance {
 
 // Compare parsed geometry to avoid accepting stale copper under a valid digest.
 // Preserve all instance fields, including the original number and (at ...) bytes.
-std::string update_pad(const Instance& instance, const std::string& geometry) {
+std::string update_pad(const Instance& instance, const HrPad& replacement) {
     const auto node = parse_kicad_sexpr(instance.raw);
     auto expected = parse_kicad_sexpr("(geometry " + hrpad_geometry(instance.definition) + ")");
     std::string result = instance.raw;
@@ -98,7 +109,9 @@ std::string update_pad(const Instance& instance, const std::string& geometry) {
         result.erase(begin, child.byte_end - begin);
     }
     require(expected.size() == 1, "bound pad lacks a geometry field");
-    result.insert(result.size() - 1, " " + geometry);
+    const auto& shape = node.items[3];
+    result.replace(shape.byte_start, shape.byte_end - shape.byte_start, replacement.layers.front().shape());
+    result.insert(result.size() - 1, " " + hrpad_geometry(replacement));
     return result;
 }
 
@@ -129,7 +142,8 @@ std::vector<Instance> instances(const KiCadPcb& pcb, const Catalog& pads) {
                                       [&](const auto& f) { return f.reference == fp.reference; }) == 1,
                     "missing or ambiguous footprint pin: " + key);
             require(!pad->locked && !fp.locked && pad->pad_type == "thru_hole" &&
-                        pad->pad_shape == "circle" && fp.layer == "F.Cu" && node.find_all("at").size() == 1,
+                        pad->pad_shape == def.layers.front().shape() && fp.layer == "F.Cu" &&
+                        node.find_all("at").size() == 1,
                     "unsupported or locked footprint pad");
             result.push_back({*pad, prop->items[2], def,
                               pcb.raw_text.substr(pad->byte_start, pad->byte_end - pad->byte_start)});
@@ -179,9 +193,9 @@ void check_board(const std::string& board, const KiCadPcb& pcb, const std::vecto
             const auto& l = row.land;
             const auto label = name + row.layer;
             const double limit = std::max(rules.min_clearance_nm, l.antipad_nm);
-            const double radius = l.diameter_nm * 0.5;
+            const auto shape = l.copper(center, pad.rotation_deg);
             auto clearance = [&](double gap, double other, const std::string& subject) {
-                if (gap < std::max(limit, other) - 0.00001)
+                if (gap <= 0 || gap < std::max(limit, other) - 0.00001)
                     holds.push_back(label + " clearance to " + subject);
             };
             for (const auto& fp : pcb.footprints)
@@ -191,34 +205,36 @@ void check_board(const std::string& board, const KiCadPcb& pcb, const std::vecto
                     double edge, other;
                     if (found != sections.end()) {
                         const auto& peer = found->second[i].land;
-                        edge = 1000 * norm(center - p.position_um) - peer.diameter_nm * 0.5;
+                        edge = 1000 * dist_shape_shape(shape, peer.copper(p.position_um, p.rotation_deg));
                         other = peer.antipad_nm;
                     } else {
-                        edge = 1000 * dist_point_shape(center, p.copper_shape_world());
+                        edge = 1000 * dist_shape_shape(shape, p.copper_shape_world());
                         other = 1000 * p.effective_clearance_um(fp).value_or(0);
                     }
-                    clearance(edge - radius, other, fp.reference + "." + p.pad_number);
+                    clearance(edge, other, fp.reference + "." + p.pad_number);
                 }
             // A segment covers the entire radial interval [nearest, farthest].
             // The nearest point alone misses tracks that cross the hollow centre.
             auto copper = [&](bool via, double nearest, double farthest, double half_width,
-                              const std::string& net) {
+                              double land_distance, const std::string& net) {
                 const int outer = via ? l.via_outer_nm : l.route_outer_nm;
                 if (outer && nearest - half_width <= outer + 0.00001 &&
                     farthest + half_width >= l.ring_inner_nm - 0.00001)
                     holds.push_back(label + (via ? " via keepout" : " route keepout"));
                 if (net.empty() || net != pad.net_name)
-                    clearance(nearest - half_width - radius, 0, via ? "via" : "route");
+                    clearance(land_distance - half_width, 0, via ? "via" : "route");
             };
             for (const auto& r : routes)
                 if (r.layer == row.layer)
                     copper(false, 1000 * dist_point_segment(center, r.start_um, r.end_um),
                            1000 * std::max(norm(center - r.start_um), norm(center - r.end_um)),
-                           500 * r.width_um, r.net_name);
+                           500 * r.width_um, 1000 * dist_segment_shape(r.start_um, r.end_um, shape),
+                           r.net_name);
             for (const auto& v : pcb.vias)
                 if (std::find(v.span_layers.begin(), v.span_layers.end(), row.layer) != v.span_layers.end()) {
                     const auto d = 1000 * norm(center - v.position_um);
-                    copper(true, d, d, 500 * v.size_um, v.net_name);
+                    copper(true, d, d, 500 * v.size_um, 1000 * dist_point_shape(v.position_um, shape),
+                           v.net_name);
                 }
         }
     }
@@ -246,7 +262,8 @@ std::string hrpad_geometry(const HrPad& p) {
                (p.entry == FabFace::Front ? "F.Cu" : "B.Cu") + "\" \"" + rows[p.stop_layer].layer + "\"))";
     out += " (padstack (mode custom)";
     for (std::size_t i = 1; i < rows.size(); ++i)
-        out += " (layer \"" + rows[i].layer + "\" (shape circle) " + land(rows[i].land, false) + ")";
+        out += " (layer \"" + rows[i].layer + "\" (shape " + rows[i].land.shape() + ") " +
+               land(rows[i].land, false) + ")";
     return out + ")";
 }
 
@@ -268,7 +285,7 @@ HrPadLibrary::HrPadLibrary(std::vector<HrPad> definitions, HrPadBoards boards, H
         require(!name.empty(), "empty board key");
         auto pcb = read_kicad_pcb(bytes);
         require(pcb.raw_text == bytes, "expected KiCad text");
-        for (const auto& item : instances(pcb, live_.pads)) update_pad(item, hrpad_geometry(item.definition));
+        for (const auto& item : instances(pcb, live_.pads)) update_pad(item, item.definition);
     }
 }
 
@@ -306,8 +323,7 @@ HrPadReview HrPadLibrary::stage(const HrPad& draft, State& next) const {
                                draft.id,
                                source,
                                {p.pad_number, nm(p.local_position_um.x), nm(p.local_position_um.y)}};
-            HrPadDiff diff{name,    board_digest, binding,
-                           binding, item.raw,     update_pad(item, hrpad_geometry(draft))};
+            HrPadDiff diff{name, board_digest, binding, binding, item.raw, update_pad(item, draft)};
             diff.after.sha256 = digest;
             edits.emplace(p.byte_start, Edit{p.byte_end, diff.proposed_pad});
             edits.emplace(item.value.byte_start,

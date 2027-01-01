@@ -53,6 +53,9 @@ struct PadstackPanel {
     std::string inputs, output, message, pin{"1"};
     HrPadRules rules;
     int layer{};
+    bool governance{};
+    std::string release_directory, project_directories, model_index, audit_result;
+    int report_format{};
     void load();
     void draw();
 };

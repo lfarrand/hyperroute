@@ -329,7 +329,7 @@ TEST_CASE("903 regression suite replays every bound digest and rejects stale rev
     std::reverse(reports.begin(), reports.end());
     CHECK(verify(suite, reports, records, records.head_sha256));
     auto tampered = records;
-    tampered.xml.replace(tampered.xml.find("Pass"), 4, "Fail");
+    tampered.xml.replace(tampered.xml.find("pass"), 4, "fail");
     CHECK_FALSE(verify(suite, reports, tampered, records.head_sha256));
     reports.front().passed = false;
     auto failed = populate(suite, reports);
@@ -360,8 +360,8 @@ TEST_CASE("903 functional units conserve pins and plated lands retain drill clea
     using namespace kr::mbe;
     std::vector<Pin> pins;
     for (int i = 1; i <= 500; ++i)
-        pins.push_back(
-            {std::to_string(i), "Signal", static_cast<Group>(i % 5), static_cast<Role>(i % 4), i % 3 == 0});
+        pins.push_back({std::to_string(i), "Signal", static_cast<Group>(i % 5),
+                        i % 5 ? static_cast<Role>(i % 3) : Role::Supply, i % 5 != 0 && i % 3 == 0});
     for (auto standard : {Standard::IEEE315, Standard::IEC60617}) {
         auto units = synthesize(pins, standard, 32);
         REQUIRE(units.size() == 20);
