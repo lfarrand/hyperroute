@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 #include <cstdint>
+#include <filesystem>
 #include <set>
 #include <string>
 #include <string_view>
@@ -50,10 +51,14 @@ struct LandPatternRegistry {
     std::vector<LandPatternRecord> records;
 };
 LandPatternRegistry load_land_patterns(std::string_view json, std::set<std::string> trusted_brands);
+// Read all top-level *.json files. Keep the input paths for output alias checks.
+LandPatternRegistry read_land_pattern_directory(const std::filesystem::path& directory,
+                                                const std::filesystem::path& brands,
+                                                std::vector<std::filesystem::path>& inputs);
 struct LandPatternSelection {
     // Empty filters leave that axis unspecified. Multiple candidates never pass.
     std::string package, drawing_revision, datum, brand, side;
-    int rotation_deg = -1; // optional known drawing datum rotation
+    int rotation_deg = -1; // clockwise. -1 uses the KiCad placement angle
 };
 struct LandOverlay {
     std::string layer, refdes, pad_number;
@@ -67,6 +72,7 @@ struct LandFinding {
 };
 struct LandPatternAudit {
     std::string refdes, order_code, source_sha256;
+    std::string brand, package, drawing_revision, datum, side, units;
     AuditStatus status = AuditStatus::Unknown;
     bool blocking = false;
     int rotation_deg = 0;
@@ -80,4 +86,6 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint&, const LandPatternRegi
                                     bool strict_mode = false, const LandPatternSelection& = {});
 std::vector<LandPatternAudit> audit_land_patterns(const KiCadPcb&, const LandPatternRegistry&,
                                                   bool strict_mode = false);
+std::string land_pattern_json(const std::vector<LandPatternAudit>& results, bool strict_mode);
+std::string land_pattern_html(std::string_view json);
 } // namespace kr

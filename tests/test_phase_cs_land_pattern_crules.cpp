@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/cli.hpp"
 #include "kr/component_rules.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/gui_options.hpp"
+#include <fstream>
+#include <random>
+#include <sstream>
 #include "kr/kicad_pcb.hpp"
 #include "kr/land_pattern_audit.hpp"
 #include "../src/strict_json.hpp"
@@ -55,6 +61,7 @@ KiCadFootprint square(int angle = 0, bool back = false) {
                    pin("3", "", "", 1000, 1000), pin("4", "", "", -1000, 1000)});
     f.mpn = "ABC-04-R";
     f.position_um = {500, 800};
+    f.rotation_deg = -angle;
     f.layer = back ? "B.Cu" : "F.Cu";
     f.pads[2].pad_type = "thru_hole";
     f.pads[2].drill_um = 300;
@@ -213,6 +220,233 @@ TEST_CASE("850 fail closed on duplicate, missing, extra and malformed pads") {
                                                                             {"deg\":0", "deg\":45"},
                                                                             {"\"pads\"", "\"unknown\""}})
         CHECK_THROWS_AS(load_land_patterns(replace_one(registry_json, from, to), {}), std::invalid_argument);
+}
+
+TEST_CASE("850 a symmetric body cannot rotate away a pin permutation") {
+    auto reg = approved();
+    auto f = square();
+    for (auto& p : reg.records[0].pads) {
+        p.pad_type = "smd";
+        p.size_y = p.size_x;
+        p.drill = p.slot_length = p.slot_width = 0;
+    }
+    for (auto& p : f.pads) {
+        p.pad_type = "smd";
+        p.size_um.y = p.size_um.x;
+        p.drill_um = 0;
+        p.drill_is_oval = false;
+    }
+    REQUIRE(audit_land_pattern(f, reg).status == AuditStatus::Ok);
+    for (int step = 1; step < 4; ++step) {
+        for (int i = 0; i < 4; ++i) f.pads[i].pad_number = std::to_string((i + step) % 4 + 1);
+        CHECK(issue(audit_land_pattern(f, reg), LandIssue::Center));
+    }
+    f = square();
+    f.pads.resize(2);
+    reg = approved();
+    reg.records[0].pads.resize(2);
+    std::swap(f.pads[0].pad_number, f.pads[1].pad_number);
+    CHECK(audit_land_pattern(f, reg).status == AuditStatus::Mismatch);
+    f.rotation_deg = 45;
+    CHECK(issue(audit_land_pattern(f, reg), LandIssue::InvalidGeometry));
+    reg.records[0].datum.clear();
+    CHECK(audit_land_pattern(f, reg, true).status == AuditStatus::Unknown);
+}
+
+TEST_CASE("850 changing the origin leaves placement axes and hole checks intact") {
+    auto reg = approved();
+    for (auto& p : reg.records.front().pads) {
+        p.x_nm += 224500;
+        p.y_nm -= 874200;
+    }
+    for (int turn : {0, 90, 180, 270}) {
+        auto f = square(turn, true);
+        f.rotation_deg += 360;
+        REQUIRE(audit_land_pattern(f, reg).status == AuditStatus::Ok);
+        f.pads.front().size_um.x += 150;
+        f.pads[1].position_um.x -= 150;
+        auto a = audit_land_pattern(f, reg);
+        REQUIRE(issue(a, LandIssue::Center));
+        REQUIRE(issue(a, LandIssue::Size));
+        CHECK(a.findings.front().highlight.pad_number == "1");
+        f = square(turn);
+        f.pads[2].drill_offset_um.y = 1;
+        CHECK(issue(audit_land_pattern(f, reg), LandIssue::InvalidGeometry));
+    }
+    reg.records[0].side = "Back";
+    CHECK(audit_land_pattern(square(270, true), approved()).status == AuditStatus::Ok);
+    auto f = square();
+    f.layer = "B.Cu";
+    CHECK(audit_land_pattern(f, reg).status == AuditStatus::Ok);
+}
+
+const std::string native_board = R"((kicad_pcb (version 20260206)
+  (layers (0 F.Cu signal) (2 B.Cu signal)) (net 1 SIG)
+  (gr_rect (start 0 0) (end 24 16) (layer Edge.Cuts))
+  (footprint SQ4 (layer F.Cu) (at 12 8) (property Reference U1) (property MPN ABC-04-R)
+    (pad 1 smd rect (at -1 -1) (size 0.6 0.8) (layers F.Cu) (net 1))
+    (pad 2 smd rect (at 1 -1) (size 0.6 0.8) (layers F.Cu) (net 1))
+    (pad 3 thru_hole oval (at 1 1) (size 0.6 0.8) (drill 0.3) (layers *.Cu))
+    (pad 4 np_thru_hole oval (at -1 1) (size 0.6 0.8) (drill oval 0.5 0.2) (layers *.Cu)))
+  (segment (start 11 7) (end 11.3 7) (width 0.2) (layer F.Cu) (net 1))))";
+
+namespace fs = std::filesystem;
+struct DrawingFiles {
+    fs::path root = fs::canonical(fs::temp_directory_path()) / ("land-" + std::to_string(std::random_device{}()));
+    fs::path dir = root / "records", brands = root / "brands.json", board = root / "in.kicad_pcb";
+    fs::path output = root / "out.kicad_pcb", report = root / "audit.json", html = root / "map.html";
+    std::vector<std::string> args{"--pcb-in", board.string(), "--audit-land-patterns", dir.string(),
+                                  "--trusted-brands", brands.string()};
+    std::ostringstream out, err;
+    DrawingFiles() {
+        REQUIRE(fs::create_directory(root));
+        REQUIRE(fs::create_directory(dir));
+        put(dir / "sq.json", registry_json);
+        put(brands, R"({"schema_version":1,"trusted_brands":["TestFab"]})");
+        put(board, native_board);
+    }
+    ~DrawingFiles() {
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+    static void put(const fs::path& path, const std::string& data) {
+        REQUIRE(std::ofstream(path, std::ios::binary) << data);
+    }
+    int run(std::vector<std::string> options = {}) {
+        auto all = args;
+        all.insert(all.end(), options.begin(), options.end());
+        out.str("");
+        err.str("");
+        return run_cli(all, out, err);
+    }
+};
+
+TEST_CASE("850 strict preflight preserves copper and existing route files") {
+    DrawingFiles files;
+    auto board = native_board;
+    std::string reason;
+    SECTION("unlisted") {
+        files.put(files.brands, R"({"schema_version":1,"trusted_brands":["Other"]})");
+        reason = "untrusted_brand";
+    }
+    SECTION("unreviewed") {
+        files.put(files.dir / "sq.json", replace_one(registry_json, "true", "false"));
+        reason = "unreviewed";
+    }
+    SECTION("ambiguous") {
+        files.put(files.dir / "second.json", replace_one(registry_json, R"("A")", R"("B")"));
+        reason = "ambiguous_reference";
+    }
+    SECTION("unlisted suffix") {
+        board = replace_one(board, "ABC-04-R", "ABC-04");
+        reason = "missing_reference";
+    }
+    SECTION("no MPN") {
+        board = replace_one(board, "(property MPN ABC-04-R)", "(property Value ABC-04-R)");
+        reason = "missing_reference";
+    }
+    SECTION("different face") {
+        board = replace_one(board, "(layers F.Cu)", "(layers B.Cu)");
+        reason = "invalid_geometry";
+    }
+    SECTION("moved pin") {
+        board = replace_one(board, "(at -1 -1)", "(at -0.85 -1)");
+        reason = "center";
+    }
+    files.put(files.board, board);
+    files.put(files.output, "previous route");
+    const auto rc = files.run({"--strict-land-patterns", "--pcb-out", files.output.string(),
+                               "--report", files.report.string(), "--report-html", files.html.string()});
+    INFO(files.err.str());
+    REQUIRE(rc == kExitDrcFailed);
+    CHECK(read_file(files.output.string()) == "previous route");
+    CHECK(read_file(files.board.string()) == board);
+    const auto report = read_file(files.report.string());
+    detail::JsonValue json;
+    std::string error;
+    REQUIRE(detail::StrictJsonParser(report).parse(json, error));
+    const auto& rows = json.obj_val.at("land_pattern_audit").obj_val.at("footprints").arr_val;
+    REQUIRE(rows.size() == 1);
+    const auto& row = rows.front().obj_val;
+    CHECK(row.at("blocking").bool_val);
+    CHECK(row.at("status").str_val != "ok");
+    const auto& finding = row.at("findings").arr_val.at(0).obj_val;
+    CHECK(finding.at("issue").str_val == reason);
+    const auto html = read_file(files.html.string());
+    CHECK(html.find(reason) != std::string::npos);
+    if (reason == "center") {
+        const auto& h = finding.at("highlight").obj_val;
+        CHECK(h.at("x_nm").int_val == 11150000);
+        CHECK(h.at("y_nm").int_val == 7000000);
+        CHECK(h.at("pad_number").str_val == "1");
+        CHECK(html.find("11150000") != std::string::npos);
+    }
+}
+
+TEST_CASE("850 CLI map and JSON are read only and reject unsafe inputs") {
+    DrawingFiles files;
+    REQUIRE(files.run() == kExitOk);
+    CHECK(files.out.str().find(R"("status":"ok")") != std::string::npos);
+    CHECK_FALSE(fs::exists(files.output));
+    files.put(files.board, replace_one(native_board, "Reference U1", R"(Reference "</script>")"));
+    REQUIRE(files.run({"--report-html", files.html.string()}) == kExitOk);
+    CHECK(read_file(files.html.string()).find(R"(\u003c/script\u003e)") != std::string::npos);
+    CHECK(files.run({"--report", files.board.string()}) == kExitUsage);
+    CHECK(files.run({"--report-html", files.brands.string()}) == kExitUsage);
+    CHECK(files.run({"--report", (files.dir / "sq.json").string()}) == kExitUsage);
+    CHECK(files.run({"--trusted-brands", "second"}) == kExitUsage);
+    CHECK(files.run({"--audit-board"}) == kExitUsage);
+    CHECK(files.run({"--output", "a.ses"}) == kExitUsage);
+    CHECK(run_cli({"--strict-land-patterns"}, files.out, files.err) == kExitUsage);
+    CHECK(run_cli({"--audit-land-patterns"}, files.out, files.err) == kExitUsage);
+    files.put(files.dir / "bad.json", "{}");
+    CHECK(files.run() == kExitError);
+    std::vector<fs::path> inputs;
+    CHECK_THROWS(read_land_pattern_directory(files.board, files.brands, inputs));
+    CHECK_THROWS(read_land_pattern_directory(files.dir, files.dir, inputs));
+}
+
+TEST_CASE("850 identical native sessions and reports across three runs at one and four threads") {
+    DrawingFiles files;
+    const auto ses = (files.root / "board.ses").string();
+    std::string first, audit;
+    for (int threads : {1, 4}) {
+        for (int repeat = 0; repeat < 3; ++repeat) {
+            const auto rc = files.run({"--strict-land-patterns", "--pcb-out", files.output.string(), "--output", ses,
+                                       "--report", files.report.string(), "--threads", std::to_string(threads)});
+            INFO(files.err.str());
+            REQUIRE(rc == kExitOk);
+            const auto data = read_file(ses);
+            REQUIRE_FALSE(data.empty());
+            const auto json = read_file(files.report.string());
+            const auto pos = json.find(R"("land_pattern_audit":)");
+            REQUIRE(pos != std::string::npos);
+            if (first.empty()) {
+                first = data;
+                audit = json.substr(pos);
+            }
+            CHECK(first == data);
+            CHECK(audit == json.substr(pos));
+            CHECK(read_file(files.board.string()) == native_board);
+        }
+    }
+}
+
+TEST_CASE("850 GUI builds the same native audit and rejects incomplete selections") {
+    GuiOptionState state;
+    state.set_bool("strict_land_patterns", true);
+    CHECK(gui_has_validation_errors(gui_validate_state(state)));
+    state.set_string("pcb_in", "test.kicad_pcb");
+    state.set_string("audit_land_patterns", "records");
+    state.set_string("trusted_brands", "brands.json");
+    CHECK(gui_validate_state(state).empty());
+    const auto args = gui_build_cli_args(state);
+    for (const auto& flag : {"--audit-land-patterns", "--trusted-brands", "--strict-land-patterns"})
+        CHECK(std::count(args.begin(), args.end(), flag) == 1);
+    state.set_string("pcb_out", "route.kicad_pcb");
+    CHECK(gui_validate_state(state).empty());
+    state.set_string("input", "other.dsn");
+    CHECK(gui_has_validation_errors(gui_validate_state(state)));
 }
 
 const std::string external = R"({"schema_version":1,"rules":[{
