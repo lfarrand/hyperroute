@@ -3,7 +3,11 @@
 # Copyright (C) 2026 Lee Farrand
 """Run tscircuit's autorouter (@tscircuit/capacity-autorouter) on a Specctra DSN.
 
-Usage:
+Offline board conversion:
+  python3 tools/tscircuit_bridge.py --circuit-json-in FILE.json --pcb-out BOARD.kicad_pcb [--report LOSS.json]
+  python3 tools/tscircuit_bridge.py --pcb-in BOARD.kicad_pcb --circuit-json-out FILE.json [--report LOSS.json]
+
+Autorouter usage:
   python3 tools/tscircuit_bridge.py route BOARD.dsn BOARD.ses --autorouter DIR [--time-limit S]
 
 tscircuit's router reads and writes its own SimpleRouteJson, not Specctra files, so this bridge
@@ -412,6 +416,10 @@ def route(dsn_path, ses_path, autorouter, time_limit, node="node", runner=run_hi
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] != ["route"] and any(a in ("--circuit-json-in", "--circuit-json-out") for a in argv):
+        import tscircuit_circuit_json
+        return tscircuit_circuit_json.main(argv, structured=True)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("route")

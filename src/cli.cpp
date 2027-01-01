@@ -80,6 +80,7 @@
 #include "dc_cases.hpp"
 #include "kr/vmin_signoff.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/circuit_json_io.hpp"
 #include "kr/hr_format.hpp"
 #include "kr/schematic_writer.hpp"
 #include "kr/schematic_lint.hpp"
@@ -315,6 +316,8 @@ Options:
   --obstacle-zones       treat pre-existing foreign copper pour zones as explicit hard copper
                          obstacles so signal tracks never slice through kept zones (default off)
   --save-hr FILE         convert --pcb-in to FILE.hr without routing
+  --circuit-json-in FILE   Import offline Circuit JSON to --pcb-out FILE.kicad_pcb. See --report or stdout.
+  --circuit-json-out FILE  Export --pcb-in FILE.kicad_pcb to Circuit JSON. See --report or stdout.
   --export-hyp FILE      Export a checked .hyp file from a routed --pcb-in board. Review losses on stderr.
   --export-kicad FILE    export --pcb-in FILE.hr as a .kicad_pcb without routing
   --studio-render FILE   render a KiCad board to --output FILE.png
@@ -326,7 +329,7 @@ Options:
   --inspect-hr FILE      verify an entire .hr file and print JSON counts
   --pcb-in FILE          optional native .hr or .kicad_pcb input for stackup copper-thickness reporting
                          and lossless zone/track/via write-back with --pcb-out
-  --pcb-out FILE         write a lossless native .hr or .kicad_pcb (requires --pcb-in) containing all
+  --pcb-out FILE         write a lossless native .hr or .kicad_pcb (or import --circuit-json-in to KiCad) containing all
                          generated power-plane zones plus routed tracks and vias
   --verify-against-input FILE  Compare a native board against reference input FILE. Use with
                          --pcb-in (read-only) or before --pcb-out write-back.
@@ -4121,6 +4124,38 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
+        if (a == "--circuit-json-in" || a == "--circuit-json-out") {
+            const bool importing = a == "--circuit-json-in";
+            const auto pcb_flag = importing ? "--pcb-out" : "--pcb-in";
+            std::map<std::string, std::string> files;
+            for (std::size_t i = 0; i + 1 < args.size(); i += 2)
+                files.emplace(args[i], args[i + 1]);
+            const auto& circuit = files[a];
+            const auto& pcb = files[pcb_flag];
+            const auto& report = files["--report"];
+            if (args.size() != (report.empty() ? 4u : 6u) || lower_extension(circuit) != ".json" ||
+                lower_extension(pcb) != ".kicad_pcb" || same_file(circuit, pcb) ||
+                (!report.empty() && (lower_extension(report) != ".json" || same_file(report, circuit) ||
+                                     same_output_name(report, circuit) || same_file(report, pcb)))) {
+                err << "error: use " << a << " FILE.json " << pcb_flag
+                    << " BOARD.kicad_pcb [--report LOSS.json] with distinct files\n";
+                return kExitUsage;
+            }
+            try {
+                const auto& dst = importing ? pcb : circuit;
+                auto result = importing ? circuit_json_to_kicad(read_file(circuit))
+                                        : kicad_to_circuit_json(read_file(pcb));
+                if (report.empty()) out << result.report;
+                else if (!write_atomic_bytes(report, result.report, {circuit, pcb}, "report", err)) return kExitError;
+                if (!out || !write_atomic_bytes(dst, result.data, {importing ? circuit : pcb, report}, "board", err))
+                    return kExitError;
+                if (job) job->artifacts[importing ? "pcb" : "circuit_json"] = dst;
+                return kExitOk;
+            } catch (const std::exception& ex) {
+                err << "error: " << a << ": " << ex.what() << '\n';
+                return kExitError;
+            }
+        }
         if (a == "--export-hyp") {
             const auto src = args.front() == a ? 2u : 0u;
             const auto dst = 2u - src;

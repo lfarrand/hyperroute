@@ -211,6 +211,8 @@ class Writer:
             if item:
                 self.used.add((item["type"], identity(item)))
         hints = e.get("port_hints") or []
+        if len(hints) > 1:
+            self.report(e, "Multiple port hints", "single pad number")
         pin = e.get("pad_number") or source.get("pin_number") or (hints[0] if hints else source.get("name"))
         if pin is None:
             self.report(e, "No pin number", f"assigned {index}")
@@ -443,8 +445,7 @@ class Reader:
                 if layer.atom(3):
                     self.report(layer, "Layer alias", "canonical name")
         outer, holes, skipped, gaps = pcb._collect_edge_cuts(self.root)
-        for shape in skipped:
-            self.losses.append(loss(shape, "Edge.Cuts", "Unsupported outline"))
+        self.skipped_edges = set(skipped)
         for i, _ in enumerate(holes + outer[1:]):
             self.losses.append(loss("Edge.Cuts", i, "Additional ring unsupported"))
         if gaps:
@@ -465,6 +466,9 @@ class Reader:
     def edge(self, n):
         if atom(n, "layer") != "Edge.Cuts" or not n.head.startswith(("fp_", "gr_")):
             return False
+        if n.head in self.skipped_edges:
+            self.report(n, "Unsupported outline")
+            return True
         self.audit(n, "start end center mid pts stroke width fill layer")
         if n.find("stroke"):
             self.audit(n.find("stroke"), "width type")
@@ -572,10 +576,17 @@ class Reader:
                     self.report(connect, "Pad connection policy", "solid connections")
             if not n.find("polygon"):
                 self.report(n, "Zone has no editable polygon")
+            # KiCad treats later rings as holes. Never turn a void into copper.
+            if len(n.find_all("polygon")) > 1:
+                self.report(n, "Zone with cutouts")
+                return
             for poly in n.find_all("polygon"):
                 self.audit(poly, "pts")
                 pts = poly.find("pts")
                 self.audit(pts, "xy")
+                if pts.find("arc"):
+                    self.report(poly, "Curved zone boundary")
+                    continue
                 points = [position(p) for p in pts.find_all("xy")]
                 if len(points) < 3:
                     self.report(poly, "Too few polygon vertices")
@@ -624,16 +635,24 @@ def kicad_to_circuit_json(text):
     return Reader(roots[0]).read()
 
 
-def main(argv=None):
+def main(argv=None, *, structured=False):
     parser = argparse.ArgumentParser(description=__doc__)
     direction = parser.add_mutually_exclusive_group(required=True)
     direction.add_argument("--circuit-json-in", type=Path)
     direction.add_argument("--circuit-json-out", type=Path)
-    parser.add_argument("board", type=Path, help="KiCad output for import, input for export")
-    parser.add_argument("--loss-report", required=True, type=Path)
+    parser.add_argument("board", nargs="?", type=Path, help="KiCad output for import, input for export")
+    parser.add_argument("--pcb-in", type=Path)
+    parser.add_argument("--pcb-out", type=Path)
+    parser.add_argument("--loss-report", "--report", required=not structured, type=Path)
     args = parser.parse_args(argv)
     circuit = args.circuit_json_in or args.circuit_json_out
-    if len({p.resolve() for p in (circuit, args.board, args.loss_report)}) != 3:
+    board, wrong = (args.pcb_out, args.pcb_in) if args.circuit_json_in else (args.pcb_in, args.pcb_out)
+    if wrong or bool(args.board) == bool(board):
+        parser.error("select one KiCad board in the correct direction")
+    args.board = args.board or board
+    paths = [p for p in (circuit, args.board, args.loss_report) if p]
+    if any(a.resolve() == b.resolve() or (a.exists() and b.exists() and a.samefile(b))
+           for i, a in enumerate(paths) for b in paths[:i]):
         parser.error("input, output and loss report must be distinct files")
     if args.circuit_json_in:
         data, losses = circuit_json_to_kicad(json.loads(circuit.read_text(encoding="utf8")))
@@ -642,8 +661,17 @@ def main(argv=None):
         rows, losses = kicad_to_circuit_json(args.board.read_text(encoding="utf8"))
         data = json.dumps(rows, indent=2, allow_nan=False) + "\n"
         target = circuit
-    args.loss_report.write_text(json.dumps(losses, indent=2) + "\n", encoding="utf8")
-    target.write_text(data, encoding="utf8")
+    report = losses
+    if structured:
+        skipped = sum(item["approximation_applied"] == "skipped" for item in losses)
+        report = dict(lossless=not losses, skipped=skipped, approximated=len(losses)-skipped, losses=losses)
+    payload = json.dumps(report, indent=2) + "\n"
+    if args.loss_report:
+        args.loss_report.write_bytes(payload.encode("utf8"))
+    else:
+        print(payload, end="")
+    target.write_bytes(data.encode("utf8"))
+    return 0
 
 
 if __name__ == "__main__":

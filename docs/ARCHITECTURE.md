@@ -112,6 +112,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | Datasheet evidence | The reader groups text cells on the same baseline. It records pins, absolute limits, junction-to-ambient and junction-to-case resistance, land patterns and layout instructions. Each citation includes the file digest, the exact text and `[page, x0, y0, x1, y1]`. Page numbers start at one. The rectangle encloses glyph advance cells in unrotated PDF points. The origin is at the bottom left of PDF user space. The reader omits rows with missing font metrics, hidden text or incomplete character maps. It cannot read dimensions from drawings or scanned images. The default limits are 128 MiB per file and 2,000 pages. |
 | Datasheet viewer | `gui_local_ai_panel.cpp` searches the local index with BM25. Select a board part or schematic symbol to filter by part number. `gui_schematic_editor.cpp` uses the symbol value if the MPN is empty. The desktop BOM audit requires row coordinates. Copilot keeps a separate link for each retrieved row. Each click checks the current index and the file digest. The viewer centres the highlighted rectangle. Apple Clang builds use Core Graphics to draw the verified PDF bytes. Other builds show the positioned PDF text layer without graphics. The folder search does not copy PDFs into the project. An explicit attachment or BOM import can save a local copy. |
 | `board_facts` | The read-only `--board-facts` command uses the native reader in `src/kicad_pcb.cpp`. It prints the outline, copper layers, footprints with sorted pad-number and net-name pairs, nets and zones. It groups tracks, arcs and vias by net name and sorts the records before it calculates each digest. It keeps polygon vertices in path order. The command exits before routing or file output. |
+| `circuit_json_io` | `include/kr/circuit_json_io.hpp` and `src/circuit_json_io.cpp` convert tscircuit board arrays and KiCad 10 boards offline. See [Circuit JSON](#circuit-json). |
 | `kicad_pcb` | Clean-room native KiCad `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` I/O (`include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`; plan item 56): lossless byte-span reader/writer (including KiCad 10 `(zone ...)` formatting with deterministic UUIDv5 via `format_kicad_zone` and `KiCadEditSet::add_zones`), physical stackup extraction, differential-pair intent and rule-floor resolution, read-only routed-pair inspection with reference-copper gap detection and electrical-model readiness checks, and Item 244 `1 nm` clearance-preservation guards (`check_kicad_edit_clearance_preservation`, `enforce_min_clearance_um`, refusing with `output.clearance_broken`). The reader orders inner copper by layer ID and refuses versions after `20260206`. Only placement edits can preserve unknown top-level records. |
 | `zone_refill_preview` | `include/kr/zone_refill_preview.hpp` and `src/zone_refill_preview.cpp` mark all copper zones stale after an edit. Only a checked fill can supply electrical connections. The controller runs KiCad 10.0.9 on private copies with `src/gui_runner.cpp`. It compares the saved and new polygons, islands, thermal pad contacts, opens and DRC findings. It checks the final bytes again. A new job or edit cancels the previous job. Apply and Undo each change the full fill state in one step. |
 | `zone_polygon_editor` | `include/kr/zone_polygon_editor.hpp` and `src/zone_polygon_editor.cpp` use integer nm for the zone preview. Each click uses the current Shift state. The editor checks the closing edge and cutouts, removes the old fill and reads the saved zone before it returns one undo command. It accepts only straight edges. |
@@ -11544,3 +11545,37 @@ document into the editor to preview it. Review each proposal before
 commit. The dock has no lock verifier. It rejects locked edits. A host
 that supplies a verifier must also obtain explicit acceptance. Commit
 and rollback apply to the local MCAD session. They do not write a PCB file.
+
+## Circuit JSON
+
+Use one of these commands. The Python bridge accepts the same arguments.
+
+```sh
+hyperroute --circuit-json-in board.json --pcb-out board.kicad_pcb --report import.json
+hyperroute --pcb-in board.kicad_pcb --circuit-json-out copy.json --report export.json
+```
+
+The native converter uses the strict JSON parser and the KiCad syntax tree.
+The board commands in `tools/tscircuit_bridge.py` call `tools/tscircuit_circuit_json.py` directly.
+Neither path starts Node or uses the network. The separate `route` command still needs Node.
+
+Use one board per array. Coordinates use millimetres. The converter reverses the Y axis.
+It rotates pad offsets about the footprint origin. It keeps pad angles absolute.
+It joins source nets, traces, ports and physical copper by ID and type.
+It generates new IDs on export. It writes each straight segment as a separate trace.
+It writes one drill for a via that also occurs in a route.
+
+Use a single polygon or rectangle for the outline. The native reader also joins straight edge lines.
+Use 2 to 32 copper layers in pairs. Use round plated holes and through vias.
+Use circular, rectangular or oval surface pads. Use one polygon per copper pour.
+The converter skips zones with cutouts. It does not copy cached fills.
+It supports centred board text on both silkscreen layers.
+The native reader reports unsupported curves. The Python reader can approximate curved edges with chords.
+
+Read the JSON report before you use the board. Without `--report`, the command prints it on standard output.
+The `skipped` and `approximated` counts refer to entries in `losses`.
+Each entry gives the type, ID, reason and action. An array index or byte offset identifies an unnamed item.
+The `lossless` flag means that the converter found no losses in the supported board data.
+It does not promise identical IDs, file layout or trace grouping.
+A partial conversion can omit copper or the outline. Check all entries.
+Refill the zones. Run KiCad DRC before fabrication.

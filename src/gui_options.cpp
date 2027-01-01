@@ -210,6 +210,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("save_hr", "--save-hr", "Save as .hr", C::QuickStart, "Board conversion", T::FilePath)
             .out_path().filter("HyperRoute (*.hr)").hint("board.hr")
             .desc("Convert --pcb-in to a HyperRoute board without routing."));
+    add(SpecBuilder("circuit_json_in", "--circuit-json-in", "Import Circuit JSON", C::QuickStart, "Board conversion", T::FilePath)
+            .filter("Circuit JSON (*.json)").hint("circuit.json")
+            .desc("Select --pcb-out for the KiCad board. Check --report or standard output for losses."));
+    add(SpecBuilder("circuit_json_out", "--circuit-json-out", "Export Circuit JSON", C::QuickStart, "Board conversion", T::FilePath)
+            .out_path().filter("Circuit JSON (*.json)").hint("circuit.json")
+            .desc("Select --pcb-in for the KiCad board. Check --report or standard output for losses."));
     add(SpecBuilder("export_hyp", "--export-hyp", "Export to HyperLynx", C::QuickStart, "Board conversion", T::FilePath)
             .out_path().filter("HyperLynx (*.hyp)").hint("board.hyp")
             .desc("Export a checked .hyp file from a routed --pcb-in board without routing."));
@@ -1914,6 +1920,16 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const std::string& pcb_out = state.value("pcb_out").str_val;
     const std::string& report = state.value("report").str_val;
 
+    const bool importing = state.is_modified("circuit_json_in");
+    if (importing || state.is_modified("circuit_json_out")) {
+        const auto& circuit = state.value(importing ? "circuit_json_in" : "circuit_json_out").str_val;
+        if (lower_ext(circuit) != ".json" || lower_ext(importing ? pcb_out : pcb_in) != ".kicad_pcb" ||
+            state.modified_count() != (report.empty() ? 2u : 3u))
+            add_err(importing ? "pcb_out" : "pcb_in", "Select one Circuit JSON file and one KiCad board.");
+        if (!report.empty() && (lower_ext(report) != ".json" || report == circuit))
+            add_err("report", "Select a separate JSON report.");
+        return issues;
+    }
     if (!state.value("preview_conflicts").str_val.empty() &&
         (state.value("estimate").bool_val || ascii_lower(gui_path_text(gui_path(report).extension())) != ".json"))
         add_err("report", "--preview-conflicts requires routing with --report FILE.json");
