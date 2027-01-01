@@ -204,6 +204,20 @@ std::vector<GuiOptionSpec> build_catalog() {
             .adv().def_dbl(65, 35, 105).desc("Focal Length in mm (35..105, default 65)."));
     add(SpecBuilder("f_stop", "--f-stop", "F-Stop", C::QuickStart, "Studio render", T::Double)
             .adv().def_dbl(8, 1.8, 16).desc("F-Stop (1.8..16, default 8)."));
+    add(SpecBuilder("orbit_yaw", "--orbit-yaw", "Orbit Yaw", C::QuickStart, "Studio render", T::Double)
+            .adv().def_dbl(0, -360, 360).desc("Orbit Yaw in degrees (-360..360, default 0)."));
+    add(SpecBuilder("orbit_pitch", "--orbit-pitch", "Orbit Pitch", C::QuickStart, "Studio render", T::Double)
+            .adv().def_dbl(0, -180, 180).desc("Orbit Pitch in degrees (-180..180, default 0)."));
+    add(SpecBuilder("studio_zoom", "--studio-zoom", "Zoom", C::QuickStart, "Studio render", T::Double)
+            .adv().def_dbl(1, 0.25, 12).desc("Zoom after camera fit (0.25..12, default 1)."));
+    add(SpecBuilder("pan_x", "--pan-x", "Horizontal Pan", C::QuickStart, "Studio render", T::Double)
+            .adv().def_dbl(0, -2, 2).desc("Horizontal Pan in frame widths (-2..2, default 0)."));
+    add(SpecBuilder("pan_y", "--pan-y", "Vertical Pan", C::QuickStart, "Studio render", T::Double)
+            .adv().def_dbl(0, -2, 2).desc("Vertical Pan in frame heights (-2..2, default 0)."));
+    add(SpecBuilder("focus_x", "--focus-x", "Focus X", C::QuickStart, "Studio render", T::Double)
+            .adv().def_dbl(-1, 0, 1).desc("Focus X from the left with --focus-y (0..1, default off)."));
+    add(SpecBuilder("focus_y", "--focus-y", "Focus Y", C::QuickStart, "Studio render", T::Double)
+            .adv().def_dbl(-1, 0, 1).desc("Focus Y from the top with --focus-x (0..1, default off)."));
     add(SpecBuilder("focus_mm", "--focus-mm", "Focus Distance", C::QuickStart, "Studio render", T::Double)
             .adv().def_dbl(0, 0, 1000000).desc("Focus Distance in mm (0..1000000, default 0)."));
     add(SpecBuilder("prompt", "--prompt", "Describe Your Board", C::QuickStart, "Prompt to PCB", T::String)
@@ -1909,6 +1923,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
             if (spec.group != "Studio render" && spec.id != "output" && spec.id != "threads" && state.is_modified(spec.id))
                 add_err(spec.id, "Use the studio renderer separately from routing and other operations.");
         }
+        if (state.is_modified("focus_x") != state.is_modified("focus_y") ||
+            (state.is_modified("focus_x") && state.is_modified("focus_mm")))
+            add_err("focus_x", "Set both focus coordinates. Clear the focus distance.");
         if (!ascii_lower(state.value("studio_render").str_val).ends_with(".kicad_pcb"))
             add_err("studio_render", "Select a KiCad board to render.");
         const auto file = ascii_lower(state.value("output").str_val);

@@ -100,9 +100,9 @@ StudioAov studio_trace(const StudioScene& scene, const StudioBatch& job, bool& u
     auto lens = studio_lens(scene.bounds, shot);
     auto s = studio::studio_setup(scene.board, shot.width, shot.height);
     s.camera.eye_um = pack(lens.eye);
-    s.camera.target_um = pack(studio_math::mul(studio_math::add(scene.bounds.min, scene.bounds.max), .5));
+    s.camera.target_um = pack(lens.target);
     s.camera.down = pack(lens.down);
-    s.camera.focal_length_mm = float(shot.focal_mm);
+    s.camera.focal_length_mm = float(shot.focal_mm * shot.zoom);
     s.camera.f_stop = float(shot.f_stop);
     s.camera.focus_distance_um = float(lens.focus_um);
     s.first_sample = job.first_sample;

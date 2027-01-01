@@ -654,6 +654,27 @@ StudioParts target() {
     return parts;
 }
 const Box3 bounds{{-5000, -5000, -200}, {5000, 5000, 200}};
+TEST_CASE("Studio orbit keeps the focus ray on the camera axis after a pan", "[874]") {
+    StudioShot shot;
+    shot.preset = StudioPreset::Top;
+    shot.yaw_deg = 90;
+    shot.pitch_deg = 45;
+    auto first = studio_lens(bounds, shot);
+    CHECK(first.forward.x > .7);
+    CHECK(first.forward.z < -.7);
+    CHECK(std::abs(dot(first.forward, first.right)) < 1e-9);
+    shot.zoom = 2;
+    shot.pan_x = .25;
+    shot.pan_y = -.125;
+    auto lens = studio_lens(bounds, shot);
+    CHECK(lens.pixel_slope == first.pixel_slope / 2);
+    CHECK(lens.focus_um == first.focus_um);
+    auto shift = sub(lens.target, first.target);
+    CHECK(std::abs(dot(shift, lens.right) + .25 * shot.width * lens.pixel_slope * lens.focus_um) < 1e-8);
+    CHECK(std::abs(dot(shift, lens.down) - .125 * shot.height * lens.pixel_slope * lens.focus_um) < 1e-8);
+    CHECK(std::abs(dot(sub(lens.target, lens.eye), lens.forward) - lens.focus_um) < 1e-8);
+}
+
 TEST_CASE("Camera changes invalidate stale viewport batches and focus on the closest surface", "[cu]") {
     StudioDock dock;
     StudioShot shot;
@@ -983,6 +1004,12 @@ TEST_CASE("Studio CLI repeats 16-bit stills across thread counts and writes line
     for (auto flag : {"--f-stop", "--camera", "--stage", "--tone-map", "--focus-mm", "--png-bits",
                       "--width", "--spp", "--unknown", "--studio-render"})
         CHECK(run({"--output", png.string(), flag, "nan"}) == kExitUsage);
+    CHECK(run({"--output", png.string(), "--width", "32", "--height", "18", "--spp", "1",
+               "--orbit-yaw", "-20", "--orbit-pitch", "12", "--pan-x", ".1", "--pan-y", "-.1",
+               "--studio-zoom", "1.5", "--focus-x", ".5", "--focus-y", ".5"}) == kExitOk);
+    CHECK(run({"--output", png.string(), "--focus-y", "0"}) == kExitUsage);
+    CHECK(run({"--output", png.string(), "--focus-y", "0", "--focus-x", "1", "--focus-mm", "1"}) == kExitUsage);
+    CHECK(run({"--output", png.string(), "--studio-zoom", "0"}) == kExitUsage);
     CHECK(run({"--output", input}) == kExitUsage);
     CHECK(run({"--output", png.string(), "--height"}) == kExitUsage);
     CHECK(run({"--output", png.string(), "--width", "4096", "--height", "4096"}) == kExitUsage);

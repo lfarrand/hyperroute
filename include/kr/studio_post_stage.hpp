@@ -37,9 +37,10 @@ struct StudioShot {
     unsigned bits = 8, threads = 0;
     double focal_mm = 65, f_stop = 8, focus_um = 0;
     unsigned width = 960, height = 540, spp = 32;
+    double yaw_deg = 0, pitch_deg = 0, zoom = 1, pan_x = 0, pan_y = 0;
 };
 struct StudioLens {
-    Vec3 eye, forward, right, down;
+    Vec3 eye, forward, right, down, target;
     double focus_um, pixel_slope, radius_um;
 };
 StudioLens studio_lens(const Box3&, const StudioShot&);
