@@ -3,6 +3,7 @@
 #include "kr/studio_gpu_path_tracer.hpp"
 #include "kr/gui_xray_view.hpp"
 #include "kr/placement_io.hpp"
+#include "kr/fixture_compiler.hpp"
 #include "kr/cli.hpp"
 #include "kr/capacitor_aging_audit.hpp"
 #include "kr/estimate.hpp"
@@ -210,6 +211,7 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
   hyperroute --explain-rule board.kicad_pcb clearance|track_width LAYER kind:ID [kind:ID]
   hyperroute --pcb-in board.kicad_pcb --dft-coverage plan.json [--audit-json audit.json] [--report-html audit.html]
+  hyperroute --pcb-in board.kicad_pcb --compile-fixture DIR [--threads N]
   hyperroute --pcb-in board.kicad_pcb --test-access fixture.json [--audit-json audit.json] [--report-html audit.html]
   hyperroute --pcb-in board.kicad_pcb --check-heights heights.json
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only] [--place-heights heights.json]
@@ -332,6 +334,7 @@ Options:
   --position-profile SPEC  units,side,origin,bottom-x,smd,through-hole,dnp (see README)
   --explain-rule BOARD ...  read-only clearance or track_width precedence trace (put first; see README)
   --dft-coverage FILE    report probe access, boundary scan and assembly fault evidence for a JSON plan
+  --compile-fixture DIR  make test plates, a load report and a carrier board in a new directory
   --test-access FILE     report physical probe access per net with a JSON fixture ({} selects the default)
   --tool-access FILE     check vertical tool access for one side of the assembly
   --regulator-feedback FILE  check fitted sense links, dividers and voltage limits
@@ -4009,6 +4012,39 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
+        if (a == "--compile-fixture") {
+            FixtureOptions options;
+            std::map<std::string, std::string> files;
+            for (size_t i = 0; i < args.size(); i += 2) {
+                const auto& key = args[i];
+                if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-') ||
+                    (key != "--pcb-in" && key != "--compile-fixture" && key != "--threads") ||
+                    !files.emplace(key, args[i + 1]).second) {
+                    err << "error: use --pcb-in BOARD --compile-fixture DIR [--threads N].\n";
+                    return kExitUsage;
+                }
+            }
+            if (!files.contains("--pcb-in") || !files.contains("--compile-fixture")) return kExitUsage;
+            if (files.contains("--threads")) {
+                auto& value = files.at("--threads");
+                auto end = value.data() + value.size();
+                auto parsed = std::from_chars(value.data(), end, options.threads);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || options.threads < 1 || options.threads > 64) {
+                    err << "error: give 1 to 64 threads.\n";
+                    return kExitUsage;
+                }
+            }
+            try {
+                const auto& dir = files.at("--compile-fixture");
+                compile_fixture(read_kicad_pcb_file(files.at("--pcb-in")), gui_path(dir), options);
+                if (job) job->artifacts["fixture"] = dir;
+                out << "Fixture files are in " << dir << '\n';
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: --compile-fixture: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
         if (a == "--export-hyp") {
             const auto src = args.front() == a ? 2u : 0u;
             const auto dst = 2u - src;

@@ -885,6 +885,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("dft_coverage", "--dft-coverage", "Assembly DFT Coverage Plan JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
             .adv().filter("DFT Coverage Plan JSON (*.json)").hint("plan.json")
             .desc("Report probe access, boundary scan and revision-bound assembly fault evidence for a JSON plan."));
+    add(SpecBuilder("compile_fixture", "--compile-fixture", "Test Fixture Output", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::DirPath)
+            .adv().hint("fixture")
+            .desc("Use --pcb-in and a new directory for the plates, load report and carrier board. KiCad 10.0.9 must be on PATH."));
     add(SpecBuilder("test_access", "--test-access", "Physical Test Access Fixture JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
             .adv().filter("Test Access Fixture JSON (*.json)").hint("fixture.json")
             .desc("Report physical probe access per net on --pcb-in using a named JSON fixture ({} for default)."));
@@ -1983,6 +1986,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
         add_err("aging_years", "--aging-years requires a positive integer");
     if (state.value("protect_thermal_spokes").bool_val && pcb_in.empty())
         add_err("protect_thermal_spokes", "--protect-thermal-spokes requires --pcb-in.");
+    const bool fixture_mode = !state.value("compile_fixture").str_val.empty();
+    if (fixture_mode && (pcb_in.empty() || !input.empty() || !output.empty() || !pcb_out.empty()))
+        add_err("compile_fixture", "Use --pcb-in and a new fixture directory.");
     const bool estimate_mode = state.value("estimate").bool_val;
     const bool audit_cuts_mode = state.value("audit_cuts").bool_val;
     const bool cuts_only = audit_cuts_mode && output.empty() && pcb_out.empty();
@@ -2002,7 +2008,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {
             add_err("input", "Select --input board file for this native operation");
-        } else if (!estimate_mode && !cuts_only && !audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
+        } else if (!fixture_mode && !estimate_mode && !cuts_only && !audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
                    !(input.empty() && !pcb_in.empty() && !pcb_out.empty())) {
             if (input.empty()) {
                 add_warn("input", "Select a Specctra .dsn file in --input before running a route");

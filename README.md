@@ -949,6 +949,46 @@ The version 1 `kr.em3d.cutout` package includes the board hash and the hash of i
 `excluded` refers to a complete shape in `geometry`. A shape that crosses `clip_nm` occurs in
 both lists. The viewer clips each part at the box. Export does not start a solver or a route.
 
+## Test fixtures
+
+Put KiCad 10.0.9 `kicad-cli` on PATH. Give a new directory in an existing folder.
+
+```sh
+hyperroute --pcb-in dut.kicad_pcb --compile-fixture fixture --threads 4
+```
+
+Use one rectangular board, 15 to 300 mm on each axis, with a specified
+thickness of 0.2 to 5 mm. Use at least two separate round, non-plated
+mounting holes. Put 1 to 128 test points on one face. Use one exposed
+round or rectangular SMD pad per point. Give it a net, a mask opening,
+a minimum width and length of 0.6 mm and a pitch of at least 2.2 mm.
+Use a `TP` reference, a HyperRoute test point or the KiCad
+`pad_prop_testpoint` property. Use bare pads without a component model.
+
+Give each fitted component an `EnclosureBody` field with its width,
+depth and height in mm, for example `2 1 1`. The box is at the footprint
+origin. Alternatively, give a courtyard or fabrication outline and a
+`Height` in mm. Include leads in the clearance envelope. Use a `C`
+reference or an `MLCC` field for each ceramic capacitor.
+
+The probe face is down. For front probes, turn the board about its
+centre line parallel to Y. The probe face is at Z = 0. Each STEP and
+3MF file uses the same assembly coordinates in mm. The three plates are
+5 mm thick. The probe and guide bores have nominal diameters of 1.3 and
+1 mm. The top plate has integral 2 mm fingers. Use 1 mm socket drills
+and 2.54 mm single-row headers on the carrier. Use `proof.tsv` to match
+each socket to the board net and header pin. Read the force, deflection,
+clamp reactions and capacitor strain limits there.
+
+The default model uses 20 GPa, a Poisson ratio of 0.15 and 0.8 N/mm
+springs at 1.5 mm compression. The command stops if any contact has
+less than 0.65 N or any capacitor reaches 500 microstrain. It also stops
+if the geometry, routing or KiCad check fails. Only a successful check
+publishes `carrier.kicad_pcb`, `drc.json`, the plates and the report.
+The model assumes an elastic, uniform board and rigid tooling. Check the
+material data, spring travel, bore fit and strain on a physical sample
+before production. The search can miss a feasible clamp layout.
+
 ## Build a panel
 
 Use `python3 tools/panel_build.py --help` for a row of rectangular KiCad 10 boards.
@@ -1115,6 +1155,7 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--position-profile SPEC` | unassessed | Give seven comma-separated fields in order. Use `mm` or `in`, `all` or `front` or `back`, `board` or `drill`, `normal` or `negate` for bottom X, `all` or `smd`, then `include` or `exclude` for through-hole pads and for DNP parts separately. |
 | `--explain-rule BOARD ...` | off | Put first for a read-only JSON precedence trace of `clearance` or `track_width` on a copper layer for `net:`, `pad:`, `track:`, `via:`, or `region:` IDs. See "Explain a rule and review a waiver" above. |
 | `--dft-coverage FILE` | off | Read a JSON assembly test plan and local BSDL files for `--pcb-in`. Report fixture access and revision-bound fault evidence on standard output or with `--audit-json` and `--report-html`. See docs/USER_GUIDE.md. |
+| `--compile-fixture DIR` | off | Use `--pcb-in` to make three plates, a load report and a probe carrier in a new directory. See [Test fixtures](#test-fixtures). |
 | `--test-access FILE` | off | Report physical probe access for each net on `--pcb-in`. Give a JSON fixture or `{}` for HyperRoute ICT 100 mil. Read JSON on standard output or use `--audit-json` and `--report-html`. See docs/USER_GUIDE.md. |
 | `--tool-access FILE` | off | Check vertical tool access on one side with explicit body and tool dimensions. Supply the adjacent project. See docs/USER_GUIDE.md. |
 | `--regulator-feedback FILE` | off | Check the sense path and output range for each specified regulator on the selected assembly. Supply the adjacent project and the data sheet limits. See docs/USER_GUIDE.md. |

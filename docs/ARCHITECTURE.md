@@ -3656,6 +3656,48 @@ The tool checks each unused layer in a fresh KiCad Gerber export of the selected
 It accepts only the commands of an empty KiCad 10.0.9 plot.
 The [user guide](USER_GUIDE.md#route-one-copper-side) gives the input limits and search order.
 
+## Bed-of-nails test fixtures (item 972)
+
+`include/kr/fixture_compiler.hpp` and `src/fixture_compiler.cpp` implement
+`--compile-fixture`. The compiler uses the board bindings from item 784.
+It transforms the probe centres, tooling holes and component boxes to
+the fixture frame. It extends the plate spacing for component height.
+A finger must clear the projected boxes on both faces by its radius plus
+0.25 mm. This conservative check covers the full vertical path. The
+compiler makes the three solids with the enclosure script engine. It
+checks the closed shell, signed volume, wall thickness and bore count
+before it exports the same triangles to STEP and 3MF.
+
+The Kirchhoff plate has four degrees of freedom at each node. They are
+deflection, two slopes and twist. Bicubic Hermite interpolation gives
+a continuous slope across each edge. A four by four Gauss rule integrates
+the bending stiffness. The band solver from item 942 solves two systems.
+The first applies rated point forces. The second adds the spring stiffness
+at each contact with the same interpolation weights as the load. For each
+capacitor the solver bounds the absolute principal strain over every part
+of the footprint that intersects a cell. It uses the largest spectral norm
+of the Bernstein control tensors of surface strain in both load cases.
+
+The search starts near the four corners and adds a finger at the clear
+node with the largest upward displacement. It removes a finger if a load
+case requires tension. The default limit is 24 fingers. The solver checks
+the accepted 16 by 16 layout again on 32 by 32 cells. The report gives
+the initial strain on the search mesh and the final values on the check
+mesh. The model omits local hole compliance, copper anisotropy, contact
+indentation and assembly tolerances. It does not certify a production unit.
+
+Each test point has a separate carrier net. The compiler groups sockets
+by board edge and orders each group along the edge. It fits up to eight
+pins per header. The CPU router connects the two-layer carrier. The
+compiler checks all connections with `copper_connected` and clearance with
+`verify_routes`. It runs local KiCad 10.0.9 DRC at all severities in a new
+staging directory. It requires empty violation and open item lists before
+it renames the directory. The KiCad report contains a date.
+
+`tests/test_fixture_compiler.cpp` checks a four-layer board with 64 probes
+and 16 ceramic capacitors. To include the live check, set
+`KR_FIXTURE_TEST_DIR` to a new directory and run `kr_tests '[fixture972]'`.
+
 ## Mechanical reliability fixtures (item 671)
 
 `BoardMechReliabilityScreener::screen` takes a rectangular board and one mission.

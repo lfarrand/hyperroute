@@ -531,6 +531,7 @@ add_library(kr_core STATIC
   src/multichannel_rooms.cpp
   src/multiphysics_materials.cpp
   src/open_repair_diagnosis.cpp
+  src/fixture_compiler.cpp
   src/package_micromech_fem.cpp
   src/padstack_library_editor.cpp
   src/physics_eval_harness.cpp

@@ -383,6 +383,7 @@ add_executable(kr_tests
   test_phase_db_cma_floquet_thermal.cpp
   test_phase_db_optimetrics.cpp
   test_multiphysics_materials.cpp
+  test_fixture_compiler.cpp
   test_package_micromech_fem.cpp
   test_phase_dc_materials_eval_tsv.cpp
   test_phase_dc_mech_moisture_gasket.cpp
