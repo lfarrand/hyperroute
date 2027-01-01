@@ -259,6 +259,8 @@ TEST_CASE("Merged pin assignments share review, with atomic PDF and confirmation
     REQUIRE(d.review(3, State::UserEdited, "VSS"));
     CHECK(d.audit_sha256() != initial);
     CHECK(d.cells()[3].state == State::UserEdited);
+    CHECK_FALSE(d.commit_to_datasheet_index(sheet));
+    REQUIRE(d.review(3, State::UserConfirmed));
     sheet.page_count = 1;
     CHECK_FALSE(d.commit_to_datasheet_index(sheet));
     sheet.page_count = 2;
@@ -271,8 +273,8 @@ TEST_CASE("Merged pin assignments share review, with atomic PDF and confirmation
     CHECK(sheet.pin_table[2].text == "3 VSS");
     CHECK(sheet.pin_table[0].page == 2);
     auto crop = prepare_crop(s.page(), full);
-    CHECK(sheet.pin_table[0].section ==
-          "page=" + crop->page_sha256 + " crop=" + crop->crop_sha256 + " audit=" + d.audit_sha256());
+    CHECK(sheet.pin_table[0].section.starts_with(
+          "page=" + crop->page_sha256 + " crop=" + crop->crop_sha256 + " audit=" + d.audit_sha256() + " bbox=1/0/0/1000000/1000000"));
     REQUIRE(d.review(2, State::UserEdited, "1"));
     CHECK_FALSE(d.commit_to_datasheet_index(sheet));
     CHECK(sheet.pin_table.size() == 3);
@@ -338,6 +340,8 @@ TEST_CASE("Merged absolute maximum cells normalize exact SI decimals and reject 
     CHECK(d.review(4, State::UserEdited, "A"));
     CHECK(d.error() == "rating_unit");
     CHECK(d.review(4, State::UserEdited, "mV"));
+    CHECK_FALSE(d.commit_to_datasheet_index(sheet));
+    confirm(d);
     CHECK(d.commit_to_datasheet_index(sheet));
     s = limits();
     s.result.cells[5].text = "Supply";

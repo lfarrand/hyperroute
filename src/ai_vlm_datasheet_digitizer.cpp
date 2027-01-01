@@ -131,6 +131,7 @@ std::optional<RegionKind> detect_region(std::string_view heading) {
     if (has("PINOUT") || has("PIN ASSIGN") || has("PIN FUNCTION")) return Kind::Pinout;
     if (has("ABSOLUTE MAXIMUM") || has("ABS MAX")) return Kind::AbsoluteMaximum;
     if (has("DC BIAS") || has("DC-BIAS")) return Kind::DcBias;
+    if (has("SAFE OPERATING AREA") || s == "SOA" || has("SOA ")) return Kind::SafeOperatingArea;
     if (has("DERATING")) return Kind::ThermalDerating;
     if (has("EFFICIENCY")) return Kind::Efficiency;
     return {};
@@ -200,7 +201,8 @@ Digitization digitize(const RasterPage& page, OverlayBox box, const Target& t, c
                            std::to_string(page.height) + "/" + std::to_string(page.dpi) + "/" +
                            std::to_string(int(t.kind));
     for (auto& cell : result.cells) {
-        evidence += "|" + edges(cell.box) + ":" + std::to_string(cell.text.size()) + ":" + cell.text;
+        evidence += "|" + edges(cell.box) + ":" + std::to_string(cell.text.size()) + ":" + cell.text + ":" +
+                    std::to_string(cell.confidence);
         d.cells_.push_back({std::move(cell), State::PendingReview});
     }
     for (const auto& row : d.rows_) {
@@ -221,7 +223,7 @@ void Digitization::validate() {
     error_ = "invalid_cells";
     if (rows_.empty() || cells_.empty()) return;
     for (const auto& c : cells_)
-        if (!inside(c.box, region_) || !safe_text(c.text)) return;
+        if (!inside(c.box, region_) || !safe_text(c.text) || c.confidence < -1 || c.confidence > 100) return;
     std::vector<bool> used(cells_.size());
     for (const auto& row : rows_)
         for (auto i : row) {
@@ -246,13 +248,45 @@ void Digitization::validate() {
             ground |= name == "GND" || name == "AGND" || name == "DGND" || name == "VSS";
             facts_.push_back(value(i, 0) + " " + value(i, 1));
         }
+        if (!target_.symbol_pins.empty()) {
+            error_ = "symbol_pin_mismatch";
+            if (target_.symbol_pins.size() != pins.size()) return;
+            for (const auto& id : target_.symbol_pins)
+                if (!pins.erase(id)) return;
+        }
         if (!power) warnings_.push_back("missing_power_assignment");
         if (!ground) warnings_.push_back("missing_ground_assignment");
     } else if (kind == Kind::AbsoluteMaximum) {
+        // Each row and column must have a common interior line. A cell can
+        // span consecutive rows in one column. It must cover all those lines.
+        error_ = "rating_alignment";
+        std::array<unsigned, 5> left{}, right{};
+        right.fill(region_.right);
+        unsigned previous = 0;
+        std::vector<std::size_t> last(cells_.size(), 0);
+        for (std::size_t r = 0; r < rows_.size(); ++r) {
+            const auto& row = rows_[r];
+            if (row.size() != 5) return;
+            unsigned top = 0, bottom = region_.bottom, edge = 0;
+            for (std::size_t col = 0; col < row.size(); ++col) {
+                const auto i = row[col];
+                const auto b = cells_[i].box;
+                if (b.left < edge || (last[i] && (last[i] != r || rows_[r - 1][col] != i))) return;
+                last[i] = r + 1;
+                edge = b.right;
+                left[col] = std::max(left[col], b.left);
+                right[col] = std::min(right[col], b.right);
+                if (left[col] >= right[col]) return;
+                top = std::max(top, b.top);
+                bottom = std::min(bottom, b.bottom);
+                if (r && rows_[r - 1][col] != i && cells_[rows_[r - 1][col]].box.bottom > b.top) return;
+            }
+            if (top >= bottom || top < previous) return;
+            previous = bottom;
+        }
         std::map<std::string, std::string_view> dimensions;
         for (std::size_t i = 0; i < rows_.size(); ++i) {
             error_ = "rating_unit";
-            if (rows_[i].size() != 5) return;
             const auto& property = value(i, 0);
             const Unit* u = unit(value(i, 4));
             if (!u || u->base == "%" || dimensions.emplace(property, u->base).first->second != u->base) return;
@@ -285,7 +319,8 @@ void Digitization::validate() {
     } else {
         error_ = "curve_axes";
         const bool thermal = kind == Kind::ThermalDerating;
-        if ((!thermal && kind != Kind::DcBias && kind != Kind::Efficiency) || rows_.size() < 4 ||
+        const bool soa = kind == Kind::SafeOperatingArea;
+        if ((!soa && !thermal && kind != Kind::DcBias && kind != Kind::Efficiency) || rows_.size() < 4 ||
             rows_[0].size() != (thermal ? 5u : 4u) || rows_[1].size() != 4)
             return;
         I low[2], high[2];
@@ -310,7 +345,12 @@ void Digitization::validate() {
                 return;
             knee = *k;
             facts_[0] += " knee=" + value(0, 4);
-        } else if (yunit != "%" || (kind == Kind::DcBias && unit(xunit)->base != "V"))
+        } else if (soa) {
+            if (xunit != "V" || unit(yunit)->base != "A" || low[0] < 0 || low[1] < 0) return;
+        } else if (yunit != "%" || low[0] < 0 ||
+                   (kind == Kind::DcBias && unit(xunit)->base != "V") ||
+                   (kind == Kind::Efficiency && unit(xunit)->base != "A" && xunit != "W" &&
+                    unit(xunit)->base != "V" && xunit != "%"))
             return;
         error_ = "curve_sample";
         for (std::size_t i = 2; i < rows_.size(); ++i) {
@@ -322,7 +362,7 @@ void Digitization::validate() {
                 return;
             if (!samples_.empty()) {
                 auto [px, py] = samples_.back();
-                if (*x <= px || ((kind == Kind::DcBias || (thermal && *x > knee)) && *y > py)) return;
+                if (*x <= px || ((soa || kind == Kind::DcBias || (thermal && *x > knee)) && *y > py)) return;
             }
             samples_.emplace_back(*x, *y);
             facts_.push_back("x=" + value(i, 0) + " y=" + value(i, 1));
@@ -396,12 +436,16 @@ std::optional<I> Digitization::interpolate(I x) const {
     return y0 + (it->second - y0) * (x - x0) / (it->first - x0);
 }
 
+bool Digitization::confirmed() const {
+    return status_ == DigitizeStatus::ReadyForReview && std::ranges::all_of(cells_, [](const auto& c) {
+        return c.state == State::UserConfirmed;
+    });
+}
+
 bool Digitization::commit_to_datasheet_index(ai_memory::DatasheetSpec& sheet) const {
-    if (status_ != DigitizeStatus::ReadyForReview || sheet.pdf_sha256 != pdf_ ||
+    if (!confirmed() || sheet.pdf_sha256 != pdf_ ||
         sheet.page_count <= static_cast<int>(region_.page_index))
         return false;
-    for (const auto& c : cells_)
-        if (c.state != State::UserConfirmed && c.state != State::UserEdited) return false;
     // The data and target are private. Recheck at the write boundary, and
     // publish the whole region in one transaction, including its warnings.
     auto checked = *this;
@@ -409,12 +453,18 @@ bool Digitization::commit_to_datasheet_index(ai_memory::DatasheetSpec& sheet) co
     if (checked.status_ != DigitizeStatus::ReadyForReview) return false;
     auto updated = sheet;
     const int page = static_cast<int>(region_.page_index) + 1;
-    const std::string source = "page=" + page_ + " crop=" + crop_ + " audit=" + audit_;
+    const std::string source = "page=" + page_ + " crop=" + crop_ + " audit=" + audit_ +
+                               " bbox=" + edges(region_) + " dpi=" + std::to_string(dpi_) +
+                               " kind=" + std::to_string(int(target_.kind));
     auto& dest = is_pin(target_.kind)                    ? updated.pin_table
                  : target_.kind == Kind::AbsoluteMaximum ? updated.abs_max_ratings
                                                          : updated.notes;
-    for (const auto& fact : checked.facts_)
-        dest.push_back({fact, page, source});
+    for (std::size_t r = 0; r < checked.facts_.size(); ++r) {
+        auto citation = source;
+        for (const auto i : rows_[r])
+            citation += " cell=" + edges(cells_[i].box) + " confidence=" + std::to_string(cells_[i].confidence);
+        dest.push_back({checked.facts_[r], page, std::move(citation)});
+    }
     for (const auto& warning : checked.warnings_)
         updated.notes.push_back({warning, page, source});
     sheet = std::move(updated);
