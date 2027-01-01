@@ -316,7 +316,12 @@ std::optional<Target> endpoint(const Design& d, Feature feature, std::size_t ind
     double best = infinity;
     if (connected(b, net))
         for (const auto& pad : b.pads) {
-            if (pad.net != net) continue;
+            if (pad.net != net || pad.pin.empty()) continue;
+            if (feature == Feature::Wire &&
+                std::none_of(pad.copper.begin(), pad.copper.end(), [&](const auto& copper) {
+                    return (copper.layer == -1 || copper.layer == layer) && point_in_shape(p, copper.shape);
+                }))
+                continue;
             const auto* part = part_for(d, pad.ref);
             const double distance = norm(pad.pos - p);
             if (part && distance < best) {
@@ -414,6 +419,7 @@ void thermal(const Design& d, const Capture& c, Diagnosis& out) {
         auto hit = locate(d, c, *mm * 1000, true);
         if (!hit) continue;
         auto f = finding(Kind::HotCopper, *mm, *hit);
+        f.pixel = Vec2{double(peak % c.width), double(peak / c.width)};
         f.peak_c = temperature(peak);
         f.delta_T_c = *f.peak_c - c.ambient_c;
         f.region_pixels = region.size();
@@ -484,6 +490,7 @@ void optical(const Design& d, const Capture& c, Diagnosis& out) {
             continue;
         }
         auto f = finding(box.kind, *center, pads.front().hit);
+        f.pixel = Vec2{(x + u) / 2, (y + v) / 2};
         const auto& t = f.target;
         if (box.kind == Kind::Bridge) {
             if (pads.size() != 2 || t.net.empty() || pads[1].hit.net.empty() || t.net == pads[1].hit.net)
@@ -833,9 +840,13 @@ Diagnosis diagnose(const Design& d, const Capture& c, const LocalCritique& local
             thermal(d, c, out);
         else
             optical(d, c, out);
-        if (local) corroborate(d, c, local, out);
     } else
         signals(d, c, out);
+    std::erase_if(out.findings, [](const Finding& f) {
+        const auto unbound = [](const Target& t) { return t.pin.empty() || t.net.empty(); };
+        return unbound(f.target) || (f.other && unbound(*f.other));
+    });
+    if (local && out.registration) corroborate(d, c, local, out);
     for (const auto& f : out.findings) out.proposals.push_back(proposal(d, c, f));
     return out;
 }

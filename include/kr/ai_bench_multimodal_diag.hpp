@@ -134,6 +134,7 @@ struct Finding {
     std::optional<double> overshoot_percent, rise_time_s, frequency_hz;
     std::optional<double> distance_mm, z_ohm, field_dbuv_m;
     bool corroborated = false;
+    std::optional<Vec2> pixel{};
 };
 
 // No model-generated prose, edits or object identifiers reach the preview.

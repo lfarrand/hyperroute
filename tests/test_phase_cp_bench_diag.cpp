@@ -618,3 +618,31 @@ TEST_CASE("A single overshoot does not invent a ringing frequency", "[bench825]"
     CHECK(result.proposals[0].patch.operations.find("snubber") != std::string::npos);
 }
 } // namespace
+
+namespace {
+TEST_CASE("Repeated marks and a pole in the image block registration", "[bench825]") {
+    Lab l;
+    l.fid[5] = l.fid[0];
+    CHECK(l.run().registration->status == RegistrationStatus::Misaligned);
+    l.fid = marks();
+    l.photo.fiducials = l.fid;
+    for (auto& p : l.fid) {
+        p.pixel.y += 4;
+        p.mm = p.pixel * (1 / (p.pixel.y - 2));
+    }
+    REQUIRE(register_image(l.fid).status == RegistrationStatus::Aligned);
+    CHECK(l.run().registration->status == RegistrationStatus::Misaligned);
+}
+
+TEST_CASE("A distant pad on the same net cannot stand in for a launch", "[bench825]") {
+    Lab l;
+    const Sample scope[] = {{0, 0}, {1e-9, 3.3}, {2e-9, 4.0}, {3e-9, 3.3}};
+    l.photo.format = Format::Scope;
+    l.photo.samples = scope;
+    l.board.fixed_wires[0].pts[0].y += 500;
+    CHECK(l.run().findings.empty());
+    l.board.fixed_wires[0].pts[0].y -= 500;
+    l.board.pads[6].pin.clear();
+    CHECK(l.run().findings.empty());
+}
+} // namespace

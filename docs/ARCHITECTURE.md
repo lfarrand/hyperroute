@@ -9513,7 +9513,7 @@ for the current desktop workflow.
   and `ai_bringup_test_gen.cpp` generate grounded hardware/firmware bring-up checks
   (items 822, 828); `ai_pareto_explorer.cpp` and `ai_cost_cliff_optimizer.cpp` explore
   Pareto design choices and fabrication cost cliffs (items 824, 827);
-  `ai_bench_multimodal_diag.cpp` benchmarks multimodal diagnostics (item 825);
+  `ai_bench_multimodal_diag.cpp` checks measured bench faults (item 825);
   `ai_vlm_datasheet_digitizer.cpp` and `ai_adaptive_tier_router.cpp` digitize datasheet
   tables and route prompts across model tiers (items 839, 843);
   `gui_ai_quiet_canvas.cpp`, `gui_ai_ghost_carousel.cpp`, and
@@ -9644,6 +9644,44 @@ for the current desktop workflow.
   `thermal_transient_nl.cpp`, `magnetics_mqs_fem.cpp`, and `vibro_acoustic_piezo.cpp`
   implement SBR, fields calculator, `.hremcomp` passive components, nonlinear transient
   thermal FEM, MQS magnetics, and coupled vibro-acoustic piezo screens.
+
+## Bench diagnosis on an open board
+
+Item 825 uses `include/kr/ai_bench_multimodal_diag.hpp` and
+`src/ai_bench_multimodal_diag.cpp` for the measurements. The desktop adapter in
+`src/gui_bench_diag.hpp` and `src/gui_bench_diag.cpp` reads a local capture and its
+[calibration file](USER_GUIDE.md#check-a-bench-capture). The PCB frame has positive Y down.
+The adapter uses the current PCB bytes, one matching open root sheet and the current
+enclosure script. It discards the result when the design changes.
+
+The photo fit uses normalized projective coordinates and minimizes the forward error.
+It reports the maximum and root mean square of the distances to the board marks in mm.
+The desktop accepts 4 to 128 different pad centers or outline vertices. The maximum
+error must be at most the specified limit, up to 0.5 mm. A singular fit, repeated mark
+or projective pole in the image blocks the overlay. Four marks alone cannot detect a
+consistent wrong correspondence. Use extra independent marks. The residual measures
+agreement at the marks. It does not bound the error between them or correct lens distortion.
+
+Each file is limited to 16 MiB. A PNG can have up to 4096 pixels on each axis and
+4194304 pixels in total. The local measurements supply temperatures, up to 256 optical
+regions or numeric samples. The reader does not estimate a temperature or recover an
+axis scale from a color or a screenshot. Item 798 supplies the rigid scan transform.
+Item 802 converts a round trip time to a distance along the selected path. The desktop
+uses one straight native segment from a launch pad. The core also accepts a polyline.
+A field peak identifies copper at the probe position. It does not identify an emitter.
+
+The desktop checks the reference, pin and net in the current sheet and checks the symbol
+path with `GuiCrossProbe`. Both bridge pads must pass. Only then can the Item 814
+sandbox read a local PNG. At most 64 candidates go to the model. A reply can select
+only indices in that list. Invalid replies, missing weights and worker failure leave
+the measured results intact. No model output supplies text, coordinates or edits.
+
+For hot traces and impedance steps the trial changes the width by 10 percent. For ringing,
+a fitted zero ohm Device:R link can change to 10 ohms. Other actions are advice.
+Item 815 protects footprint definitions, so an optical finding cannot rewrite a pad.
+The trial needs the project checks in [desktop AI edit review](#desktop-ai-edit-review).
+The checks do not prove that the bench fault is gone. Repeat the measurement on Rev B.
+The command line and the router do not change.
 
 ## Desktop AI edit review
 

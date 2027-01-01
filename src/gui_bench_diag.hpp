@@ -11,9 +11,9 @@
 
 namespace kr::gui_ai {
 
-// One capture belongs to one open editor revision. Only the worker reads the PNG.
+// One capture belongs to one open editor revision.
 class BenchReview {
-public:
+  public:
     void load(const std::filesystem::path&, const GuiDocument&, const GuiSchematicEditor&,
               const GuiGhostReview&, const VisionPack& = {});
     const bench_diag::Diagnosis& result() const { return report_; }
@@ -23,6 +23,7 @@ public:
     std::optional<GhostEdit> edit(std::size_t row, const GuiGhostReview&) const;
     void draw(GuiGhostReview&, GuiPcb&, GuiThemeId);
     void poll();
+    bool pending() const { return pending_.valid(); }
     ~BenchReview();
 
     // A worker can name only an index in the list of verified findings.
@@ -30,9 +31,10 @@ public:
                                             const std::filesystem::path&, std::string_view image_hash,
                                             const std::string& board_hash, const Box&,
                                             std::span<const bench_diag::Finding>);
-private:
+
+  private:
     GuiCrossProbe probe_;
-    std::string revision_;
+    std::string revision_, message_;
     bench_diag::Diagnosis report_;
     bool show_ = false;
     double nominal_ = 50;
