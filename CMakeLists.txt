@@ -1215,6 +1215,7 @@ if(KR_BUILD_GUI)
     if(APPLE)
       target_link_libraries(${target} PRIVATE "-framework CoreGraphics")
     endif()
+    target_sources(${target} PRIVATE src/ai_digitizer_pdf.cpp src/gui_datasheet_digitizer.cpp)
     if(KR_GUI_KICAD_CLI)
       set_property(SOURCE src/gui_ai_engineering.cpp TARGET_DIRECTORY ${target} APPEND PROPERTY
         COMPILE_DEFINITIONS KR_GUI_KICAD_CLI="${KR_GUI_KICAD_CLI}")
@@ -1540,6 +1541,7 @@ if(KR_BUILD_TESTS)
       src/gui_fast_placement_panel.cpp
       src/gui_schematic_subsheet_nav.cpp
       tests/test_gui_local_ai_panel.cpp
+      tests/test_gui_datasheet_digitizer.cpp
       tests/test_order_file_gate.cpp
       tests/test_gui_multiboard_systems_page.cpp
       tests/test_gui_onboarding_wizard.cpp
@@ -1554,7 +1556,7 @@ if(KR_BUILD_TESTS)
       set_source_files_properties(tests/test_order_file_gate.cpp TARGET_DIRECTORY kr_gui_tests
         PROPERTIES COMPILE_DEFINITIONS KR_TEST_ED25519=1)
     endif()
-    set_property(SOURCE tests/test_gui_local_ai_panel.cpp TARGET_DIRECTORY kr_gui_tests APPEND PROPERTY
+    set_property(SOURCE tests/test_gui_local_ai_panel.cpp tests/test_gui_datasheet_digitizer.cpp TARGET_DIRECTORY kr_gui_tests APPEND PROPERTY
       COMPILE_DEFINITIONS KR_NATIVE_WORKER="$<TARGET_FILE:hyperroute-ai-worker>")
     if(MSVC)
       target_compile_options(kr_gui_tests PRIVATE /W4 /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)

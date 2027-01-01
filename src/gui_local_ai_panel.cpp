@@ -7,6 +7,7 @@
 #include "kr/ai_fastpath_prefix_delta.hpp"
 #include "gui_ai_engineering.hpp"
 #include "gui_runner.hpp"
+#include "gui_datasheet_digitizer.hpp"
 #include "kr/native_pdf_datasheet.hpp"
 #include <future>
 #include "imgui.h"
@@ -369,6 +370,7 @@ struct GuiLocalAiPanel::State {
     GuiLocalAiHost host;
     gui_ai::Engineering engineering;
     gui_ai::LiveWatch watch;
+    std::unique_ptr<gui_ai::DigitizerEditor> digitizer;
     const GuiDocument* owner = nullptr;
     fs::path watched;
     gui_ai::PlacementCards placement;
@@ -638,6 +640,7 @@ void GuiLocalAiPanel::invalidate_board() {
     s.peers.clear();
     s.ref_count.clear();
     s.engineering = {};
+    s.digitizer.reset();
     s.message.clear();
     s.question.clear();
     s.pdf_revision = s.scan_revision = 0;
@@ -2208,6 +2211,19 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
             ImGui::TextWrapped("%s", s.repair->summary.c_str());
             ImGui::TextWrapped("Preview only. DRC, ERC and SI unavailable.");
             if (ImGui::Button("Discard")) s.repair.reset();
+        }
+        if (s.memory && s.board && !doc.preview() && doc.revision() == s.revision) {
+            if (!s.digitizer) s.digitizer = std::make_unique<gui_ai::DigitizerEditor>();
+            const auto ref = s.selected.refs.size() == 1 ? *s.selected.refs.begin() : string{};
+            const auto pack = verified() ? s.native->vision(s.host.worker_path, s.workspace) : gui_ai::VisionPack{};
+            if (s.digitizer->draw(s.workspace, *s.memory, s.parts,
+                                   gui_ai::sheet_target(ref, s.schematic, doc.path()), pack)) {
+                s.coverage = s.memory->query(s.parts, {});
+                s.stop();
+                s.controller = std::make_unique<cp::Controller>(s.board);
+                s.prefix_hit = false;
+                s.replies.clear();
+            }
         }
         ImGui::SeparatorText("Attach evidence");
         ImGui::TextWrapped("Drop a PDF for a selected IC. A local copy and cited excerpts stay in the project.");
