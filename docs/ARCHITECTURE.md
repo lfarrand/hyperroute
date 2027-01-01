@@ -9969,6 +9969,50 @@ The desktop checks the local document revision before it applies a board.
 `tests/fixtures/lan-887.kicad_pcb`. The offline job traces the disabled
 case for IP socket creation. Only the live tests can use loopback.
 
+**Shared project on the LAN (item 894).** The **Share sheets and rules**
+control in `src/gui_app.cpp` requests a project session. The default is off.
+`include/kr/gui_document.hpp` and `src/gui_document.cpp` attach the local
+sheet files to a clean board. A project revision contains the board,
+the project settings, the custom rules, the root file name and all sheet
+names and bytes. The desktop installs one revision in its history. Save
+checks the original files and uses the same backup and rollback procedure
+for each changed file. The shared view reads that revision in memory.
+
+`include/kr/lan_unified_codesign.hpp` and `src/lan_unified_codesign.cpp`
+define the edits and the project checks. The item 887 host uses the same
+encrypted connection, seat key, clock and sequence for all domains.
+A request specifies a typed edit. It cannot set a file destination or
+give itself a waiver. A sheet lock names a project file. A matrix lock
+names a net class. PCB locks keep their original scope. The host rejects
+a stale proposal and returns the intervening revisions. A topology change
+also stops at a PCB or matrix lock from another seat.
+
+Each seat builds a candidate from the initial files and the active log.
+The schematic writer updates the sheet. The forward sync checks the pad
+mapping and updates the board. The matrix checks the proposed limit before
+the host replaces one numeric token in the project JSON. The placement
+writer checks the footprint and the board limits. The item 887 verifier
+checks active paths and fills under the new rules. A board without planes
+does not need the zone healer in `src/gui_interactive_router.cpp`.
+
+Each seat checks copper in 10 mm strips. A worker checks each object in
+its strip against nearby copper, including objects across the strip edge.
+The check includes pads, straight tracks, enclosing chords of arcs, vias
+and saved fills. It checks all strips on each edit because a rule can
+affect the complete board. The lowest strip with a conflict supplies the
+witness. The host waits for these checks before it publishes a revision.
+The SHA-256 covers the length-prefixed names and the hashes of the exact
+files. A separate chain binds each operation, actor and result to the
+previous revision. The client checks the entire reply before it replaces
+its view. Undo removes only an active edit by the same seat. It stops if
+a later edit can depend on that edit. It never rewinds the log number.
+
+`tests/test_lan_unified_codesign.cpp` and `tests/test_gui_workspace.cpp`
+use the `lan-894` board, project, schematic and local libraries in
+`tests/fixtures`. The live check runs KiCad ERC, DRC and schematic parity
+on the converged files. The existing offline job includes the disabled
+project session in the `[offline887]` socket check.
+
 `include/kr/loop_removal.hpp` and `src/loop_removal.cpp` find the old path
 between the two new ends on the same net and layer. Each old track or
 arc is one edge. Internal nodes must have degree two. A second path,

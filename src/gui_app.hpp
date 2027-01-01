@@ -226,7 +226,9 @@ private:
     bool lan_panel_ = false, lan_paused_ = false, lan_area_ = false;
     double lan_next_ = 0;
     lan::Point lan_cursor_;
-    bool lan_unified_ = false;
+    bool lan_unified_ = false, lan_inspect_ = false;
+    GuiCrossProbe lan_probe_;
+    std::string lan_digest_, lan_table_;
     int lan_action_ = 0, lan_um_ = 300, lan_xy_[2] = {};
     std::string lan_scope_, lan_target_, lan_value_;
 #endif
