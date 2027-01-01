@@ -106,6 +106,12 @@ public:
     // names returned. Invalid identity, source or citation throws before edit.
     // Accept a lowercase SHA-256 with or without the extractor's sha256: prefix.
     std::vector<std::string> ingest(std::string id, DatasheetSpec sheet);
+    // Return a copy so that a reviewed region can extend a sheet in one transaction.
+    std::optional<DatasheetSpec> datasheet(const std::string& id) const {
+        const auto it = entries_.find(id);
+        if (it == entries_.end() || it->second.note.category != Category::DatasheetSpec) return {};
+        return it->second.sheet;
+    }
     void put(Note note, const BoardSnapshot& board);
     bool erase(const std::string& id);
     void supersede(const std::string& id, const std::string& replacement);

@@ -45,6 +45,7 @@ struct Target {
     std::size_t symbol_pin_count = 0;
     std::string skipped_letters;
     std::map<std::string, std::string> expected_units; // property -> compatible SI dimension
+    int soa_limit_watts = 0; // optional independent power limit from the engineer
     std::vector<std::string> symbol_pins = {}; // exact physical pin numbers, including sparse BGA grids
 };
 

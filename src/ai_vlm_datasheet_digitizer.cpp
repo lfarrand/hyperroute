@@ -128,7 +128,7 @@ std::optional<RegionKind> detect_region(std::string_view heading) {
     const auto s = upper(heading);
     auto has = [&](auto key) { return s.find(key) != std::string::npos; };
     if (has("BALL MAP") || has("BGA")) return Kind::BallMap;
-    if (has("PINOUT") || has("PIN ASSIGN") || has("PIN FUNCTION")) return Kind::Pinout;
+    if (has("PIN CONFIGURATION") || has("PINOUT") || has("PIN ASSIGN") || has("PIN FUNCTION")) return Kind::Pinout;
     if (has("ABSOLUTE MAXIMUM") || has("ABS MAX")) return Kind::AbsoluteMaximum;
     if (has("DC BIAS") || has("DC-BIAS")) return Kind::DcBias;
     if (has("SAFE OPERATING AREA") || s == "SOA" || has("SOA ")) return Kind::SafeOperatingArea;
@@ -200,6 +200,8 @@ Digitization digitize(const RasterPage& page, OverlayBox box, const Target& t, c
     std::string evidence = d.pdf_ + d.page_ + d.crop_ + edges(box) + "/" + std::to_string(page.width) + "/" +
                            std::to_string(page.height) + "/" + std::to_string(page.dpi) + "/" +
                            std::to_string(int(t.kind));
+    evidence += "/limit=" + std::to_string(t.soa_limit_watts);
+    for (const auto& pin : t.symbol_pins) evidence += "/pin=" + pin;
     for (auto& cell : result.cells) {
         evidence += "|" + edges(cell.box) + ":" + std::to_string(cell.text.size()) + ":" + cell.text + ":" +
                     std::to_string(cell.confidence);
@@ -346,7 +348,7 @@ void Digitization::validate() {
             knee = *k;
             facts_[0] += " knee=" + value(0, 4);
         } else if (soa) {
-            if (xunit != "V" || unit(yunit)->base != "A" || low[0] < 0 || low[1] < 0) return;
+            if (target_.soa_limit_watts < 0 || xunit != "V" || unit(yunit)->base != "A" || low[0] < 0 || low[1] < 0) return;
         } else if (yunit != "%" || low[0] < 0 ||
                    (kind == Kind::DcBias && unit(xunit)->base != "V") ||
                    (kind == Kind::Efficiency && unit(xunit)->base != "A" && xunit != "W" &&
@@ -360,6 +362,11 @@ void Digitization::validate() {
                 (kind == Kind::DcBias && *y == 0) ||
                 (yunit == "%" && *y > (kind == Kind::DcBias ? 105000 : 100000)))
                 return;
+            if (soa && target_.soa_limit_watts) {
+                // X is in mV. Y is in mA or microamperes. Each factor is at most 1e9.
+                const I divisor = yunit == "A" ? 1'000'000 : 1'000'000'000;
+                if (*x * *y > target_.soa_limit_watts * divisor) return;
+            }
             if (!samples_.empty()) {
                 auto [px, py] = samples_.back();
                 if (*x <= px || ((soa || kind == Kind::DcBias || (thermal && *x > knee)) && *y > py)) return;
