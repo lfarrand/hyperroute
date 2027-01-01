@@ -9351,11 +9351,14 @@ gain and phase limits. The phase floor is 55 degrees. The AC sweep covers
 a lower bound. A failed simulation stops the run. A test executor cannot
 release output. A refusal returns reasons and no bundle.
 
-On success use `subcircuit.kicad_sch`, `placement.csv` and `bom.html`.
+On success use `subcircuit.kicad_sch`, `placement_cluster.csv` and `bom.html`.
 Connect the global labels with the same `HR_<design>_` prefix in the parent.
 Change the prefix for independent copies of the same design. The placement
 offsets are in mm from U1. Check clearances for the actual footprints.
-The BOM links use PDF page and view rectangle parameters. A viewer that
+The BOM gives the effective bank capacitance (C2 for the filter), ESR,
+ripple, droop and margins at each corner. The rail check also integrates
+the squared bank current over the full step record. The BOM links use
+PDF page and view rectangle parameters. A viewer that
 ignores the rectangle can use the printed coordinates. Run the hidden
 `[subcircuit]` tests with ngspice and `kicad-cli` available to check the
 live simulations and ERC.

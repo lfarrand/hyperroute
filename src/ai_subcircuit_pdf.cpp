@@ -28,14 +28,15 @@ string path_text(const fs::path& path) {
 
 Citation cite(const Chunk& row) {
     const auto& c = row.citation;
-    return {path_text(c.pdf_path), static_cast<int>(c.page), {c.x0, c.y0, c.x1, c.y1}, c.excerpt, c.pdf_sha256};
+    return {
+        path_text(c.pdf_path), static_cast<int>(c.page), {c.x0, c.y0, c.x1, c.y1}, c.excerpt, c.pdf_sha256};
 }
 
 [[noreturn]] void invalid(const Chunk& row, const string& reason) {
     const auto& c = row.citation;
-    throw runtime_error(reason + " at " + path_text(c.pdf_path) + " p." + to_string(c.page) +
-                        " [" + to_string(c.x0) + " " + to_string(c.y0) + " " +
-                        to_string(c.x1) + " " + to_string(c.y1) + "] " + c.excerpt);
+    throw runtime_error(reason + " at " + path_text(c.pdf_path) + " p." + to_string(c.page) + " [" +
+                        to_string(c.x0) + " " + to_string(c.y0) + " " + to_string(c.x1) + " " +
+                        to_string(c.y1) + "] " + c.excerpt);
 }
 
 // Each scalar must occupy a complete row. Keep the source units in the
@@ -47,16 +48,15 @@ struct Cell {
         double x{};
         const auto* end = value.data() + value.size();
         const auto parsed = from_chars_double(value.data(), end, x);
-        if (parsed.ptr != end || parsed.ec != errc{} || !isfinite(x))
-            invalid(row, "Invalid number");
+        if (parsed.ptr != end || parsed.ec != errc{} || !isfinite(x)) invalid(row, "Invalid number");
         if (unit == expected) return {x, cite(row)};
         if (expected == "V/s" && unit == "V/us") return {x * 1e6, cite(row)};
         if (expected == "fraction" && unit == "%") return {x / 100, cite(row)};
         if (expected == "fraction/dec" && unit == "%/dec") return {x / 100, cite(row)};
-        if (expected == "Hz" || expected == "F" || expected == "H" || expected == "ohm" ||
-            expected == "S" || expected == "A" || expected == "V" || expected == "W") {
-            for (auto [prefix, scale] : {pair{'p', 1e-12}, {'n', 1e-9}, {'u', 1e-6}, {'m', 1e-3},
-                                         {'k', 1e3}, {'M', 1e6}})
+        if (expected == "Hz" || expected == "F" || expected == "H" || expected == "ohm" || expected == "S" ||
+            expected == "A" || expected == "V" || expected == "W") {
+            for (auto [prefix, scale] :
+                 {pair{'p', 1e-12}, {'n', 1e-9}, {'u', 1e-6}, {'m', 1e-3}, {'k', 1e3}, {'M', 1e6}})
                 if (unit == prefix + expected) return {x * scale, cite(row)};
         }
         invalid(row, "Expected " + expected);
@@ -65,11 +65,11 @@ struct Cell {
 
 struct Table {
     map<string, Cell> cells;
+    map<string, const Chunk*> duplicates;
     vector<Cited<Pin>> pins;
 
     void add(const string& key, const Chunk& row, const string& value, const string& unit = {}) {
-        if (!cells.emplace(key, Cell{row, value, unit}).second)
-            invalid(row, "Ambiguous " + key);
+        if (!cells.emplace(key, Cell{row, value, unit}).second) invalid(row, "Ambiguous " + key);
     }
 
     void load(const datasheet_rag::Index& index, const fs::path& source, bool passive) {
@@ -95,6 +95,13 @@ struct Table {
             const bool family = key.starts_with("R.") || key.starts_with("L.") || key.starts_with("D.") ||
                                 key.starts_with("Cout.") || key.starts_with("ceramic.");
             if (family != passive) continue;
+            if (section != Section::Other && (key == "Parameter" || key == "Symbol")) {
+                const string columns = a.excerpt.substr(key.size());
+                if (section == Section::Operating ? columns != " Min Typ Max Unit"
+                                                  : columns != " Min Max Unit" && columns != " Max Unit")
+                    invalid(row, "Check the table column order");
+                continue;
+            }
             if (!passive && row.kind == datasheet_rag::Kind::Pin) {
                 pins.push_back({Pin{row.pin_number, row.name}, cite(row)});
                 continue;
@@ -118,43 +125,53 @@ struct Table {
                     add(key == "VFB" ? "V_FB" : "f_SW", row, unit, dimension);
                 continue;
             }
-            if (section == Section::Absolute && (key == "VIN" || key == "VOUT" || key == "IOUT" || key == "TJ")) {
+            if (section == Section::Absolute &&
+                (key == "VIN" || key == "VOUT" || key == "IOUT" || key == "TJ")) {
                 if (line >> extra) {
                     value = unit;
                     unit = extra;
                 }
-                key = key == "VIN" ? "V_IN_abs_max" : key == "VOUT" ? "V_OUT_abs_max"
-                    : key == "IOUT" ? "I_OUT_abs_max" : "T_j_max";
+                key = key == "VIN"    ? "V_IN_abs_max"
+                      : key == "VOUT" ? "V_OUT_abs_max"
+                      : key == "IOUT" ? "I_OUT_abs_max"
+                                      : "T_j_max";
             }
+            // A feedback pin rating is not the feedback reference voltage.
+            if (section == Section::Absolute && !key.ends_with("_abs_max") && key != "T_j_max") continue;
             if (key == "VFB") key = "V_FB";
             if (key == "FSW") key = "f_SW";
             if (line >> extra) unit = "ambiguous columns";
             // Repeated prose is irrelevant. Detect duplicate fields when they are read.
-            if (auto it = cells.find(key); it != cells.end())
-                it->second.unit = "duplicate row";
+            if (cells.contains(key))
+                duplicates.emplace(key, &row);
             else
                 add(key, row, value, unit);
         }
     }
 
-    Spec number(const string& key, const string& unit) const {
+    const Cell* find(const string& key) const {
+        if (auto it = duplicates.find(key); it != duplicates.end()) invalid(*it->second, "Duplicate " + key);
         const auto it = cells.find(key);
-        if (it == cells.end()) return {};
-        return it->second.read(unit);
+        return it == cells.end() ? nullptr : &it->second;
+    }
+
+    Spec number(const string& key, const string& unit) const {
+        const Cell* cell = find(key);
+        return cell ? cell->read(unit) : Spec{};
     }
 
     Cited<string> text(const string& key) const {
-        auto it = cells.find(key);
-        if (it == cells.end()) return {};
-        const auto& c = it->second;
+        const Cell* cell = find(key);
+        if (!cell) return {};
+        const auto& c = *cell;
         if (!c.unit.empty() || c.value.size() > 128 ||
-            c.value.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-+.:")
-                != string::npos)
+            c.value.find_first_not_of(
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-+.:") != string::npos)
             invalid(c.row, "Expected one identifier for " + key);
         return {c.value, cite(c.row)};
     }
 
-    template<class T>
+    template <class T>
     Cited<T> choice(const string& key, initializer_list<pair<string_view, T>> values) const {
         const auto field = text(key);
         if (!field.value) return {};
@@ -164,8 +181,8 @@ struct Table {
     }
 
     Family family(const string& prefix, const string& unit) const {
-        return {text(prefix + "footprint"), number(prefix + "voltage", "V"),
-                number(prefix + "minimum", unit), number(prefix + "maximum", unit)};
+        return {text(prefix + "footprint"), number(prefix + "voltage", "V"), number(prefix + "minimum", unit),
+                number(prefix + "maximum", unit)};
     }
 
     Capacitor capacitor(const string& p) const {
@@ -197,7 +214,9 @@ Datasheet extract_sheet(const datasheet_rag::Index& index, const vector<fs::path
     t.load(index, files.back(), true);
     Datasheet d;
     d.topology = t.choice<Topology>("Topology", {{"SynchronousBuck", Topology::SynchronousBuck},
-        {"Buck", Topology::Buck}, {"LDO", Topology::Ldo}, {"SallenKeyLowPass", Topology::SallenKeyLowPass}});
+                                                 {"Buck", Topology::Buck},
+                                                 {"LDO", Topology::Ldo},
+                                                 {"SallenKeyLowPass", Topology::SallenKeyLowPass}});
     d.part = t.text("MPN");
     d.footprint = t.text("Footprint");
     d.pinout = std::move(t.pins);
@@ -243,8 +262,8 @@ string uri(const string& path) {
     string encoded = "file://";
     constexpr char digits[] = "0123456789ABCDEF";
     for (unsigned char c : path) {
-        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-            c == '/' || c == '.' || c == '-' || c == '_')
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '/' ||
+            c == '.' || c == '-' || c == '_')
             encoded += static_cast<char>(c);
         else {
             encoded += '%';
@@ -258,10 +277,14 @@ string uri(const string& path) {
 string escape(const string& text) {
     string result;
     for (char c : text) {
-        if (c == '&') result += "&amp;";
-        else if (c == '<') result += "&lt;";
-        else if (c == '>') result += "&gt;";
-        else result += c;
+        if (c == '&')
+            result += "&amp;";
+        else if (c == '<')
+            result += "&lt;";
+        else if (c == '>')
+            result += "&gt;";
+        else
+            result += c;
     }
     return result;
 }
@@ -274,13 +297,31 @@ void reports(Result& result, const datasheet_rag::Index& index, unsigned years) 
     for (const auto& p : result.cluster)
         csv << p.refdes << ',' << p.dx_mm << ',' << p.dy_mm << ',' << p.rot_deg << '\n';
     html << "<!doctype html><meta charset=utf-8><title>Verified parts</title>"
-         << "<h1>Verified parts</h1><p>Margins show the remaining rating in percent.</p>"
-         << "<table border=1><tr><th>Part<th>Value<th>Footprint<th>Rating (V)<th>Day 1 (%)<th>Year "
-         << years << " (%)<th>PDF evidence (points)</tr>\n";
+         << "<style>body{font:16px/1.5 system-ui;color:#142836;margin:3%}"
+            "table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}"
+            "td,th{padding:.5em;border:1px solid #ced8dc;text-align:left;vertical-align:top}"
+            "th{color:white;background:#204655}a{color:#075d8b}summary{cursor:pointer}</style>"
+         << "<h1>Verified parts</h1><h2>Measured response</h2>"
+         << "<table border=1><tr><th>Corner<th>Effective C (F)<th>ESR (ohm)<th>Ripple (mV)"
+            "<th>Droop (mV)<th>Phase margin (deg)<th>Gain margin (dB)<th>Cutoff (Hz)</tr>\n";
+    for (size_t i = result.history.size() - 2; i < result.history.size(); ++i) {
+        const auto& run = result.history[i];
+        const auto& m = *run.simulation.measured;
+        html << "<tr><td>" << (run.corner == Corner::Day1 ? "Day 1" : "Year " + to_string(years)) << "<td>"
+             << run.effective_f << "<td>" << run.esr_ohm << "<td>" << m.ripple_mv << "<td>" << m.droop_mv
+             << "<td>" << m.phase_margin_deg << "<td>" << (m.gain_margin_lower_bound ? "&gt;= " : "")
+             << m.gain_margin_db << "<td>";
+        if (m.cutoff_hz > 0) html << m.cutoff_hz;
+        html << "</tr>\n";
+    }
+    html << "</table><h2>Parts</h2><p>Margins show the remaining rating in percent.</p>"
+         << "<table border=1><tr><th>Part<th>Value<th>Footprint<th>Rating (V)<th>Day 1 (%)<th>Year " << years
+         << " (%)<th>PDF evidence (points)</tr>\n";
     for (const auto& part : result.bom) {
         html << "<tr><td>" << part.refdes << "<td>" << escape(part.value) << "<td>" << escape(part.package)
-             << "<td>" << part.voltage_rating << "<td>" << 100 * part.corner_margin[0]
-             << "<td>" << 100 * part.corner_margin[1] << "<td>";
+             << "<td>" << part.voltage_rating << "<td>" << 100 * part.corner_margin[0] << "<td>"
+             << 100 * part.corner_margin[1] << "<td><details><summary>" << part.pdf_citations.size()
+             << " cited rows</summary>";
         for (const auto& c : part.pdf_citations) {
             const auto row = ranges::find_if(index.chunks, [&](const Chunk& r) { return cite(r) == c; });
             if (row == index.chunks.end()) throw runtime_error("Cannot locate the cited row");
@@ -288,11 +329,12 @@ void reports(Result& result, const datasheet_rag::Index& index, unsigned years) 
             const auto [x, y, right, top] = c.bbox_pt;
             html << setprecision(17) << "<a href=\"" << uri(c.pdf_path) << "#page=" << c.page_number
                  << "&amp;viewrect=" << x - box[0] << ',' << box[3] - top << ',' << right - x << ','
-                 << top - y << "\" title=\"SHA-256 " << c.sha256 << "\">p." << c.page_number
-                 << " [" << x << ", " << y << ", " << right << ", " << top << "] "
-                 << escape(c.excerpt) << "</a><br>\n" << setprecision(8);
+                 << top - y << "\" title=\"SHA-256 " << c.sha256 << "\">" << setprecision(8)
+                 << escape(c.pdf_path.substr(c.pdf_path.find_last_of('/') + 1)) << " p." << c.page_number
+                 << " [" << x << ", " << y << ", " << right << ", " << top << "] " << escape(c.excerpt)
+                 << "</a><br>\n";
         }
-        html << "</tr>\n";
+        html << "</details></tr>\n";
     }
     result.bom_html = html.str() + "</table>\n";
     result.placement_csv = csv.str();
@@ -309,11 +351,12 @@ void publish(const fs::path& dir, const Result& result) {
     };
     try {
         write("bom.html", result.bom_html);
-        write("placement.csv", result.placement_csv);
+        write("placement_cluster.csv", result.placement_csv);
         write("subcircuit.kicad_sch", result.schematic);
     } catch (...) {
         error_code ec;
-        for (auto file : {"subcircuit.kicad_sch", "placement.csv", "bom.html"}) fs::remove(dir / file, ec);
+        for (auto file : {"subcircuit.kicad_sch", "placement_cluster.csv", "bom.html"})
+            fs::remove(dir / file, ec);
         fs::remove(dir, ec);
         throw;
     }
@@ -346,8 +389,10 @@ Result synthesize_pdf(const PdfJob& job) {
         reports(result, index, job.target.years);
         // Recheck both files after the last solver call, before publication.
         for (const auto& path : files) {
-            const auto it = ranges::find_if(index.chunks, [&](const Chunk& r) { return r.citation.pdf_path == path; });
-            if (it == index.chunks.end() || !datasheet_rag::resolve(index, it->citation, 1024, 1024).error.empty())
+            const auto it =
+                ranges::find_if(index.chunks, [&](const Chunk& r) { return r.citation.pdf_path == path; });
+            if (it == index.chunks.end() ||
+                !datasheet_rag::resolve(index, it->citation, 1024, 1024).error.empty())
                 throw runtime_error("Read the changed PDF again: " + path_text(path));
         }
         if (!job.destination.empty()) publish(job.destination, result);
@@ -360,7 +405,8 @@ Result synthesize_pdf(const PdfJob& job) {
 
 decltype(ai::EngineeringHost::ngspice) bind_pdf_probe(size_t circuit, PdfJob job) {
     job.destination.clear();
-    return [circuit, job = std::move(job)](Board, ai::NgspiceProbe request) -> optional<ai_reasoning::SpiceResult> {
+    return [circuit, job = std::move(job)](Board,
+                                           ai::NgspiceProbe request) -> optional<ai_reasoning::SpiceResult> {
         // Count one step per analysis. Each trial has two lifetime corners.
         const size_t steps = job.target.topology == Topology::SallenKeyLowPass ? 6 : 4;
         if (request.circuit != circuit || request.max_steps < steps * job.target.attempts) return {};
@@ -372,7 +418,8 @@ decltype(ai::EngineeringHost::ngspice) bind_pdf_probe(size_t circuit, PdfJob job
             const auto& m = *run.simulation.measured;
             const string prefix = run.corner == Corner::Day1 ? "day1_" : "aged_";
             response.numbers[prefix + "phase_margin"] = {m.phase_margin_deg, "deg"};
-            response.numbers[prefix + "gain_margin"] = {m.gain_margin_db, "dB"};
+            response.numbers[prefix + (m.gain_margin_lower_bound ? "gain_margin_bound" : "gain_margin")] = {
+                m.gain_margin_db, "dB"};
             response.numbers[prefix + "ripple"] = {m.ripple_mv, "mV"};
             response.numbers[prefix + "droop"] = {m.droop_mv, "mV"};
             if (m.cutoff_hz > 0) response.numbers[prefix + "cutoff"] = {m.cutoff_hz, "Hz"};

@@ -456,7 +456,7 @@ string deck(const Datasheet& d, const Target& t, const Design& s, Run& run) {
     if (filter(t))
         o << "alter @vtest[acmag]=0\nalter @vsignal[acmag]=1\nac dec 100 0.01 1e10\nwrdata gain.dat v(out)\n";
     o << "tran " << dt << " " << 3 * w << " 0 " << dt << "\nwrdata step.dat v(out)"
-      << " i(Vcurrent)" << "\nquit\n.endc\n.end\n";
+      << " i(Vcurrent)" << (filter(t) ? "" : " v(out,cap)") << "\nquit\n.endc\n.end\n";
     return o.str();
 }
 
@@ -484,7 +484,8 @@ void batch(const Options& options, const Run& run, const fs::path& path) {
         int log = open("log", O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (log < 0 || dup2(log, 1) < 0 || dup2(log, 2) < 0) _exit(126);
         char lang[] = "LC_ALL=C", home[] = "HOME=.", threads[] = "OMP_NUM_THREADS=1";
-        char* env[] = {lang, home, threads, nullptr};
+        char scratch[] = "TMPDIR=.";
+        char* env[] = {lang, home, threads, scratch, nullptr};
         execle(binary.c_str(), "ngspice", "-n", "-b", "deck.cir", static_cast<char*>(nullptr), env);
         _exit(127);
     }
@@ -515,9 +516,9 @@ void batch(const Options& options, const Run& run, const fs::path& path) {
 }
 
 struct Sample {
-    double x{}, y{}, z{};
+    double x{}, y{}, z{}, esr_drop{};
 };
-vector<Sample> read_samples(const fs::path& file) {
+vector<Sample> read_samples(const fs::path& file, bool bank = false) {
     ifstream in(file);
     in.imbue(locale::classic());
     vector<Sample> rows;
@@ -526,6 +527,8 @@ vector<Sample> read_samples(const fs::path& file) {
         require(bool(in >> p.x >> p.y >> p.z) && isfinite(p.x) && isfinite(p.y) && isfinite(p.z) &&
                     (rows.empty() || p.x > rows.back().x) && rows.size() < 500000,
                 "invalid samples in " + file.filename().string());
+        if (bank)
+            require(bool(in >> p.esr_drop) && isfinite(p.esr_drop), "Missing capacitor voltage sample");
         rows.push_back(p);
     }
     require(in.eof() && rows.size() >= 100, "missing or truncated " + file.filename().string());
@@ -595,13 +598,13 @@ void bode(Metrics& m, const fs::path& file, bool loop) {
         require(m.cutoff_hz > 0, "missing -3 dB crossing");
 }
 
-void transient(Metrics& m, const fs::path& file, const Datasheet& d, const Target& t) {
-    auto rows = read_samples(file);
+void transient(Metrics& m, const fs::path& file, const Datasheet& d, const Target& t, double esr) {
+    auto rows = read_samples(file, !filter(t));
     auto [w, dt] = timing(d, t);
     require(rows.front().x == 0 && rows.back().x >= 2.99999 * w, "incomplete transient");
     const double target = filter(t) ? t.step_v * t.gain : t.vout;
     array<double, 3> low{INFINITY, INFINITY, INFINITY}, high{-INFINITY, -INFINITY, -INFINITY};
-    double sum = 0, time = 0;
+    double sum = 0, time = 0, bank_energy = 0;
     m.minimum_a = INFINITY;
     bool reached = false;
     Sample prev{};
@@ -609,7 +612,9 @@ void transient(Metrics& m, const fs::path& file, const Datasheet& d, const Targe
         double h = p.x - prev.x;
         require(h <= 1.01 * dt, "gap in transient");
         if (filter(t) && h > 0) m.slew_v_per_s = max(m.slew_v_per_s, abs((p.y - prev.y) / h));
-        if (p.x >= w) {
+        // Integrate the squared voltage across the bank ESR over the entire step.
+        bank_energy += h * (p.esr_drop * p.esr_drop + prev.esr_drop * prev.esr_drop) / 2;
+        if (!filter(t) || p.x >= w) {
             m.overshoot_mv = max(m.overshoot_mv, (p.y - target) * 1000);
             reached |= p.y >= target;
             if (!filter(t) || reached || p.x >= 2 * w) m.droop_mv = max(m.droop_mv, (target - p.y) * 1000);
@@ -629,6 +634,7 @@ void transient(Metrics& m, const fs::path& file, const Datasheet& d, const Targe
         prev = p;
     }
     m.rms_a = sqrt(sum / time);
+    m.bank_rms_a = sqrt(bank_energy / rows.back().x) / esr;
     for (int i = filter(t) ? 2 : 0; i < 3; ++i) {
         require(high[i] >= low[i], "missing steady-state samples");
         m.ripple_mv = max(m.ripple_mv, (high[i] - low[i]) * 1000);
@@ -644,7 +650,7 @@ Simulation simulate(const Options& options, const Run& run, const Datasheet& d, 
     Metrics m;
     bode(m, dir.path / "loop.dat", true);
     if (filter(t)) bode(m, dir.path / "gain.dat", false);
-    transient(m, dir.path / "step.dat", d, t);
+    transient(m, dir.path / "step.dat", d, t, run.esr_ohm);
     return {m, {}};
 }
 #else
@@ -653,7 +659,7 @@ Simulation simulate(const Options&, const Run&, const Datasheet&, const Target&)
 }
 #endif
 
-void gate(Run& run, const Datasheet& d, const Target& t) {
+void gate(Run& run, const Datasheet& d, const Target& t, const Design& design) {
     const auto& sim = run.simulation;
     if (!sim.failure.empty() || !sim.measured) {
         run.violations.push_back(sim.failure.empty() ? "no measurements" : sim.failure);
@@ -688,6 +694,7 @@ void gate(Run& run, const Datasheet& d, const Target& t) {
         check("peaking dB", m.peaking_db, t.max_peaking_db);
     } else {
         check("Cout voltage", high, val(d.output.family.voltage_v));
+        check("Cout RMS current", m.bank_rms_a / design.parallel, val(d.output.ripple_rms_a));
         check("peak I_OUT_abs_max", m.peak_a, val(d.iout_abs_max));
         if (buck(t)) {
             check("Isat with reserve", 1.2 * m.peak_a, val(d.isat_a));
@@ -775,7 +782,8 @@ void populate(Result& result, const Datasheet& d, const Target& t, const Sources
             load = max(load, stress * stress / (v * val(d.resistor_w)));
         } else if (ref.front() == 'C') {
             if (a == "VIN") load = max(load, s.input_rms_a / val(d.ceramic.ripple_rms_a));
-            if (a == "VOUT") load = max(load, s.output_rms_a / (s.parallel * val(d.output.ripple_rms_a)));
+            if (a == "VOUT")
+                load = max(load, max(s.output_rms_a, m.bank_rms_a) / (s.parallel * val(d.output.ripple_rms_a)));
         } else if (ref.front() == 'L') {
             unit = " H";
             load = max({load, peak / val(d.isat_a), rms / val(d.irms_a)});
@@ -953,11 +961,6 @@ string schematic(const vector<Component>& bom, const Datasheet& d, const Target&
            "(sheet_instances (path \"/\" (page \"1\"))))\n";
 }
 
-void emit(Result& result, const Datasheet& d, const Target& t, const Sources& evidence) {
-    populate(result, d, t, evidence, 0);
-    populate(result, d, t, evidence, 1);
-}
-
 } // namespace
 
 Result synthesize(const Datasheet& d, const Target& t, const Options& options) {
@@ -977,14 +980,15 @@ Result synthesize(const Datasheet& d, const Target& t, const Options& options) {
                 } catch (const exception& ex) {
                     run.simulation.failure = ex.what();
                 }
-                gate(run, d, t);
+                gate(run, d, t, result.design);
                 if (!run.simulation.measured || !run.simulation.failure.empty())
                     throw runtime_error((corner == Corner::Day1 ? "Day-1: " : "Year-N: ") + run.violations.back());
                 for (const auto& issue : run.violations)
                     result.reasons.push_back((corner == Corner::Day1 ? "Day-1: " : "Year-N: ") + issue);
             }
             if (result.reasons.empty()) {
-                emit(result, d, t, evidence);
+                populate(result, d, t, evidence, 0);
+                populate(result, d, t, evidence, 1);
                 require(!options.execute, "Test measurements cannot release a sheet. Run ngspice.");
                 result.schematic = schematic(result.bom, d, t);
                 result.status = Status::Verified;

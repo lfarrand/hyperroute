@@ -17,8 +17,8 @@ enum class Topology { SynchronousBuck, Buck, Ldo, SallenKeyLowPass };
 enum class Corner { Day1, YearN };
 enum class Status { Refused, Verified };
 
-// Extraction is supplied by the caller. Validation checks provenance fields and
-// engineering consistency, not PDF authenticity or the text of the source file.
+// Use synthesize_pdf to bind these fields to the bytes in a local file.
+// The lower-level synthesize call trusts the supplied source text.
 struct Citation {
     std::string pdf_path;
     int page_number{};
@@ -96,7 +96,8 @@ struct Metrics {
     double phase_margin_deg{}, gain_margin_db{}, crossover_hz{};
     bool gain_margin_lower_bound{}; // no phase crossing within the AC sweep
     double ripple_mv{}, steady_error_mv{}, droop_mv{}, overshoot_mv{};
-    double cutoff_hz{}, gain{}, q{}, peaking_db{}, peak_a{}, rms_a{}, minimum_a{}, slew_v_per_s{};
+    double cutoff_hz{}, gain{}, q{}, peaking_db{}, peak_a{}, rms_a{}, minimum_a{};
+    double slew_v_per_s{}, bank_rms_a{};
 };
 
 struct Simulation {
