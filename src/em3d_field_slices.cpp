@@ -90,12 +90,15 @@ void check_key(const EmFieldKey& k, double frequency) {
     require(k.frequency_hz == frequency, "frequency_mismatch");
 }
 
+void check_board(std::string_view sha) {
+    require(sha.size() == 64 && sha.find_first_not_of("0123456789abcdef") == sha.npos, "board_sha256");
+}
+
 void validate(EmFieldBundle& b) {
     label(b.solver_name);
     label(b.curve_unit);
-    require(b.board_sha256.size() == 64 &&
-                b.board_sha256.find_first_not_of("0123456789abcdef") == std::string::npos,
-            "board_sha256");
+    check_board(b.board_sha256);
+    for (const auto& recipe : b.recipes) em_recipe_json(recipe);
     require(b.coordinate_handedness == EmFieldBundle::kTransform && finite(b.kicad_datum_mm), "datum");
     require(b.frequency_hz > 0 && std::isfinite(b.frequency_hz), "frequency");
     require(!b.poses.empty() && index(b.axis) < axes.size(), "axis");
@@ -236,6 +239,13 @@ EmFieldFiles encode_em_field_slices(EmFieldBundle b) {
         }
         j += "]}";
     }
+    if (!b.recipes.empty()) {
+        j += "],\"recipes\":[";
+        for (const auto& recipe : b.recipes) {
+            if (j.back() != '[') j += ',';
+            j += em_recipe_json(recipe);
+        }
+    }
     j += "],\"payload_sha256\":" + quote(input_sha256(bytes)) + "}";
     return files;
 }
@@ -265,6 +275,18 @@ EmFieldBundle decode_em_field_slices(std::string_view json, std::string_view byt
                            num(p, "reference"),
                            num(p, "measured_or_fitted"),
                            {band.x, band.y}});
+    }
+    if (root.obj_val.contains("recipes")) {
+        for (const auto& obj : array(root, "recipes")) {
+            EmRecipe recipe{str(obj, "expression")};
+            const auto& si = array(obj, "si");
+            require(obj.obj_val.size() == 2 && si.size() == recipe.expected.size(), "recipe");
+            for (std::size_t i = 0; i < si.size(); ++i) {
+                require(si[i].is_int && std::in_range<int>(si[i].int_val), "exponent");
+                recipe.expected[i] = static_cast<int>(si[i].int_val);
+            }
+            b.recipes.push_back(std::move(recipe));
+        }
     }
     std::size_t cursor = 0;
     for (const auto& p : array(root, "planes")) {
@@ -304,6 +326,90 @@ EmFieldBundle decode_em_field_slices(std::string_view json, std::string_view byt
     require(cursor == bytes.size(), "trailing_bytes");
     validate(b);
     return b;
+}
+
+EmFieldDump decode_em_field_dump(std::string_view bytes) {
+    // tools/em3d_field_dump.py writes the header and cells. Check the
+    // digest before we use the mask, domain indices or phasor values.
+    auto line = [&]() {
+        auto n = bytes.find('\n');
+        require(n != bytes.npos, "short_header");
+        auto value = bytes.substr(0, n);
+        bytes.remove_prefix(n + 1);
+        return value;
+    };
+    require(line() == "kr.em3d.phasors.1", "dump_schema");
+    auto digest = line();
+    require(digest == input_sha256(bytes), "dump_sha256");
+    Json header;
+    std::string error;
+    require(detail::StrictJsonParser(line()).parse(header, error), "dump_json");
+    EmFieldDump dump{read_key(header), str(header, "board_sha256"), {}};
+    check_board(dump.board_sha256);
+    auto& record = dump.record;
+    record.hz = dump.key.frequency_hz;
+    check_key(dump.key, record.hz);
+    require(record.hz > 0 && std::isfinite(record.hz), "frequency");
+    record.has_j = member(header, "has_j", Kind::Bool).bool_val;
+    auto byte = [&]() {
+        require(!bytes.empty(), "short_cell");
+        auto value = static_cast<unsigned char>(bytes.front());
+        bytes.remove_prefix(1);
+        return value;
+    };
+    auto real = [&]() {
+        static_assert(sizeof(double) == 8 && std::numeric_limits<double>::is_iec559);
+        std::uint64_t bits = 0;
+        for (int shift = 0; shift < 64; shift += 8) bits |= std::uint64_t(byte()) << shift;
+        double value = std::bit_cast<double>(bits);
+        require(std::isfinite(value), "nonfinite_dump");
+        return value;
+    };
+    while (!bytes.empty()) {
+        auto corners = byte(), samples = byte(), flags = byte();
+        require((corners == 2 || corners == 4) && (samples == 1 || samples == (corners == 2 ? 8 : 4)) &&
+                    flags <= 3, "cell_layout");
+        auto& c = record.cells.emplace_back();
+        c.calibrated = (flags & 1) != 0;
+        c.absorbing = (flags & 2) != 0;
+        c.epsilon = real();
+        c.mu = real();
+        c.sigma = real();
+        c.surface_ohm = real();
+        c.loss_tangent = real();
+        c.geometry_m.resize(corners);
+        for (auto& point : c.geometry_m)
+            for (auto& x : point) x = real();
+        c.fields.resize(samples);
+        for (auto& f : c.fields) {
+            for (auto* field : {&f.e, &f.h, &f.j}) {
+                if (field == &f.j && !record.has_j) continue;
+                for (auto& component : *field) component = {real(), real()};
+            }
+        }
+    }
+    require(record.cells.size() == dimension(header, "cells"), "cell_count");
+    for (const auto& domain : array(header, "domains")) {
+        require(domain.kind == Kind::Array, "domain");
+        auto& pieces = record.domains.emplace_back();
+        for (const auto& part : domain.arr_val) {
+            const auto& cell = member(part, "cell", Kind::Number);
+            require(cell.is_int && cell.int_val >= 0 && std::uint64_t(cell.int_val) < record.cells.size(),
+                    "cell_index");
+            EmDomainPiece piece{static_cast<std::size_t>(cell.int_val), {}};
+            for (const auto& v : array(part, "vertices")) {
+                require(v.arr_val.size() == 3 && piece.vertices.size() < 3, "vertex");
+                EmPoint point{};
+                for (int i = 0; i < 3; ++i) {
+                    require(v.arr_val[i].kind == Kind::Number, "coordinate");
+                    point[i] = v.arr_val[i].num_val;
+                }
+                piece.vertices.push_back(point);
+            }
+            pieces.push_back(std::move(piece));
+        }
+    }
+    return dump;
 }
 
 namespace {
@@ -488,6 +594,18 @@ std::string EmFieldSliceViewerEngine::gap(Side side) const {
         return "No solve at this frequency";
     if (grid(side)) return {};
     return grid(side == Side::Moving ? Side::Stationary : Side::Moving) ? "Missing partner" : "Missing pose";
+}
+
+EmQuantity EmFieldSliceViewerEngine::evaluate_recipe(std::size_t i, const EmFieldDump& dump,
+                                                      std::size_t cell, EmPoint local) const {
+    require(i < bundle_.recipes.size(), "recipe_index");
+    require(plot_.active_cursor_index &&
+                (bundle_.axis != Axis::FrequencyHz || plot_.scrubber == bundle_.frequency_hz),
+            "no_solve");
+    require(dump.board_sha256 == bundle_.board_sha256 &&
+                dump.key == bundle_.poses[*plot_.active_cursor_index].key && dump.record.hz == bundle_.frequency_hz,
+            "dump_mismatch");
+    return evaluate_em(dump.record, bundle_.recipes[i], cell, local);
 }
 
 void EmFieldSliceViewerEngine::set_view(Vec2 center, double zoom) {

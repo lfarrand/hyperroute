@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/em3d_blackbox_comp.hpp"
-#include "kr/em3d_field_calc.hpp"
 #include "kr/input_sha256.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -165,121 +164,6 @@ TEST_CASE("A clipped PEC rim contributes fringe terms, poor sampling is unresolv
     s.hz = 120e9;
     CHECK_THROWS_AS(solve_em3d_sbr(s), std::invalid_argument);
 }
-constexpr EmDimensions watts{1, 2, -3, 0}, volts{1, 2, -3, -1}, amps{0, 0, 0, 1}, joules{1, 2, -2, 0};
-double calc(const EmFieldRecord& r, std::string expr, EmDimensions d = {}) {
-    return evaluate_em(r, {std::move(expr), d}).value[0].real();
-}
-EmFieldCell box(P size) {
-    EmFieldCell c;
-    c.geometry_m = {{}, size};
-    c.calibrated = true;
-    c.fields.resize(1);
-    return c;
-}
-TEST_CASE("TEM flux, sheet loss, tetrahedron interpolation and replay", "[calc]") {
-    EmFieldRecord r;
-    r.hz = 2.4e9;
-    auto c = box({2, 3, 1});
-    c.surface_ohm = .1;
-    c.fields[0].e = {C{0, 2}, 0, 0};
-    c.fields[0].h = {0, 2. * j / eta, 0};
-    r.cells.push_back(c);
-    r.domains = {{{0, {{}, {1, 0, 0}, {1, 1, 0}}}, {0, {{}, {1, 1, 0}, {0, 1, 0}}}}};
-    EmRecipe flux{"IntegrateSurface(0, 0.5 * re(cross(E, conj(H))))", watts};
-    auto expected = 12 / eta;
-    auto q = evaluate_em(r, flux);
-    CHECK(std::abs(q.value[0] / expected - 1.) < .001);
-    auto json = em_recipe_json(flux);
-    CHECK(evaluate_em(r, read_em_recipe(json)).value == q.value);
-    CHECK(std::abs(calc(r, "IntegrateSurface(0, .5*Rs*mag(H)*mag(H))", watts) - 1.2 / (eta * eta)) < 1e-14);
-    CHECK(calc(r, "phase(dot(E,E))") == pi);
-    CHECK(calc(r, "im(dot(E,conj(E)) / dot(E,E))") == 0);
-    CHECK(calc(r, "-1 + 2 - 3") == -2);
-    auto cartesian = r;
-    auto& nodal = cartesian.cells[0].fields;
-    nodal.resize(8);
-    for (unsigned i = 0; i < 8; ++i)
-        nodal[i].j[0] = double(i);
-    auto interpolated = evaluate_em(cartesian, {"J", {0, -2, 0, 1}}, 0, {.25, .5, .75});
-    CHECK(interpolated.vector);
-    CHECK(interpolated.value[0] == C{4.25});
-    CHECK_THROWS_AS(evaluate_em(cartesian, {"J", {0, -2, 0, 1}}, 0, {.25, .5, 1.01}), std::invalid_argument);
-    r.cells[0].geometry_m = {{}, {2, 0, 0}, {0, 3, 0}, {0, 0, 4}};
-    r.cells[0].fields.resize(4);
-    r.cells[0].fields[1].j = {2, 0, 0};
-    r.domains = {{{0, {}}}};
-    CHECK(std::abs(calc(r, "IntegrateVolume(0,mag(J))", {0, 1, 0, 1}) - 2) < 1e-12);
-}
-TEST_CASE("Coax TEM radial voltage and closed azimuthal current", "[calc]") {
-    EmFieldRecord r;
-    r.hz = 1e9;
-    r.domains.resize(2);
-    double a = .001, b = .003, z0 = eta * std::log(b / a) / (2 * pi);
-    constexpr int count = 128;
-    for (int i = 0; i < count; ++i) {
-        double dr = (b - a) / count, rho = a + (i + .5) * dr;
-        auto c = box({dr, dr, dr});
-        c.fields[0].e[0] = 1 / (rho * std::log(b / a));
-        r.domains[0].push_back({r.cells.size(), {{}, {1, 0, 0}}});
-        r.cells.push_back(c);
-        double t = 2 * pi * i / count, u = 2 * pi * (i + 1) / count;
-        auto m = box({2 * a, 2 * a, a});
-        m.fields[0].h = {-std::sin((t + u) / 2) / (2 * pi * a * z0),
-                         std::cos((t + u) / 2) / (2 * pi * a * z0), 0};
-        r.domains[1].push_back({r.cells.size(),
-                                {{.5 + .5 * std::cos(t), .5 + .5 * std::sin(t), 0},
-                                 {.5 + .5 * std::cos(u), .5 + .5 * std::sin(u), 0}}});
-        r.cells.push_back(m);
-    }
-    auto v = calc(r, "IntegrateLine(0,E)", volts), i = calc(r, "IntegrateLine(1,H)", amps);
-    CHECK(std::abs(v - 1) < .002);
-    CHECK(std::abs(i * z0 - 1) < .002);
-    CHECK(std::abs(calc(r, "IntegrateLine(0,E)/IntegrateLine(1,H)", {1, 2, -3, -2}) / z0 - 1) < .002);
-}
-TEST_CASE("TE101 rectangular cavity energies and dielectric Q", "[calc]") {
-    EmFieldRecord r;
-    r.domains.resize(1);
-    double eps = 8.8541878128e-12, mu = 4e-7 * pi, w = .03, h = .01, d = .02, kx = pi / w, kz = pi / d;
-    double omega = std::hypot(kx, kz) / std::sqrt(eps * mu);
-    r.hz = omega / (2 * pi);
-    constexpr int n = 16;
-    for (int ix = 0; ix < n; ++ix)
-        for (int iz = 0; iz < n; ++iz) {
-            double x = (ix + .5) * pi / n, zp = (iz + .5) * pi / n;
-            auto c = box({w / n, h, d / n});
-            c.epsilon = eps;
-            c.mu = mu;
-            c.loss_tangent = .002;
-            c.fields[0].e[1] = std::sin(x) * std::sin(zp);
-            c.fields[0].h = {-j * kz * std::sin(x) * std::cos(zp) / (omega * mu), 0,
-                             j * kx * std::cos(x) * std::sin(zp) / (omega * mu)};
-            r.domains[0].push_back({r.cells.size(), {}});
-            r.cells.push_back(c);
-        }
-    std::string e = "IntegrateVolume(0, .25*eps*mag(E)*mag(E))",
-                m = "IntegrateVolume(0,.25*mu*mag(H)*mag(H))";
-    std::string loss = "IntegrateVolume(0,.5*(sigma+omega*eps*tanD)*mag(E)*mag(E))";
-    CHECK(std::abs(calc(r, e, joules) / calc(r, m, joules) - 1) < .005);
-    CHECK(std::abs(calc(r, "omega*(" + e + "+" + m + ")/" + loss) / 500 - 1) < .005);
-}
-TEST_CASE("Field calculator refuses invalid domains, syntax and dimensions", "[calc]") {
-    EmFieldRecord r{1, {box({1, 1, 1}), box({1, 1, 1})}, {{{0, {}}, {1, {}}}}};
-    for (auto expr :
-         {"E+H", "E", "cross(1,H)", "E*H", "phase(H)", "1/0", "exec(1)", "open('/etc')", "2;system()",
-          "$(id)", "E.__class__", "1e9999", "()", "dot(E)", "1 2", "IntegrateVolume(0,IntegrateVolume(0,1))",
-          "IntegrateLine(0,E)", "IntegrateVolume(9,E)"})
-        CHECK_THROWS_AS(calc(r, expr), std::invalid_argument);
-    CHECK_THROWS_AS(calc(r, std::string(128, '-') + "1"), std::invalid_argument);
-    CHECK_THROWS_AS(read_em_recipe(em_recipe_json({"1", {}}) + "{}"), std::invalid_argument);
-    auto energy = [&]() { return calc(r, "IntegrateVolume(0,1)", {0, 3, 0, 0}); };
-    CHECK(energy() == 2);
-    r.cells[1].absorbing = true;
-    CHECK_THROWS_AS(energy(), std::invalid_argument);
-    r.cells[1].absorbing = false;
-    r.cells[1].calibrated = false;
-    CHECK_THROWS_AS(energy(), std::invalid_argument);
-}
-
 EmComponent module(bool sma) {
     EmComponent c;
     c.high_m = {.04, .04, .005};

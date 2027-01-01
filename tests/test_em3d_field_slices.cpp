@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -423,5 +424,107 @@ TEST_CASE("Bad controls preserve viewer state and singleton sweeps remain finite
     CHECK(v.svg().find("nan") == std::string::npos);
     b.poses[0].budget_limit_band = {-1e308, 1e308};
     CHECK(Viewer(b).svg().find("nan") == std::string::npos);
+}
+
+// Match the two files in test_em3d_field_dump.py, down to the digest.
+// This test runs even on machines without the optional VTK reader.
+std::string phasors(bool tet, int flags = 1) {
+    std::string bytes = R"({"board_sha256":")" + input_sha256("board") +
+        R"(","cells":1,"domains":[[{"cell":0,"vertices":[[0,0,0],[1,0,0],[0,1,0]]}]],)" +
+        R"("frequency_hz":13560000,"has_j":)" + (tet ? "false" : "true") +
+        R"(,"pose_id":"p0","run_id":"sweep"})" + "\n";
+    bytes += char(tet ? 4 : 2);
+    bytes += char(tet ? 4 : 8);
+    bytes += char(flags);
+    auto put = [&](double x) {
+        auto bits = std::bit_cast<std::uint64_t>(x);
+        for (int shift = 0; shift < 64; shift += 8) bytes += char((bits >> shift) & 255);
+    };
+    for (double x : {2., 3., 0., .25, .01}) put(x);
+    if (tet) {
+        for (int v : {0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4}) put(v);
+    } else {
+        for (int v : {0, 0, 0, 2, 3, 4}) put(v);
+    }
+    for (int i = 0; i < (tet ? 4 : 8); ++i) {
+        for (int v : {3, 4, 0, 0, 0, 0, 0, 0, 6, 8, 9, 0}) put(v);
+        if (!tet) {
+            for (int k = 0; k < 3; ++k) {
+                put(3 * i + k);
+                put(0);
+            }
+        }
+    }
+    return bytes;
+}
+
+std::string with_header(const std::string& bytes) {
+    return "kr.em3d.phasors.1\n" + input_sha256(bytes) + "\n" + bytes;
+}
+
+TEST_CASE("Slice recipes replay saved Palace and FDTD phasors at the selected solve", "[em-slices][calc]") {
+    auto b = fixture();
+    constexpr EmDimensions watts{1, 2, -3, 0};
+    b.recipes = {{"IntegrateSurface(0,Poynting)", watts}, {"IntegrateSurface(0,SurfaceLoss)", watts},
+                 {"J", {0, -2, 0, 1}}};
+    auto files = encode_em_field_slices(b);
+    Viewer viewer(decode_em_field_slices(files.json, files.float32_le));
+    CHECK(encode_em_field_slices(viewer.bundle()).json == files.json);
+    for (bool tet : {false, true}) {
+        auto bytes = phasors(tet);
+        CHECK(input_sha256(bytes) == (tet ? "3ca2a790e543945723e75338c01e24b71ef661c9aec5f279d5a418014ae74b78"
+                                         : "6fe150cd764b12d46608328c3c90877ed845df977bf18586b72240fdc64d1668"));
+        auto dump = decode_em_field_dump(with_header(bytes));
+        auto flux = viewer.evaluate_recipe(0, dump);
+        CHECK(std::abs(flux.value[0] - 75.) < 1e-12);
+        CHECK(viewer.evaluate_recipe(0, dump).value == flux.value);
+        // H has a normal component of 9. Only its tangential part heats the sheet.
+        CHECK(std::abs(viewer.evaluate_recipe(1, dump).value[0] - 37.5) < 1e-12);
+        if (tet) {
+            CHECK_THROWS_AS(viewer.evaluate_recipe(2, dump), std::invalid_argument);
+        } else {
+            CHECK(viewer.evaluate_recipe(2, dump, 0, {.25, .5, .75}).value[0] == EmPhasor{12.75});
+        }
+        for (int flags : {0, 3}) {
+            auto bad = decode_em_field_dump(with_header(phasors(tet, flags)));
+            CHECK_THROWS_AS(viewer.evaluate_recipe(0, bad), std::invalid_argument);
+        }
+        CHECK_THROWS_AS(viewer.evaluate_recipe(3, dump), std::invalid_argument);
+        viewer.scrub(1);
+        CHECK_THROWS_AS(viewer.evaluate_recipe(0, dump), std::invalid_argument);
+        viewer.step();
+        CHECK_THROWS_AS(viewer.evaluate_recipe(0, dump), std::invalid_argument);
+        viewer.select_cursor(0);
+        auto bad = dump;
+        bad.key.run_id = "other";
+        CHECK_THROWS_AS(viewer.evaluate_recipe(0, bad), std::invalid_argument);
+        bad = dump;
+        bad.record.hz += 1;
+        CHECK_THROWS_AS(viewer.evaluate_recipe(0, bad), std::invalid_argument);
+        bad = dump;
+        bad.board_sha256 = input_sha256("other");
+        CHECK_THROWS_AS(viewer.evaluate_recipe(0, bad), std::invalid_argument);
+    }
+    for (auto patch : {"1.5", "2147483648", "1,0"}) {
+        auto json = files.json;
+        json.replace(json.find("\"si\":[") + 6, 1, patch);
+        CHECK_THROWS_AS(decode_em_field_slices(json, files.float32_le), std::invalid_argument);
+    }
+    b.recipes[0].expression = "E+H";
+    CHECK_THROWS_AS(encode_em_field_slices(b), std::invalid_argument);
+}
+
+TEST_CASE("A bad dump cannot change calibration, cells or domains", "[em-slices][calc]") {
+    auto bytes = phasors(false);
+    CHECK_THROWS_AS(decode_em_field_dump("bad"), std::invalid_argument);
+    CHECK_THROWS_AS(decode_em_field_dump(with_header(bytes) + "!"), std::invalid_argument);
+    bytes.pop_back();
+    CHECK_THROWS_AS(decode_em_field_dump(with_header(bytes)), std::invalid_argument);
+    CHECK_THROWS_AS(decode_em_field_dump(with_header(phasors(true, 5))), std::invalid_argument);
+    for (auto key : {"\"cell\":0", "\"cells\":1"}) {
+        bytes = phasors(true);
+        bytes[bytes.find(key) + std::string_view(key).size() - 1] = '2';
+        CHECK_THROWS_AS(decode_em_field_dump(with_header(bytes)), std::invalid_argument);
+    }
 }
 }  // namespace
