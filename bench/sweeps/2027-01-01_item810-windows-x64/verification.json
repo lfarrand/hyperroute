@@ -1,0 +1,745 @@
+{
+  "date": "2027-01-01",
+  "hardware": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+  "host": {
+    "os": "Microsoft Windows 11 Pro",
+    "kernel": "10.0.26300",
+    "gpu": [
+      {
+        "Name": "AMD Radeon RX 9070 XT",
+        "DriverVersion": "32.0.33002.161"
+      },
+      {
+        "Name": "AMD Radeon(TM) Graphics",
+        "DriverVersion": "32.0.21042.62"
+      }
+    ],
+    "vulkan_loader": "1.4.370.0",
+    "vulkan_sdk": "1.4.370.0",
+    "arch": "AMD64",
+    "hostname": "STUDYPC",
+    "vulkan": {
+      "worker_devices": [
+        "vulkan",
+        "cpu"
+      ]
+    }
+  },
+  "build": {
+    "builder_id": "urn:hyperroute:builder:local",
+    "commit": "0a29990518fb037da12a92604be06c5bc4f4b2d5",
+    "compiler": "MSVC 19.52.37032.0",
+    "platform": "windows-x86_64",
+    "sha256": {
+      "hyperroute-kicad-pcm-v0.1.0-windows-x86_64.zip": "c113435db93bed213825b13c244e5ce0481c154d0d3dc39d5e31139516ed9b2f",
+      "hyperroute-kicad-plugin-v0.1.0-windows-x86_64.zip": "ad9e280083c85afb2c0624fc54074dfa01b4d1920452bc55b9d135b38bfc113b",
+      "hyperroute-v0.1.0-windows-x86_64.zip": "d6d4be2d1c1de6df1150f9481e58cbf6f9752dc1ba44e51633ae3508c69e3c7d"
+    },
+    "signature": "unsigned"
+  },
+  "onnxruntime": "1.23.2",
+  "onnxruntime_archive_sha256": "0b38df9af21834e41e73d602d90db5cb06dbd1ca618948b8f1d66d607ac9f3cd",
+  "sdk_builds": 2,
+  "sdk_provenance_sha256": "d6006a0eaaf00a6b8a1a116244892788de3a8e469b9e6eb78f914e456ece62f6",
+  "repeat_identical": {
+    "sdk_hashes": true,
+    "runtime_zip": true,
+    "release_archives": true
+  },
+  "build_worker": {
+    "probe": {
+      "protocol_version": 1,
+      "id": "probe_capabilities",
+      "event": "capabilities",
+      "sandbox_enforced": true,
+      "fixture": false,
+      "chat_user": false,
+      "locality": "100% LOCAL · ZERO NETWORK",
+      "kv_type": "f16",
+      "flash_attn_mode": "auto",
+      "n_cpu_moe": 0,
+      "kv_bytes": 0,
+      "fp16_bytes": 0,
+      "cpu_expert_bytes": 0,
+      "npu_detected": false,
+      "npu_vendor": "",
+      "npu_ep": "",
+      "npu_staged_path": "",
+      "npu_precision_mode": "INT8_QDQ",
+      "npu_fallback_reason": "xdna2_not_detected",
+      "recommended_tier": "ProMoe30B_A3B",
+      "kv_quant_supported": true,
+      "moe_offload_supported": true,
+      "llamacpp": true,
+      "mtmd": true,
+      "onnxruntime": true,
+      "devices": [
+        "vulkan",
+        "cpu"
+      ]
+    },
+    "self_test": {
+      "protocol_version": 1,
+      "id": "self_test",
+      "event": "self_test",
+      "sandbox_enforced": true,
+      "fixture": false,
+      "chat_user": false,
+      "locality": "100% LOCAL · ZERO NETWORK",
+      "runtime_ok": true,
+      "model_loaded": false,
+      "grounded_json": false,
+      "missing_input_refused": false
+    },
+    "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\r\nbuilt with MSVC 19.52.37032.0 for Windows AMD64",
+    "sandbox": {
+      "profile": "HyperRoute.NativeAI",
+      "sid": "S-1-15-2-759603873-3565130093-1153997405-107725713-948498600-3177508855-2296561374",
+      "capabilities": 0,
+      "command": "hyperroute-ai-worker --sandbox",
+      "runtime_access": "RX",
+      "manual_icacls": false
+    },
+    "loaded_libraries": [
+      "ggml-base.dll",
+      "ggml-cpu.dll",
+      "ggml-vulkan.dll",
+      "ggml.dll",
+      "llama.dll",
+      "mtmd.dll",
+      "onnxruntime.dll"
+    ]
+  },
+  "runtime_zip": {
+    "release_approved": false,
+    "sha256": "db61e47a71c01e589860c40d7df4758fab9fb4d9b5d2dba03ad881f54eda4c16",
+    "probe": {
+      "protocol_version": 1,
+      "id": "probe_capabilities",
+      "event": "capabilities",
+      "sandbox_enforced": true,
+      "fixture": false,
+      "chat_user": false,
+      "locality": "100% LOCAL · ZERO NETWORK",
+      "kv_type": "f16",
+      "flash_attn_mode": "auto",
+      "n_cpu_moe": 0,
+      "kv_bytes": 0,
+      "fp16_bytes": 0,
+      "cpu_expert_bytes": 0,
+      "npu_detected": false,
+      "npu_vendor": "",
+      "npu_ep": "",
+      "npu_staged_path": "",
+      "npu_precision_mode": "INT8_QDQ",
+      "npu_fallback_reason": "xdna2_not_detected",
+      "recommended_tier": "ProMoe30B_A3B",
+      "kv_quant_supported": true,
+      "moe_offload_supported": true,
+      "llamacpp": true,
+      "mtmd": true,
+      "onnxruntime": true,
+      "devices": [
+        "vulkan",
+        "cpu"
+      ]
+    },
+    "self_test": {
+      "protocol_version": 1,
+      "id": "self_test",
+      "event": "self_test",
+      "sandbox_enforced": true,
+      "fixture": false,
+      "chat_user": false,
+      "locality": "100% LOCAL · ZERO NETWORK",
+      "runtime_ok": true,
+      "model_loaded": false,
+      "grounded_json": false,
+      "missing_input_refused": false
+    },
+    "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\r\nbuilt with MSVC 19.52.37032.0 for Windows AMD64",
+    "sandbox": {
+      "profile": "HyperRoute.NativeAI",
+      "sid": "S-1-15-2-759603873-3565130093-1153997405-107725713-948498600-3177508855-2296561374",
+      "capabilities": 0,
+      "command": "hyperroute-ai-worker --sandbox",
+      "runtime_access": "RX",
+      "manual_icacls": false
+    },
+    "loaded_libraries": [
+      "ggml-base.dll",
+      "ggml-cpu.dll",
+      "ggml-vulkan.dll",
+      "ggml.dll",
+      "llama.dll",
+      "mtmd.dll",
+      "onnxruntime.dll"
+    ],
+    "payload_identical": true
+  },
+  "verify": {
+    "chat_user": false,
+    "cpu_expert_bytes": 0,
+    "devices": [
+      "vulkan",
+      "cpu"
+    ],
+    "event": "capabilities",
+    "fixture": false,
+    "flash_attn_mode": "auto",
+    "fp16_bytes": 0,
+    "id": "probe_capabilities",
+    "kv_bytes": 0,
+    "kv_quant_supported": true,
+    "kv_type": "f16",
+    "llamacpp": true,
+    "locality": "100% LOCAL · ZERO NETWORK",
+    "moe_offload_supported": true,
+    "mtmd": true,
+    "n_cpu_moe": 0,
+    "npu_detected": false,
+    "npu_ep": "",
+    "npu_fallback_reason": "xdna2_not_detected",
+    "npu_precision_mode": "INT8_QDQ",
+    "npu_staged_path": "",
+    "npu_vendor": "",
+    "onnxruntime": true,
+    "protocol_version": 1,
+    "recommended_tier": "ProMoe30B_A3B",
+    "sandbox_enforced": true
+  },
+  "inspection": {
+    "files": {
+      "ai_runtime_manifest.json": "befff116a66d4220543f49d3c02f44de22692224767f6ac90cbcc667ce4e072a",
+      "ggml-base.dll": "3392f393608c0c0aebaebb14bcafc3b30fcb953e0a1c51e0add088406e0dd075",
+      "ggml-cpu.dll": "dd9aa2ccabeb62fd269cc3d53ed1c775b72eeffa16e5f0bca4b5c289ccccee80",
+      "ggml-vulkan.dll": "523138c88a16a627f5af322e1063ec1ce0a244b4ad5ff464de72a47e786d11f1",
+      "ggml.dll": "d5cf9962768093c5d2e1f606ac8c8078ceac13470d6c1a116b2b4c3930f60b5d",
+      "hyperroute-ai-worker.exe": "501e473981dcd01434cf6bdaef7bdd65050950a94ea024a03093dba1f0f4d54c",
+      "llama-cli-impl.dll": "1c6d814791c10789c485c1a53ff4db253fcedf3d9517412a26aa14971e849d2c",
+      "llama-cli.exe": "08f72f0ebc79254585a898182e4510fdf583c47017df0f4131ee09b42c9b3e5e",
+      "llama-common.dll": "50f1d4c00e79a00b8cadc4cfca823195cf42f853448f53cf89585ef603773961",
+      "llama-quantize-impl.dll": "e90e6836be87d7e8aa052e1b9827be6822ce110fb11cee2ac7a5522686903d92",
+      "llama-quantize.exe": "904e08f9d94f7df92723da83522f83e783699ce2b071df1dd8a82b29d844dad6",
+      "llama-server-impl.dll": "fee7eb5b1c798dd9bcf331ca9868cfdee1ac9984d6e962229dc4d1cbf5b4fca0",
+      "llama.dll": "62ad294ff2fe8cda339dd333e456f5e974e34d73b9ec8adf6e61957487cf539d",
+      "llama_cpp.LICENSE.txt": "aaf4fc62e8ed837201bb700b64ed4b724398d1f8d27efcc4780335e13c813cae",
+      "mtmd.dll": "cc3907275e957a2f7d5b6f36ff6b14a15a119552497c2e358795e30d1518241f",
+      "onnxruntime.LICENSE.txt": "3c7dd0bfcb4dcc432ddd45ac242401bd2c60651352f3ded2855e3535b8928639",
+      "onnxruntime.dll": "dec964ab1ee36cc9b0ae247d13b376627992fc57dec0454354017ab8fd84f1ea",
+      "onnxruntime_providers_shared.dll": "a2b3a50956aa75a9879c8472bc7df4f7a8072bcd2db19a1b7d988e7688f293ef"
+    },
+    "licenses": {
+      "llama_cpp": "MIT",
+      "onnxruntime": "MIT"
+    },
+    "micro_pack": null,
+    "release_approved": false,
+    "runtime": {
+      "asset_sha256": {
+        "llama-cli.exe": "08f72f0ebc79254585a898182e4510fdf583c47017df0f4131ee09b42c9b3e5e",
+        "llama-quantize.exe": "904e08f9d94f7df92723da83522f83e783699ce2b071df1dd8a82b29d844dad6",
+        "llama_cpp.LICENSE.txt": "aaf4fc62e8ed837201bb700b64ed4b724398d1f8d27efcc4780335e13c813cae",
+        "onnxruntime.LICENSE.txt": "3c7dd0bfcb4dcc432ddd45ac242401bd2c60651352f3ded2855e3535b8928639"
+      },
+      "cli_tools": [
+        "llama-cli.exe",
+        "llama-quantize.exe"
+      ],
+      "libraries": [
+        "ggml-base.dll",
+        "ggml-cpu.dll",
+        "ggml-vulkan.dll",
+        "ggml.dll",
+        "llama-cli-impl.dll",
+        "llama-common.dll",
+        "llama-quantize-impl.dll",
+        "llama-server-impl.dll",
+        "llama.dll",
+        "mtmd.dll",
+        "onnxruntime.dll",
+        "onnxruntime_providers_shared.dll"
+      ],
+      "library_sha256": {
+        "ggml-base.dll": "3392f393608c0c0aebaebb14bcafc3b30fcb953e0a1c51e0add088406e0dd075",
+        "ggml-cpu.dll": "dd9aa2ccabeb62fd269cc3d53ed1c775b72eeffa16e5f0bca4b5c289ccccee80",
+        "ggml-vulkan.dll": "523138c88a16a627f5af322e1063ec1ce0a244b4ad5ff464de72a47e786d11f1",
+        "ggml.dll": "d5cf9962768093c5d2e1f606ac8c8078ceac13470d6c1a116b2b4c3930f60b5d",
+        "llama-cli-impl.dll": "1c6d814791c10789c485c1a53ff4db253fcedf3d9517412a26aa14971e849d2c",
+        "llama-common.dll": "50f1d4c00e79a00b8cadc4cfca823195cf42f853448f53cf89585ef603773961",
+        "llama-quantize-impl.dll": "e90e6836be87d7e8aa052e1b9827be6822ce110fb11cee2ac7a5522686903d92",
+        "llama-server-impl.dll": "fee7eb5b1c798dd9bcf331ca9868cfdee1ac9984d6e962229dc4d1cbf5b4fca0",
+        "llama.dll": "62ad294ff2fe8cda339dd333e456f5e974e34d73b9ec8adf6e61957487cf539d",
+        "mtmd.dll": "cc3907275e957a2f7d5b6f36ff6b14a15a119552497c2e358795e30d1518241f",
+        "onnxruntime.dll": "dec964ab1ee36cc9b0ae247d13b376627992fc57dec0454354017ab8fd84f1ea",
+        "onnxruntime_providers_shared.dll": "a2b3a50956aa75a9879c8472bc7df4f7a8072bcd2db19a1b7d988e7688f293ef"
+      },
+      "llama_cpp": true,
+      "llama_cpp_commit": "17b3658aaf7df0821b551bedb5a940e4df0a51c5",
+      "llama_cpp_repo": "https://github.com/lfarrand/llama.cpp",
+      "mtmd": true,
+      "onnxruntime": true,
+      "platform": "Windows",
+      "required_notices": [
+        "llama_cpp.LICENSE.txt",
+        "onnxruntime.LICENSE.txt"
+      ],
+      "rpath": ""
+    },
+    "schema": 1
+  },
+  "archives": {
+    "hyperroute-kicad-pcm-v0.1.0-windows-x86_64.zip": {
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "ProMoe30B_A3B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "vulkan",
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\r\nbuilt with MSVC 19.52.37032.0 for Windows AMD64",
+      "sandbox": {
+        "profile": "HyperRoute.NativeAI",
+        "sid": "S-1-15-2-759603873-3565130093-1153997405-107725713-948498600-3177508855-2296561374",
+        "capabilities": 0,
+        "command": "hyperroute-ai-worker --sandbox",
+        "runtime_access": "RX",
+        "manual_icacls": false
+      },
+      "loaded_libraries": [
+        "ggml-base.dll",
+        "ggml-cpu.dll",
+        "ggml-vulkan.dll",
+        "ggml.dll",
+        "llama.dll",
+        "mtmd.dll",
+        "onnxruntime.dll"
+      ],
+      "sha256": "c113435db93bed213825b13c244e5ce0481c154d0d3dc39d5e31139516ed9b2f",
+      "payload_identical": true
+    },
+    "hyperroute-kicad-plugin-v0.1.0-windows-x86_64.zip": {
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "ProMoe30B_A3B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "vulkan",
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\r\nbuilt with MSVC 19.52.37032.0 for Windows AMD64",
+      "sandbox": {
+        "profile": "HyperRoute.NativeAI",
+        "sid": "S-1-15-2-759603873-3565130093-1153997405-107725713-948498600-3177508855-2296561374",
+        "capabilities": 0,
+        "command": "hyperroute-ai-worker --sandbox",
+        "runtime_access": "RX",
+        "manual_icacls": false
+      },
+      "loaded_libraries": [
+        "ggml-base.dll",
+        "ggml-cpu.dll",
+        "ggml-vulkan.dll",
+        "ggml.dll",
+        "llama.dll",
+        "mtmd.dll",
+        "onnxruntime.dll"
+      ],
+      "sha256": "ad9e280083c85afb2c0624fc54074dfa01b4d1920452bc55b9d135b38bfc113b",
+      "payload_identical": true
+    },
+    "hyperroute-v0.1.0-windows-x86_64.zip": {
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "ProMoe30B_A3B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "vulkan",
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\r\nbuilt with MSVC 19.52.37032.0 for Windows AMD64",
+      "sandbox": {
+        "profile": "HyperRoute.NativeAI",
+        "sid": "S-1-15-2-759603873-3565130093-1153997405-107725713-948498600-3177508855-2296561374",
+        "capabilities": 0,
+        "command": "hyperroute-ai-worker --sandbox",
+        "runtime_access": "RX",
+        "manual_icacls": false
+      },
+      "loaded_libraries": [
+        "ggml-base.dll",
+        "ggml-cpu.dll",
+        "ggml-vulkan.dll",
+        "ggml.dll",
+        "llama.dll",
+        "mtmd.dll",
+        "onnxruntime.dll"
+      ],
+      "sha256": "d6d4be2d1c1de6df1150f9481e58cbf6f9752dc1ba44e51633ae3508c69e3c7d",
+      "payload_identical": true
+    },
+    "hyperroute-gui-v0.1.0-windows-x86_64.zip": {
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "ProMoe30B_A3B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "vulkan",
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\r\nbuilt with MSVC 19.52.37032.0 for Windows AMD64",
+      "sandbox": {
+        "profile": "HyperRoute.NativeAI",
+        "sid": "S-1-15-2-759603873-3565130093-1153997405-107725713-948498600-3177508855-2296561374",
+        "capabilities": 0,
+        "command": "hyperroute-ai-worker --sandbox",
+        "runtime_access": "RX",
+        "manual_icacls": false
+      },
+      "loaded_libraries": [
+        "ggml-base.dll",
+        "ggml-cpu.dll",
+        "ggml-vulkan.dll",
+        "ggml.dll",
+        "llama.dll",
+        "mtmd.dll",
+        "onnxruntime.dll"
+      ],
+      "sha256": "f1fa6672ce7f5ebd2786bef65743d653f09452ddab3b55a1cd0490dd3a5fd2a8",
+      "payload_identical": true
+    }
+  },
+  "windows_sandbox": {
+    "profile": "HyperRoute.NativeAI",
+    "network_capabilities": 0,
+    "runtime_write_access": false,
+    "manual_icacls": false,
+    "notes": "The launcher gave the AppContainer read and execute access to each fresh extraction. The worker checked the job limits and the empty capability list."
+  },
+  "notices": {
+    "llama_cpp.LICENSE.txt": [
+      "MIT",
+      "Apache-2.0"
+    ],
+    "onnxruntime.LICENSE.txt": [
+      "MIT",
+      "Apache-2.0"
+    ]
+  },
+  "release_configurations": {
+    "live": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+      "CMAKE_CXX_FLAGS": "/DWIN32 /D_WINDOWS /EHsc /fp:precise /WX",
+      "KR_REPRODUCIBLE_BUILD": "ON",
+      "KR_WERROR": "ON",
+      "KR_AI_RUNTIME_AUTO_DETECT": "ON",
+      "KR_BUNDLE_AI_RUNTIME": "ON",
+      "KR_BUILD_GUI": "ON",
+      "router": "hyperroute 0.1.0\ncommit: 0a29990518fb037da12a92604be06c5bc4f4b2d5",
+      "compiler_warnings": 0
+    },
+    "offline": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+      "CMAKE_CXX_FLAGS": "/DWIN32 /D_WINDOWS /EHsc /fp:precise /WX",
+      "KR_REPRODUCIBLE_BUILD": "ON",
+      "KR_WERROR": "ON",
+      "KR_AI_RUNTIME_AUTO_DETECT": "OFF",
+      "KR_BUNDLE_AI_RUNTIME": "OFF",
+      "KR_BUILD_GUI": "ON",
+      "router": "hyperroute 0.1.0\ncommit: 0a29990518fb037da12a92604be06c5bc4f4b2d5",
+      "runtime": {
+        "platform": "Windows",
+        "rpath": "",
+        "llama_cpp": false,
+        "mtmd": false,
+        "onnxruntime": false,
+        "llama_cpp_repo": null,
+        "llama_cpp_commit": null,
+        "cli_tools": [],
+        "required_notices": [],
+        "asset_sha256": {},
+        "library_sha256": {},
+        "libraries": []
+      },
+      "compiler_warnings": 0
+    }
+  },
+  "sdk_compiler_warnings_per_build": {
+    "C4047": 3,
+    "C4024": 3,
+    "C4244": 12,
+    "C4003": 3,
+    "C4319": 2
+  },
+  "base": "9f13c19b924f9cacf512f5b150c84573d5a03ed3",
+  "checks": {
+    "check_release_zip_run": true,
+    "pcm_check": true,
+    "windows_attestation_verify": true,
+    "gui_verify_run": true,
+    "repeat_files_matched": 13,
+    "missing_dependencies": 0,
+    "libraries_outside_sdk": [],
+    "catch2": {
+      "release": {
+        "passed": 74,
+        "assertions": 9416
+      },
+      "release_gui": {
+        "passed": 21,
+        "assertions": 344
+      },
+      "offline": {
+        "passed": 74,
+        "assertions": 9674
+      },
+      "offline_gui": {
+        "passed": 21,
+        "assertions": 347
+      }
+    },
+    "python": {
+      "test_ai_release_dossier.py": {
+        "passed": 12,
+        "skipped": 1
+      },
+      "test_ai_worker.py": {
+        "passed": 4,
+        "skipped": 4
+      },
+      "test_briefs.py": {
+        "passed": 47,
+        "skipped": 0
+      },
+      "test_checks.py": {
+        "passed": 92,
+        "skipped": 2
+      },
+      "test_item137_linux_release_record.py": {
+        "passed": 6,
+        "skipped": 0
+      },
+      "test_item137_m1max_macos_release_record.py": {
+        "passed": 5,
+        "skipped": 0
+      },
+      "test_item137_macos_release_record.py": {
+        "passed": 5,
+        "skipped": 0
+      },
+      "test_item137_windows_release_record.py": {
+        "passed": 6,
+        "skipped": 0
+      },
+      "test_package_ai_runtime.py": {
+        "passed": 14,
+        "skipped": 4
+      },
+      "test_package_gui_release.py": {
+        "passed": 7,
+        "skipped": 0
+      },
+      "test_package_linux_ai_runtime.py": {
+        "passed": 5,
+        "skipped": 8
+      },
+      "test_package_macos_ai_runtime.py": {
+        "passed": 11,
+        "skipped": 1
+      },
+      "test_pcm_release.py": {
+        "passed": 13,
+        "skipped": 0
+      },
+      "test_plugin_ai_copilot.py": {
+        "passed": 36,
+        "skipped": 0
+      },
+      "test_plugin_tabs.py": {
+        "passed": 43,
+        "skipped": 0
+      },
+      "test_release_jobset.py": {
+        "passed": 20,
+        "skipped": 0
+      },
+      "test_release_manifest.py": {
+        "passed": 38,
+        "skipped": 0
+      },
+      "test_reproducible_release.py": {
+        "passed": 15,
+        "skipped": 0
+      },
+      "test_tools.py": {
+        "passed": 327,
+        "skipped": 8
+      }
+    },
+    "python_offline_runtime": {
+      "passed": 13,
+      "skipped": 5
+    },
+    "changed_line_coverage": {
+      "tests/python/test_package_ai_runtime.py": {
+        "covered": 7,
+        "executable": 7
+      },
+      "tools/build_ai_runtime.py": {
+        "covered": 6,
+        "executable": 6
+      }
+    },
+    "check_options": true,
+    "check_version_sources": true,
+    "check_local_paths": true,
+    "check_findings": true
+  }
+}
