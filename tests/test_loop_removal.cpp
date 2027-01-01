@@ -101,6 +101,12 @@ TEST_CASE("Insert a run and move only legal victims", "[loop866]") {
         REQUIRE(e.commit());
         CHECK(e.undo());
     }
+    SECTION("refuse a negative clearance margin") {
+        RouterOptions invalid;
+        invalid.clearance_margin_um = -1;
+        PnsShoveEngine e(l, rules, invalid);
+        CHECK_FALSE(e.preview_insert(new_run, PnsMode::Walkaround).legal());
+    }
     SECTION("work limit") {
         rules.max_queries = 0;
         PnsShoveEngine e(l, rules);

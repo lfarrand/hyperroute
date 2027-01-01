@@ -1096,6 +1096,27 @@ The document refuses a save if another program changes a source file.
 **Discard edits and reload** replaces all unsaved edits with the files on disk.
 The router uses the paths in the option panel. Save the board before you run the router.
 
+### Route on the local board
+
+1. Show the copper layer. Select **Route** above the 2D view.
+2. Select **Walkaround** to bend the new track around an obstacle.
+   Select **Push and Shove** to move adjacent tracks. **Hug and Push** tries a bend first.
+3. Click a pad, a via or a track end. Click each corner. For **Arc**, click one midpoint.
+4. Click a second contact on the same net. Press Esc to cancel before this click.
+5. Check the result. **Undo** restores the old tracks in one step. **Redo** restores the edit.
+
+**Gloss** can remove corners from the new path. Clear **Gloss** to keep your corners.
+The router removes an old path between the same two ends only if the connection stays safe.
+To keep an intentional loop, set the board property `KeepLoop` to its net name.
+Use `KeepLoop.<net name>` for each additional net.
+
+To use a stackup profile, set a property such as `RoutingProfile.F.Cu` to the JSON
+for that class and layer. Use a separate property for each profile. Start on a
+plated pad or via to change the active layer before you finish. Check the width
+and gap above the canvas. For **Pair**, start on the positive net. Both legs must
+have a straight path at the calculated pitch. The tool does not add a via.
+It rejects a route if a pad on a changed net remains disconnected.
+
 ### Automated screenshots and options
 
 Use `hyperroute-gui -h` or `--help` for the full list and `--version` for the build.

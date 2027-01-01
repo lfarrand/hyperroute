@@ -105,6 +105,21 @@ TEST_CASE_METHOD(Files, "Reject stale copper and keep the document intact", "[ca
         GuiInteractiveRouter router(doc.snapshot(), start);
         CHECK(router.preview("F.Cu", finish, {}).remove_top_level_indices.empty());
     }
+    SECTION("KeepLoop on a single segment") {
+        text.insert(text.find("(segment") + 8, " (property \"KeepLoop\" \"yes\")");
+        open(text);
+        GuiInteractiveRouter router(doc.snapshot(), start);
+        CHECK(router.preview("F.Cu", finish, {}).remove_top_level_indices.empty());
+    }
+    SECTION("arc through the board edge") {
+        open(text);
+        GuiInteractiveRouter router(doc.snapshot(), start);
+        CanvasRoute q;
+        q.arc = true;
+        q.corners = {{10500, -1000}};
+        router.preview("F.Cu", finish, q);
+        REQUIRE_THROWS(router.commit(doc));
+    }
     SECTION("stale") {
         open(text);
         GuiInteractiveRouter router(doc.snapshot(), start);
@@ -125,6 +140,53 @@ TEST_CASE_METHOD(Files, "Reject stale copper and keep the document intact", "[ca
     CHECK_FALSE(doc.can_undo());
     CHECK_FALSE(doc.preview());
     CHECK(doc.snapshot().design->board == text);
+}
+
+TEST_CASE_METHOD(Files, "Push the adjacent track and remove the old path together", "[canvas866]") {
+    auto text = fixture();
+    text.insert(text.find("(net 1"), "(net 2 \"OTHER\")\n  ");
+    text.insert(text.rfind(')'), R"(
+      (footprint "Pin" (layer "F.Cu") (at 1 3.85)
+        (property "Reference" "U1" (at 0 0) (layer "F.SilkS") (hide yes))
+        (pad "1" smd circle (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 2 "OTHER")))
+      (footprint "Pin" (layer "F.Cu") (at 21 3.85)
+        (property "Reference" "U2" (at 0 0) (layer "F.SilkS") (hide yes))
+        (pad "1" smd circle (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 2 "OTHER")))
+      (segment (start 1 3.85) (end 21 3.85) (width 0.2) (layer "F.Cu") (net 2)))");
+    CanvasRoute q;
+    q.gloss = false;
+    q.corners = {{8000, 4100}, {13000, 4100}};
+    q.mode = GENERATE(PnsMode::HugAndPush, PnsMode::PushAndShove);
+    SECTION("move the track") {
+        open(text);
+        GuiInteractiveRouter router(doc.snapshot(), start);
+        const auto& edit = router.preview("F.Cu", finish, q);
+        REQUIRE(edit.remove_top_level_indices.size() == 4);
+        REQUIRE(edit.add_segments.size() > 4);
+        router.commit(doc);
+        check(text);
+    }
+    SECTION("a lock stops the whole transaction") {
+        text.insert(text.rfind("(segment") + 8, " (locked yes)");
+        open(text);
+        GuiInteractiveRouter router(doc.snapshot(), start);
+        CHECK_THROWS(router.preview("F.Cu", finish, q));
+        CHECK_THROWS(router.commit(doc));
+        CHECK_FALSE(doc.can_undo());
+        CHECK(doc.snapshot().design->board == text);
+    }
+}
+
+TEST_CASE_METHOD(Files, "An old arc has the same removal and lock rules as a track", "[canvas866]") {
+    auto text = fixture();
+    text.resize(text.find("(segment"));
+    text += R"((arc (start 3 5) (mid 10.5 7) (end 18 5) (width 0.2) (layer "F.Cu") (net 1))))";
+    open(text);
+    GuiInteractiveRouter router(doc.snapshot(), start);
+    REQUIRE(router.preview("F.Cu", finish, {}).remove_top_level_indices.size() == 1);
+    router.commit(doc);
+    CHECK(read_kicad_pcb(doc.snapshot().design->board).arcs.empty());
+    check(text);
 }
 
 RoutingProfile profile(bool back) {
@@ -154,6 +216,33 @@ RoutingProfile profile(bool back) {
     trace.spacing_um = back ? 360 : 300;
     p.zdiff_ohm = solver.solve(trace).impedance_ohm;
     return p;
+}
+
+TEST_CASE_METHOD(Files, "The same route changes width at a plated pad", "[canvas866]") {
+    auto text = fixture();
+    text.resize(text.find("(segment"));
+    text.insert(text.find("(2 \"B.Cu\""), "(4 \"In1.Cu\" signal) (6 \"In2.Cu\" signal) ");
+    const std::string pad = R"(smd circle (at 0 0) (size 0.5 0.5) (layers "F.Cu"))";
+    while (text.find(pad) != text.npos)
+        text.replace(text.find(pad), pad.size(), R"(thru_hole circle (at 0 0) (size 1 1) (drill 0.5) (layers "*.Cu"))");
+    for (const auto& p : {profile(false), profile(true)})
+        text += "(property \"RoutingProfile." + p.layer + "\" " + quote_kicad_string(p.to_json()) + ")";
+    text += ")";
+    SECTION("switch before commit") {
+        open(text);
+        GuiInteractiveRouter router(doc.snapshot(), start);
+        CHECK(router.preview("F.Cu", finish, {}).add_segments.at(0).width_um == 200);
+        const auto& edit = router.preview("B.Cu", finish, {});
+        REQUIRE(edit.add_segments.at(0).width_um == 240);
+        REQUIRE(edit.add_segments.at(0).layer == "B.Cu");
+        router.commit(doc);
+        check(text);
+    }
+    SECTION("do not choose between two profiles for the same layer") {
+        text.insert(text.rfind(')'), "(property \"RoutingProfile.copy\" " + quote_kicad_string(profile(false).to_json()) + ")");
+        open(text);
+        CHECK_THROWS(GuiInteractiveRouter(doc.snapshot(), start));
+    }
 }
 
 TEST_CASE_METHOD(Files, "Switch the active profile before the last click", "[canvas866]") {

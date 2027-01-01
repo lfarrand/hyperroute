@@ -67,7 +67,13 @@ Parts pieces(const PnsLayout& layout, PnsId id) {
     return {{net, {a.layer, a.layer}, Shape::capsule(a.start, a.end, a.width / 2), 0, arc}};
 }
 
-bool valid_layout(const PnsLayout& l, const PnsRules& rules) {
+bool valid_layout(const PnsLayout& l, const PnsRules& rules, const RouterOptions& options) {
+    for (const double length : {options.edge_clearance_um, options.min_clearance_um,
+                                options.hole_clearance_um, options.hole_to_hole_um,
+                                options.hole_to_hole_other_net_um, options.clearance_margin_um,
+                                options.routed_margin_um})
+        if (!valid_length_um(length)) return false;
+
     const auto& b = l.board;
     auto net = [&](int n) { return n >= 0 && n < int(b.nets.size()); };
     auto layer = [&](int i) { return i >= 0 && i < int(b.layers.size()); };
@@ -742,13 +748,8 @@ PnsPreview PnsShoveEngine::preview(PnsId selected, Vec2 delta, PnsMode mode) try
     cancel();
     PnsPreview invalid;
     invalid.blocker = PnsBlocker{selected, -1, Reason::Invalid, 0, {}};
-    if (!valid(delta) || same(snap(delta), {}) || !copper(selected) || !valid_layout(current_, rules_))
+    if (!valid(delta) || same(snap(delta), {}) || !copper(selected) || !valid_layout(current_, rules_, options_))
         return invalid;
-    for (const double length : {options_.edge_clearance_um, options_.min_clearance_um,
-                                options_.hole_clearance_um, options_.hole_to_hole_um,
-                                options_.hole_to_hole_other_net_um, options_.clearance_margin_um,
-                                options_.routed_margin_um})
-        if (!valid_length_um(length)) return invalid;
     Gesture g(current_, rules_, options_, selected, flipped_);
     if (!g.original.contains(selected) || !g.policy.errors.empty()) return invalid;
     delta = snap(delta);
@@ -794,7 +795,7 @@ PnsPreview PnsShoveEngine::preview_insert(const FixedWire& wire, PnsMode mode) {
     invalid.blocker = PnsBlocker{id, wire.net, Reason::Invalid, 0, {}};
     auto base = current_;
     base.board.fixed_wires.push_back(wire);
-    if (wire.locked || !valid_layout(base, rules_)) return invalid;
+    if (wire.locked || !valid_layout(base, rules_, options_)) return invalid;
     const auto axis = wire.pts.back() - wire.pts.front();
     if (same(axis, {})) return invalid;
     const Vec2 normal = Vec2{-axis.y, axis.x} * (flipped_ ? -1 : 1);

@@ -2,6 +2,12 @@
 // Copyright (C) 2027 Lee Farrand
 #pragma once
 
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
 #include "kr/gui_document.hpp"
 #include "kr/layer_impedance_preview.hpp"
 #include "kr/native_board_model.hpp"
