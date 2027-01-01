@@ -2,15 +2,18 @@
 // Copyright (C) 2026 Lee Farrand
 #include "fixtures.hpp"
 #include "route_checks.hpp"
+#include "kr/copper_legalize.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/dual_limit_drc.hpp"
 #include "kr/live_process_rules.hpp"
 #include "kr/parallel_runs.hpp"
+#include "kr/ses_writer.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -258,6 +261,59 @@ TEST_CASE("A* cannot cross a missing or discontinuous foil", "[regional]") {
     CHECK_FALSE(krtest::copper_connected(b, route, 0));
     CHECK(route.connections_routed == 0);
     CHECK(route.nets[0].wires.empty());
+}
+
+TEST_CASE("Rescue and legalization respect a missing inner foil", "[regional][copper_legalize][rescue_foil]") {
+    auto b = island_board(1);
+    b.nets[0].via = -1;
+    b.vias.clear();
+    const RegionalStackMap map(fixture(4));
+    const auto opt = regional_options(map);
+    auto route = route_board(b, opt);
+    REQUIRE(route.connections_routed == 0);
+    REQUIRE(audit_regional_stack(b, route, map).legal());
+    auto session = [&](const RouteResult& result) {
+        std::ostringstream out;
+        write_ses(out, b, result, "regional", "regional.dsn");
+        return out.str();
+    };
+
+    // The same pads can connect if the inner foil continues across the gap.
+    auto continuous = opt;
+    continuous.regional_stacks = nullptr;
+    auto crossing = route;
+    relax_rescue(b, crossing, continuous);
+    REQUIRE(crossing.connections_routed == 1);
+    REQUIRE(krtest::copper_connected(b, crossing, 0));
+    REQUIRE(verify_routes(b, crossing, opt).empty());
+    REQUIRE_FALSE(audit_regional_stack(b, crossing, map).legal());
+
+    SECTION("All rescue attempts leave the original session intact") {
+        const auto before = session(route);
+        relax_rescue(b, route, opt);
+        CHECK(route.connections_routed == 0);
+        CHECK(route.nets[0].wires.empty());
+        CHECK(route.nets[0].vias.empty());
+        CHECK(session(route) == before);
+        CHECK(audit_regional_stack(b, route, map).legal());
+    }
+    SECTION("A continuous outer foil still permits both operations") {
+        auto outer = b;
+        for (auto& pad : outer.pads) pad.copper.at(0).layer = 0;
+        relax_rescue(outer, route, opt);
+        REQUIRE(route.connections_routed == 1);
+        RelaxRescueTelemetry stats;
+        REQUIRE(legalize_copper(outer, route, opt, stats));
+        CHECK(audit_regional_stack(outer, route, map).legal());
+        CHECK(krtest::copper_connected(outer, route, 0));
+    }
+    SECTION("Board legalization rejects a crossing even when clearance passes") {
+        RelaxRescueTelemetry stats;
+        REQUIRE(legalize_copper(b, crossing, continuous, stats));
+        const auto before = session(crossing);
+        CHECK_FALSE(legalize_copper(b, crossing, opt, stats));
+        CHECK(session(crossing) == before);
+    }
 }
 
 TEST_CASE("The regional audit checks final edits and the retained copper independently", "[regional]") {

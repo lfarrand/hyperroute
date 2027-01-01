@@ -6,6 +6,7 @@
 #include "clear_path_recovery.hpp"
 #include "kr/bypass_reserve.hpp"
 #include "kr/copper_connected.hpp"
+#include "kr/regional_stack_si.hpp"
 #include "kr/conflict_sat.hpp"
 #include "kr/unrouted_explain.hpp"
 
@@ -5431,6 +5432,7 @@ namespace {
 // Compare pad groups. A count alone can hide a lost branch on a partial net.
 bool rescue_improves(const Board& b, const RouterOptions& opt, const RouteResult& live, RouteResult& trial) {
     if (!verify_routes(b, trial, opt).empty()) return false;
+    if (opt.regional_stacks && !audit_regional_stack(b, trial, *opt.regional_stacks).legal()) return false;
     auto before = detail::joined_pad_groups(b, live);
     auto after = detail::joined_pad_groups(b, trial);
     std::map<int, int> groups;

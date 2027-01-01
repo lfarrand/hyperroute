@@ -4,6 +4,7 @@
 #include "kr/geometry.hpp"
 #include "kr/bypass_reserve.hpp"
 #include "kr/copper_connected.hpp"
+#include "kr/regional_stack_si.hpp"
 #include "existing.hpp"
 #include "obstacles.hpp"
 
@@ -643,6 +644,7 @@ bool legalize_copper(const Board& board, RouteResult& result, const RouterOption
         RouteResult trial = result;
         model.save(trial);
         if (!verify_routes(board, trial, rules).empty()) return false;
+        if (rules.regional_stacks && !audit_regional_stack(board, trial, *rules.regional_stacks).legal()) return false;
         auto before = kr::detail::joined_pad_groups(board, result);
         auto after = kr::detail::joined_pad_groups(board, trial);
         std::map<int, int> joined;
