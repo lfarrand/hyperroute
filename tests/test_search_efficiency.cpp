@@ -166,7 +166,7 @@ TEST_CASE("Two fronts stop only at a closed wall", "[search_efficiency]") {
             const auto result = Probe::run(layout, o);
             CHECK(result.profile.reachability_checks == 1);
             CHECK(result.found == (layout != Probe::Wall));
-            CHECK(result.profile.reachability_aborts == (layout == Probe::Wall));
+            CHECK(result.profile.reachability_aborts == (layout == Probe::Wall ? 1LL : 0LL));
             if (!result.found) CHECK(result.profile.failed_strict_expansions == 7);
         }
     }
@@ -183,8 +183,8 @@ TEST_CASE("The memory limit compresses headings before it clips the window", "[s
             REQUIRE(result.found);
             CHECK(result.profile.search_peak_bytes > 0);
             CHECK(result.profile.search_peak_bytes <= 1048576);
-            CHECK(result.profile.search_mem_caps == (side > 50));
-            CHECK(result.profile.search_mem_windows == (side > 95));
+            CHECK(result.profile.search_mem_caps == (side > 50 ? 1LL : 0LL));
+            CHECK(result.profile.search_mem_windows == (side > 95 ? 1LL : 0LL));
             CHECK(result.profile.search_mem_refusals == 0);
         }
     }
