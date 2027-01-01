@@ -6,25 +6,46 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 completes 99 items across Phase CF (**740**, **741**, **743**), Phase CN
+Merge Train 32 completes 103 items across Phase CF (**740**, **741**, **743**), Phase CN
 (**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **820**, **821**), Phase CP (**822**, **823**, **824**, **825**, **826**, **827**, **828**), Phase CR (**838**, **839**, **840**),
 Phase CS (**846**, **849**, **850**, **851**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**, **866**,
-**868**, **869**), Phase CU (**872**, **873**), Phase CV (**875**, **880**, **884**, **885**, **886**, **889**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **900**, **901**, **902**, **903**),
+**868**, **869**), Phase CU (**872**, **873**), Phase CV (**875**, **880**, **883**, **884**, **885**, **886**, **889**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **899**, **900**, **901**, **902**, **903**),
 Phase CX (**906**, **907**, **908**, **909**, **910**, **912**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
-**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DJ (**981**), Phase DK (**985**, **986**,
-**987**, **989**, **990**), Phase DL (**991**, **992**, **993**), Phase DM (**1004**, **1005**),
+**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DE (**959**), Phase DJ (**981**), Phase DK (**985**, **986**,
+**987**, **989**, **990**), Phase DL (**991**, **992**, **993**, **996**), Phase DM (**1004**, **1005**),
 Phase DT (**1029**, **1030**, **1031**, **1034**, **1035**, **1037**, **1039**), and Phase DU (**1045**,
-**1046**, **1047**), and integrates five open or in-progress foundations (**819** project-open
+**1046**, **1047**), and integrates seven open or in-progress foundations (**819** project-open
 Slot-0 NVMe prefix warm-up, greedy draft-verify decoding, and GPU revocation
 verified on `ub-5` RX 7900 XTX Vulkan pending exclusive Pro 8B + Lite 1.7B,
 Metal, and XDNA2 checks; **831** opt-in Arm64 worker/NEON/Accelerate trial with
 29/29 byte-identical sessions and `110.75x` dense Schur on M5 Max pending
 exclusive `video` timing and M4 Pro cross-check; **853** opt-in strict-search
 efficiency controls pending exclusive StudyPC Step M2 wall-clock timing;
-**867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; and **998** opt-in
+**867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; **874** signed
+offline local-LAN Studio Render Hub mobile client pending live Wi-Fi browser
+checks on physical iOS and Android devices; **984** live selected-net stackup,
+width, and clearance preview with Ghost Diff Apply re-verification pending
+exclusive StudyPC Slot 5 `<= 16.7 ms` p95 timing; and **998** opt-in
 `--learned-potential` certified integer search potential verified byte-identical
 across all 29 boards pending exclusive StudyPC Step M2 timing), bringing the plan to
-**1,047 items** with **863 done**.
+**1,047 items** with **867 done**.
+
+- **Temporal SMT power/reset verification, zero-blob change cards, interactive bus trunks, wide-bus swizzling, and signed mobile Studio/net-preview foundations (`959`, `996`, `883`, `899`, `874`, `984`).**
+  `power_tree_smt` proves bounded power-up, power-down, brownout, and
+  single-fault rail-loss sequences across tolerance corners, confirms clamp
+  counterexamples in native SPICE, and synthesizes reversible supervisor ECOs
+  (959). `hyperroute ci-card` (`src/ci_card.cpp`, `--card-base`, `--card-head`,
+  `--card-repo`, `--card-out`) compares two local directories or local Git
+  commits offline with live KiCad `10.0.9` parity/DRC, pin/firmware/I2C/tariff
+  contracts, and opt-in cropped SVG output without touching inputs (996).
+  Local Board adds interactive **Trunk** stroke bus routing (`883`) with
+  contour hugging, ghost previews, single-step Undo/Redo, and `0` live KiCad
+  `10.0.9` DRC violations on 8-net and 16-net buses. `wide_bus_swizzle`
+  optimizes complete byte lanes and intra-byte `DQ` groups under strict strobe
+  and ECC contracts with reversible Item `260` swap records (899). In-progress
+  foundations add the signed mobile Studio viewer with seven camera/focus CLI
+  options (`449` CLI / `441` GUI, `874`) and live **Preview stackup** net
+  auditing (`984`).
 
 - **Design-intent contracts, live interactive routing, AgX/ACES Studio dock, Properties dock, build replay timeline, `.hremcomp` container, and pre-route pinout survival (`840`, `866`, `873`, `889`, `912`, `939`, `981`).**
   `ai_intent_watch` checks `.hrintent.json` contracts on each Watch revision,
