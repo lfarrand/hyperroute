@@ -2903,6 +2903,7 @@ item's work can be done on a cloud machine.
 | 1058 | Add chord menus, area zoom, clearance display and refill cancellation | CI | desktop, tests | 1050 | open |
 | 1059 | Offer automatic software update checks only after opt-in | CI | desktop, tests | 137, 286, 1054 | open |
 | 1060 | Investigate a reduction of at least 24× in full EM solves | CI | field sweeps, macromodels | 999 | open |
+| 1061 | Check physical DRC evidence in every result reader and before Apply | CI, PC | benchmark tools, IPC plugin | 845, 849 | open |
 
 ### Order of work
 
@@ -2998,6 +2999,7 @@ stays in the item table.
 | 72 | PR follow-up audit hardening and portability | 1043, 1044, 1045, 1046, 1047 | Phase DU (items 1043 to 1047, [PR audit](research/pr-followup-audit-2026-12-31/NOTES.md)). Fix verified cross-platform file, symbol library, placement preview, HIP build, and two-face backdrill importer follow-ups from PRs `#484` to `#504`. |
 | 73 | Unified desktop UX, GPU 2D renderer, Windows installer, and opt-in frontier LLM adapter | 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, 1059 | Phase DV (items 1048 to 1059, Lee 2027-01-01 desktop UX audit; decisions 55 and 56). Adopt the unified dockable workspace with Altium-style default hotkeys, menus, and saturated layer palette (KiCad and HyperRoute Classic presets selectable), retained GPU 2D rendering, reproducible Windows installer, and explicit off-by-default BYO-key frontier LLM adapter gated by consent and item 893 redaction. |
 | 74 | Certified EM solve reduction | 1060 | Compare with item 999 on the same blind geometries. |
+| 75 | Physical DRC evidence in reports and the editor | 1061 | Check each reader against the same KiCad reports. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4056,6 +4058,10 @@ Beside the waves: item 7 in a separate visible editor session.
 74. **Wave 74.** Certified EM solve reduction.
     <!-- 1060 -->
     - **1060** Investigate a reduction of at least 24× in full EM solves (follows 999).
+
+75. **Wave 75.** Physical DRC evidence in reports and the editor.
+    <!-- 1061 -->
+    - **1061** Check physical DRC evidence in every result reader and before Apply (follows 845, 849).
 
 <!-- plan_graph: end order -->
 
@@ -5272,6 +5278,11 @@ flowchart LR
   subgraph opt_in_byo_key_frontier_llm_adapter ["Lane: Opt-in BYO-key frontier LLM adapter"]
     %% 1055
     i1055["1055 Explicit off-by-default BYO-key frontier LLM adapter in the AI sidebar gated by user consent and item 893 outbound redaction, preserving item 286 offline default and verified Ghost Diff/DRC loop"]
+  end
+  %% Lane: DRC result readers and Apply
+  subgraph drc_result_readers_and_apply ["Lane: DRC result readers and Apply"]
+    %% 1061
+    i1061["1061 Check physical DRC evidence in every result reader and before Apply"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -8007,6 +8018,8 @@ flowchart LR
   i1054 --> i1059
   %% 1060 follows 999
   i999 --> i1060
+  %% 1061 follows 845
+  %% 1061 follows 849
 ```
 
 <!-- plan_graph: end graph -->
@@ -8514,6 +8527,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | Retained GPU 2D board renderer | `src/gui_pcb.cpp`, `src/gui_quick_canvas.cpp`, `src/gui_app.cpp`, `CMakeLists.txt` | **1053** | Batch and instance 2D board geometry on D3D11, Metal, OpenGL 3.3, or Vulkan for sub-16 ms dense drags and sub-1 ms layer switches. |
 | Reproducible Windows installer | `tools/build_release_attestation.py`, `.github/workflows/release.yml`, `CMakeLists.txt` | **1054**, **1059** | Package GUI, CLI, AI worker, and libraries into a reproducible signed Windows installer with clean uninstall and SBOM hooks. |
 | Opt-in BYO-key frontier LLM adapter | `src/gui_local_ai_panel.cpp`, `src/gui_ai_worker.cpp`, `src/export_redaction.cpp` | **1055** | Add an off-by-default BYO-key frontier LLM sidebar adapter gated by explicit consent and item 893 redaction over the verified edit loop. |
+| DRC result readers and Apply | `tools/kicad_roundtrip.py`, `tools/drc_physical_compare.py`, `tools/bench_repeat.py`, `tools/hard_regions.py`, `tools/gap_report.py`, `kicad_plugin/hyperroute_ipc/route_preview.py` | **1061** | Keep an unknown result distinct from a clean result in each consumer. |
 
 ### Scope and dependency record
 
@@ -32551,6 +32565,8 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 **Status:** open
 
+**Integration check (1 January 2027).** The M5 Max and M4 Pro evidence supplied for `578dc430b` and `5148e2c48` uses base `0a35b06fa`. Keep the default unchanged. Add an opt-in caller in the full CLI. Record which backend ran and count each fallback. Exercise real scoring and edits. Compare the full CLI with the CPU control in an interleaved run on the same Mac. A kernel test alone cannot close this item.
+
 **Priority / Source.** `P0` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #1).
 
 **Depends on.** 202, 212, 213, 216, 546.
@@ -36400,6 +36416,8 @@ Open the Privacy Lock inspector (958) to inspect actual sandbox permissions, fil
 
 **Status:** open
 
+**Publication check ([PR #498](https://github.com/lfarrand/hyperroute/pull/498), 1 January 2027).** Keep the hygiene preview read-only until the host supplies the exact project, solver inputs and copper revision. Test missing DRC, ERC or SI evidence. Each case must preserve the preview and block publication. Test explicit approval, commit and undo with all checks present.
+
 **Source.** Local AI audit, R3, R4 (Wave 67).
 
 **Depends on.** 815, 820, 907, 918, 922, 923, 924, 951, 958, 1022, 1023.
@@ -37032,6 +37050,20 @@ Keep board data local. Use the existing CPU checks for every proposed edit and r
 **Done when.** Demonstrate at least 24× fewer full solves than direct evaluation, with zero unflagged misses and no loss of certified coverage. For 96 geometries this permits at most four full solves, including all fitting, bound estimation, refinement and fallback calls.
 
 **Kill criterion.** Reject any candidate that misses a resonance, violates passivity, stability or causality, or understates observed error. If the target is missed, report the best valid solve count and retain item 999. Make no timing claim from solve counts.
+
+### 1061. Check physical DRC evidence in every result reader and before Apply
+
+**Status:** open
+
+**Source.** [PR #502](https://github.com/lfarrand/hyperroute/pull/502) requests a check of benchmark JSON readers. [PR #518](https://github.com/lfarrand/hyperroute/pull/518) exposed inconsistent results at `13ccc4dfb`. The defects in that PR still block its merge.
+
+**Depends on.** 845, 849.
+
+**Scope.** List each reader of the saved comparison, including the IPC preview, summaries, repeat checks and historical reports. Use one rule for completeness and one set of measured KiCad 10.0.9 limits. Keep old signature-only records separate from current qualification. Keep display filters separate from permission to apply a route.
+
+**Tests.** Replay missing severity data, null counts, missing reports, unchanged findings, new warnings and new errors. Check each list one below and at its measured limit, on input and output. Check a full connection score with incomplete evidence. Hide warnings and try Apply. Check that the board stays unchanged. Include a clean control that can apply. Keep the original step 18 video expansion failure.
+
+**Done when.** All readers agree on the same fixtures. No unknown result counts as zero, passes a gate or permits Apply. Repeat all 29 boards on the PC. Record and resolve each new physical finding, including those on coldfire, video and the incremental Q1 case on pic_programmer. Require zero new violations. Do not use these counts for a speed claim.
 
 ## 5. Findings for later stages, and left out on purpose
 

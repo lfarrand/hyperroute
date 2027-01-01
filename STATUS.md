@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**1 January 2027 · PR audit through [#518](https://github.com/lfarrand/hyperroute/pull/518).** The inventory contains 514 descriptions across all states. Item 1061 tracks consistent physical DRC evidence in result readers and the IPC editor. The current DRC failures still block #518. Item 830 stays open until the full CLI uses the selected backend and records fallbacks.
+
 **1 January 2027 · Items 1056 to 1060.** Track the four pending desktop changes and investigate reducing full EM solves from six to at most four for the same 96 geometries (item 1060). The 24× target is unverified.
 
 **1 January 2027 · [StudyPC Slot 5B](bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5b/README.md).** Item 867 closes Phase CT (7 of 7), bringing the plan to 892 of 1,055 done. The slowest of 3,600 measured 3D drag updates took 1.0134 ms. Item 745 detected the seeded delay but still needs individual probe checks. The combined item 853 options lost one KiCad connection each on interf_u and coldfire. Item 998 matched sessions and expansions on 19 boards. Git activity limits the timing evidence and a Codex CPU burst stopped recalibration.
@@ -69,15 +71,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1060.
+- Items in the plan: 1061.
 
 - Done: 892.
 
-- Not done: 168.
+- Not done: 169.
 
 - In progress: 45.
 
-- Open: 122.
+- Open: 123.
 
 - Blocked: 1.
 
@@ -3081,6 +3083,10 @@ Beside the waves: item 7 in a separate visible editor session.
 74. **Wave 74.** Certified EM solve reduction.
     <!-- 1060 -->
     - **1060** Investigate a reduction of at least 24× in full EM solves (follows 999).
+
+75. **Wave 75.** Physical DRC evidence in reports and the editor.
+    <!-- 1061 -->
+    - **1061** Check physical DRC evidence in every result reader and before Apply (follows 845, 849).
 
 <!-- plan_graph: end order -->
 
