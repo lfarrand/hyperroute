@@ -514,6 +514,7 @@ add_library(kr_core STATIC
   src/ai_ghost_diff_preview.cpp
   src/ai_gpu_arbiter.cpp
   src/ai_hw_fw_copilot.cpp
+  src/ai_hw_fw_project.cpp
   src/ai_npu_ort_qual.cpp
   src/ai_pareto_explorer.cpp
   src/ai_progressive_verify.cpp

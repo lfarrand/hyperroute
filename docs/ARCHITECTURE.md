@@ -11535,6 +11535,44 @@ The map cannot identify a unique fault.
   `ai_progressive_verify.cpp`, and `gui_ai_trust_persistence.cpp` provide fast-path
   board queries, progressive verification, and offline session trust persistence
   (items 952, 953, 958).
+- **Hardware and firmware verification (Item 822).** Use `analyse_project` in
+  `src/ai_hw_fw_project.cpp` with the types in `include/kr/ai_hw_fw_copilot.hpp`.
+  Supply a local project directory, the KiCad root sheet, all child sheets, the
+  Specctra DSN export and the active firmware files. The reader accepts regular
+  local text files of up to 32 MiB each. It uses the in-memory sheet reader and
+  the DSN reader. It does not follow includes or start a compiler or network client.
+  Use a stable local snapshot. Each selected contact must have one fitted symbol
+  pin and one PCB pad with the same net. Supply the exact MCU part, port names,
+  signal roles, drivers, approved probe faces and rail limits. The reader gets
+  pull values from fitted two-pin R parts and pad positions from the DSN in um.
+  Confirm probe access and mask openings separately.
+  - `src/ai_hw_fw_copilot.cpp` checks one target MCU per call. The local
+    `Database` must identify the exact part, port, signal, AF, exclusive DMA
+    channels, pin ratings and Zephyr peripheral labels. Use ports PA0 to PZ15
+    and AF0 to AF15. A missing part or function gives `unassessed`. The checker
+    does not infer a function from a net name or a related chip.
+  - Supply one active assignment per signal. Use one record per line in
+    `.dts`, `.dtsi` or `.overlay` (GPIO properties or a pinctrl-0 list),
+    `.ioc` (port.Signal), `board.h` (SIGNAL_PIN), `pinmux.c` (PINMUX)
+    or `sdkconfig` (CONFIG_SIGNAL_PIN). Extract active records from files
+    with other directives. Keep blank lines for source locations. Unknown
+    statements block verification. To update a pinctrl group in place, supply
+    the exact indexed `signal_port` label in `Function::zephyr_label`.
+    Review `Report::updates` as unified diffs
+    against these exact files. `Report::patches` contains separate STM32
+    overlay and header previews. No preview writes to the project.
+  - Use the approved rail order. Set `requires_rail` for a supply dependency.
+    Specify supply-relative clamps and isolation at power-off. Supply rated
+    Item 792 networks in `off_states` with pin names in REF.PIN form for the
+    DC calculation. Without those networks, only the static drive, clamp and
+    sequence checks apply. These checks do not simulate transients.
+  - The **First Power-On Anti-Smoke Bring-Up Checklist** uses `Report::steps`
+    and the limits in `Report::checklist`. Each step has a rail index, a probe
+    position in mm, a layer and an Item 812 citation such as `[TP1.pin1]`.
+    Use the pad index only with the same DSN snapshot. Check all resistances
+    with power off. Set each input current limit and voltage trip before the
+    ramp. Check each rail before the next stage. Stop on any failure. The
+    checker does not control instruments or certify safe operation.
 - The read-only cut audit in `src/cut_capacity.cpp` (item 847) checks pad and via
   channels before SQP and on request from the CLI. It orders crossings by exact
   fractions and tests the via cell when a channel is too narrow. It uses disks

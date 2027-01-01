@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_bringup_test_gen.hpp"
+#include "kr/schematic_writer.hpp"
+#include "fixtures.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
-#include <limits>
-#ifdef KR_CP_EXPORT
 #include <fstream>
-#endif
+#include <future>
+#include <limits>
 
 namespace {
 using namespace kr::bringup;
@@ -417,5 +419,341 @@ TEST_CASE("CP rejects edge, concavity, courtyard, copper and fixture pitch viola
     SECTION("bad outline") { l.outline.front().x_mm = nan_value; }
     SECTION("bad probe") { e.board.pins.at(gnd).accessible->pogo_diameter_mm = nan_value; }
     CHECK(audit(e.board, l).proposals.empty());
+}
+
+TEST_CASE("822 checks all six formats and repairs the source files", "[item822]") {
+    Example e;
+    e.fw = {{"app/pins.dts", "// keep\n  uart1-tx-gpios = <&gpiob 1>; // TX\n"},
+            {"pins.dtsi", "uart1-rx-gpios = <&gpiob 2>;"},
+            {"part.ioc", "PB3.Signal=I2C1_SDA"},
+            {"board.h", "#pragma once\n#define I2C1_SCL_PIN PB4\n"},
+            {"pinmux.c", "PINMUX(SPI1_MISO, PB5, AF4, DMA1_CH1);"},
+            {"sdkconfig", "CONFIG_DEBUG_SWDIO_PIN=\"PB6\"\nCONFIG_JTAG_TCK_PIN=PB7"}};
+    auto& pads = e.db.at("MCU-A");
+    for (int i = 1; i <= 7; ++i) pads["PB" + std::to_string(i)] = pads.at("PA" + std::to_string(i));
+    e.board.pins.at(tx).bias = Pull::up;
+    e.board.pins.at(tx).active_low = true;
+    const auto result = e.report();
+    REQUIRE(result.status() == Status::error);
+    REQUIRE(result.updates.size() == e.fw.size());
+    CHECK(result.checklist.empty());
+    CHECK(result.steps.empty());
+    CHECK(result.updates.at(0).diff ==
+          "--- a/app/pins.dts\n+++ b/app/pins.dts\n@@ -1,2 +1,2 @@\n // keep\n"
+          "-  uart1-tx-gpios = <&gpiob 1>; // TX\n"
+          "+  uart1-tx-gpios = <&gpioa 1 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>; // TX\n");
+    CHECK(result.updates.at(3).diff ==
+          "--- a/board.h\n+++ b/board.h\n@@ -1,2 +1,2 @@\n #pragma once\n"
+          "-#define I2C1_SCL_PIN PB4\n+#define I2C1_SCL_PIN PA4\n");
+    CHECK(result.updates.at(4).snippet == "PINMUX(SPI1_MISO, PA5, AF7, DMA1_CH1);");
+    CHECK(result.updates.at(4).diff.find("\\ No newline at end of file") != std::string::npos);
+    for (std::size_t i = 0; i < e.fw.size(); ++i) {
+        const auto& patch = result.updates[i];
+        auto& source = e.fw[i];
+        REQUIRE(patch.file == source.file);
+        CHECK(std::ranges::count_if(result.findings, [&](const Finding& f) {
+            return f.code == "firmware.pin" && f.source.file == source.file;
+        }) == (i == 5 ? 2 : 1));
+#ifdef KR_CP_EXPORT
+        std::ofstream("source" + std::to_string(i), std::ios::binary) << source.text;
+        std::ofstream("change" + std::to_string(i), std::ios::binary) << patch.diff;
+        std::ofstream("target" + std::to_string(i), std::ios::binary) << patch.snippet;
+#endif
+        source.text = patch.snippet;
+    }
+    auto fixed = e.report();
+    CHECK(fixed.status() == Status::verified);
+    CHECK(fixed.findings.empty());
+    CHECK(fixed.verified.size() == 7);
+    CHECK(fixed.updates.empty());
+    CHECK(fixed.patches.empty());
+}
+
+TEST_CASE("822 rejects malformed records and reports a missing index key", "[item822]") {
+    Example e;
+    for (Firmware bad : std::vector<Firmware>{
+             {"board.h", "#define I2C1_SCL_PIN = PA4"},
+             {"board.h", "#define I2C1_SCL_PIN PA4;"},
+             {"myboard.h", "#define I2C1_SCL_PIN PA4"},
+             {"//host/board.h", "#define I2C1_SCL_PIN PA4"},
+             {"../board.h", "#define I2C1_SCL_PIN PA4"},
+             {"board.h", std::string("#define I2C1_SCL_PIN PA4") + '\0'},
+             {"pinmux.c", "PINMUX(I2C1_SCL, PA4,);"},
+             {"pinmux.c", "PINMUX(I2C1_SCL PA4);"},
+             {"pinmux.c", "PINMUX(I2C1_SCL, PA4 AF7);"},
+             {"pinmux.c", "PINMUX(I2C1_SCL, PA4, AF07);"},
+             {"pins.dts", "i2c1-scl-gpios = <&gpioa 4 ()>;"},
+             {"pins.dts", "i2c1-scl-gpios = <&gpioa 4 AF7>;"},
+             {"pins.dts", "i2c1-scl-gpios = <&gpioa 4 GPIO_AF7>;"},
+             {"pins.dts", "i2c1-scl-gpios = <&gpioa 4 (GPIO_ACTIVE_LOW>;"},
+             {"pins.dts", "i2c1-scl-gpios = <&gpioa 4 GPIO_ACTIVE_LOW |>;"},
+             {"pins.dtsi", "pinctrl-0 = <&i2c1_scl_pa4;>;"},
+             {"part.ioc", "PA4.Signal=I2C1_SCL=AF7"},
+             {"sdkconfig", "CONFIG_I2C1_SCL_PIN=\"PA4"}}) {
+        CAPTURE(bad.file, bad.text);
+        e.fw[3] = bad;
+        auto r = e.report();
+        REQUIRE(r.status() == Status::unassessed);
+        CHECK(r.findings.front().source.file == bad.file);
+        CHECK(r.verified.empty());
+        CHECK(r.steps.empty());
+        CHECK(r.updates.empty());
+    }
+    e.board.pins.at(tx).port.clear();
+    CHECK(e.report().findings.front().code == "pinmux.unassessed");
+    e.board.pins.at(tx).port = "PA1";
+    e.board.fitted["U1"] = "UNKNOWN";
+    auto r = e.report();
+    REQUIRE(r.status() == Status::unassessed);
+    REQUIRE(codes(r) == std::vector<std::string>{"mcu.unassessed"});
+    CHECK(r.findings.front().source.file == "pinmux:UNKNOWN");
+    CHECK(r.verified.empty());
+    CHECK(r.patches.empty());
+}
+
+TEST_CASE("822 binds a Zephyr group to the indexed controller", "[item822]") {
+    Example e;
+    e.fw.erase(e.fw.begin());
+    auto& file = e.fw.front();
+    file = {"bus.overlay", "&usart1 {\n    pinctrl-0 = <&uart1_tx_pa1 &uart1_rx_pa2>;\n"
+                           "    pinctrl-names = \"default\";\n};\n"};
+    CHECK(e.report().findings.empty());
+    const auto correct = file.text;
+    file.text.replace(file.text.find("pa1"), 3, "pb9");
+    CHECK(e.report().updates.empty());
+    e.db.at("MCU-A").at("PA1").functions.at("UART1_TX").zephyr_label = "uart1_tx_pa1";
+    auto changed = e.report();
+    REQUIRE(changed.updates.size() == 1);
+    CHECK(changed.updates.front().snippet == correct);
+    file.text = changed.updates.front().snippet;
+    CHECK(e.report().findings.empty());
+    file.text.erase(file.text.size() - 3);
+    CHECK(e.report().status() == Status::unassessed);
+    file.text = "&usart2 {\n    pinctrl-0 = <&uart1_tx_pa1 &uart1_rx_pa2>;\n};";
+    CHECK(e.report().findings.front().code == "binding.unassessed");
+}
+
+TEST_CASE("822 checks SPI pairs, boot pulls and open-drain reset", "[item822]") {
+    Example e;
+    auto& b = e.board;
+    b.pins.at(remote) = {"MISO", {}, "", "MOSI"};
+    CHECK(codes(e.report()) == std::vector<std::string>{"serial.swap"});
+    b.pins.at(remote).signal = "SPI2_MISO";
+    e.db.at("MCU-A").at("PA3").strap_high = false;
+    CHECK(codes(e.report()) == std::vector<std::string>{"boot.strap"});
+    e.db.at("MCU-A").at("PA3").strap_high = true;
+    b.pins.at(tx).net = "RESET";
+    CHECK(codes(e.report()) == std::vector<std::string>{"open_drain.missing_pull"});
+    b.nets.at("RESET") = {Kind::other, 0, 0, true};
+    CHECK(codes(e.report()) == std::vector<std::string>{"open_drain.missing_pull"});
+    b.fitted["R3"] = "10k";
+    b.pins[{"R3", "1"}] = {"RESET"};
+    b.pins[{"R3", "2"}] = {"VCC"};
+    b.pulls.push_back({{"R3", "1"}, {"R3", "2"}, 10000});
+    CHECK(e.report().findings.empty());
+}
+
+TEST_CASE("822 binds Item 792 to the fitted pins and checks the supply order", "[item822]") {
+    namespace bp = kr::backpower;
+    Example e;
+    auto& b = e.board;
+    second_rail(b);
+    std::ranges::reverse(b.rails);
+    b.pins.at(remote).drives_high = true;
+    b.pins.at(remote).supply = "VIN";
+    REQUIRE(codes(e.report()) == std::vector<std::string>{"voltage.overdrive", "backpower.clamp"});
+    b.pins.at(remote).drives_high = false;
+    bp::Line line;
+    line.net = "SDA";
+    line.pins = {{"U1.3", "Test pin curve", bp::Rating::supply_relative, .3, 1e-14, .025865}};
+    line.pull = bp::Pull::always_on;
+    line.vil_v = .9;
+    line.pull_ohm = 4700;
+    b.off_states = {{"sleep", "VCC", 3, .3, 20e6, {}, {line}}};
+    auto r = e.report();
+    REQUIRE(r.off_states == bp::audit(b.off_states));
+    REQUIRE(r.off_states.at(0).assessed);
+    CHECK(r.off_states[0].por_margin_v < 0);
+    REQUIRE(codes(r) == std::vector<std::string>{"backpower.abs_max_exceeded",
+                                                 "backpower.reset_hold_prevented"});
+    CHECK(r.findings[0].contact == sda);
+    CHECK(r.findings[1].contact == sense);
+    CHECK(r.steps.empty());
+    auto& state = b.off_states.front();
+    state.lines.front().isolated = true;
+    CHECK(e.report().findings.empty());
+    state.lines.front().pins.front().datasheet.clear();
+    CHECK(e.report().status() == Status::unassessed);
+    state.lines.front().net = "SCL";
+    CHECK(codes(e.report()) == std::vector<std::string>{"backpower.unassessed"});
+    CHECK(e.report().off_states.empty());
+}
+
+TEST_CASE("822 requires all resistance checks before the first supply step", "[item822]") {
+    Example e;
+    second_rail(e.board);
+    auto& rails = e.board.rails;
+    rails[1].requires_rail = "VCC";
+    auto r = e.report();
+    REQUIRE(r.steps.size() == 6);
+    CHECK(r.steps[0].instruction.find("100 ohms to [TP0.pin1]") != std::string::npos);
+    CHECK(r.steps[1].action == PowerAction::resistance);
+    CHECK(r.steps[2].action == PowerAction::supply);
+    CHECK(r.steps[2].instruction.find("0.02 A") != std::string::npos);
+    CHECK(r.steps[2].at.citation() == "[J1.pin1]");
+    CHECK(r.steps[3].action == PowerAction::measure);
+    CHECK(r.steps[3].at.citation() == "[TP1.pin1]");
+    CHECK(r.steps[3].instruction.find("3.2 to 3.4 V") != std::string::npos);
+    CHECK(r.steps[4].rail == 1);
+    CHECK(r.steps[5].at.probe.layer == "B.Cu");
+    CHECK(r.steps[5].at.probe.x_mm == 7);
+    CHECK(r.checklist[1].bounds.limit_a == .2);
+    rails[1].input.reset();
+    CHECK(e.report().steps.size() == 5);
+    rails[0].requires_rail = "VIN";
+    CHECK(codes(e.report()) == std::vector<std::string>{"power.sequence"});
+    CHECK(e.report().steps.empty());
+}
+
+TEST_CASE("822 checks the local schematic and DSN and cites the actual pad", "[item822]") {
+    namespace fs = std::filesystem;
+    auto dir = fs::temp_directory_path() / ("kr822-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    REQUIRE(fs::create_directory(dir));
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() {
+            std::error_code ec;
+            fs::remove_all(path, ec);
+        }
+    } cleanup{dir};
+    kr::SchematicProjectSpec spec;
+    spec.project_name = "test";
+    auto& sheet = spec.root_sheet;
+    auto part = [&](std::string ref, std::string value, double x, std::string a, std::string z) {
+        kr::SchematicSymbol symbol;
+        symbol.reference = ref;
+        symbol.value = value;
+        symbol.x_mm = x;
+        symbol.y_mm = 50.8;
+        symbol.lib_id = "Device:R";
+        if (ref == "U1") {
+            auto lib = *kr::builtin_schematic_lib_symbol("Device:R");
+            lib.lib_id = symbol.lib_id = "Test:MCU";
+            lib.pins[0].name = "PA1";
+            lib.pins[1].name = "PA2";
+            lib.pins[0].electrical_type = "open_collector";
+            sheet.lib_symbols.push_back(lib);
+        }
+        sheet.symbols.push_back(symbol);
+        sheet.global_labels.push_back({a, "passive", x, 50.8 - 3.81, 0, 1.27, "left", {}});
+        sheet.global_labels.push_back({z, "passive", x, 50.8 + 3.81, 0, 1.27, "left", {}});
+    };
+    part("U1", "MCU-A", 50.8, "TX", "RX");
+    part("J1", "IN", 76.2, "VCC", "GND");
+    part("R1", "4k7", 101.6, "TX", "VCC");
+    krtest::BoardSpec pcb;
+    pcb.comps = {{"SMD2", "U1", 3000, 4000}, {"THT2", "J1", 12000, 3000},
+                 {"SMD2", "R1", 6000, 6000}};
+    pcb.nets = {{"TX", {"U1-1", "R1-1"}}, {"RX", {"U1-2"}},
+                {"VCC", {"J1-1", "R1-2"}}, {"GND", {"J1-2"}}};
+    Project project{dir, sheet.file_name, "test.dsn", {}, {"board.h"}};
+    auto write = [&](const std::string& name, const std::string& bytes) {
+        std::ofstream out(dir / name, std::ios::binary);
+        REQUIRE((out << bytes).good());
+    };
+    write(project.root_sheet, kr::generate_schematic_project(spec).front().content);
+    write(project.pcb_dsn, krtest::make_dsn(pcb));
+    write("board.h", "#define UART1_TX_PIN PA1\n#define UART1_RX_PIN PA2\n");
+    Example e;
+    auto& b = e.board;
+    b.ground = {"J1", "2"};
+    b.pins = {{tx, {"TX", {}, "PA1", "UART1_TX", "VCC"}},
+              {{"U1", "2"}, {"RX", {}, "PA2", "UART1_RX", "VCC"}},
+              {connector, {"VCC", Probe{0, 0, "B.Cu"}}}, {b.ground, {"GND", Probe{0, 0, "F.Cu"}}}};
+    b.rails.front().sense = connector;
+    auto run = [&] { return analyse_project(project, b, e.db); };
+    auto r = run();
+    INFO((r.findings.empty() ? "" : r.findings.front().code + " " + r.findings.front().detail));
+    REQUIRE(r.findings.empty());
+    REQUIRE(r.steps.size() == 3);
+    const auto& at = r.steps.at(1).at;
+    CHECK(at.citation() == "[J1.pin1]");
+    CHECK(at.probe.pad_index == 2);
+    CHECK(at.probe.x_mm == 9.46);
+    CHECK(at.probe.y_mm == 3);
+    CHECK(at.probe.layer == "B.Cu");
+    SECTION("wrong chip") {
+        b.fitted.at("U1") = "MCU-B";
+        CHECK(codes(run()) == std::vector<std::string>{"schematic.part"});
+    }
+    SECTION("schematic name") {
+        b.pins.at(tx).port = "PA7";
+        CHECK(codes(run()) == std::vector<std::string>{"schematic.port"});
+    }
+    SECTION("schematic net") {
+        b.pins.at(tx).net = "RX";
+        CHECK(codes(run()) == std::vector<std::string>{"schematic.net"});
+    }
+    SECTION("incomplete intent") {
+        b.pins.erase(tx);
+        CHECK(codes(run()) == std::vector<std::string>{"schematic.missing"});
+    }
+    SECTION("PCB net") {
+        pcb.nets.front().name = "OTHER";
+        write(project.pcb_dsn, krtest::make_dsn(pcb));
+        CHECK(codes(run()) == std::vector<std::string>{"pcb.net"});
+    }
+    SECTION("probe layer") {
+        b.pins.at(connector).accessible->layer = "In1.Cu";
+        CHECK(codes(run()) == std::vector<std::string>{"pcb.layer"});
+    }
+    SECTION("unavailable file") {
+        project.child_sheets.push_back("missing.kicad_sch");
+        CHECK(run().status() == Status::unassessed);
+    }
+    SECTION("malformed DSN") {
+        write(project.pcb_dsn, "(pcb");
+        CHECK(codes(run()) == std::vector<std::string>{"project.unassessed"});
+    }
+    SECTION("binary input") {
+        write("board.h", std::string("test") + '\0');
+        CHECK(codes(run()) == std::vector<std::string>{"project.unassessed"});
+    }
+    SECTION("invalid file names") {
+        for (const auto* name : {"../board.h", "//host/board.h", "https://host/pins.dts", "absent.dts"}) {
+            project.firmware = {name};
+            auto missing = run();
+            REQUIRE(missing.status() == Status::unassessed);
+            CHECK(missing.findings.at(0).source.file == name);
+            CHECK(missing.steps.empty());
+        }
+    }
+}
+
+TEST_CASE("822 gives the same evidence with one and four callers", "[item822]") {
+    auto replay = [] {
+        Example e;
+        std::string text;
+        for (const auto& s : e.report().steps)
+            text += s.at.citation() + " " + s.at.probe.layer + " " + s.instruction + "\n";
+        e.fw[0].text = "uart1-tx-gpios = <&gpiob 9>;";
+        auto r = e.report();
+        for (const auto& f : r.findings) text += f.code + " " + f.detail + "\n";
+        for (const auto& p : r.patches) text += p.diff;
+        for (const auto& p : r.updates) text += p.diff;
+        return text;
+    };
+    const auto serial = replay();
+    REQUIRE_FALSE(serial.empty());
+    for (int n = 0; n < 3; ++n) {
+        CHECK(replay() == serial);
+        std::vector<std::future<std::string>> runs;
+        for (int i = 0; i < 4; ++i) runs.push_back(std::async(std::launch::async, replay));
+        for (auto& run : runs) CHECK(run.get() == serial);
+    }
+#ifdef KR_CP_EXPORT
+    std::ofstream("item822.txt", std::ios::binary) << serial;
+#endif
 }
 } // namespace

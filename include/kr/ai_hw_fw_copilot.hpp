@@ -2,7 +2,10 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/power_domain_backpower.hpp"
+
 #include <compare>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <set>
@@ -20,12 +23,14 @@ struct Probe {
     double x_mm, y_mm;
     std::string layer; // Exposed surface, F.Cu or B.Cu.
     double pogo_diameter_mm = 0; // Zero for hand probes only.
+    std::optional<std::size_t> pad_index = {}; // Index in the current PCB snapshot.
 };
 
 struct Anchor {
     Contact contact;
     std::string net;
     Probe probe;
+    std::string citation() const;
 };
 
 enum class Pull { none, up, down };
@@ -51,6 +56,7 @@ struct Resistor {
 struct Net {
     Kind kind = Kind::other;
     double min_pull_ohms = 0, max_pull_ohms = 0; // Bus-specific sink and rise-time bounds.
+    bool open_drain = false;
 };
 
 struct Rail {
@@ -60,6 +66,7 @@ struct Rail {
     double min_v, nominal_v, max_v, ovp_v;
     double initial_a, limit_a, min_ground_ohms, max_ripple_v;
     bool switchable = false;
+    std::string requires_rail = {}; // This rail must be stable first.
 };
 
 struct Board {
@@ -70,6 +77,7 @@ struct Board {
     std::map<Contact, Pin> pins;
     std::vector<Resistor> pulls;
     std::vector<Rail> rails; // Approved power-up order, including derived rails.
+    std::vector<backpower::OffState> off_states = {}; // Rated networks for Item 792.
 };
 
 struct Function {
@@ -78,6 +86,7 @@ struct Function {
     // Exact Zephyr peripheral label from the indexed STM32 binding.
     // Without this evidence no pinctrl group may be emitted.
     std::string stm32_peripheral = {};
+    std::string zephyr_label = {}; // Exact pinctrl label for an existing group.
 };
 
 struct Pad {
@@ -129,14 +138,35 @@ struct PowerCheck {
     std::optional<Anchor> input;
 };
 
+enum class PowerAction { resistance, supply, measure };
+struct PowerStep {
+    PowerAction action;
+    std::size_t rail; // Index in Report::checklist.
+    Anchor at;
+    std::string instruction;
+};
+
+enum class Status { verified, error, unassessed };
 struct Report {
     std::vector<Finding> findings;
     std::vector<Assignment> verified;
     std::vector<Patch> patches;
     std::vector<PowerCheck> checklist;
+    std::vector<PowerStep> steps;
+    std::vector<Patch> updates; // In-place previews. Each snippet is the complete new file.
+    std::vector<backpower::Result> off_states;
+    Status status() const;
 };
 
 std::optional<Anchor> resolve(const Board&, const Contact&, const std::string& net);
 Report analyse(const Board&, const Database&, const std::vector<Firmware>&);
+
+// Supply project-relative names. Only the listed local files are read.
+struct Project {
+    std::filesystem::path directory;
+    std::string root_sheet, pcb_dsn;
+    std::vector<std::string> child_sheets, firmware;
+};
+Report analyse_project(const Project&, Board intent, const Database&);
 
 } // namespace kr::bringup
