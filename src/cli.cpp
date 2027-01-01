@@ -11529,22 +11529,25 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         if (stop_requested()) res.notes.push_back(require_complete ? "Interrupted. No route files saved."
                                                                    : "interrupted by signal; flushed best routed session");
     };
-    if (!variant_portfolio) append_route_notes();
+    const bool post_route = variant_portfolio || rescue;
+    if (!post_route) append_route_notes();
     if (ckpt && !plan_exec_report && select_session_checkpoint(res)) res.audit = detail::audit_copper(board, res, opt);
     // Compare each variant with the same session that a normal run writes after checkpoint recovery.
     std::optional<VariantPortfolioReport> variant_portfolio_report;
-    if (variant_portfolio) {
+    if (post_route) {
         try {
-            auto run = select_route_variants(board, route_opt, std::move(res));
-            res = std::move(run.result);
-            variant_portfolio_report = std::move(run.report);
+            if (variant_portfolio) {
+                auto run = select_route_variants(board, route_opt, std::move(res));
+                res = std::move(run.result);
+                variant_portfolio_report = std::move(run.report);
+            }
+            if (rescue) relax_rescue(board, res, route_opt, rescue_options);
             append_route_notes();
         } catch (const std::exception& e) {
             err << "error: routing failed: " << e.what() << "\n";
             return fail("operation.failed", input, e.what());
         }
     }
-    if (rescue) relax_rescue(board, res, route_opt, rescue_options);
     // A plan already has these counts. The report, the audit and the exit code use them.
     detail::PourCheck pour_check;
     const auto check_final_pours = [&](const std::string* edited) {

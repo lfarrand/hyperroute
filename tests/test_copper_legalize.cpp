@@ -10,6 +10,7 @@
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -247,6 +248,72 @@ TEST_CASE("Keep the clean branch when a second branch cannot fit", "[copper_lega
     }
 }
 
+TEST_CASE("A single cancel request stops rescue before it can publish a branch", "[copper_legalize][rescue_stop]") {
+    auto b = blank(1);
+    pad(b, 0, {1200, 3000});
+    pad(b, 0, {4800, 3000});
+    RouteResult open;
+    open.nets.resize(1);
+    open.connections = open.nets[0].connections = 1;
+    const auto before = session(b, open);
+    RouterOptions opt;
+    opt.cancel_poll_ms = 0;
+    // Find all checks up to the first commit. Include the checks in the slot search.
+    auto control = open;
+    int checks = 0;
+    opt.cancel = [&] {
+        if (!control.connections_routed) ++checks;
+        return false;
+    };
+    relax_rescue(b, control, opt);
+    REQUIRE(control.connections_routed == 1);
+    CHECK_FALSE(control.stopped_early);
+    REQUIRE(checks > 1);
+    for (int at = 1; at <= checks; ++at) {
+        CAPTURE(at);
+        auto r = open;
+        int calls = 0;
+        opt.cancel = [&] { return ++calls == at; };
+        relax_rescue(b, r, opt);
+        CHECK(r.stopped_early);
+        CHECK(r.time_limit_phase.empty());
+        CHECK(calls == at);
+        CHECK(r.phases.back().relax_rescue->final_routed == 0);
+        CHECK(session(b, r) == before);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK_FALSE(krtest::copper_connected(b, r, 0));
+    }
+}
+
+TEST_CASE("A rescue deadline keeps only the verified branch", "[copper_legalize][rescue_stop]") {
+    auto b = blank(2);
+    RouteResult r;
+    r.nets.resize(2);
+    r.connections = 2;
+    for (int i = 0; i < 2; ++i) {
+        const double y = 2000 + 2000 * i;
+        pad(b, i, {1200, y});
+        pad(b, i, {4800, y});
+        r.nets[i].connections = 1;
+    }
+    RouterOptions opt;
+    const auto start = std::chrono::steady_clock::time_point{};
+    opt.profile_clock = [&] { return start + std::chrono::seconds(r.connections_routed ? 2 : 0); };
+    SECTION("Use the time left from the main route") {
+        opt.time_limit_start = start - std::chrono::seconds(2);
+        opt.time_limit_s = 3;
+    }
+    SECTION("Start the budget at rescue entry") { opt.time_limit_s = 1; }
+    relax_rescue(b, r, opt);
+    CHECK(r.stopped_early);
+    CHECK(r.time_limit_phase == "relax rescue");
+    CHECK(r.phases.back().relax_rescue->final_routed == 1);
+    CHECK(r.connections_routed == 1);
+    CHECK(verify_routes(b, r, opt).empty());
+    CHECK(krtest::copper_connected(b, r, 0));
+    CHECK_FALSE(krtest::copper_connected(b, r, 1));
+}
+
 TEST_CASE("A board edge moves only the track", "[copper_legalize]") {
     Board b = blank(1);
     RouteResult r;
@@ -265,6 +332,53 @@ TEST_CASE("A board edge moves only the track", "[copper_legalize]") {
     CHECK(krtest::copper_connected(b, r, 0));
 }
 
+TEST_CASE("The CLI reports a cancel request at rescue entry", "[copper_legalize][rescue_stop]") {
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / ("kr-rescue-stop-" + std::to_string(std::random_device{}()));
+    REQUIRE(fs::create_directory(dir));
+    krtest::BoardSpec spec;
+    spec.layers = 1;
+    spec.with_via = false;
+    spec.extra_structure = "    (keepout \"\" (polygon F.Cu 0 9000 -10 11000 -10 11000 10010 9000 10010))\n";
+    spec.comps = {{"TP1", "P1", 3000, 4000}, {"TP1", "P2", 16000, 4000}};
+    spec.nets = {{"N", {"P1-1", "P2-1"}}};
+    std::ofstream(dir / "test.dsn") << krtest::make_dsn(spec);
+    // Write the file when the main router sends its last progress message.
+    struct CancelOnDone : std::stringbuf {
+        fs::path path;
+        int sync() override {
+            if (!path.empty() && str().find("\"progress\": \"done\"") != std::string::npos) {
+                std::ofstream(path) << "stop\n";
+                path.clear();
+            }
+            return 0;
+        }
+    };
+    std::string previous;
+    for (bool enabled : {false, true}) {
+        CancelOnDone log;
+        log.path = dir / (enabled ? "stop-on" : "stop-off");
+        std::ostream err(&log);
+        err << std::unitbuf;
+        std::ostringstream out;
+        std::vector<std::string> args{"--input", (dir / "test.dsn").string(), "--output", (dir / "test.ses").string(),
+                                      "--report", (dir / "report.json").string(), "--progress",
+                                      "--cancel-file", log.path.string()};
+        if (enabled) args.push_back("--relax-rescue");
+        REQUIRE(run_cli(args, out, err) == kExitPartial);
+        REQUIRE(log.path.empty());
+        std::ostringstream report, ses;
+        report << std::ifstream(dir / "report.json").rdbuf();
+        ses << std::ifstream(dir / "test.ses").rdbuf();
+        CHECK(report.str().find(enabled ? "\"stopped_early\": true" : "\"stopped_early\": false") != std::string::npos);
+        CHECK(report.str().find("\"time_limit_phase\": null") != std::string::npos);
+        REQUIRE_FALSE(ses.str().empty());
+        if (enabled) CHECK(ses.str() == previous);
+        previous = ses.str();
+    }
+    fs::remove_all(dir);
+}
+
 TEST_CASE("The CLI writes rescue counts only on request", "[copper_legalize]") {
     namespace fs = std::filesystem;
     const auto dir = fs::temp_directory_path() / ("kr-rescue-" + std::to_string(std::random_device{}()));
@@ -281,6 +395,8 @@ TEST_CASE("The CLI writes rescue counts only on request", "[copper_legalize]") {
         std::ifstream report(dir / "report.json");
         std::ostringstream text;
         text << report.rdbuf();
+        CHECK(text.str().find("\"stopped_early\": false") != std::string::npos);
+        CHECK(text.str().find("\"time_limit_phase\": null") != std::string::npos);
         CHECK((text.str().find("\"relax_rescue\"") != std::string::npos) == (i == 1));
         if (!i) args.insert(args.end(), {"--relax-rescue", "--legalize-subdivide-um", "200"});
         detail::JsonValue root;

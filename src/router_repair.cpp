@@ -5478,16 +5478,27 @@ void relax_rescue(const Board& board, RouteResult& live, const RouterOptions& op
     phase.name = "relax rescue";
     auto& stats = phase.relax_rescue.emplace();
     const auto start = detail::router_clock_now(opt);
-    const auto stop = [&] { return (opt.cancel && opt.cancel()) || detail::router_time_expired(opt); };
+    const auto deadline = detail::router_deadline(opt);
+    // Keep the first stop on the live result. The search can discard its copy.
+    const auto stop = [&] {
+        if (live.stopped_early) return true;
+        if (deadline && detail::router_clock_now(opt) > *deadline) {
+            if (live.time_limit_phase.empty()) live.time_limit_phase = phase.name;
+            live.stopped_early = true;
+        } else if (opt.cancel && opt.cancel()) {
+            live.stopped_early = true;
+        }
+        return live.stopped_early;
+    };
     const auto original = live.connections_routed;
     stats.relaxed_routed = stats.legal_kept = original;
     std::vector<int> best;
     for (const auto& net : live.nets) best.push_back(net.connections_routed);
     // The slot search adds branches to the existing trees. It never rips up a live net.
     if (!live.stopped_early && !opt.max_expansions && opt.protected_areas.empty() &&
-        live.connections_routed < live.connections && !stop()) {
+        live.connections_routed < live.connections) {
         for (int percent : {60, 80, 100}) {
-            if (stop() || live.connections_routed == live.connections) break;
+            if (live.connections_routed == live.connections || stop()) break;
             Board search = board;
             RouterOptions relaxed = opt;
             const double scale = percent / 100.0;
@@ -5521,7 +5532,8 @@ void relax_rescue(const Board& board, RouteResult& live, const RouterOptions& op
                     if (dst.complete()) dst.issues.clear();
                     if (percent < 100 && !verify_routes(board, trial, opt).empty() &&
                         !legalize_copper(board, trial, opt, stats, options)) return false;
-                    if (!rescue_improves(board, opt, live, trial) || stop()) return false;
+                    const bool improves = rescue_improves(board, opt, live, trial);
+                    if (stop() || !improves) return false;
                     live = std::move(trial);
                     return true;
                 };
