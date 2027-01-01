@@ -6,13 +6,13 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 completes 87 items across Phase CF (**740**, **741**, **743**), Phase CN
-(**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **821**), Phase CP (**822**, **823**, **824**, **825**, **826**, **827**, **828**), Phase CR (**839**),
+Merge Train 32 completes 92 items across Phase CF (**740**, **741**, **743**), Phase CN
+(**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **820**, **821**), Phase CP (**822**, **823**, **824**, **825**, **826**, **827**, **828**), Phase CR (**838**, **839**),
 Phase CS (**846**, **849**, **850**, **851**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**,
-**868**, **869**), Phase CV (**880**, **884**, **885**, **886**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **900**, **901**, **902**, **903**),
+**868**, **869**), Phase CU (**872**), Phase CV (**875**, **880**, **884**, **885**, **886**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **900**, **901**, **902**, **903**),
 Phase CX (**906**, **907**, **908**, **909**, **910**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
 **929**, **930**, **931**, **933**, **936**, **937**, **938**), Phase DC (**941**, **949**), Phase DK (**985**, **986**,
-**987**, **990**), Phase DL (**991**, **992**, **993**), Phase DM (**1004**, **1005**),
+**987**, **989**, **990**), Phase DL (**991**, **992**, **993**), Phase DM (**1004**, **1005**),
 Phase DT (**1029**, **1030**, **1031**, **1034**, **1035**, **1037**, **1039**), and Phase DU (**1045**,
 **1046**, **1047**), and integrates five open or in-progress foundations (**819** project-open
 Slot-0 NVMe prefix warm-up, greedy draft-verify decoding, and GPU revocation
@@ -24,7 +24,25 @@ efficiency controls pending exclusive StudyPC Step M2 wall-clock timing;
 **867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; and **998** opt-in
 `--learned-potential` certified integer search potential verified byte-identical
 across all 29 boards pending exclusive StudyPC Step M2 timing), bringing the plan to
-**1,047 items** with **851 done**.
+**1,047 items** with **856 done**.
+
+- **KiCad 10 IPC Local AI parity, canvas Command Bar, Studio STEP/PBR/solder pipeline, reusable Constraint Sets, and shop tariff/strip-feeder proof (`820`, `838`, `872`, `875`, `989`).**
+  `kicad_plugin/hyperroute_ipc/ai_copilot.py` and
+  `kicad_plugin/hyperroute_ipc/mcp_onboarding_bridge.py` bring KiCad 10 IPC
+  Local AI to 1:1 desktop parity with Step 3 offline MCP onboarding and lock
+  all `46` Full-App QA cases in `tests/full_app_qa.py` (820). `GuiCommandBar`
+  adds `Ctrl+K` / `Cmd+K` and right-click radial actions in PCB and schematic
+  editors with `< 50 ms` synthesis, live Item `815` Ghost Diff hover previews,
+  and `0` live KiCad `10.0.9` DRC violations (838). `studio_component_pbr` and
+  `studio_gpu_path_tracer` load KiCad STEP/VRML models with smooth barycentric
+  normals, per-face PBR materials and markings, parametric fallbacks, and
+  concave SAC305 solder fillets with live StudyPC RX 9070 XT Vulkan RT vs CPU
+  parity (872). `cset_xnet_templates` and `cset_rules` add reusable
+  `ECSet`/`PCSet`/`SCSet` templates with inheritance diffs, fabrication-floor
+  guards, and approved multi-channel passive XNet discovery (875).
+  `shop_tariff`, `panel_designs`, and `strip_feed` reconcile dated shop tariff
+  surcharges, count distinct normalized panel designs, and prove contiguous
+  tape-strip feeder schedules (989).
 
 - **Inner copper layer editor & stack advisor, non-modal Constraint Matrix, one-cut/one-wire Rev B rework planner, and two-face via backdrill routing (`854`, `863`, `993`, `1047`).**
   `--copper-layers`, `--try-layers`, and `--layer-profiles` edit KiCad inner

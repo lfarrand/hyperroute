@@ -2660,7 +2660,7 @@ item's work can be done on a cloud machine.
 | 817 | Drop-a-datasheet-folder offline local RAG indexing pinouts, ratings, thermal resistance, and layout rules with page and bounding-box click-to-verify citations | CI | ai_bom_datasheet_indexer, gui_local_ai_panel, gui_schematic_editor, tests | 653, 756, 771, 777 | done 2027-01-01 |
 | 818 | Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation | CI, PC, Mac | ai_house_style_learner, ai_project_memory, gui_local_ai_panel, tools/ai_lora_trainer.py, tests | 632, 634, 753, 777, 813 | open |
 | 819 | Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration | CI, PC, Mac | ai_kv_offload_manager, ai_moe_offload_planner, ai_flm_npu_provider, ai_native_worker_main, tests | 762, 767, 768, 769, 782, 791, 810 | in progress |
-| 820 | 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure | CI, PC | kicad_plugin/hyperroute_ipc/ai_copilot.py, tools/hyperroute_mcp_server.py, gui_onboarding_wizard, gui_app, tests | 765, 777, 780, 785, 790, 811, 814, 815 | open |
+| 820 | 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure | CI, PC | kicad_plugin/hyperroute_ipc/ai_copilot.py, tools/hyperroute_mcp_server.py, gui_onboarding_wizard, gui_app, tests | 765, 777, 780, 785, 790, 811, 814, 815 | done 2027-01-01 |
 | 821 | Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs | CI, PC | src/ai_native_worker_protocol.cpp, tools/package_ai_runtime.py, release.yml, tests | 755, 773, 810 | done 2027-01-01 |
 | 822 | Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, pin_voltage_limits, tests | 411, 772, 792, 812 | done 2027-01-01 |
 | 823 | Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, spice_sim, capacitor_eol_aging, tests | 642, 771, 799, 812, 817 | done 2027-01-01 |
@@ -2678,7 +2678,7 @@ item's work can be done on a cloud machine.
 | 835 | Intel Arc Xe2 and integrated GPU squeeze: zero-copy shared USM, subgroup-16 specialization, XMX cooperative_matrix, Xe2 ray_query, mixed-precision FP32/FP64 refinement, and Core Ultra NPU offload | CI | gpu_capability, spice_gpu, ai_npu, tests | 202, 216, 405, 641 | open |
 | 836 | Long-tail wave bottleneck elimination: deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A*, and pre-built per-wave class-occupancy bitplanes | CI, PC | router_wave, router_search, heuristic, tests | 81, 95, 208, 290, 294 | open |
 | 837 | Unified first-run hardware auto-calibrator (--calibrate-hw) selecting verified Class A/B/C/D CPU/GPU backends per board-size threshold with cached host profile and --report provenance | CI, PC, Mac | gpu_capability, cli, tests | 202, 210, 830, 832, 835 | open |
-| 838 | Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews | CI | ai_copilot_controller, ai_autofix_studio_bridge, gui_app, tests | 786, 811, 815, 826 | open |
+| 838 | Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews | CI | ai_copilot_controller, ai_autofix_studio_bridge, gui_app, tests | 786, 811, 815, 826 | done 2027-01-01 |
 | 839 | Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays | CI, PC, Mac | ai_vlm_board_critique, ai_bom_datasheet_indexer, tests | 771, 814, 817, 823 | done 2027-01-01 |
 | 840 | Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance | CI | ai_project_memory, ai_provenance_ledger, ai_watch_review_pack, tests | 815, 816, 822, 826 | open |
 | 841 | Hands-free air-gapped offline lab voice companion (whisper.cpp) for probe-mode canvas zooming and timestamped .hrvault bring-up logging | CI, PC, Mac | ai_native_runtime, ai_engineering_workflows, gui_local_ai_panel, tests | 810, 825, 828, 829 | open |
@@ -2712,10 +2712,10 @@ item's work can be done on a cloud machine.
 | 869 | Unified GUI ActiveBOM and local DbLib / managed component template workbench (SQLite/CSV/Git-backed stock, pricing tiers, lifecycle, alternates, opt-in snapshot refresh) plus local Git-backed Collaborative Review / CausalOpLog UI | CI | parts_db_binding, variant_cost, assembly_stock, collab_oplog, gui_app, tests | 463, 602, 615, 616, 685 | done 2027-01-01 |
 | 870 | Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and <= 3 s 2048x1400 256-spp desktop GPU target | CI, PC, Mac | studio_gpu_path_tracer, studio_gpu_path_tracer_metal, studio_render, tests | 782, 830, 832 | done 2026-12-31 |
 | 871 | High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text | CI | studio_gpu_path_tracer, studio_render, assembly_view_3d, tests | 782, 870 | done 2026-12-31 |
-| 872 | Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets | CI | studio_gpu_path_tracer, step_mesh_solder, package_3d, tests | 402, 782, 870 | open |
+| 872 | Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets | CI | studio_gpu_path_tracer, step_mesh_solder, package_3d, tests | 402, 782, 870 | done 2027-01-01 |
 | 873 | AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock | CI, PC, Mac | studio_render, studio_gpu_path_tracer, cli, gui_app, tests | 782, 870, 871, 872 | open |
 | 874 | Authenticated local-LAN studio render hub mobile/tablet browser client (iOS/Android progressive streaming via desktop GPU hub, touch orbit/focus-tap, QR/token auth, strict zero-internet verification) | CI | studio_render_hub, studio_render, tests | 286, 782, 873 | open |
-| 875 | Hierarchical reusable Constraint Sets (ECSet/PCSet/SCSet) with inheritance/override diffing and approved multi-channel passive-device XNet discovery | CI | constraint_workbook, xsignal, gui_app, tests | 408, 598, 599, 654, 739, 863 | open |
+| 875 | Hierarchical reusable Constraint Sets (ECSet/PCSet/SCSet) with inheritance/override diffing and approved multi-channel passive-device XNet discovery | CI | constraint_workbook, xsignal, gui_app, tests | 408, 598, 599, 654, 739, 863 | done 2027-01-01 |
 | 876 | Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars) | CI | diff_pair_inspector, diff_pair_tuner, gui_hud_presets, tests | 58, 60, 408, 571, 723, 740, 866 | open |
 | 877 | Interactive multi-net auto-interactive delay and phase tuning studio (AiDT/AiPT) and coordinated pin-escape differential-pair width/gap neck-down | CI | diff_pair_tuner, trapezoid_serpentine, diff_pair_router, tests | 60, 408, 497, 600, 740, 860, 866, 876 | open |
 | 878 | Multi-threaded sub-16 ms deterministic incremental dynamic copper shape healing during live edits and per-instance voiding/thermal overrides | CI, PC, Mac | zone_refill_preview, power_planes, gui_app, tests | 237, 597, 703, 745, 848, 866 | open |
@@ -2829,7 +2829,7 @@ item's work can be done on a cloud machine.
 | 986 | Solve I²C startup and compare fitted circuits across variants | CI | variant graphs, straps, bus states | 199, 204, 408, 460, 461, 528, 771 | done 2026-12-31 |
 | 987 | Check fuse clearing against copper damage and footprint process limits | CI | protection, vias, paste, mask | 118, 127, 331, 446, 533, 608, 666, 771 | done 2026-12-31 |
 | 988 | Check mating and tool access, paper fit and thermal camera visibility | CI | assembly geometry, drawings, view factors | 103, 201, 345, 456, 728, 867 | open |
-| 989 | Locate price thresholds and prove that the available strips can feed a panel | CI | fab pricing, artwork, feeder stock | 167, 271, 331, 463, 615, 619, 681, 815, 827 | open |
+| 989 | Locate price thresholds and prove that the available strips can feed a panel | CI | fab pricing, artwork, feeder stock | 167, 271, 331, 463, 615, 619, 681, 815, 827 | done 2027-01-01 |
 | 990 | Replay an existing stencil and fixed test fixture on a new revision | CI | stencil registration, test access | 198, 264, 446, 488, 508, 608, 610, 680, 682, 702 | done 2026-12-31 |
 | 991 | Predict cold-board readings and bound first-power current limits | CI | SPICE, rail loads, meter models | 117, 204, 404, 477, 513, 533, 554, 666 | done 2026-12-31 |
 | 992 | Expose probe shorts, loaded waveforms and missed pulses | CI, PC | ground paths, SPICE, sampling, probe pads | 6, 204, 264, 344, 403, 404, 457, 513, 665 | done 2026-12-31 |
@@ -3607,7 +3607,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 819 -->
     - **819** Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration (in progress; follows 762, 767, 768, 769, 782, 791, 810).
     <!-- 820 -->
-    - **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure (follows 765, 777, 780, 785, 790, 811, 814, 815).
     <!-- 821 -->
 
 38. **Wave 38.** Next-generation Local AI co-engineering: HW-to-FW pinmux/DTS, closed-loop datasheet subcircuit synthesis, autonomous Pareto optimizer, bench multimodal diagnosis, plain-English .kicad_dru authoring, cost-cliff optimizer, bring-up scripts, and air-gapped .hrvault memory.
@@ -3641,7 +3640,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 40. **Wave 40.** First-class Local AI UX Wave 2: Ctrl+K Command Bar & radial micro-actions, mtmd VLM datasheet table/pinout/curve digitizer, living .hrintent.json drift guardrails, air-gapped whisper.cpp voice lab companion, Glass-Box verification strip with SQLite VACUUM compaction, adaptive Lite-to-MoE auto-router, and 4-specialist Design Review Room.
     <!-- 838 -->
-    - **838** Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews (follows 786, 811, 815, 826).
     <!-- 839 -->
     <!-- 840 -->
     - **840** Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance (follows 815, 816, 822, 826).
@@ -3697,7 +3695,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 870 -->
     <!-- 871 -->
     <!-- 872 -->
-    - **872** Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets (follows 402, 782, 870).
     <!-- 873 -->
     - **873** AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock (follows 782, 870, 871, 872).
     <!-- 874 -->
@@ -3705,7 +3702,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 44. **Wave 44.** Cadence OrCAD X & Allegro X enterprise parity: reusable CSets/XNet passive discovery, dynamic phase HUD, AiDT/neck-down, <16 ms dynamic copper healing, 4-way DFA matrix & live DFx, programmable CAD extension platform, HDI via structures, scribble/trunk routing, SPICE WCA/optimizer, SI heatmaps, .hrpad editor, opt-in LAN co-routing, command console/strokes, and persistent property inspector.
     <!-- 875 -->
-    - **875** Hierarchical reusable Constraint Sets (ECSet/PCSet/SCSet) with inheritance/override diffing and approved multi-channel passive-device XNet discovery (follows 408, 598, 599, 654, 739, 863).
     <!-- 876 -->
     - **876** Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars) (follows 408, 571, 723, 740, 866).
     <!-- 877 -->
@@ -3925,7 +3921,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 988 -->
     - **988** Check mating and tool access, paper fit and thermal camera visibility (follows 345, 456, 728, 867).
     <!-- 989 -->
-    - **989** Locate price thresholds and prove that the available strips can feed a panel (follows 271, 331, 463, 615, 619, 681, 815, 827).
     <!-- 990 -->
 
 60. **Wave 60.** First power, repair and review.
@@ -4715,7 +4710,6 @@ flowchart LR
     %% 819
     i819["819 Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration (in progress)"]
     %% 820
-    i820["820 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure"]
   end
   %% Lane: Hardware-to-firmware and closed-loop subcircuit AI
     %% 822
@@ -4763,7 +4757,6 @@ flowchart LR
   %% Lane: Canvas Ctrl+K Command Bar, VLM datasheet digitizer, and design-intent contracts
   subgraph canvas_ctrl_k_command_bar_vlm_datasheet_digitizer_and_design_intent_contracts ["Lane: Canvas Ctrl+K Command Bar, VLM datasheet digitizer, and design-intent contracts"]
     %% 838
-    i838["838 Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews"]
     %% 839
     %% 840
     i840["840 Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance"]
@@ -4839,7 +4832,6 @@ flowchart LR
     %% 870
     %% 871
     %% 872
-    i872["872 Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets"]
     %% 873
     i873["873 AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock"]
     %% 874
@@ -4848,7 +4840,6 @@ flowchart LR
   %% Lane: Cadence constraint templates, dynamic phase HUD, AiDT/neck-down, dynamic copper healing, and live DFx/DFA
   subgraph cadence_constraint_templates_dynamic_phase_hud_aidt_neck_down_dynamic_copper_healing_and_live_dfx_dfa ["Lane: Cadence constraint templates, dynamic phase HUD, AiDT/neck-down, dynamic copper healing, and live DFx/DFA"]
     %% 875
-    i875["875 Hierarchical reusable Constraint Sets (ECSet/PCSet/SCSet) with inheritance/override diffing and approved multi-channel passive-device XNet discovery"]
     %% 876
     i876["876 Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars)"]
     %% 877
@@ -5110,7 +5101,6 @@ flowchart LR
     %% 988
     i988["988 Check mating and tool access, paper fit and thermal camera visibility"]
     %% 989
-    i989["989 Locate price thresholds and prove that the available strips can feed a panel"]
     %% 990
   end
   %% Lane: First power, repair and review
@@ -6681,7 +6671,6 @@ flowchart LR
   %% 861 follows 819
   i819 --> i861
   %% 861 follows 820
-  i820 --> i861
   %% 862 follows 582
   %% 862 follows 536
   %% 862 follows 815
@@ -6716,14 +6705,12 @@ flowchart LR
   %% 871 follows 782
   %% 871 follows 870
   %% 872 follows 402
-  i402 --> i872
   %% 872 follows 782
   %% 872 follows 870
   %% 873 follows 782
   %% 873 follows 870
   %% 873 follows 871
   %% 873 follows 872
-  i872 --> i873
   %% 874 follows 782
   %% 874 follows 873
   i873 --> i874
@@ -6812,7 +6799,6 @@ flowchart LR
   %% 888 follows 696
   %% 888 follows 700
   %% 888 follows 838
-  i838 --> i888
   %% 888 follows 861
   i861 --> i888
   %% 888 follows 881
@@ -6822,7 +6808,6 @@ flowchart LR
   %% 889 follows 519
   %% 889 follows 723
   %% 889 follows 838
-  i838 --> i889
   %% 890 follows 473
   %% 890 follows 648
   %% 890 follows 847
@@ -6990,7 +6975,6 @@ flowchart LR
   %% 920 follows 819
   i819 --> i920
   %% 920 follows 838
-  i838 --> i920
   %% 921 follows 620
   %% 921 follows 755
   %% 921 follows 767
@@ -7004,7 +6988,6 @@ flowchart LR
   %% 922 follows 814
   %% 922 follows 816
   %% 922 follows 838
-  i838 --> i922
   %% 922 follows 842
   i842 --> i922
   %% 922 follows 844
@@ -7012,7 +6995,6 @@ flowchart LR
   %% 923 follows 815
   %% 923 follows 824
   %% 923 follows 838
-  i838 --> i923
   %% 923 follows 842
   i842 --> i923
   %% 923 follows 912
@@ -7435,7 +7417,6 @@ flowchart LR
   %% 975 follows 680
   %% 975 follows 805
   %% 975 follows 872
-  i872 --> i975
   %% 975 follows 940
   i940 --> i975
   %% 975 follows 943
@@ -7598,7 +7579,6 @@ flowchart LR
   %% 996 follows 985
   %% 996 follows 986
   %% 996 follows 989
-  i989 --> i996
   %% 997 follows 82
   i82 --> i997
   %% 997 follows 207
@@ -7871,7 +7851,6 @@ flowchart LR
   %% 1022 follows 812
   %% 1022 follows 817
   %% 1022 follows 838
-  i838 --> i1022
   %% 1022 follows 840
   i840 --> i1022
   %% 1022 follows 842
@@ -7902,7 +7881,6 @@ flowchart LR
   i1021 --> i1023
   %% 1024 follows 815
   %% 1024 follows 820
-  i820 --> i1024
   %% 1024 follows 907
   %% 1024 follows 918
   i918 --> i1024
@@ -7927,7 +7905,6 @@ flowchart LR
   %% 1025 follows 776
   %% 1025 follows 780
   %% 1025 follows 820
-  i820 --> i1025
   %% 1025 follows 897
   %% 1025 follows 913
   i913 --> i1025
@@ -32379,7 +32356,9 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 
 ### 820. 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Brought `kicad_plugin/hyperroute_ipc/ai_copilot.py` and `kicad_plugin/hyperroute_ipc/hr_ui.py` into 1:1 Local AI parity with `hyperroute-gui` (click-to-zoom findings, visual lasso handoff, isolated Ghost Diff preview with undo, BOM datasheet checks, and Red-Team review). Updated `kicad_plugin/hyperroute_ipc/mcp_onboarding_bridge.py` and wired offline MCP setup, config export, and live loopback checks into Step 3 of `src/gui_onboarding_wizard.cpp` (`tools/hyperroute_mcp_server.py` compact discovery `7,069` bytes / `2,573` estimate, zero network egress). Locked all `46` audited Full-App First-Time-User QA cases (`AG-001` to `AG-022`, `CF-001` to `CF-024`) with dark/light `1x`/`2x` screenshot contrast checks in `tests/full_app_qa.py` (`46/46` passed on StudyPC Windows) and `tests/python/test_item820_plugin_mcp_parity.py`.
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 6 & Full-App QA audit).
 
@@ -32729,7 +32708,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 838. Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added PCB and schematic canvas Command Bar (`Ctrl+K` / `Cmd+K`) and right-click radial actions (`include/kr/ai_command_bar_actions.hpp`, `src/ai_command_bar_actions.cpp`, `src/gui_command_bar.hpp`, `src/gui_command_bar.cpp`, `src/gui_app.cpp`, `src/gui_schematic_view.cpp`, `src/gui_keymap.cpp`) wired to Item `815` CPU Ghost Diff hover previews and single-step Undo. Verified zero hover mutation, `View Only` protection, live KiCad `10.0.9` DRC (`0` violations, `0` unconnected on `command.kicad_pcb`), and `< 50 ms` synthesis latency on StudyPC (`0.3702 ms` median / `1.6556 ms` max PCB, `0.0163 ms` median / `0.023 ms` max schematic in `tests/test_gui_local_ai_panel.cpp` `[.][838_latency]`).
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, First-Class Local AI UX Wave 2 — Phase CR #1).
 
@@ -32899,7 +32880,7 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 **Status:** open
 
-**Merge Train 31 (2026-12-31).** Integrated `--audit-cuts`, `--cut-max-gap-mm`, `cuts::audit_json()`, spatial strip indexing, and `tests/test_cut_capacity.cpp` (plus GUI options and user guide sync) with zero false alarms on all 8 routed demos and byte-identical `1t == 4t` output. Item stays `open` until the `< 1 s` per-demo timing check runs on an exclusive idle StudyPC slot.
+**Merge Train 31 (2026-12-31) and Merge Train 32 audit (2027-01-01).** Integrated `--audit-cuts`, `--cut-max-gap-mm`, `cuts::audit_json()`, spatial strip indexing, Item `846` SQP legalization pre-check (`src/copper_legalize.cpp`), GUI options (`src/gui_options.cpp`), user guides, and `tests/test_cut_capacity.cpp` / `tests/test_phase_cs_legalize_cuts.cpp`. StudyPC verification confirmed `0` false cut alarms (`overfull=0`, `no_room=0`) and exact `1t == 4t` parity across all `8` KiCad `10.0.9` demo boards plus routed `multichannel_mixer.kicad_pcb` (`in use` median `26.7`–`610.2 ms`, max `873.6 ms` while another build ran). Item stays `open` solely until an exclusive idle StudyPC slot confirms `< 1 s` per demo board under Step M1/M2 rules.
 
 **Priority / Source.** `P0` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #3; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
 
@@ -33390,7 +33371,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 872. Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Wired offline KiCad STEP/VRML 3D model resolution and instancing (`include/kr/studio_component_pbr.hpp`, `src/studio_component_pbr.cpp`, `src/studio_gpu_path_tracer.cpp`, `src/studio_gpu_path_tracer_metal.mm`, `src/studio_rt_pathtracer.cpp`, `src/studio_rt_vulkan.comp`, `src/studio_rt_metal.mm`, `src/studio_render.cpp`) with smooth barycentric vertex normals, per-face PBR materials and top-face markings, parametric `package_3d` fallbacks, deterministic LOD caps, and concave glossy SAC305 solder fillets (`tests/test_phase_cu_pbr_post.cpp`). Verified MSVC `/W4 /WX`, SPIR-V `vulkan1.2` validation, live KiCad `10.0.9` STEP loading (`R_0603_1608Metric.step`), and live StudyPC RX 9070 XT Vulkan RT vs CPU parity (`rgb` MAE `1.456e-5`, `albedo` `1.417e-8`, `normal` `1.077e-9`).
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Photorealistic Studio PCB Rendering — Phase CU #3).
 
@@ -33448,7 +33431,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 875. Hierarchical reusable Constraint Sets (ECSet/PCSet/SCSet) with inheritance/override diffing and approved multi-channel passive-device XNet discovery
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added reusable hierarchical `ECSet`, `PCSet`, and `SCSet` templates (`include/kr/cset_xnet_templates.hpp`, `src/cset_xnet_templates.cpp`, `src/cset_document.cpp`, `src/cset_rules.hpp`, `src/cset_rules.cpp`, `include/kr/constraint_workbook.hpp`, `src/constraint_workbook.cpp`, `include/kr/xsignal.hpp`, `src/xsignal.cpp`, `src/gui_matrix_panel.cpp`, `src/gui_constraint_matrix.cpp`) with inheritance/override tracking, fabrication-floor protection, one-click reset, single-step Undo/Redo, and approved multi-channel passive-pack XNet discovery that refuses unapproved or nonlinear parts (`tests/test_cset_workbook.cpp`, live KiCad `10.0.9` DRC verification).
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Cadence OrCAD X / Allegro X Parity — Phase CV #1; Codex `CSET` + `PASS`).
 
@@ -35651,7 +35636,9 @@ figure or safety assessment here is a shipped capability.
 
 ### 989. Locate price thresholds and prove that the available strips can feed a panel
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added dated shop tariff threshold analysis, normalized copper/mask/silk panel design uniqueness comparison, approved Basic-part feeder consolidation, and contiguous tape-pocket strip scheduling (`include/kr/shop_preview.hpp`, `src/shop_tariff.cpp`, `src/panel_designs.cpp`, `src/strip_feed.cpp`, `src/ai_cost_cliff_native.cpp`, `src/ai_cost_cliff_optimizer.cpp`, `tests/test_shop_preview.cpp`). Verified quote-line surcharge reconciliation (mixed slots, ENIG area, drills, layers), rotated identical unit detection vs changed legend separation, and exhausted-pocket refusal with zero double-allocated pockets or extrapolated prices.
 
 **Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C8`, `S9`, `PS6`, `PS8`, `PG5`.
 
