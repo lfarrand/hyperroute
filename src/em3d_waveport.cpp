@@ -1,12 +1,16 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/em3d_waveport.hpp"
+#include "strict_json.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <limits>
 #include <locale>
 #include <numbers>
+#include <set>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
 
 namespace kr::waveport {
 namespace {
@@ -95,11 +99,37 @@ Matrix waves(const Matrix &s, const References &from, const References &to,
     for (int i = 0; i < n; ++i) {
         auto z = from[i], r = to[i];
         require(finite(z) && finite(r) && z.real() > 0 && r.real() > 0, "invalid reference impedance");
+        // A lossy line carries travelling waves. At a complex reference these differ
+        // from Kurokawa waves. Move the plane in voltage and current coordinates.
+        Complex c = 1., b_line = 0., y_line = 0., matched_gain = 1.;
+        if (!fixtures.empty()) {
+            const auto &x = fixtures[i];
+            auto d = x.gamma_per_m * x.length_m;
+            auto line = x.line_ohm == Complex{} ? z : x.line_ohm;
+            require(finite(d) && finite(line) && line.real() > 0 && finite(x.series_ohm) &&
+                        finite(x.shunt_siemens) && std::abs(d.real()) < 13.8,
+                    "ill-conditioned fixture");
+            if (line == z && z.imag() == 0.) {
+                // Direct scaling avoids cancellation between cosh and sinh at high loss.
+                matched_gain = std::exp(d);
+            } else {
+                c = std::cosh(d);
+                b_line = line * std::sinh(d);
+                y_line = std::sinh(d) / line;
+            }
+            double gain = std::abs(c) + std::max(std::abs(b_line) / z.real(), std::abs(y_line) * z.real());
+            require(gain * (1 + std::abs(x.series_ohm) / z.real()) *
+                        (1 + std::abs(x.shunt_siemens) * z.real()) < 1e6, "ill-conditioned line");
+        }
         for (int j = 0; j < n; ++j) {
-            double incident = i == j ? 1. : 0.;
-            Complex v = (std::conj(z) * incident + z * s[i][j]) / std::sqrt(z.real());
-            Complex current = (incident - s[i][j]) / std::sqrt(z.real());
+            Complex incident = i == j ? 1. / matched_gain : 0.;
+            Complex reflected = s[i][j] * matched_gain;
+            Complex v = (std::conj(z) * incident + z * reflected) / std::sqrt(z.real());
+            Complex current = (incident - reflected) / std::sqrt(z.real());
             if (!fixtures.empty()) {
+                auto near_v = v;
+                v = c * near_v - b_line * current;
+                current = c * current - y_line * near_v;
                 v -= fixtures[i].series_ohm * current;
                 current -= fixtures[i].shunt_siemens * v;
             }
@@ -133,8 +163,9 @@ Face clip(Aperture p, int modes, Nm offset, int divisions) {
     int k = p.axis;
     require(k >= 0 && k < 3 && divisions >= 2 && divisions <= 512 && modes > 0 && modes <= 256,
             "invalid port mesh");
-    require(p.attribute > 1 && p.signal > 0 && p.ground > 0 && p.signal != p.ground,
-            "invalid polarity attributes");
+    require(offset >= 0 && p.attribute > 1 && p.attribute != p.signal && p.attribute != p.ground &&
+                p.signal > 0 && p.ground > 0 && p.signal != p.ground,
+            "invalid offset or polarity attributes");
     auto [lo, hi] = p.cutout;
     for (int i = 0; i < 3; ++i)
         require(lo[i] >= -100000000000LL && hi[i] <= 100000000000LL && lo[i] < hi[i] &&
@@ -179,12 +210,25 @@ Face clip(Aperture p, int modes, Nm offset, int divisions) {
             out << ',';
         out << "{\"Index\":" << i << ",\"Attributes\":[" << p.attribute << "],\"Mode\":" << i
             << ",\"Offset\":" << offset * 1e-6 << ",\"PolarityAttributes\":[" << p.signal << ',' << p.ground
-            << "]}";
+            << "],\"Active\":" << (i == 1 ? "true" : "false") << "}";
     }
     out << "]}";
     face.wave_ports = out.str();
-    face.boundary_mode = "{\"Type\":\"BoundaryMode\",\"Attributes\":[" + std::to_string(p.attribute) +
-                         "],\"Modes\":" + std::to_string(modes) + "}";
+    auto solver = stream();
+    solver << "{\"BoundaryMode\":{\"Attributes\":[" << p.attribute << "],\"N\":" << modes
+           << ",\"Save\":" << modes << "}}";
+    face.boundary_mode = solver.str();
+    auto point = [](const layered::XYZ &a) {
+        return "[" + std::to_string(a[0]) + "," + std::to_string(a[1]) + "," + std::to_string(a[2]) + "]";
+    };
+    auto ground = p.center;
+    ground[v] -= p.substrate_height;
+    auto request = stream();
+    request << "{\"low_nm\":" << point(face.patch.box.low) << ",\"high_nm\":" << point(face.patch.box.high)
+            << ",\"trace_width_nm\":" << p.trace_width << ",\"substrate_height_nm\":" << p.substrate_height
+            << ",\"voltage_path_nm\":[" << point(p.center) << ',' << point(ground)
+            << "],\"Solver\":" << face.boundary_mode << ",\"Boundaries\":" << face.wave_ports << '}';
+    face.palace_json = request.str();
     return face;
 }
 
@@ -333,25 +377,20 @@ bool passive(const Matrix &s) {
     return true;
 }
 Matrix deembed(Matrix s, double r, const std::vector<Fixture> &fixtures) {
-    int n = size_of(s);
-    require(int(fixtures.size()) == n && passive(s), "invalid fixture count or non-passive input");
-    References gain;
-    for (auto &x : fixtures) {
-        auto d = x.gamma_per_m * x.length_m;
-        require(finite(d) && finite(x.series_ohm) && finite(x.shunt_siemens) && std::abs(d.real()) < 13.8,
-                "ill-conditioned fixture");
-        gain.push_back(std::exp(d));
-    }
-    for (int i = 0; i < n; ++i)
-        for (int j = 0; j < n; ++j)
-            s[i][j] *= gain[i] * gain[j];
-    return waves(s, References(n, r), References(n, r), fixtures);
+    References refs(s.size(), r);
+    return deembed(std::move(s), refs, fixtures);
+}
+Matrix deembed(Matrix s, const References &refs, const std::vector<Fixture> &fixtures) {
+    require(fixtures.size() == s.size() && passive(s), "invalid fixture count or non-passive input");
+    return waves(s, refs, refs, fixtures);
 }
 Matrix renormalize(const Matrix &s, const References &from, const References &to) {
     require(passive(s), "non-passive input");
     return waves(s, from, to, {});
 }
 Matrix convert(const Matrix &s, const Matrix &u, Basis dest) {
+    require(passive(s), "non-passive input");
+    require(dest == Basis::modal || dest == Basis::terminal, "invalid driven basis");
     auto h = adjoint(u), identity = product(h, u);
     for (int i = 0; i < int(u.size()); ++i)
         for (int j = 0; j < int(u.size()); ++j)
@@ -361,31 +400,137 @@ Matrix convert(const Matrix &s, const Matrix &u, Basis dest) {
 Matrix convert(const Matrix &s, const Matrix &voltage_map, Basis destination, const References &modal,
                const References &terminal) {
     require(passive(s), "non-passive input");
+    require(destination == Basis::modal || destination == Basis::terminal, "invalid driven basis");
     if (destination == Basis::terminal)
         return waves(s, modal, terminal, {}, &voltage_map);
     auto reverse = inverse(voltage_map);
     return waves(s, terminal, modal, {}, &reverse);
 }
-Export write(const std::vector<Em3dSample> &data, double r, Basis basis) {
+namespace {
+using Json = detail::JsonValue;
+const Json &field(const Json &object, const char *name) {
+    auto it = object.obj_val.find(name);
+    require(it != object.obj_val.end(), "missing Palace field");
+    return it->second;
+}
+double number(const Json &value) {
+    require(value.kind == Json::Kind::Number && std::isfinite(value.num_val), "invalid Palace number");
+    return value.num_val;
+}
+int index(const Json &value) {
+    require(value.is_int && value.int_val > 0 && value.int_val <= std::numeric_limits<int>::max(),
+            "invalid Palace index");
+    return static_cast<int>(value.int_val);
+}
+Complex pair_value(const Json &value) {
+    require(value.arr_val.size() == 2, "expected a real and an imaginary part");
+    return {number(value.arr_val[0]), number(value.arr_val[1])};
+}
+} // namespace
+
+ModalSweep read_palace(std::string_view text) {
+    Json root;
+    std::string error;
+    require(detail::StrictJsonParser(text).parse(root, error), "invalid Palace report");
+    require(field(root, "schema").str_val == "kr.em3d.waveport" && index(field(root, "schema_version")) == 1 &&
+                field(root, "status").str_val == "pass" && field(root, "basis").str_val == "Driven Modal",
+            "expected a successful Driven Modal report");
+    ModalSweep sweep;
+    for (const auto &point : field(root, "samples").arr_val) {
+        const auto &channels = field(point, "channels").arr_val;
+        const auto &rows = field(point, "s").arr_val;
+        auto f = number(field(point, "hz"));
+        bool first = sweep.samples.empty();
+        require(f > (first ? 0. : sweep.samples.back().hz) && !channels.empty() &&
+                    channels.size() == rows.size() && (first || channels.size() == sweep.channels.size()),
+                "invalid frequency or channel count");
+        Sample sample{f, {}, {}};
+        References gamma;
+        std::set<std::pair<int, int>> seen;
+        for (std::size_t i = 0; i < channels.size(); ++i) {
+            const auto &channel = channels[i];
+            int port = index(field(channel, "port")), mode = index(field(channel, "mode"));
+            require(seen.emplace(port, mode).second && (first || (sweep.channels[i].port == port &&
+                        sweep.channels[i].mode == mode)), "duplicate or reordered Palace mode");
+            if (first)
+                sweep.channels.push_back({port, mode});
+            auto z = pair_value(field(channel, "impedance_ohm"));
+            auto g = pair_value(field(channel, "gamma_per_m"));
+            require(z.real() > 0 && g.real() >= -1e-9 && g.imag() > 0, "invalid propagating mode");
+            sample.reference_ohm.push_back(z);
+            gamma.push_back(g);
+            require(rows[i].arr_val.size() == channels.size(), "incomplete Palace row");
+            auto &row = sample.s.emplace_back();
+            for (const auto &entry : rows[i].arr_val)
+                row.push_back(pair_value(entry));
+        }
+        require(passive(sample.s), "non-passive Palace result");
+        sweep.samples.push_back(std::move(sample));
+        sweep.gamma_per_m.push_back(std::move(gamma));
+    }
+    require(!sweep.samples.empty(), "empty Palace sweep");
+    return sweep;
+}
+
+namespace {
+template <class Point>
+Export encode(const std::vector<Point> &data, double r, Basis basis, const std::vector<Channel> &channels) {
     require(!data.empty() && finite(r) && r > 0, "invalid export reference or empty sweep");
+    require(basis == Basis::modal || basis == Basis::terminal, "invalid driven basis");
     int n = size_of(data.front().s);
     auto ts = stream(), js = stream();
     auto name = basis == Basis::modal ? "Driven Modal" : "Driven Terminal";
-    ts << "! " << name << " power waves\n# Hz S RI R " << r << '\n';
-    js << "{\"schema\":\"kr.em3d.scattering\",\"schema_version\":1,\"basis\":\"" << name
-       << "\",\"reference_ohm\":" << r << ",\"ports\":" << n << ",\"samples\":[";
+    ts << "! " << name << " power waves\n";
+    js << "{\"schema\":\"kr.em3d.scattering\",\"basis\":\"" << name << '"';
+    if constexpr (std::is_same_v<Point, Sample>) {
+        require(int(channels.size()) == n, "channel count mismatch");
+        js << ",\"schema_version\":2,\"touchstone_ohm\":" << r << ",\"channels\":[";
+        std::set<std::pair<int, int>> seen;
+        for (int i = 0; i < n; ++i) {
+            auto [port, mode] = channels[i];
+            require(port > 0 && (basis == Basis::modal ? mode > 0 : mode == 0) &&
+                        seen.emplace(port, mode).second, "invalid or duplicate driven channel");
+            ts << "! " << i + 1 << (mode ? " port " : " terminal ") << port;
+            js << (i ? "," : "") << (mode ? "{\"port\":" : "{\"terminal\":") << port;
+            if (mode) {
+                ts << " mode " << mode;
+                js << ",\"mode\":" << mode;
+            }
+            ts << '\n';
+            js << '}';
+        }
+        js << ']';
+    } else {
+        js << ",\"schema_version\":1,\"reference_ohm\":" << r;
+    }
+    ts << "# Hz S RI R " << r << '\n';
+    js << ",\"ports\":" << n << ",\"samples\":[";
     double last = -1;
-    for (auto &[f, s] : data) {
+    for (const auto &sample : data) {
+        auto f = sample.hz;
+        const auto &s = sample.s;
         require(finite(f) && f >= 0 && f > last && size_of(s) == n, "invalid frequency grid or port count");
         if (last >= 0)
             js << ',';
         last = f;
         ts << f;
-        js << "{\"hz\":" << f << ",\"s\":[";
+        js << "{\"hz\":" << f;
+        Matrix real_reference;
+        if constexpr (std::is_same_v<Point, Sample>) {
+            real_reference = renormalize(s, sample.reference_ohm, References(n, r));
+            js << ",\"reference_ohm\":[";
+            for (int i = 0; i < n; ++i) {
+                auto z = sample.reference_ohm[i];
+                js << (i ? ",[" : "[") << z.real() << ',' << z.imag() << ']';
+            }
+            js << ']';
+        }
+        const auto &t = real_reference.empty() ? s : real_reference;
+        js << ",\"s\":[";
         for (int i = 0; i < n; ++i) {
             js << (i ? ",[" : "[");
             for (int j = 0; j < n; ++j) {
-                auto z = n == 2 ? s[j][i] : s[i][j];
+                auto z = n == 2 ? t[j][i] : t[i][j];
                 if (n > 2 && (i || j) && j % 4 == 0)
                     ts << '\n';
                 ts << ' ' << z.real() << ' ' << z.imag();
@@ -398,5 +543,13 @@ Export write(const std::vector<Em3dSample> &data, double r, Basis basis) {
     }
     js << "]}";
     return {".s" + std::to_string(n) + "p", ts.str(), js.str()};
+}
+} // namespace
+
+Export write(const std::vector<Em3dSample> &data, double r, Basis basis) {
+    return encode(data, r, basis, {});
+}
+Export write(const std::vector<Sample> &data, double r, Basis basis, const std::vector<Channel> &channels) {
+    return encode(data, r, basis, channels);
 }
 } // namespace kr::waveport

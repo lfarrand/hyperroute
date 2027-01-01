@@ -2,6 +2,7 @@
 #pragma once
 #include "kr/em3d_layered_mesher.hpp"
 #include "kr/em3d_verify.hpp"
+#include <string_view>
 
 namespace kr::waveport {
 using Complex = std::complex<double>;
@@ -20,7 +21,8 @@ struct Face {
     layered::Patch patch; // include in Assembly::patches before volume meshing
     std::vector<layered::XYZ> nodes;
     std::vector<std::array<int, 3>> triangles;
-    std::string boundary_mode, wave_ports; // Palace JSON fragments, offset in mm
+    std::string boundary_mode, wave_ports; // Solver and Boundaries fragments. Add Freq in GHz.
+    std::string palace_json; // One face for tools/em3d_palace_waveport.py
 };
 Face clip(Aperture, int modes = 1, Nm offset_nm = 0, int divisions = 16);
 enum class Section { microstrip, stripline, rectangular_te };
@@ -40,10 +42,13 @@ struct Fixture {
     Complex gamma_per_m{};
     double length_m = 0;
     Complex series_ohm{}, shunt_siemens{};
+    Complex line_ohm{}; // Zero selects the port reference.
 };
-// Remove matched feed lines, then series impedances, then shunt admittances
+// Remove feed lines, then series impedances, then shunt admittances
 // at all ports. Matrices follow Em3dSample [receive][drive] order.
 Matrix deembed(Matrix s, double reference_ohm, const std::vector<Fixture> &);
+// Use the inverse line ABCD matrix for complex or unequal line and port impedances.
+Matrix deembed(Matrix s, const References &reference_ohm, const std::vector<Fixture> &);
 Matrix renormalize(const Matrix &, const References &from, const References &to);
 bool passive(const Matrix &);
 enum class Basis { modal, terminal };
@@ -58,4 +63,22 @@ struct Export {
 };
 // Samples must already use the common real reference indicated.
 Export write(const std::vector<Em3dSample> &, double reference_ohm, Basis);
+struct Channel {
+    int port; // Physical face or terminal number, starting at 1.
+    int mode; // Starts at 1 for a mode. Use 0 for a terminal.
+};
+struct Sample {
+    double hz;
+    Matrix s;
+    References reference_ohm;
+};
+struct ModalSweep {
+    std::vector<Channel> channels;
+    std::vector<Sample> samples;
+    std::vector<References> gamma_per_m; // One propagation constant per frequency and channel.
+};
+// The solver has already applied Offset. Reject incomplete or non-passive reports.
+ModalSweep read_palace(std::string_view text);
+// JSON retains the original Kurokawa waves. Touchstone uses a common real reference.
+Export write(const std::vector<Sample> &, double touchstone_ohm, Basis, const std::vector<Channel> &);
 } // namespace kr::waveport

@@ -3956,6 +3956,57 @@ Set `KR_PALACE_LIVE=1` to run the cavity tests in
 `tests/python/test_em3d_palace_parallel.py`. Compare TE101, TE102 and TM110
 with the rectangular solution. TE011 is the second pole in this box.
 
+## Wave ports and reference planes (item 929)
+
+Use `kr::waveport::clip` in `include/kr/em3d_waveport.hpp` to put a port on an
+external face. Coordinates are in nm. Set both spans to zero for the largest
+centred aperture. The width and height axes follow the normal axis in cyclic
+order. The opening must be at least five trace widths wide and five substrate
+heights high. The function rejects a smaller opening or a cut through the interior.
+Add each `Face::patch` to the layered assembly before you call `assemble`.
+Save `Mesh::msh()` as `mesh.msh`. Use separate boundary attributes for the
+port, signal and ground. Both conductors must have an edge on the port.
+
+For the Palace job, set `faces` to an array of the objects from `Face::palace_json`.
+Set `hz` to an increasing array of positive frequencies. Supply the Palace
+`Domains` and `Boundaries` objects for the materials and walls. The default
+voltage path goes from the centre of the trace down one substrate height.
+Set `voltage_path_nm` to the actual integration path for a different geometry.
+For a guide, keep the path away from field nodes of all requested modes.
+The power and voltage definition of impedance depends on this path.
+
+```sh
+python3 tools/em3d_palace_waveport.py job.json mesh.msh new-run > report.json
+```
+
+The adapter checks the area and the tetrahedron count at each port triangle.
+It writes a BoundaryMode job for each face and frequency. Palace extracts
+the 2D mesh from the marked triangles. Each driven job excites one mode.
+Palace permits one active termination per face. The drive has priority on
+its face. On other faces the first mode is active. The other modes measure
+the field projections. Check the sensitivity to that termination before
+you use the results for a strongly coupled guide. Use a new directory for
+each run. If Palace is absent, the adapter writes the jobs and reports
+`unavailable`. A failed solve or a failed check gives `unresolved` without samples.
+
+Use `read_palace` to read a successful Driven Modal report. The matrix order
+is receive then drive. Each frequency has a complex impedance and a propagation
+constant per channel. With the Palace phase convention, gamma equals j times
+the complex wave number. Palace has applied the port offsets in mesh units
+(mm). Do not remove the same length twice. To move the plane in C++ instead,
+set those offsets to zero. For each frequency, pass the line length in metres,
+gamma in inverse metres and the line impedance to `deembed`. The function
+removes the line, then the series impedance, then the shunt admittance.
+It checks the full matrix for passivity.
+
+For `convert`, supply the modal to terminal voltage map and both sets of
+references. The current map is the inverse adjoint. Use `write` with the
+new basis and the matching channel list. Each modal channel has a positive
+face and mode number. Each terminal has a positive terminal number and
+mode zero. Version 2 of `kr.em3d.scattering` keeps the complex Kurokawa
+references and the original matrix at each frequency. The Touchstone file
+uses the requested common real reference. Both files identify the basis.
+
 ## Offline external wire antennas (item 717)
 
 `include/kr/wire_antenna_mom.hpp` and `src/wire_antenna_mom.cpp` define
