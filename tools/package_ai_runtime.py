@@ -109,9 +109,17 @@ def release_runtime(runtime):
     require(runtime["llama_cpp"], "release requires llama.cpp")
     system = runtime["platform"]
     gpu = "ggml-metal" if system == "Darwin" else "ggml-vulkan"
-    for family in (gpu, "llama-common", "llama-cli-impl", "llama-server-impl", "llama-quantize-impl"):
+    required = (gpu, "llama-common", "llama-cli-impl", "llama-server-impl", "llama-quantize-impl",
+                "llama", "ggml", "ggml-base", "ggml-cpu", "mtmd", "onnxruntime")
+    optional = ("ggml-blas", "onnxruntime_providers_shared")
+    remaining = set(runtime["libraries"])
+    for family in (*required, *optional):
         pattern = r"(?:lib)?" + family + r"(?:[.][0-9]+)*" + SUFFIX[system]
-        require(any(re.fullmatch(pattern, n) for n in runtime["libraries"]), f"missing release library: {family}")
+        matches = {name for name in remaining if re.fullmatch(pattern, name)}
+        require(matches or family in optional, f"missing release library: {family}")
+        require(len(matches) <= 1, f"duplicate release library: {family}")
+        remaining -= matches
+    require(not remaining, f"unexpected release libraries: {sorted(remaining)}")
     suffix = ".exe" if system == "Windows" else ""
     require(runtime.get("cli_tools") == [name + suffix for name in sdk.TOOLS], "missing release CLI tools")
     require(runtime.get("required_notices") and
@@ -292,6 +300,8 @@ def probe(worker, runtime, model=None, launcher=None):
             and caps["onnxruntime"] is runtime["onnxruntime"] and type(caps["devices"]) is list
             and all(d in ("cpu", "metal", "vulkan", "rocm", "cuda") for d in caps["devices"])
             and (not runtime["onnxruntime"] or caps["devices"]), "worker capabilities disagree")
+    if runtime.get("asset_sha256"):
+        require("cpu" in caps["devices"], "release worker has no CPU device")
     if model:
         score = replies[2]["score"]
         require(type(score) in (float, int) and math.isfinite(score), "invalid conflict score")
@@ -377,20 +387,28 @@ def release_files(path, platform):
     return files
 
 
-def release_members(zf, platform, prefix="", *, required=False):
+def release_members(zf, platform, prefix="", *, required=False, resources=None):
     """Check the installed payload without executing code on a foreign host."""
-    if not required and prefix + RUNTIME not in zf.namelist():
+    if resources is None:
+        resources = prefix
+    if resources + RUNTIME not in zf.namelist():
+        require(not required, "missing release runtime manifest")
         return {}
-    raw = zf.read(prefix + RUNTIME)
+    raw = zf.read(resources + RUNTIME)
     runtime = json.loads(raw)
     release_runtime(runtime)
     require(runtime["platform"] == PLATFORMS[platform], "wrong runtime platform")
     executables = [worker_name(runtime), *runtime["cli_tools"]]
     files = {RUNTIME: raw}
     for name in [*executables, *runtime["libraries"], *runtime["required_notices"]]:
-        info = zf.getinfo(prefix + name)
+        info = zf.getinfo((resources if name in runtime["required_notices"] else prefix) + name)
         require(name not in executables or info.external_attr >> 16 & 0o111, "non-executable runtime file")
         files[name] = zf.read(info)
+    for member in zf.namelist():
+        if member.startswith(prefix):
+            name = member[len(prefix):]
+            if re.fullmatch(r"(?:lib)?(?:ggml|llama|mtmd|onnxruntime)[^/]*", name, re.I):
+                require(name in files, f"unlisted runtime file: {name}")
     metadata(runtime, files, False)
     return files
 

@@ -67,8 +67,8 @@ def build_sdk(root, jobs):
     subprocess.run(["cmake", "--build", build, "--parallel", str(jobs), "--target", *TOOLS, "mtmd"], check=True)
 
     # Keep the loader's soname links. Copy only targets from this clean build.
+    (root/"include").mkdir()
     for folder in (source/"include", source/"ggml/include", source/"tools/mtmd", ort/"include"):
-        (root/"include").mkdir(exist_ok=True)
         for header in folder.glob("*.h"):
             shutil.copy2(header, root/"include")
     shutil.copytree(ort/"lib", root/"lib", symlinks=True)

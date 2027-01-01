@@ -10102,6 +10102,11 @@ The file `ai_runtime_manifest.json` lists the source, libraries, tools, notices 
 The release workflow sets `--require-ai-runtime` on `tools/build_release_attestation.py`.
 It compares the CLI, plugin and PCM copies. It keeps them when the router signature changes.
 
+The macOS app keeps the manifest, notices and setup files in `Contents/Resources`.
+A relative link keeps the setup path in `Contents/MacOS` valid.
+The packager signs the outer app after it adds the verified binaries.
+It checks the signature again after ZIP extraction.
+
 `cmake/HyperRouteAiRuntime.cmake` searches for no inference SDK by default.
 An absent runtime returns `error` with `backend_unavailable`. Set
 `KR_AI_RUNTIME_AUTO_DETECT=ON` to search installed prefixes, including
