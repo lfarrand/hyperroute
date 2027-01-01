@@ -182,8 +182,9 @@ void GuiHazardExplorerPanel::draw(const GuiDocument& document, float width, floa
         try {
             auto next = pending.get();
             if (revision == requested) {
-                next.continuity_lost = loaded && revision > loaded + 1;
+                next.continuity_lost = loaded && (revision > loaded + 1 || source != document.path());
                 model.load(std::move(next));
+                source = document.path();
                 loaded = revision;
                 supplemented = !report.empty();
                 parent.clear();
@@ -194,12 +195,16 @@ void GuiHazardExplorerPanel::draw(const GuiDocument& document, float width, floa
     ImGui::Text("Hazard Explorer   Rev %llu", static_cast<unsigned long long>(revision));
     ImGui::SameLine();
     ImGui::BeginDisabled(pending.valid() || document.preview());
-    ImGui::BeginDisabled(supplemented);
+    ImGui::BeginDisabled(supplemented || (loaded == revision && error.empty()));
     const bool run = ImGui::Button("Inspect board");
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    const float reportWidth = ImGui::CalcTextSize("Inspect + clipboard report").x + 2 * ImGui::GetStyle().FramePadding.x;
+    if (ImGui::GetContentRegionAvail().x - ImGui::GetItemRectSize().x > reportWidth) ImGui::SameLine();
     const bool paste = ImGui::Button("Inspect + clipboard report");
-    if (run || paste) {
+    // The first scan is opt-in. A new accepted edit refreshes native checks.
+    // Do not infer that missing supplemental results are fixed violations.
+    const bool refresh = loaded && requested != revision && !pending.valid() && !document.preview() && !supplemented;
+    if (run || paste || refresh) {
         error.clear();
         if (paste) {
             const char* data = ImGui::GetClipboardText();

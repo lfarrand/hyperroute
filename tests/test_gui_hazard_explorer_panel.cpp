@@ -17,11 +17,20 @@ struct Dock {
     fs::path dir = krtest::create_test_directory(fs::temp_directory_path() /
         ("kr-hazards-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())));
     fs::path path = dir / "board.kicad_pcb";
+    std::string clipboard;
     GuiDocument doc;
     GuiHazardExplorerPanel panel;
 
     Dock() {
         auto& io = ImGui::GetIO();
+        auto& platform = ImGui::GetPlatformIO();
+        platform.Platform_ClipboardUserData = &clipboard;
+        platform.Platform_SetClipboardTextFn = [](ImGuiContext* ctx, const char* text) {
+            *static_cast<std::string*>(ctx->PlatformIO.Platform_ClipboardUserData) = text;
+        };
+        platform.Platform_GetClipboardTextFn = [](ImGuiContext* ctx) {
+            return static_cast<std::string*>(ctx->PlatformIO.Platform_ClipboardUserData)->c_str();
+        };
         io.IniFilename = nullptr;
         io.DisplaySize = {1500, 1100};
         io.Fonts->AddFontDefault();
@@ -79,6 +88,11 @@ TEST_CASE_METHOD(Dock, "The dock refreshes snapshots and gates stale or missing 
     doc.open(path);
     frame();
     CHECK(panel.loaded != doc.revision());
+    finish();
+    CHECK(panel.loaded == doc.revision());
+    ImGui::SetClipboardText("");
+    activate("##HazardExplorer", "Inspect + clipboard report");
+    CHECK_FALSE(panel.error.empty());
     ImGui::SetClipboardText("invalid");
     activate("##HazardExplorer", "Inspect + clipboard report");
     REQUIRE(panel.pending.valid());
@@ -105,9 +119,13 @@ TEST_CASE_METHOD(Dock, "Review actions use the live panel and keep replies on th
     r.findings.push_back(r.findings.front());
     r.findings.back().id = "b";
     panel.model.load(r);
-    panel.loaded = doc.revision();
+    panel.requested = panel.loaded = doc.revision();
     frame();
     REQUIRE(panel.selected == "a");
+    activate("##Triage", "New  Open  gap  CLK  R1", "b");
+    CHECK(panel.selected == "b");
+    activate("##Triage", "New  Open  gap  CLK  R1", "a");
+    CHECK(panel.selected == "a");
     activate("##Triage", "Group and filter");
     panel.author = "Sam";
     panel.note = "look";
@@ -143,3 +161,39 @@ TEST_CASE_METHOD(Dock, "Review actions use the live panel and keep replies on th
     CHECK(panel.model.fixed().contains("a"));
 }
 } // namespace
+
+#ifdef KR_TEST_RUNNER_BUTTONS
+#include "gui_app.hpp"
+TEST_CASE_METHOD(Dock, "Board controls switch between the execution and hazard docks", "[hazard][897][gui]") {
+    GuiApp app;
+    app.initialize({}, {}, false);
+    app.set_app_mode(GuiAppMode::AllOptions);
+    REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
+    auto render = [&] {
+        app.sync_theme();
+        ImGui::NewFrame();
+        app.render_frame();
+        ImGui::Render();
+    };
+    auto find = [&](std::string_view part) -> ImGuiWindow* {
+        for (auto* w : context->Windows)
+            if (w->Active && std::string_view(w->Name).find(part) != std::string_view::npos) return w;
+        return nullptr;
+    };
+    render();
+    auto& io = ImGui::GetIO();
+    io.AddMousePosEvent(60, 110);
+    render();
+    io.AddMouseButtonEvent(0, true);
+    render();
+    io.AddMouseButtonEvent(0, false);
+    render();
+    render();
+    REQUIRE(find("##SidebarScroll"));
+    REQUIRE(find("##ExecDock"));
+    ImGui::ActivateItemByID(find("##SidebarScroll")->GetID("Hazard Explorer"));
+    render();
+    CHECK(find("##HazardExplorer"));
+    CHECK_FALSE(find("##ExecDock"));
+}
+#endif

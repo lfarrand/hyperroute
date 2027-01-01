@@ -18,6 +18,7 @@ struct GuiHazardExplorerPanel {
     std::future<hazard::Revision> pending;
     std::uint64_t requested = 0, loaded = 0, serial = 0;
     bool supplemented = false, flagged_only = false;
+    std::filesystem::path source;
     std::array<bool, 6> grouped{true, true};
     std::array<std::string, 6> filters;
     std::string selected, parent, author, note, error, report;
