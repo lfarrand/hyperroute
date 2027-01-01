@@ -12,7 +12,7 @@
 
 namespace kr::ai_vlm {
 
-enum class RegionKind { Pinout, BallMap, AbsoluteMaximum, DcBias, ThermalDerating, Efficiency };
+enum class RegionKind { Pinout, BallMap, AbsoluteMaximum, DcBias, ThermalDerating, Efficiency, SafeOperatingArea };
 enum class ConfirmationState { PendingReview, UserConfirmed, UserEdited, Rejected };
 enum class DigitizeStatus { Unassessed, Refused, ReadyForReview };
 
@@ -45,11 +45,13 @@ struct Target {
     std::size_t symbol_pin_count = 0;
     std::string skipped_letters;
     std::map<std::string, std::string> expected_units; // property -> compatible SI dimension
+    std::vector<std::string> symbol_pins = {}; // exact physical pin numbers, including sparse BGA grids
 };
 
 struct Cell {
     OverlayBox box;
     std::string text;
+    int confidence = -1; // percent, -1 if the source did not supply a score
 };
 
 // Rows reference cells by index. A merged cell has ONE overlay and review
@@ -78,6 +80,8 @@ public:
     DigitizeStatus status() const { return status_; }
     const std::string& unassessed_reason() const { return reason_; }
     std::span<const ReviewCell> cells() const { return cells_; }
+    const auto& rows() const { return rows_; }
+    bool confirmed() const;
     const auto& warnings() const { return warnings_; }
     const std::string& error() const { return error_; }
     const std::string& audit_sha256() const { return audit_; }
