@@ -37,6 +37,7 @@ import tempfile
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import package_ai_runtime as ai  # noqa: E402
 import check_version  # noqa: E402
 from release_prompt_bundle import cli_files  # noqa: E402
 from kicad_roundtrip import run_hidden  # noqa: E402
@@ -262,7 +263,12 @@ def zip_problems(path, version, sources, run=False, runner=run_hidden, ipc=(), t
         problems.append(tag_problem)
     try:
         with zipfile.ZipFile(path) as zf:
-            problems += content_problems(zf.namelist(), kind, platform, sources, ipc)
+            prefix = "hyperroute_ipc/bin/" if kind == "plugin" else ""
+            runtime = ai.release_members(zf, platform, prefix)
+            names = zf.namelist()
+            for name in runtime:
+                names.remove(prefix + name)
+            problems += content_problems(names, kind, platform, sources, ipc)
             if kind == "plugin":
                 problems += import_problems(zf, tools)
             if run:
@@ -278,7 +284,7 @@ def zip_problems(path, version, sources, run=False, runner=run_hidden, ipc=(), t
                     problem = import_ipc_plugin(zf, runner)
                     if problem:
                         problems.append(problem)
-    except (OSError, zipfile.BadZipFile) as e:
+    except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as e:
         problems.append("cannot be read: %s" % e)
     return problems
 

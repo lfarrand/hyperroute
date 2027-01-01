@@ -10076,7 +10076,31 @@ Set `strict_fp32` on a probe or score to bypass registration and report
 be lowered to BFP16 and drift from CPU results. Unavailable hardware,
 staging or provider failures leave a CPU path and a fallback reason.
 
-### Optional runtimes and release archives (item 773)
+### Development runtimes and release archives (items 773 and 810)
+
+The release workflow runs `tools/build_ai_runtime.py` in a new directory for each build.
+The script fetches `https://github.com/lfarrand/llama.cpp` at
+`17b3658aaf7df0821b551bedb5a940e4df0a51c5`. It checks the commit before the build.
+It checks the SHA-256 of the Microsoft ONNX Runtime 1.23.2 archive before extraction.
+The build disables the web UI download. It builds the CPU backend on each platform.
+It builds Metal on macOS and Vulkan on Windows and Linux.
+
+`KR_BUNDLE_AI_RUNTIME` defaults to the value of `KR_REPRODUCIBLE_BUILD`.
+The release workflow sets both to `ON`. Set `KR_AI_RELEASE_SDK` to the new directory.
+CMake checks the library, tool and notice hashes against the SDK build record.
+The worker uses one SDK for llama, ggml, mtmd and ONNX Runtime.
+
+The workflow runs `tools/package_ai_runtime.py package` with `--runtime-only`.
+It verifies the ZIP in a new directory. The sandbox must stay active.
+The worker must report all three backends. The self-test must pass without fixtures.
+The CLI version must match the source commit. This check does not qualify a model.
+
+Pass the verified ZIP with `--ai-runtime` to `tools/package_release.py`,
+`tools/build_pcm_package.py` and `tools/package_gui_release.py`.
+The worker stays beside the executable or in the IPC plugin's bin directory.
+The file `ai_runtime_manifest.json` lists the source, libraries, tools, notices and hashes.
+The release workflow sets `--require-ai-runtime` on `tools/build_release_attestation.py`.
+It compares the CLI, plugin and PCM copies. It keeps them when the router signature changes.
 
 `cmake/HyperRouteAiRuntime.cmake` searches for no inference SDK by default.
 An absent runtime returns `error` with `backend_unavailable`. Set
@@ -10095,14 +10119,14 @@ Linux and the executable directory on Windows. The build directory's
 and compiled flags. Device availability comes from a live probe.
 
 Use a llama.cpp build with the extended batch and
-sequence memory APIs (tested at `333ab2e26dcd`) and the desired device backends.
+sequence memory APIs and the desired device backends.
 On POSIX the worker hashes a private temporary snapshot before loading each
 GGUF, so allow temporary space for the weights. Windows holds a deny-write
 handle through verification and load. The device holds one KV sequence per
 slot. A board digest selects a slot, then the worker compares actual token IDs
 and removes the old suffix. It replays at least the last prompt token for fresh
 logits. Slots rotate when full and a successful load resets them.
-The ONNX backend uses the C API (tested with 1.22.0).
+The ONNX backend uses the C API.
 
 `tools/package_ai_runtime.py` takes trusted local build outputs. Give the
 reviewed conflict GNN, its input width and the complete license and attribution

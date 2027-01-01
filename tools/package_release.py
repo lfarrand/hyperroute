@@ -28,6 +28,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_release_zip  # noqa: E402
+import package_ai_runtime as ai  # noqa: E402
 import check_version  # noqa: E402
 from release_prompt_bundle import cli_files  # noqa: E402
 
@@ -86,11 +87,12 @@ def zip_date_time(epoch: int) -> tuple[int, int, int, int, int, int]:
 
 def _is_executable_member(arcname: str) -> bool:
     base = arcname.rsplit("/", 1)[-1]
-    return base in ("hyperroute", "hyperroute.exe")
+    return base in ("hyperroute", "hyperroute.exe", ai.WORKER, ai.WORKER + ".exe",
+                    *ai.sdk.TOOLS, *(name + ".exe" for name in ai.sdk.TOOLS))
 
 
-def write_deterministic_zip(output_path: str, entries: list[tuple[str, str]], epoch: int) -> str:
-    """Write a deterministic zip archive from sorted (arcname, source_path) pairs.
+def write_deterministic_zip(output_path: str, entries: list[tuple[str, str | bytes]], epoch: int) -> str:
+    """Write a deterministic zip archive from sorted (arcname, source path or payload) pairs.
 
     Returns the lowercase SHA-256 hex digest of the written archive.
     """
@@ -105,8 +107,11 @@ def write_deterministic_zip(output_path: str, entries: list[tuple[str, str]], ep
             if arcname in seen:
                 raise ValueError(f"duplicate archive path {arcname!r}")
             seen.add(arcname)
-            with open(src_path, "rb") as f:
-                data = f.read()
+            if isinstance(src_path, bytes):
+                data = src_path
+            else:
+                with open(src_path, "rb") as f:
+                    data = f.read()
             info = zipfile.ZipInfo(filename=arcname, date_time=date_time)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 3
@@ -168,7 +173,7 @@ def plugin_entries(binary_path: str, platform: str, root: str = ROOT) -> list[tu
 
 
 def package_release(binary_path: str, tag: str, platform: str, out_dir: str,
-                    epoch: int, root: str = ROOT) -> dict[str, dict[str, object]]:
+                    epoch: int, root: str = ROOT, *, runtime=None) -> dict[str, dict[str, object]]:
     """Build both deterministic release zips and return their paths, hashes, and sizes."""
     if not os.path.isfile(binary_path):
         raise ValueError(f"binary does not exist: {binary_path}")
@@ -186,8 +191,13 @@ def package_release(binary_path: str, tag: str, platform: str, out_dir: str,
     cli_path = os.path.join(out_dir, cli_name)
     plugin_path = os.path.join(out_dir, plugin_name)
 
-    cli_hash = write_deterministic_zip(cli_path, cli_entries(binary_path, platform, root), epoch)
-    plugin_hash = write_deterministic_zip(plugin_path, plugin_entries(binary_path, platform, root), epoch)
+    cli = cli_entries(binary_path, platform, root)
+    plugin = plugin_entries(binary_path, platform, root)
+    if runtime:
+        cli.extend(runtime.items())
+        plugin.extend(("hyperroute_ipc/bin/" + name, data) for name, data in runtime.items())
+    cli_hash = write_deterministic_zip(cli_path, cli, epoch)
+    plugin_hash = write_deterministic_zip(plugin_path, plugin, epoch)
     return {
         "cli": {"path": cli_path, "name": cli_name, "sha256": cli_hash, "bytes": os.path.getsize(cli_path)},
         "plugin": {"path": plugin_path, "name": plugin_name, "sha256": plugin_hash, "bytes": os.path.getsize(plugin_path)},
@@ -196,6 +206,7 @@ def package_release(binary_path: str, tag: str, platform: str, out_dir: str,
 
 def main(argv: list[str], root: str = ROOT) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--ai-runtime", help="verified runtime-only ZIP")
     ap.add_argument("--binary", required=True, help="path to the built hyperroute binary")
     ap.add_argument("--tag", required=True, help="release tag matching v<version> in CMakeLists.txt")
     ap.add_argument("--platform", required=True, help="platform label such as linux-x86_64 or macos-arm64")
@@ -208,7 +219,8 @@ def main(argv: list[str], root: str = ROOT) -> int:
         return 64 if exc.code else 0
     try:
         epoch = resolve_source_date_epoch(args.source_date_epoch, root=args.root)
-        result = package_release(args.binary, args.tag, args.platform, args.out_dir, epoch, root=args.root)
+        result = package_release(args.binary, args.tag, args.platform, args.out_dir, epoch, root=args.root,
+                                 runtime=ai.release_files(args.ai_runtime, args.platform))
     except (OSError, ValueError) as exc:
         print(f"FAIL: {exc}")
         return 1

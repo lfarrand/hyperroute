@@ -32,6 +32,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_release_zip  # noqa: E402
 import check_version  # noqa: E402
+import package_ai_runtime as ai  # noqa: E402
 import package_release  # noqa: E402
 
 ROOT = check_version.ROOT
@@ -288,7 +289,7 @@ def write_deterministic_gui_zip(output_path: str | Path, entries: list[tuple[str
             if arcname in seen:
                 raise ValueError(f"duplicate archive path {arcname!r}")
             seen.add(arcname)
-            data = Path(src_path).read_bytes()
+            data = src_path if isinstance(src_path, bytes) else Path(src_path).read_bytes()
             info = zipfile.ZipInfo(filename=arcname, date_time=date_time)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 3
@@ -315,6 +316,8 @@ def verify_gui_zip(zip_path: str | Path, platform: str, *, run_binaries: bool = 
 
     with zipfile.ZipFile(zpath, "r") as zf:
         names = set(zf.namelist())
+        prefix = "hyperroute-gui.app/Contents/MacOS/" if platform == "macos-arm64" else ""
+        ai.release_members(zf, platform, prefix)
         if platform == "macos-arm64":
             required = {
                 "LICENSE",
@@ -379,7 +382,7 @@ def verify_gui_zip(zip_path: str | Path, platform: str, *, run_binaries: bool = 
 
 def package_gui_release(build_dir: str | Path, tag: str, platform: str, out_dir: str | Path,
                         epoch: int, root: str | Path = ROOT, macos_app: str | Path | None = None,
-                        *, bundle_dylibs: bool = False, verify: bool = False,
+                        *, bundle_dylibs: bool = False, verify: bool = False, runtime=None,
                         run_binaries: bool = False, runner=subprocess.run) -> dict[str, object]:
     """Stage (if macOS), build, and optionally verify the deterministic GUI release zip."""
     with open(Path(root) / "CMakeLists.txt", encoding="utf-8") as f:
@@ -396,6 +399,12 @@ def package_gui_release(build_dir: str | Path, tag: str, platform: str, out_dir:
         bundled_dylibs = stage_macos_app(app, Path(build_dir), bundle_dylibs=bundle_dylibs, runner=runner)
 
     entries = collect_gui_entries(build_dir, platform, root=root, macos_app=macos_app)
+    if runtime:
+        prefix = "hyperroute-gui.app/Contents/MacOS/" if platform == "macos-arm64" else ""
+        worker = prefix + worker_exe_name(platform)
+        entries = [entry for entry in entries if entry[0] != worker]
+        entries.extend((prefix + name, data, package_release._is_executable_member(name))
+                       for name, data in runtime.items())
     zip_name = f"hyperroute-gui-{tag}-{platform}.zip"
     zip_path = Path(out_dir) / zip_name
     digest = write_deterministic_gui_zip(zip_path, entries, epoch)
@@ -417,6 +426,7 @@ def package_gui_release(build_dir: str | Path, tag: str, platform: str, out_dir:
 
 def main(argv: list[str], root: str = ROOT) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--ai-runtime", help="verified runtime-only ZIP")
     ap.add_argument("--build-dir", required=True, help="CMake build directory containing hyperroute-gui and siblings")
     ap.add_argument("--tag", required=True, help="release tag matching v<version> in CMakeLists.txt")
     ap.add_argument("--platform", required=True, choices=SUPPORTED_PLATFORMS, help="target platform name")
@@ -440,6 +450,7 @@ def main(argv: list[str], root: str = ROOT) -> int:
             args.out_dir,
             epoch,
             root=args.root,
+            runtime=ai.release_files(args.ai_runtime, args.platform),
             macos_app=args.macos_app,
             bundle_dylibs=args.bundle_macos_dylibs,
             verify=args.verify,

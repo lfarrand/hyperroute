@@ -161,6 +161,21 @@ ctest --test-dir build -C Release --output-on-failure --parallel 8
 
 The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Studio).
 
+The default build does not download an AI SDK. The release workflow builds the
+Local AI worker from the pinned lfarrand/llama.cpp source. Each release archive
+includes the worker, the CPU and GPU libraries, mtmd, ONNX Runtime and two CLI tools.
+The archive does not include model weights. Keep the libraries beside the worker.
+
+To build the release worker locally, use Python 3.12, Ninja and CMake 3.22.1 or later.
+Install the Vulkan SDK on Windows or Linux. Use Metal on macOS.
+Select a new SDK directory. The script checks the source revision and the ONNX archive hash.
+
+```bash
+python3 tools/build_ai_runtime.py ai-sdk
+cmake -S . -B release -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUNDLE_AI_RUNTIME=ON -DKR_AI_RELEASE_SDK=ai-sdk
+cmake --build release --target hyperroute-ai-worker
+```
+
 Prebuilt Windows x86-64 release archives (`hyperroute.exe`, manual plugin, and KiCad PCM package)
 require the Microsoft Visual C++ Redistributable for Visual Studio (x64) (`MSVCP140.dll`,
 `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`) installed on the target system.

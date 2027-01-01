@@ -18,6 +18,10 @@ import subprocess
 import tempfile
 import zipfile
 
+import build_ai_runtime as sdk
+
+RUNTIME = "ai_runtime_manifest.json"
+PLATFORMS = {"macos-arm64": "Darwin", "linux-x86_64": "Linux", "windows-x86_64": "Windows"}
 MAX_PACK = 16 << 20
 MAX_ARCHIVE = 512 << 20
 MODEL = "tier2_gnn_onnx.onnx"
@@ -54,7 +58,7 @@ def worker_name(runtime):
 
 
 def components(runtime):
-    extra = {"llama_cpp_repo", "llama_cpp_commit", "library_sha256", "cli_tools", "required_notices"}
+    extra = {"asset_sha256", "llama_cpp_repo", "llama_cpp_commit", "library_sha256", "cli_tools", "required_notices"}
     require(set(runtime) - extra == {"platform", "rpath", "libraries", "llama_cpp", "mtmd", "onnxruntime"}
             and all(type(runtime[k]) is bool for k in ("llama_cpp", "mtmd", "onnxruntime"))
             and (not runtime["mtmd"] or runtime["llama_cpp"]), "invalid backend flags")
@@ -73,9 +77,8 @@ def components(runtime):
             and libs == sorted(set(libs)) and len({name.casefold() for name in libs}) == len(libs),
             "invalid runtime library list")
     if runtime["llama_cpp"]:
-        require(runtime.get("llama_cpp_repo") == "https://github.com/lfarrand/llama.cpp" and
-                re.fullmatch("[0-9a-f]{40}", runtime.get("llama_cpp_commit") or ""),
-                "need the full lfarrand/llama.cpp source commit")
+        require(runtime.get("llama_cpp_repo") == sdk.REPO and runtime.get("llama_cpp_commit") == sdk.COMMIT,
+                "need the pinned lfarrand/llama.cpp source commit")
         require(runtime["mtmd"], "llama.cpp bundles require mtmd")
         required = ["llama", "ggml", "ggml-base", "ggml-cpu", "mtmd", "onnxruntime"]
         for family in required:
@@ -100,6 +103,22 @@ def components(runtime):
     return ["model", *required]
 
 
+def release_runtime(runtime):
+    """Require the full source build for weightless release archives."""
+    components(runtime)
+    require(runtime["llama_cpp"], "release requires llama.cpp")
+    system = runtime["platform"]
+    gpu = "ggml-metal" if system == "Darwin" else "ggml-vulkan"
+    for family in (gpu, "llama-common", "llama-cli-impl", "llama-server-impl", "llama-quantize-impl"):
+        pattern = r"(?:lib)?" + family + r"(?:[.][0-9]+)*" + SUFFIX[system]
+        require(any(re.fullmatch(pattern, n) for n in runtime["libraries"]), f"missing release library: {family}")
+    suffix = ".exe" if system == "Windows" else ""
+    require(runtime.get("cli_tools") == [name + suffix for name in sdk.TOOLS], "missing release CLI tools")
+    require(runtime.get("required_notices") and
+            set(runtime.get("asset_sha256", {})) == set(runtime["cli_tools"] + runtime["required_notices"]),
+            "missing release CLI or notice hashes")
+
+
 def license_id(raw):
     text = " ".join(raw.decode("utf-8-sig").lower().split())
     if all(term in text for term in ("permission is hereby granted, free of charge", "copyright notice",
@@ -121,6 +140,7 @@ def metadata(runtime, files, approved):
     notices = {}
     components_in_use = components(runtime)
     if MODEL not in files:
+        release_runtime(runtime)
         components_in_use.remove("model")
     for component in components_in_use:
         name = component + ".LICENSE.txt"
@@ -128,9 +148,14 @@ def metadata(runtime, files, approved):
         notices[component] = license_id(files[name])
     for name, sha in runtime.get("library_sha256", {}).items():
         require(name in files and digest(files[name]) == sha, f"staged library SHA-256 mismatch: {name}")
+    for name, sha in runtime.get("asset_sha256", {}).items():
+        require(name in files and digest(files[name]) == sha, f"staged asset SHA-256 mismatch: {name}")
     expected = {worker_name(runtime), *runtime["libraries"], *runtime.get("cli_tools", [])}
     if MODEL in files:
         expected.update((MODEL, DESCRIPTOR))
+    else:
+        expected.add(RUNTIME)
+        require(files.get(RUNTIME) == encode(runtime), "runtime manifest mismatch")
     require(set(files) == expected | {c + ".LICENSE.txt" for c in notices}
             and all(files.values()), "missing or unexpected payload")
     if MODEL in files:
@@ -303,6 +328,8 @@ def package(worker, runtime, model, feature_count, notices, *, approve_release=F
     if model is not None:
         files[MODEL] = read(model, MAX_PACK)
         files[DESCRIPTOR] = descriptor(files[MODEL], feature_count)
+    else:
+        files[RUNTIME] = encode(runtime)
     for component, path in notices.items():
         files[component + ".LICENSE.txt"] = read(path, MAX_PACK)
     remaining = MAX_ARCHIVE - sum(map(len, files.values()))
@@ -338,6 +365,34 @@ def unpack(raw, trusted_key=None):
     require(encode(metadata(meta["runtime"], files, meta["release_approved"])) == body,
             "manifest or SHA-256 mismatch")
     return meta, files
+
+
+def release_files(path, platform):
+    """Select a verified runtime-only build artifact for the product ZIPs."""
+    if path is None:
+        return {}
+    meta, files = unpack(read(path))
+    require(meta["micro_pack"] is None and meta["runtime"]["platform"] == PLATFORMS[platform],
+            "wrong runtime payload or platform")
+    return files
+
+
+def release_members(zf, platform, prefix="", *, required=False):
+    """Check the installed payload without executing code on a foreign host."""
+    if not required and prefix + RUNTIME not in zf.namelist():
+        return {}
+    raw = zf.read(prefix + RUNTIME)
+    runtime = json.loads(raw)
+    release_runtime(runtime)
+    require(runtime["platform"] == PLATFORMS[platform], "wrong runtime platform")
+    executables = [worker_name(runtime), *runtime["cli_tools"]]
+    files = {RUNTIME: raw}
+    for name in [*executables, *runtime["libraries"], *runtime["required_notices"]]:
+        info = zf.getinfo(prefix + name)
+        require(name not in executables or info.external_attr >> 16 & 0o111, "non-executable runtime file")
+        files[name] = zf.read(info)
+    metadata(runtime, files, False)
+    return files
 
 
 def inspect(raw, *, trusted_key=None):
