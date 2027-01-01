@@ -417,4 +417,63 @@ TEST_CASE_METHOD(Files, "An invalid stroke cannot commit an earlier trunk", "[tr
     CHECK_FALSE(doc.preview());
     CHECK(doc.snapshot().design->board == f.text);
 }
+
+TEST_CASE_METHOD(Files, "Unpack and weave two pin banks in one document edit", "[trunk][sketch890]") {
+    const int count = GENERATE(16, 32);
+    krtest::SketchFixture f(count);
+    // Change layer twice on the upper branch. Keep both via rows
+    // outside the opening between the two fences.
+    const double y = 27000. - count * 250;
+    f.trunks[1].guide.back().x = 78000;
+    f.trunks[2].guide.back().x = 112000;
+    f.trunks.push_back({1, "F.Cu", {{97000, y}, {102000, y}}, 16000000});
+    f.trunks.push_back({3, "B.Cu", {{102000, y}, {108000, y}}, 16000000});
+    f.trunks.push_back({4, "F.Cu", {{108000, y}, {112000, y}}, 16000000});
+    open(f.text);
+    const auto source = input_sha256(f.text);
+    GuiTrunkRouter router;
+    std::string expected;
+    for (int threads : {1, 4, 1}) {
+        std::reverse(f.starts.begin(), f.starts.end());
+        router.preview_sketch(doc.snapshot(), f.starts, f.trunks, threads);
+        REQUIRE(router.ghost_vias().size() >= std::size_t(count + 2));
+        for (double x : {102000., 108000.})
+            CHECK(std::count_if(router.ghost_vias().begin(), router.ghost_vias().end(),
+                                [&](const auto& via) { return via.position_um.x == x; }) == count / 2);
+        CHECK_FALSE(doc.preview());
+        CHECK(input_sha256(doc.snapshot().design->board) == source);
+        router.reject();
+        CHECK(router.ghost_vias().empty());
+        CHECK_THROWS(router.commit(doc));
+        CHECK(input_sha256(doc.snapshot().design->board) == source);
+        router.preview_sketch(doc.snapshot(), f.starts, f.trunks, threads);
+        router.commit(doc);
+        const auto hash = input_sha256(doc.snapshot().design->board);
+        if (expected.empty()) expected = hash;
+        CHECK(hash == expected);
+        doc.undo();
+        CHECK_FALSE(doc.can_undo());
+        CHECK(input_sha256(doc.snapshot().design->board) == source);
+    }
+    doc.redo();
+    CHECK(input_sha256(doc.snapshot().design->board) == expected);
+    check(f.text);
+}
+
+TEST_CASE_METHOD(Files, "An invalid sketch replaces the complete draft", "[trunk][sketch890]") {
+    krtest::SketchFixture f(16);
+    open(f.text);
+    GuiTrunkRouter router;
+    router.preview_sketch(doc.snapshot(), f.starts, f.trunks);
+    SECTION("Invalid ancestry") { f.trunks[1].parent = 2; }
+    SECTION("Ambiguous targets") { f.trunks[1].guide = f.trunks[2].guide; }
+    SECTION("No room in one branch") { f.trunks[1].width_nm = 3000000; }
+    SECTION("No targets on the selected layer") { f.trunks[1].layer = "B.Cu"; }
+    CHECK_THROWS(router.preview_sketch(doc.snapshot(), f.starts, f.trunks));
+    CHECK(router.ghost().empty());
+    CHECK(router.ghost_vias().empty());
+    CHECK_THROWS(router.commit(doc));
+    CHECK_FALSE(doc.can_undo());
+    CHECK(doc.snapshot().design->board == f.text);
+}
 }  // namespace

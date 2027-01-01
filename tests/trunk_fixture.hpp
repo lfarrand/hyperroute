@@ -50,4 +50,60 @@ struct TrunkFixture {
         text = out.str();
     }
 };
+
+// The two ball columns have a stagger of 1 mm. The contacts on the
+// connectors have a pitch of 0.9 mm. The two middle nets cross.
+struct SketchFixture {
+    std::string text;
+    std::vector<kr::RouteAnchor> starts;
+    std::vector<kr::CanvasTrunk> trunks;
+
+    explicit SketchFixture(int count) {
+        const int half = count / 2;
+        const double offset = half * 205.0015;
+        trunks = {{-1, "F.Cu", {{35000, 30000}, {70000, 30000}}, 22000000},
+                  {0, "F.Cu", {{76000, 30000 - offset}, {98000, 30000 - offset}}, 12000000},
+                  {0, "F.Cu", {{76000, 30000 + offset}, {98000, 30000 + offset}}, 12000000}};
+        std::ostringstream out;
+        out << R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (gr_rect (start 0 0) (end 135 60) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+          (gr_circle (center 53 30) (end 53.8 30) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+          (zone (net 0) (layer "F.Cu") (hatch edge 0.5)
+            (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+            (polygon (pts (xy 53 29.2) (xy 54 29.2) (xy 54 30.8) (xy 53 30.8))))
+)";
+        for (int side : {-1, 1}) {
+            const int id = 90 + side;
+            const double fence = 30 + side * (half * 0.41 + 3.5);
+            out << "(net " << id << " \"FENCE" << id << "\")\n";
+            for (auto layer : {"F.Cu", "B.Cu"})
+                out << "(segment (start 51 " << fence << ") (end 55 " << fence
+                    << ") (width 0.2) (layer \"" << layer << "\") (net " << id << "))\n";
+            for (int j = -2; j <= 2; ++j)
+                out << "(via (at " << 53 + j << " " << fence
+                    << ") (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net " << id << "))\n";
+        }
+        for (int i = 0; i < count; ++i) {
+            const int row = i == half - 1 ? half : i == half ? half - 1 : i;
+            const auto name = "D" + std::to_string(i + 1);
+            out << "(net " << i + 1 << " \"" << name << "\")\n";
+            starts.push_back({name, {3000. + 1000 * (row % 2), 30000. + (row - half + 0.5) * 1000}});
+        }
+        for (int bank = 0; bank < 3; ++bank) {
+            out << "(footprint \"Bank\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"J" << bank
+                << "\" (at 0 0) (layer \"F.SilkS\") (hide yes))\n";
+            for (int i = 0; i < count; ++i) {
+                if (bank && bank != 1 + i / half) continue;
+                const double y = 30 + (bank == 1 ? -1 : 1) * (half * 0.5 + 3) + (i % half - (half - 1) * 0.5) * 0.9;
+                out << "(pad \"" << i + 1 << "\" smd circle (at " << (bank ? 130 : starts[i].point.x / 1000)
+                    << " " << (bank ? y : starts[i].point.y / 1000)
+                    << ") (size 0.4 0.4) (layers \"F.Cu\") (net " << i + 1 << " \"" << starts[i].net << "\"))\n";
+            }
+            out << ")\n";
+        }
+        text = out.str() + ")";
+    }
+};
 }  // namespace krtest

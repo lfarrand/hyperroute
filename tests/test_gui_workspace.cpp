@@ -637,8 +637,14 @@ TEST_CASE_METHOD(Workspace, "Route from the local board canvas and undo once", "
 }
 
 TEST_CASE_METHOD(Workspace, "Draw, reject and apply a bus in the 2D view", "[gui_workspace][canvas883]") {
-    const int count = GENERATE(8, 16);
+    const int count = GENERATE(8, 16, 32);
+    const bool sketch = count == 32;
     krtest::TrunkFixture f(count);
+    krtest::SketchFixture branches(count);
+    if (sketch) {
+        f.text = branches.text;
+        f.starts = branches.starts;
+    }
     const auto dir = krtest::create_test_directory(std::filesystem::temp_directory_path() / "kr-canvas883");
     const auto file = dir / "bus.kicad_pcb";
     std::ofstream(file, std::ios::binary) << f.text;
@@ -660,13 +666,13 @@ TEST_CASE_METHOD(Workspace, "Draw, reject and apply a bus in the 2D view", "[gui
         const auto pos = pixel(anchor.point);
         click(pos.x, pos.y);
     };
-    auto draw = [&] {
-        const auto start = pixel(f.stroke.front());
+    auto draw = [&](const std::vector<kr::Vec2>& path) {
+        const auto start = pixel(path.front());
         io.AddMousePosEvent(start.x, start.y);
         frame();
         io.AddMouseButtonEvent(0, true);
         frame();
-        for (auto p : f.stroke) {
+        for (auto p : path) {
             const auto pos = pixel(p);
             io.AddMousePosEvent(pos.x, pos.y);
             frame();
@@ -676,16 +682,28 @@ TEST_CASE_METHOD(Workspace, "Draw, reject and apply a bus in the 2D view", "[gui
         frame();
         CHECK(view.board().raw_text == f.text);
     };
-    select(f.starts.front());
-    draw();
-    select(f.starts.front());
+    if (sketch) {
+        tap("##Board2D", "Sketch");
+        draw(branches.trunks.front().guide);
+        tap("##Board2D", "Preview sketch");
+        tap("##Board2D", "Remove last");
+    } else {
+        select(f.starts.front());
+        draw(f.stroke);
+        select(f.starts.front());
+    }
     for (const auto& a : f.starts) select(a);
-    draw();
+    if (sketch) {
+        for (const auto& t : branches.trunks) draw(t.guide);
+        tap("##Board2D", "Preview sketch");
+    } else draw(f.stroke);
     tap("##Board2D", "Reject");
     CHECK(view.board().raw_text == f.text);
-    draw();
+    if (sketch) tap("##Board2D", "Preview sketch");
+    else draw(f.stroke);
     tap("##Board2D", "Apply trunk");
     REQUIRE(view.board().segments.size() > f.starts.size());
+    if (sketch) CHECK(view.board().vias.size() >= 12);
     const auto after = view.board().raw_text;
     tap("##SidebarScroll", "Undo");
     CHECK(view.board().raw_text == f.text);
