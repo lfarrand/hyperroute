@@ -30,7 +30,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/router.hpp"
-#include "kr/teardrops.hpp"
+#include "kr/teardrops_parity.hpp"
 
 namespace kr {
 
@@ -40,7 +40,7 @@ struct UnifiedAuditOptions {
     BoardAuditOptions board_audit;
     FabDrillAuditOptions fab_drills;
     DecouplingAuditOptions decoupling;
-    TeardropOptions teardrops;
+    TeardropParityOptions teardrops;
     HygieneRepairOptions hygiene_repair;
     GatePolicy gate_policy;
 

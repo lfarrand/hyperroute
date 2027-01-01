@@ -90,6 +90,12 @@ struct TeardropParityOptions : TeardropOptions {
     unsigned threads = 1;
 };
 
+struct TeardropParityPreview;
+
+// All front ends use the same names, units and range checks.
+TeardropParityOptions parse_teardrop_options(std::string_view settings, TeardropParityOptions base = {});
+TeardropPlanResult teardrop_report(const TeardropParityPreview& preview, const TeardropParityOptions& options);
+
 struct TeardropOptionSpec {
     std::string plan_key, cli_flag, gui_label, type;
 };

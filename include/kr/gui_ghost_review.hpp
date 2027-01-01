@@ -11,6 +11,7 @@ namespace kr {
 class GuiEnclosureStudio;
 class GuiSchematicEditor;
 class GuiPcb;
+struct TeardropParityPreview;
 
 // The three editors outlive this review. All actions run on the editor thread.
 class GuiGhostReview {
@@ -36,6 +37,11 @@ public:
     bool undo();
     bool sheet_active() const { return edit_ && edit_->domain == GhostDomain::Schematic; }
     void draw(GuiThemeId, bool embedded = false);
+    void teardrop_dialog();
+    void preview_teardrops(std::string_view settings);
+    void apply_teardrops();
+    void clear_teardrops();
+    const TeardropParityPreview* teardrop_preview() const { return drops_.get(); }
     void overlay(const GuiPcb&, Vec2 origin, GuiThemeId) const;
 
 private:
@@ -50,6 +56,12 @@ private:
     std::string message_;
     std::uint64_t board_revision_ = 0, sheet_revision_ = 0;
     Inputs inputs_;
+    std::unique_ptr<TeardropParityPreview> drops_;
+    std::uint64_t drop_revision_ = 0;
+    std::vector<std::vector<Vec2>> added_, removed_;
+    std::string drop_settings_, drop_error_;
+    bool drop_open_ = false;
+    int drop_style_ = 0, drop_action_ = 0;
     double yaw_ = -.6;
     bool busy_ = false, show_before_ = true, show_after_ = true;
     bool same_source() const;

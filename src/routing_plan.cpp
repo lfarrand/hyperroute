@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/routing_plan.hpp"
-#include "kr/teardrops.hpp"
+#include "kr/teardrops_parity.hpp"
 #include "kr/layout_checks.hpp"
 #include "kr/version.hpp"
 
@@ -2954,7 +2954,31 @@ void parse_length_match_params(const JsonValue& obj, const std::string& path, Le
 
 void read_teardrop_settings(const JsonValue& value, const std::string& path, std::string& text,
                             std::vector<PlanValidationError>& errors) {
-    if (!read_string(value, path, text, errors)) return;
+    if (value.kind == JsonValue::Kind::Object) {
+        // Normalize the object to the same setting list used by the IPC plugin.
+        for (std::size_t i = 0; i < value.obj_keys.size(); ++i) {
+            const auto& key = value.obj_keys[i];
+            const auto& field = value.obj_vals[i];
+            const auto invalid = [&] { push_err(errors, join_path(path, key), "Invalid teardrop value", &field); };
+            if (key.find_first_of(",=") != std::string::npos) return invalid();
+            if (!text.empty()) text += ",";
+            text += key + "=";
+            auto append = [&](const JsonValue& part) {
+                if (part.kind == JsonValue::Kind::Bool) text += part.bool_val ? "yes" : "no";
+                else if (part.kind == JsonValue::Kind::Number) text += json_double(part.num_val);
+                else if (part.kind == JsonValue::Kind::String && part.str_val.find(',') == std::string::npos)
+                    text += part.str_val;
+                else return false;
+                return true;
+            };
+            if (field.kind == JsonValue::Kind::Array) {
+                for (std::size_t j = 0; j < field.arr_val.size(); ++j) {
+                    if (j) text += key == "region_bbox_um" ? ":" : ";";
+                    if (!append(field.arr_val[j])) return invalid();
+                }
+            } else if (!append(field)) return invalid();
+        }
+    } else if (!read_string(value, path, text, errors)) return;
     try {
         parse_teardrop_options(text);
     } catch (const std::invalid_argument& e) {

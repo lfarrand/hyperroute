@@ -9,6 +9,7 @@
 #include "kr/gui_schematic_editor.hpp"
 #include "kr/input_sha256.hpp"
 #include "kr/version.hpp"
+#include "kr/teardrops_parity.hpp"
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 
@@ -332,7 +333,120 @@ std::string readings(const VerificationDelta& d) {
 }
 } // namespace
 
+void GuiGhostReview::clear_teardrops() {
+    drops_.reset();
+    added_.clear();
+    removed_.clear();
+    drop_error_.clear();
+}
+
+void GuiGhostReview::preview_teardrops(std::string_view settings) {
+    clear_teardrops();
+    if (board_.path().empty() || board_.preview() || (preview_ && preview_->state() == State::Pending))
+        throw std::logic_error("Open a board and finish the current preview first.");
+    const auto snapshot = board_.snapshot();
+    const auto& design = *snapshot.design;
+    auto rules = design.project ? parse_kicad_project_rules(*design.project) : KiCadDesignRules{};
+    if (design.rules) rules.custom_rules = parse_kicad_dru_rules(*design.rules);
+    auto options = parse_teardrop_options(settings);
+    options.project_json = design.project.value_or("");
+    auto result = std::make_unique<TeardropParityPreview>(kr::preview_teardrops(design.board, options, &rules));
+    // Compare native objects by UUID and bytes. This also shows both sides of an update.
+    auto shapes = [](const std::string& bytes) {
+        const auto pcb = read_kicad_pcb(bytes, UnknownBoardToken::Preserve);
+        std::map<std::string, std::pair<std::string_view, std::vector<Vec2>>> objects;
+        auto add = [&](const auto& obj, std::vector<Vec2> points) {
+            if (obj.uuid.empty()) return;
+            objects[obj.uuid] = {std::string_view(bytes).substr(obj.byte_start, obj.byte_end - obj.byte_start),
+                                 std::move(points)};
+        };
+        for (const auto& zone : pcb.zones) {
+            auto ring = zone.outline_um;
+            if (!ring.empty()) ring.push_back(ring.front());
+            add(zone, std::move(ring));
+        }
+        for (const auto& seg : pcb.segments) add(seg, {seg.start_um, seg.end_um});
+        for (const auto& arc : pcb.arcs) {
+            std::vector<Vec2> line{arc.start_um};
+            for (const auto& chord : arc.chords()) line.push_back(chord.end_um);
+            add(arc, std::move(line));
+        }
+        return objects;
+    };
+    const auto before = shapes(result->before), after = shapes(result->after);
+    const auto difference = [](const auto& from, const auto& to, auto& lines) {
+        for (const auto& [id, data] : from)
+            if (!to.contains(id) || to.at(id).first != data.first) lines.push_back(data.second);
+    };
+    difference(before, after, removed_);
+    difference(after, before, added_);
+    drop_revision_ = snapshot.revision;
+    drops_ = std::move(result);
+}
+
+void GuiGhostReview::apply_teardrops() {
+    if (!drops_ || drops_->before == drops_->after || (preview_ && preview_->state() == State::Pending))
+        throw std::logic_error("Check the teardrop preview first.");
+    board_.apply_placement(read_kicad_pcb(drops_->after, UnknownBoardToken::Preserve), drop_revision_);
+    clear_teardrops();
+}
+
+void GuiGhostReview::teardrop_dialog() {
+    if (ImGui::Button("Teardrop Properties")) drop_open_ = true;
+    if (!drop_open_) return;
+    ImGui::SetNextWindowSize({ImGui::GetFontSize() * 30, 0}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Teardrop Properties", &drop_open_, ImGuiWindowFlags_AlwaysAutoResize)) {
+        static const char* styles[] = {"Zone", "Arc", "Track"};
+        static const char* actions[] = {"Add", "Update", "Remove"};
+        bool changed = ImGui::Combo("Operation", &drop_action_, actions, 3);
+        changed |= ImGui::Combo("Style", &drop_style_, styles, 3);
+        ImGui::TextUnformatted("Settings (key=value,key=value)");
+        ImGui::SetNextItemWidth(-1);
+        changed |= ImGui::InputTextWithHint("##Settings", "adjust_to_fit=yes,net=VIN", &drop_settings_);
+        if (changed || (!drops_ && drop_error_.empty()) || (drops_ && drop_revision_ != board_.revision())) {
+            try {
+                preview_teardrops(std::string("operation=") + actions[drop_action_] + ",style=" + styles[drop_style_] +
+                                  (drop_settings_.empty() ? "" : "," + drop_settings_));
+            } catch (const std::exception& e) {
+                drop_error_ = e.what();
+            }
+        }
+        if (!drop_error_.empty()) ImGui::TextWrapped("%s", drop_error_.c_str());
+        ImGui::Text("Add %zu   Remove %zu", drops_ ? drops_->added : 0, drops_ ? drops_->removed : 0);
+        ImGui::BeginDisabled(!drops_ || drops_->before == drops_->after);
+        if (ImGui::Button("Apply")) {
+            try {
+                apply_teardrops();
+                drop_open_ = false;
+            } catch (const std::exception& e) {
+                drop_error_ = e.what();
+            }
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) drop_open_ = false;
+    }
+    ImGui::End();
+    if (!drop_open_) clear_teardrops();
+}
+
 void GuiGhostReview::overlay(const GuiPcb& pcb, Vec2 origin, GuiThemeId theme) const {
+    if (drops_ && drop_revision_ == board_.revision() && pcb.revision() == board_.revision() &&
+        !board_.preview() && (!preview_ || preview_->state() != State::Pending)) {
+        auto* draw = ImGui::GetWindowDrawList();
+        const auto palette = ghost_palette(theme == GuiThemeId::Dark);
+        const auto outline = [&](const auto& rings, auto color) {
+            for (const auto& ring : rings) {
+                for (auto point : ring) {
+                    const auto pixel = origin + pcb.camera().screen(point);
+                    draw->PathLineTo({static_cast<float>(pixel.x), static_cast<float>(pixel.y)});
+                }
+                draw->PathStroke(ink(color), 0, 2.f);
+            }
+        };
+        outline(removed_, palette.before);
+        outline(added_, palette.after);
+    }
     if (!preview_ || preview_->state() != State::Pending || !preview_->delta().complete ||
         pcb.revision() != board_revision_ || !current()) return;
     paint(*preview_, theme, pcb.camera().scale * 1000, [&](const Point& p) {

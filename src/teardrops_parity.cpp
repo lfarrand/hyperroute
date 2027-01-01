@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/teardrops_parity.hpp"
 #include "kr/input_sha256.hpp"
+#include "kr/length_match.hpp"
 #include "board_shapes.hpp"
 #include "strict_json.hpp"
 
@@ -81,6 +82,7 @@ template <class Stream> void exchange(Stream& io, AltiumTeardropRecord& r) {
             field(io, p.locked);
             if constexpr (std::is_same_v<T, AltiumRegion>) {
                 require(p.kind == AltiumRegionKind::Copper);
+                if constexpr (std::is_base_of_v<std::istream, Stream>) p.is_teardrop = true;
                 field(io, p.polygon_index);
                 field(io, p.is_split_plane);
                 str(p.keepout_restrictions);
@@ -139,6 +141,64 @@ bool has_teardrop(const std::vector<AltiumTeardropRecord>& records, std::string_
     return std::any_of(records.begin(), records.end(), [&](const auto& r) { return r.junction_id == id; });
 }
 
+namespace {
+const std::map<std::string, double Options::*> numbers = {
+    {"best_length_ratio", &Options::best_length_ratio},
+    {"max_length_mm", &Options::max_length_mm},
+    {"best_width_ratio", &Options::best_width_ratio},
+    {"max_width_mm", &Options::max_width_mm},
+    {"filter_ratio", &Options::filter_ratio},
+    {"length_percent", &Options::length_percent},
+    {"width_percent", &Options::width_percent},
+    {"length_mm", &Options::length_mm},
+    {"width_mm", &Options::width_mm},
+    {"min_length_mm", &Options::min_length_mm},
+    {"min_width_mm", &Options::min_width_mm},
+    {"width_change_min_ratio", &Options::width_change_min_ratio},
+    {"min_clearance_um", &Options::min_clearance_um},
+    {"min_edge_clearance_um", &Options::min_edge_clearance_um},
+    {"min_hole_clearance_um", &Options::min_hole_clearance_um},
+    {"clearance_margin_um", &Options::clearance_margin_um},
+};
+const std::map<std::string, bool Options::*> switches = {
+    {"curved_edges", &Options::curved_edges},
+    {"allow_two_segments", &Options::allow_two_segments},
+    {"prefer_zone_connections", &Options::prefer_zone_connections},
+    {"only_when_needed", &Options::only_when_needed},
+    {"td_onpadinzone", &Options::td_onpadinzone},
+    {"board_setup", &Options::board_setup},
+    {"adjust_to_fit", &Options::adjust_to_fit},
+    {"allow_asymmetric_fit", &Options::allow_asymmetric_fit},
+    {"force_teardrops", &Options::force_teardrops},
+    {"enable_vias", &Options::enable_vias},
+    {"enable_through_vias", &Options::enable_through_vias},
+    {"enable_blind_buried_vias", &Options::enable_blind_buried_vias},
+    {"enable_microvias", &Options::enable_microvias},
+    {"enable_pads", &Options::enable_pads},
+    {"enable_pth_pads", &Options::enable_pth_pads},
+    {"enable_smd_pads", &Options::enable_smd_pads},
+    {"enable_round_oval_pads", &Options::enable_round_oval_pads},
+    {"enable_rect_custom_pads", &Options::enable_rect_custom_pads},
+    {"enable_npth_testpoints", &Options::enable_npth_testpoints},
+    {"enable_t_junctions", &Options::enable_t_junctions},
+    {"enable_width_changes", &Options::enable_width_changes},
+    {"skip_protected_high_speed", &Options::skip_protected_high_speed},
+    {"allow_on_high_speed", &Options::allow_on_high_speed},
+};
+const std::map<std::string, std::set<std::string> Options::*> sets = {
+    {"allowed_layers", &Options::allowed_layers},
+    {"net_allowlist", &Options::net_allowlist},
+    {"net_denylist", &Options::net_denylist},
+    {"net_class_allowlist", &Options::net_class_allowlist},
+    {"footprint_allowlist", &Options::footprint_allowlist},
+    {"selected_uuids", &Options::selected_uuids},
+    {"differential_nets", &Options::differential_nets},
+    {"length_matched_nets", &Options::length_matched_nets},
+    {"delay_matched_nets", &Options::delay_matched_nets},
+    {"impedance_classes", &Options::impedance_classes},
+};
+} // namespace
+
 const std::vector<TeardropOptionSpec>& teardrop_parity_option_specs() {
     static const auto specs = [] {
         std::vector<TeardropOptionSpec> result;
@@ -153,39 +213,9 @@ const std::vector<TeardropOptionSpec>& teardrop_parity_option_specs() {
         add("style", "zone|arc|track");
         add("sizing", "ratio_clamped|percentage_of_diameter|absolute_dimension");
         add("layer_scope", "all_copper|outer_only|inner_only|explicit");
-        for (auto key : {"best_length_ratio", "max_length_mm", "best_width_ratio", "max_width_mm", "filter_ratio",
-                         "length_percent", "width_percent", "length_mm", "width_mm", "min_length_mm", "min_width_mm",
-                         "width_change_min_ratio", "min_clearance_um", "min_edge_clearance_um", "min_hole_clearance_um",
-                         "clearance_margin_um"})
-            add(key, "number");
-        for (auto key : {"curved_edges",
-                         "allow_two_segments",
-                         "prefer_zone_connections",
-                         "only_when_needed",
-                         "td_onpadinzone",
-                         "board_setup",
-                         "adjust_to_fit",
-                         "allow_asymmetric_fit",
-                         "force_teardrops",
-                         "enable_vias",
-                         "enable_through_vias",
-                         "enable_blind_buried_vias",
-                         "enable_microvias",
-                         "enable_pads",
-                         "enable_pth_pads",
-                         "enable_smd_pads",
-                         "enable_round_oval_pads",
-                         "enable_rect_custom_pads",
-                         "enable_npth_testpoints",
-                         "enable_t_junctions",
-                         "enable_width_changes",
-                         "skip_protected_high_speed",
-                         "allow_on_high_speed"})
-            add(key, "boolean");
-        for (auto key :
-             {"allowed_layers", "net_allowlist", "net_denylist", "net_class_allowlist", "footprint_allowlist",
-              "selected_uuids", "differential_nets", "length_matched_nets", "delay_matched_nets", "impedance_classes"})
-            add(key, "string_list");
+        for (const auto& field : numbers) add(field.first, "number");
+        for (const auto& field : switches) add(field.first, "boolean");
+        for (const auto& field : sets) add(field.first, "string_list");
         add("region_bbox_um", "box");
         add("curved_edge_steps", "integer");
         return result;
@@ -209,7 +239,10 @@ std::string scalar(const Node& n, std::string_view key) {
     return f && f->size() > 1 ? f->atom_at(1) : "";
 }
 bool locked(const Node& n) {
-    return n.find("locked") && scalar(n, "locked") != "no";
+    return (n.find("locked") && scalar(n, "locked") != "no") ||
+           std::any_of(n.items.begin(), n.items.end(), [](const Node& item) {
+               return !item.is_list && !item.quoted && item.atom == "locked";
+           });
 }
 bool native_drop(const Node& n) {
     auto* attr = n.find("attr");
@@ -268,11 +301,14 @@ void inherit(Options& o, const Json& setup, std::string_view shape, bool& enable
         flag("td_only_when_needed", o.only_when_needed);
         flag("td_allow_use_two_tracks", o.allow_two_segments);
         flag("td_on_pad_in_zone", o.td_onpadinzone);
+        flag("td_onpadinzone", o.td_onpadinzone);
+        flag("td_prefer_zone_connections", o.prefer_zone_connections);
         double count = o.curved_edges ? o.curved_edge_steps : 0;
         number("td_curve_segcount", count);
         require(count >= 0 && count <= 1024);
         o.curved_edges = count > 0;
         if (o.curved_edges) o.curved_edge_steps = int(count);
+        flag("td_curved_edges", o.curved_edges);
     }
 }
 
@@ -358,6 +394,14 @@ struct Scene {
         protected_nets = o.differential_nets;
         protected_nets.insert(o.length_matched_nets.begin(), o.length_matched_nets.end());
         protected_nets.insert(o.delay_matched_nets.begin(), o.delay_matched_nets.end());
+        std::vector<std::string> warnings;
+        for (const auto& match : read_protected_nets_from_pcb(pcb, &warnings))
+            protected_nets.insert(match.nets.begin(), match.nets.end());
+        for (const auto& pair : read_pair_intents_from_pcb(pcb, &warnings)) {
+            protected_nets.insert(pair.net_p);
+            protected_nets.insert(pair.net_n);
+        }
+        if (!warnings.empty()) throw std::invalid_argument(warnings.front());
         for (const auto& pair : discover_diff_pairs_by_name(pcb)) {
             protected_nets.insert(pair.net_p);
             protected_nets.insert(pair.net_n);
@@ -485,7 +529,7 @@ struct Candidate {
     double trunk_width = 0;
     int zone_connect = -1;
     const KiCadPad* pad = nullptr;
-    const KiCadSegment* trunk_segment = nullptr;
+    Vec2 trunk_start{}, trunk_end{};
 };
 
 Vec2 circle_center(Vec2 a, Vec2 b, Vec2 c) {
@@ -568,17 +612,34 @@ std::vector<Candidate> candidates(const KiCadPcb& pcb, const Options& o, const s
                 continue;
             auto v = unit(t.end_um - t.start_um);
             auto& node = pcb.root.items.at(t.top_level_index);
+            auto tee = [&](Vec2 start, Vec2 end) {
+                auto& c = add(Target::TJunction, t.uuid, node, a, std::max(3 * s.width_um, t.width_um), "", false,
+                              o.enable_t_junctions);
+                c.trunk_start = start;
+                c.trunk_end = end;
+                c.trunk = unit(end - start);
+                c.trunk_width = t.width_um;
+            };
             if (same(a, t.start_um) || same(a, t.end_um)) {
                 if (same(a, t.end_um)) v = v * (-1);
                 if (t.width_um > s.width_um * o.width_change_min_ratio && dot(u, v) < -0.8660254)
                     add(Target::WidthChange, t.uuid, node, a, t.width_um, "", false, o.enable_width_changes);
-            } else if (dist_point_segment(a, t.start_um, t.end_um) < 0.001 && std::abs(cross(u, v)) > 1e-6) {
-                auto& c = add(Target::TJunction, t.uuid, node, a, std::max(3 * s.width_um, t.width_um), "", false,
-                              o.enable_t_junctions);
-                c.trunk_segment = &t;
-                c.trunk = v;
-                c.trunk_width = t.width_um;
-            }
+                // KiCad can split a straight trunk at the branch endpoint.
+                if (std::abs(cross(u, v)) < 1e-6) continue;
+                for (const auto& other : pcb.segments) {
+                    if (other.top_level_index <= t.top_level_index || &other == &s ||
+                        other.layer != s.layer || other.net_name != s.net_name || members.contains(other.uuid) ||
+                        other.width_um != t.width_um || other.length_um() < 0.001) continue;
+                    const bool start = same(a, other.start_um);
+                    if (!start && !same(a, other.end_um)) continue;
+                    const auto far = start ? other.end_um : other.start_um;
+                    if (dot(unit(far - a), v) < -0.999999) {
+                        tee(same(a, t.start_um) ? t.end_um : t.start_um, far);
+                        break;
+                    }
+                }
+            } else if (dist_point_segment(a, t.start_um, t.end_um) < 0.001 && std::abs(cross(u, v)) > 1e-6)
+                tee(t.start_um, t.end_um);
         }
     };
     const size_t paths = pcb.segments.size() + pcb.arcs.size();
@@ -728,9 +789,8 @@ std::optional<Side> fillet(const Candidate& c, const Options& o, double sign, do
         } else {
             base = c.center + m * offset + c.trunk * (dot(c.trunk, n) > 0 ? R : -R);
         }
-        const auto& trunk = *c.trunk_segment;
-        auto along = dot(base - trunk.start_um, c.trunk);
-        if (along < 0 || along > trunk.length_um() || dot(tip - c.center, u) <= 0) return {};
+        const auto along = dot(base - c.trunk_start, c.trunk);
+        if (along < 0 || along > norm(c.trunk_end - c.trunk_start) || dot(tip - c.center, u) <= 0) return {};
     } else {
         double d2 = dot(a, a);
         if (d2 <= R * R || R <= 0) return {};
@@ -811,6 +871,7 @@ std::optional<Reason> propose(const KiCadPcb& pcb, const Candidate& c, const Opt
         }
         if (auto reason = accept(Shape::polygon(poly))) return reason;
         AltiumRegion region;
+        region.is_teardrop = true;
         region.outline_um = poly;
         emit(region, j.id);
         auto text =
@@ -880,9 +941,10 @@ std::optional<Reason> fit(const KiCadPcb& pcb, Candidate& c, const Options& o, S
     auto size = dimensions(c, o);
     double min_length = std::max(0.01, o.min_length_mm * 1000);
     double min_width = std::max(w + 0.01, o.min_width_mm * 1000);
-    if (o.sizing == TeardropSizingMode::RatioClamped &&
-        (min_length > o.max_length_mm * 1000 || min_width > o.max_width_mm * 1000))
+    if (min_length > o.max_length_mm * 1000 || min_width > o.max_width_mm * 1000)
         return Reason::InvalidGeometry;
+    size.length = std::min(size.length, o.max_length_mm * 1000);
+    size.width = std::min(size.width, o.max_width_mm * 1000);
     if (size.width <= w && o.min_width_mm * 1000 <= w) return Reason::TooNarrow;
     size.width = std::max(size.width, min_width);
     if (c.j.target != Target::TJunction) {
@@ -1016,6 +1078,84 @@ bool replace_checked(std::string& live, const std::string& from, const std::stri
 }
 } // namespace
 
+TeardropParityOptions parse_teardrop_options(std::string_view settings, Options o) {
+    while (!settings.empty()) {
+        const auto end = settings.find(',');
+        const auto item = settings.substr(0, end);
+        const auto eq = item.find('=');
+        const std::string key(item.substr(0, eq));
+        auto bad = [&] { return std::invalid_argument("Invalid teardrop setting for " + key); };
+        if (eq == item.npos || eq + 1 == item.size() || end == settings.size() - 1) throw bad();
+        auto value = item.substr(eq + 1);
+        auto number = [&](std::string_view text) {
+            std::istringstream in{std::string(text)};
+            in.imbue(std::locale::classic());
+            double x;
+            if (!(in >> x) || !in.eof() || !std::isfinite(x)) throw bad();
+            return x;
+        };
+        auto choice = [&](std::initializer_list<std::string_view> names) {
+            std::string lower;
+            for (char c : value)
+                if (c != '_') lower += static_cast<char>(c >= 'A' && c <= 'Z' ? c + 'a' - 'A' : c);
+            int index = 0;
+            for (auto name : names) {
+                if (name == lower) return index;
+                ++index;
+            }
+            throw bad();
+        };
+        if (auto f = numbers.find(key); f != numbers.end()) {
+            const bool mil = key.ends_with("_mm") && value.ends_with("mil");
+            if (mil) value.remove_suffix(3);
+            else if (key.ends_with("_mm") && value.ends_with("mm")) value.remove_suffix(2);
+            const auto x = number(value) * (mil ? 0.0254 : 1);
+            // The parameter can raise a clearance floor. It cannot reduce it.
+            if (key.ends_with("_um") && x < o.*f->second) throw bad();
+            o.*f->second = x;
+        } else if (auto flag = switches.find(key); flag != switches.end()) {
+            if (value == "yes" || value == "true") o.*flag->second = true;
+            else if (value == "no" || value == "false") o.*flag->second = false;
+            else throw bad();
+        } else if (auto list = sets.find(key); list != sets.end()) {
+            while (true) {
+                const auto pos = value.find(';');
+                if (pos == 0 || value.empty()) throw bad();
+                (o.*list->second).emplace(value.substr(0, pos));
+                if (pos == value.npos) break;
+                value.remove_prefix(pos + 1);
+            }
+        } else if (key == "operation") {
+            o.operation = TeardropOperation(choice({"add", "update", "remove"}));
+        } else if (key == "style") {
+            o.style = value == "SolidRegion" || value == "solid_region" ? Style::Zone : Style(choice({"zone", "arc", "track"}));
+        } else if (key == "sizing") {
+            o.sizing = TeardropSizingMode(choice({"ratioclamped", "percentageofdiameter", "absolutedimension"}));
+        } else if (key == "layer_scope") {
+            o.layer_scope = LayerScope(choice({"allcopper", "outeronly", "inneronly", "explicit"}));
+        } else if (key == "region_bbox_um") {
+            Box b;
+            for (auto* coordinate : {&b.x0, &b.y0, &b.x1}) {
+                const auto pos = value.find(':');
+                if (pos == value.npos) throw bad();
+                *coordinate = number(value.substr(0, pos));
+                value.remove_prefix(pos + 1);
+            }
+            b.y1 = number(value);
+            if (b.empty()) throw bad();
+            o.region_bbox_um = b;
+        } else if (key == "curved_edge_steps") {
+            const double steps = number(value);
+            if (steps < 1 || steps > 1024 || std::floor(steps) != steps) throw bad();
+            o.curved_edge_steps = static_cast<int>(steps);
+        } else throw bad();
+        if (end == settings.npos) break;
+        settings.remove_prefix(end + 1);
+    }
+    validate(o);
+    return o;
+}
+
 std::vector<AltiumTeardropRecord> TeardropParityPreview::altium_records(Vec2 origin) const {
     auto result = overlay;
     auto convert = [&](Vec2& p) { p = {p.x - origin.x, origin.y - p.y}; };
@@ -1043,6 +1183,62 @@ std::vector<AltiumTeardropRecord> TeardropParityPreview::altium_records(Vec2 ori
             record.primitive);
     }
     return result;
+}
+
+TeardropPlanResult teardrop_report(const TeardropParityPreview& preview, const Options& options) {
+    TeardropPlanResult report;
+    report.options = options;
+    report.teardrops_generated = static_cast<int>(preview.added);
+    report.junctions_evaluated = static_cast<int>(preview.junctions.size());
+    report.notes.push_back("Removed " + std::to_string(preview.removed) + " teardrops.");
+    report.notes.push_back("Reduced " + std::to_string(preview.shrunk()) + " teardrops.");
+    for (const auto& j : preview.junctions) {
+        const auto kind = j.target == Target::Via ? TeardropAnchorKind::Via :
+                          j.target == Target::Pad ? TeardropAnchorKind::Pad :
+                          j.target == Target::TJunction ? TeardropAnchorKind::Tee : TeardropAnchorKind::WidthChange;
+        if (j.skip) {
+            using Skip = TeardropSkipReason;
+            Skip reason = Skip::Disabled;
+            std::string detail;
+            switch (*j.skip) {
+                case Reason::ExistingTeardrop: reason = Skip::ExistingTeardrop; ++report.skipped_existing; break;
+                case Reason::FilterRatio: reason = Skip::FilterRatio; ++report.skipped_by_filter_ratio; break;
+                case Reason::TooShort: reason = Skip::TooShort; ++report.skipped_too_short; break;
+                case Reason::ClearanceForeignPad: reason = Skip::ClearanceForeignPad; break;
+                case Reason::ClearanceForeignTrack: reason = Skip::ClearanceForeignTrack; break;
+                case Reason::ClearanceForeignVia: reason = Skip::ClearanceForeignVia; break;
+                case Reason::ClearanceForeignZone: reason = Skip::ClearanceForeignZone; break;
+                case Reason::ClearanceHole: reason = Skip::ClearanceHole; break;
+                case Reason::ClearanceKeepout: reason = Skip::ClearanceKeepout; break;
+                case Reason::ClearanceBoardEdge: reason = Skip::ClearanceBoardEdge; break;
+                case Reason::ClearanceGraphicCopper: reason = Skip::ClearanceGraphicCopper; break;
+                case Reason::ProtectedHighSpeedNet: detail = "Protected signal"; break;
+                case Reason::ZoneConnection: detail = "Same-net zone"; break;
+                case Reason::OutOfScope: detail = "Outside scope"; break;
+                case Reason::Locked: detail = "Locked"; break;
+                case Reason::Disabled: detail = "Disabled"; break;
+                default: reason = Skip::InvalidGeometry; break;
+            }
+            if (reason == Skip::Disabled) ++report.skipped_disabled;
+            if (*j.skip >= Reason::ClearanceForeignPad) ++report.skipped_for_clearance;
+            report.skipped.push_back({kind, {}, {}, j.anchor_uuid, j.net, j.layer, j.contact_um, reason, 0, 0, detail});
+            continue;
+        }
+        GeneratedTeardrop td;
+        td.anchor_kind = kind;
+        td.net_name = j.net;
+        td.layer = j.layer;
+        td.anchor_uuid = j.anchor_uuid;
+        td.zone_uuid = j.id;
+        td.anchor_pos_um = j.contact_um;
+        td.length_um = j.length_um;
+        td.base_width_um = j.left_width_um + j.right_width_um;
+        td.curved = options.style == Style::Arc || (options.style == Style::Zone && options.curved_edges);
+        if (kind == TeardropAnchorKind::Pad) ++report.pad_teardrops_generated;
+        if (kind == TeardropAnchorKind::Via) ++report.via_teardrops_generated;
+        report.generated.push_back(std::move(td));
+    }
+    return report;
 }
 
 bool TeardropParityPreview::apply(std::string& live) const {
@@ -1079,15 +1275,17 @@ TeardropParityPreview preview_teardrops(std::string_view live, const Options& op
     auto work = candidates(pcb, options, members);
     std::map<size_t, size_t> remove;
     std::map<std::string, Reason> blocked;
+    std::map<std::string, std::vector<size_t>> replacements;
     std::set<std::string> selected;
     for (const auto& e : existing) {
         auto match = std::find_if(work.begin(), work.end(), [&](const Candidate& c) { return e.id == c.j.id; });
         if (match == work.end())
             match = std::find_if(work.begin(), work.end(), [&](const Candidate& c) { return matches(e, c); });
         if (match == work.end()) {
+            if (options.operation != TeardropOperation::Remove) continue;
             // An orphan has no reliable pad or footprint identity. Restrict removal to
             // explicit selection or a whole-board operation.
-            if (options.operation == TeardropOperation::Add || e.frozen() || !options.footprint_allowlist.empty() ||
+            if (e.frozen() || !options.footprint_allowlist.empty() ||
                 options.region_bbox_um || !options.net_class_allowlist.empty() ||
                 (!options.selected_uuids.empty() && !options.selected_uuids.contains(e.id)) ||
                 (!options.net_allowlist.empty() && !options.net_allowlist.contains(e.net)) ||
@@ -1114,6 +1312,7 @@ TeardropParityPreview preview_teardrops(std::string_view live, const Options& op
                 live.substr(start - prefix.size(), prefix.size()) == prefix)
                 start -= prefix.size();
             remove[start] = n->byte_end;
+            if (options.operation == TeardropOperation::Update) replacements[match->j.id].push_back(start);
         }
         ++out.removed;
     }
@@ -1146,7 +1345,15 @@ TeardropParityPreview preview_teardrops(std::string_view live, const Options& op
         if (!j.skip && (!seen.insert(j.id).second || has_teardrop(options.imported, j.id)))
             j.skip = Reason::ExistingTeardrop;
         if (!j.skip) j.skip = fit(pcb, c, o, scene, out, append);
-        if (j.skip) ++out.skipped;
+        if (j.skip) {
+            ++out.skipped;
+            // Keep the previous copper when a replacement does not fit.
+            if (auto old = replacements.find(j.id); old != replacements.end() && !has_teardrop(out.overlay, j.id)) {
+                for (auto start : old->second) remove.erase(start);
+                replacements.erase(old);
+                --out.removed;
+            }
+        }
         out.junctions.push_back(j);
     }
     // Native teardrops are normally regenerated from project defaults on

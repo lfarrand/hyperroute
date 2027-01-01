@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "native_plan.hpp"
+#include "kr/teardrops_parity.hpp"
 #include "kr/native_plan.hpp"
 #include "strict_json.hpp"
 #include "board_shapes.hpp"
@@ -1247,16 +1248,16 @@ void apply_native_stage(const RoutingPlan& plan, const PlanStage& stage, PlanSta
         text = export_tracks(ctx, pcb, InputCopper(inputs.pcb), keep);
         const auto* cleanup = std::get_if<CleanupHygieneStageParams>(&stage.params);
         if (!cleanup || !cleanup->teardrops) return;
-        TeardropPlanResult result;
-        auto options = parse_teardrop_options(cleanup->teardrop_options, inputs.teardrops);
-        options.protected_nets.insert(options.protected_nets.end(), keep.begin(), keep.end());
-        for (const auto& prior : plan.stages)
-            if (const auto* match = std::get_if<LengthMatchStageParams>(&prior.params); prior.enabled && match)
-                for (const auto& group : match->groups)
-                    options.protected_nets.insert(options.protected_nets.end(), group.net_patterns.begin(), group.net_patterns.end());
-        text = apply_teardrops_to_pcb_text(read_kicad_pcb(text), options, &inputs.rules, &result);
-        out.note += ", teardrops=" + std::to_string(result.teardrops_generated) +
-                    ", junctions=" + std::to_string(result.junctions_evaluated);
+        TeardropParityOptions base;
+        static_cast<TeardropOptions&>(base) = inputs.teardrops;
+        base.project_json = inputs.project;
+        auto options = parse_teardrop_options(cleanup->teardrop_options, std::move(base));
+        options.length_matched_nets.insert(keep.begin(), keep.end());
+        auto result = preview_teardrops(text, options, &inputs.rules);
+        text = std::move(result.after);
+        out.note += ", teardrops=" + std::to_string(result.added) +
+                    ", removed=" + std::to_string(result.removed) +
+                    ", junctions=" + std::to_string(result.junctions.size());
     }
     for (const auto& warning : warnings) out.note += "; " + warning;
 }

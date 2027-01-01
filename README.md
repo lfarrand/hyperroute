@@ -1309,6 +1309,61 @@ The terminal reads the last complete progress line in each file.
 | `--verify-intervals FILE` | off | Check the tolerance ranges and copper capacities in a JSON file. Use this option alone. See [Interval checks](#interval-checks). |
 | `--dc-cases FILE` | off | Simulate named DC loads, via currents and pin voltages on `--pcb-in` without routing. Use `--part-data CACHE` for optional `V_min` data. Add `current_limits` to a case to check demand against guaranteed regulator limits and fuse hold currents. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for the input format, assumptions and exit codes. |
 | `--supply-order FILE` | off | Check pin voltages for each reachable supply state on `--pcb-in`. Add `boot_straps` to a profile to check logic levels at reset release for each specified variant. Use `--plan` for protection checks. Read the shortest event sequences and the search limits in `--report` or stdout. See docs/USER_GUIDE.md. |
+| `--teardrop-operation VALUE` | | Set `operation` (add, update or remove). |
+| `--teardrop-style VALUE` | | Set `style` (zone, arc or track). |
+| `--teardrop-sizing VALUE` | | Set `sizing` (ratio_clamped, percentage_of_diameter or absolute_dimension). |
+| `--teardrop-layer-scope VALUE` | | Set `layer_scope` (all_copper, outer_only, inner_only or explicit). |
+| `--teardrop-best-length-ratio VALUE` | | Set `best_length_ratio` (number). |
+| `--teardrop-max-length-mm VALUE` | | Set `max_length_mm` (mm or a value with the mil suffix). |
+| `--teardrop-best-width-ratio VALUE` | | Set `best_width_ratio` (number). |
+| `--teardrop-max-width-mm VALUE` | | Set `max_width_mm` (mm or a value with the mil suffix). |
+| `--teardrop-filter-ratio VALUE` | | Set `filter_ratio` (number). |
+| `--teardrop-length-percent VALUE` | | Set `length_percent` (number). |
+| `--teardrop-width-percent VALUE` | | Set `width_percent` (number). |
+| `--teardrop-length-mm VALUE` | | Set `length_mm` (mm or a value with the mil suffix). |
+| `--teardrop-width-mm VALUE` | | Set `width_mm` (mm or a value with the mil suffix). |
+| `--teardrop-min-length-mm VALUE` | | Set `min_length_mm` (mm or a value with the mil suffix). |
+| `--teardrop-min-width-mm VALUE` | | Set `min_width_mm` (mm or a value with the mil suffix). |
+| `--teardrop-width-change-min-ratio VALUE` | | Set `width_change_min_ratio` (number). |
+| `--teardrop-min-clearance-um VALUE` | | Set `min_clearance_um` (clearance floor in um). |
+| `--teardrop-min-edge-clearance-um VALUE` | | Set `min_edge_clearance_um` (clearance floor in um). |
+| `--teardrop-min-hole-clearance-um VALUE` | | Set `min_hole_clearance_um` (clearance floor in um). |
+| `--teardrop-clearance-margin-um VALUE` | | Set `clearance_margin_um` (clearance floor in um). |
+| `--teardrop-curved-edges VALUE` | | Set `curved_edges` (yes or no). |
+| `--teardrop-allow-two-segments VALUE` | | Set `allow_two_segments` (yes or no). |
+| `--teardrop-prefer-zone-connections VALUE` | | Set `prefer_zone_connections` (yes or no). |
+| `--teardrop-only-when-needed VALUE` | | Set `only_when_needed` (yes or no). |
+| `--teardrop-td-onpadinzone VALUE` | | Set `td_onpadinzone` (yes or no). |
+| `--teardrop-board-setup VALUE` | | Set `board_setup` (yes or no). |
+| `--teardrop-adjust-to-fit VALUE` | | Set `adjust_to_fit` (yes or no). |
+| `--teardrop-allow-asymmetric-fit VALUE` | | Set `allow_asymmetric_fit` (yes or no). |
+| `--teardrop-force-teardrops VALUE` | | Set `force_teardrops` (yes or no). |
+| `--teardrop-enable-vias VALUE` | | Set `enable_vias` (yes or no). |
+| `--teardrop-enable-through-vias VALUE` | | Set `enable_through_vias` (yes or no). |
+| `--teardrop-enable-blind-buried-vias VALUE` | | Set `enable_blind_buried_vias` (yes or no). |
+| `--teardrop-enable-microvias VALUE` | | Set `enable_microvias` (yes or no). |
+| `--teardrop-enable-pads VALUE` | | Set `enable_pads` (yes or no). |
+| `--teardrop-enable-pth-pads VALUE` | | Set `enable_pth_pads` (yes or no). |
+| `--teardrop-enable-smd-pads VALUE` | | Set `enable_smd_pads` (yes or no). |
+| `--teardrop-enable-round-oval-pads VALUE` | | Set `enable_round_oval_pads` (yes or no). |
+| `--teardrop-enable-rect-custom-pads VALUE` | | Set `enable_rect_custom_pads` (yes or no). |
+| `--teardrop-enable-npth-testpoints VALUE` | | Set `enable_npth_testpoints` (yes or no). |
+| `--teardrop-enable-t-junctions VALUE` | | Set `enable_t_junctions` (yes or no). |
+| `--teardrop-enable-width-changes VALUE` | | Set `enable_width_changes` (yes or no). |
+| `--teardrop-skip-protected-high-speed VALUE` | | Set `skip_protected_high_speed` (yes or no). |
+| `--teardrop-allow-on-high-speed VALUE` | | Set `allow_on_high_speed` (yes or no). |
+| `--teardrop-allowed-layers VALUE` | | Set `allowed_layers` (names separated by semicolons). |
+| `--teardrop-net-allowlist VALUE` | | Set `net_allowlist` (names separated by semicolons). |
+| `--teardrop-net-denylist VALUE` | | Set `net_denylist` (names separated by semicolons). |
+| `--teardrop-net-class-allowlist VALUE` | | Set `net_class_allowlist` (names separated by semicolons). |
+| `--teardrop-footprint-allowlist VALUE` | | Set `footprint_allowlist` (names separated by semicolons). |
+| `--teardrop-selected-uuids VALUE` | | Set `selected_uuids` (UUIDs separated by semicolons). |
+| `--teardrop-differential-nets VALUE` | | Set `differential_nets` (names separated by semicolons). |
+| `--teardrop-length-matched-nets VALUE` | | Set `length_matched_nets` (names separated by semicolons). |
+| `--teardrop-delay-matched-nets VALUE` | | Set `delay_matched_nets` (names separated by semicolons). |
+| `--teardrop-impedance-classes VALUE` | | Set `impedance_classes` (names separated by semicolons). |
+| `--teardrop-region-bbox-um VALUE` | | Set `region_bbox_um` (x0:y0:x1:y1 in um). |
+| `--teardrop-curved-edge-steps VALUE` | | Set `curved_edge_steps` (1 to 1024). |
 | `--teardrop-options LIST` | | Set comma-separated `key=value` pairs for `--add-teardrops`. See Teardrop properties. |
 | `--add-teardrops` | off | Apply clearance-verified native KiCad 8/9/10 teardrops gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--repair-hygiene` | off | Apply safe deterministic hygiene repairs (orphan stub and dangling via pruning) gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |

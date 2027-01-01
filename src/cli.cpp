@@ -379,7 +379,62 @@ Options:
   --supply-order FILE    check supply events on --pcb-in with optional protection checks from --plan
   --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
                          ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
-  --teardrop-options LIST  set comma-separated key=value pairs for --add-teardrops
+)" R"(  --teardrop-operation VALUE  add, update or remove
+  --teardrop-style VALUE  zone, arc or track
+  --teardrop-sizing VALUE  ratio_clamped, percentage_of_diameter or absolute_dimension
+  --teardrop-layer-scope VALUE  all_copper, outer_only, inner_only or explicit
+  --teardrop-best-length-ratio VALUE  number
+  --teardrop-max-length-mm VALUE  mm or a value with the mil suffix
+  --teardrop-best-width-ratio VALUE  number
+  --teardrop-max-width-mm VALUE  mm or a value with the mil suffix
+  --teardrop-filter-ratio VALUE  number
+  --teardrop-length-percent VALUE  number
+  --teardrop-width-percent VALUE  number
+  --teardrop-length-mm VALUE  mm or a value with the mil suffix
+  --teardrop-width-mm VALUE  mm or a value with the mil suffix
+  --teardrop-min-length-mm VALUE  mm or a value with the mil suffix
+  --teardrop-min-width-mm VALUE  mm or a value with the mil suffix
+  --teardrop-width-change-min-ratio VALUE  number
+  --teardrop-min-clearance-um VALUE  clearance floor in um
+  --teardrop-min-edge-clearance-um VALUE  clearance floor in um
+  --teardrop-min-hole-clearance-um VALUE  clearance floor in um
+  --teardrop-clearance-margin-um VALUE  clearance floor in um
+  --teardrop-curved-edges VALUE  yes or no
+  --teardrop-allow-two-segments VALUE  yes or no
+  --teardrop-prefer-zone-connections VALUE  yes or no
+  --teardrop-only-when-needed VALUE  yes or no
+  --teardrop-td-onpadinzone VALUE  yes or no
+  --teardrop-board-setup VALUE  yes or no
+  --teardrop-adjust-to-fit VALUE  yes or no
+  --teardrop-allow-asymmetric-fit VALUE  yes or no
+  --teardrop-force-teardrops VALUE  yes or no
+  --teardrop-enable-vias VALUE  yes or no
+  --teardrop-enable-through-vias VALUE  yes or no
+  --teardrop-enable-blind-buried-vias VALUE  yes or no
+  --teardrop-enable-microvias VALUE  yes or no
+  --teardrop-enable-pads VALUE  yes or no
+  --teardrop-enable-pth-pads VALUE  yes or no
+  --teardrop-enable-smd-pads VALUE  yes or no
+  --teardrop-enable-round-oval-pads VALUE  yes or no
+  --teardrop-enable-rect-custom-pads VALUE  yes or no
+  --teardrop-enable-npth-testpoints VALUE  yes or no
+  --teardrop-enable-t-junctions VALUE  yes or no
+  --teardrop-enable-width-changes VALUE  yes or no
+  --teardrop-skip-protected-high-speed VALUE  yes or no
+  --teardrop-allow-on-high-speed VALUE  yes or no
+  --teardrop-allowed-layers VALUE  names separated by semicolons
+  --teardrop-net-allowlist VALUE  names separated by semicolons
+  --teardrop-net-denylist VALUE  names separated by semicolons
+  --teardrop-net-class-allowlist VALUE  names separated by semicolons
+  --teardrop-footprint-allowlist VALUE  names separated by semicolons
+  --teardrop-selected-uuids VALUE  UUIDs separated by semicolons
+  --teardrop-differential-nets VALUE  names separated by semicolons
+  --teardrop-length-matched-nets VALUE  names separated by semicolons
+  --teardrop-delay-matched-nets VALUE  names separated by semicolons
+  --teardrop-impedance-classes VALUE  names separated by semicolons
+  --teardrop-region-bbox-um VALUE  x0:y0:x1:y1 in um
+  --teardrop-curved-edge-steps VALUE  1 to 1024
+)" R"(  --teardrop-options LIST  set comma-separated key=value pairs for --add-teardrops
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
                          writing --pcb-out (requires --pcb-in and --pcb-out)
   --return-via-mm N      set the advisory return distance in mm (default 2.5, implies --audit-board)
@@ -4459,7 +4514,8 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     bool time_matching = false;
     bool audit_board_flag = false;
     bool add_teardrops = false;
-    TeardropOptions drop_options;
+    TeardropParityOptions drop_options;
+    bool drop_settings = false;
     bool repair_hygiene = false;
     double max_drill_mm = 6.3;
     ViaStubOptions via_stubs;
@@ -5441,13 +5497,50 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             audit_board_flag = true;
             continue;
         }
-        if (a == "--teardrop-options") {
+        if (a == "--teardrop-options" ||
+            a == "--teardrop-operation" || a == "--teardrop-style" ||
+            a == "--teardrop-sizing" || a == "--teardrop-layer-scope" ||
+            a == "--teardrop-best-length-ratio" || a == "--teardrop-max-length-mm" ||
+            a == "--teardrop-best-width-ratio" || a == "--teardrop-max-width-mm" ||
+            a == "--teardrop-filter-ratio" || a == "--teardrop-length-percent" ||
+            a == "--teardrop-width-percent" || a == "--teardrop-length-mm" ||
+            a == "--teardrop-width-mm" || a == "--teardrop-min-length-mm" ||
+            a == "--teardrop-min-width-mm" || a == "--teardrop-width-change-min-ratio" ||
+            a == "--teardrop-min-clearance-um" || a == "--teardrop-min-edge-clearance-um" ||
+            a == "--teardrop-min-hole-clearance-um" || a == "--teardrop-clearance-margin-um" ||
+            a == "--teardrop-curved-edges" || a == "--teardrop-allow-two-segments" ||
+            a == "--teardrop-prefer-zone-connections" || a == "--teardrop-only-when-needed" ||
+            a == "--teardrop-td-onpadinzone" || a == "--teardrop-board-setup" ||
+            a == "--teardrop-adjust-to-fit" || a == "--teardrop-allow-asymmetric-fit" ||
+            a == "--teardrop-force-teardrops" || a == "--teardrop-enable-vias" ||
+            a == "--teardrop-enable-through-vias" || a == "--teardrop-enable-blind-buried-vias" ||
+            a == "--teardrop-enable-microvias" || a == "--teardrop-enable-pads" ||
+            a == "--teardrop-enable-pth-pads" || a == "--teardrop-enable-smd-pads" ||
+            a == "--teardrop-enable-round-oval-pads" || a == "--teardrop-enable-rect-custom-pads" ||
+            a == "--teardrop-enable-npth-testpoints" || a == "--teardrop-enable-t-junctions" ||
+            a == "--teardrop-enable-width-changes" || a == "--teardrop-skip-protected-high-speed" ||
+            a == "--teardrop-allow-on-high-speed" || a == "--teardrop-allowed-layers" ||
+            a == "--teardrop-net-allowlist" || a == "--teardrop-net-denylist" ||
+            a == "--teardrop-net-class-allowlist" || a == "--teardrop-footprint-allowlist" ||
+            a == "--teardrop-selected-uuids" || a == "--teardrop-differential-nets" ||
+            a == "--teardrop-length-matched-nets" || a == "--teardrop-delay-matched-nets" ||
+            a == "--teardrop-impedance-classes" || a == "--teardrop-region-bbox-um" ||
+            a == "--teardrop-curved-edge-steps") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --teardrop-options needs key=value pairs\n";
                 return kExitUsage;
             }
             try {
-                drop_options = parse_teardrop_options(args[++i], drop_options);
+                std::string settings = args[++i];
+                if (a != "--teardrop-options") {
+                    auto key = a.substr(std::string("--teardrop-").size());
+                    std::replace(key.begin(), key.end(), '-', '_');
+                    if (settings.find(',') != std::string::npos)
+                        throw std::invalid_argument("Use one value for " + a);
+                    settings = key + "=" + settings;
+                }
+                drop_options = parse_teardrop_options(settings, drop_options);
+                drop_settings = true;
             } catch (const std::invalid_argument& e) {
                 err << "error: " << e.what() << "\n";
                 return kExitUsage;
@@ -9547,6 +9640,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
                                               KiCadDesignRules& dr,
                                               UnifiedAuditOptions& uopt) {
         uopt.teardrops = drop_options;
+        if (add_teardrops) uopt.teardrops.project_json = load_companion_project(pcb_in).value_or("");
         auto raise_opt = [](std::optional<double>& dst, double val) {
             if (val > 0.0) dst = dst ? std::max(*dst, val) : val;
         };
@@ -9682,7 +9776,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
 
     const bool audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
                                  !report_html_path.empty() || add_teardrops || repair_hygiene;
-    if (!add_teardrops && !drop_options.explicit_keys.empty()) {
+    if (!add_teardrops && drop_settings) {
         err << "error: --teardrop-options requires --add-teardrops\n";
         return kExitUsage;
     }

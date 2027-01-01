@@ -2156,7 +2156,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                 "add_teardrops",
                 state,
                 [&](AuditPcbState& st) {
-                    std::string next_text = apply_teardrops_to_pcb_text(st.pcb, opt.teardrops, rules, &candidate_td);
+                    auto preview = preview_teardrops(st.pcb_text, opt.teardrops, rules);
+                    candidate_td = teardrop_report(preview, opt.teardrops);
+                    std::string next_text = std::move(preview.after);
                     step_had_edits = !next_text.empty() && next_text != st.pcb_text;
                     if (step_had_edits) {
                         st.pcb = read_kicad_pcb(next_text);
@@ -2165,7 +2167,13 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                     }
                     checking_after_partition = true;
                 },
-                grade_fn);
+                [&](const AuditPcbState& st) {
+                    auto grade = grade_fn(st);
+                    // Fillet arcs and chords add length by design. Compare the other
+                    // costs. Keep the full copper in all rule and connectivity checks.
+                    grade.objective_score -= grade.total_wirelength_um / 1000;
+                    return grade;
+                });
             checking_after_partition = false;
 
             if (rec.accepted && !rec.rolled_back) {
