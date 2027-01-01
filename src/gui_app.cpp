@@ -723,6 +723,8 @@ void GuiApp::render_frame() {
 
     render_keymap(blocked);
 
+    if (visible) history_panel_.toast(document_, pcb_);
+
     // Subtle floating toast notification
     if (!toast_message_.empty() && ImGui::GetTime() < toast_until_time_) {
         ImDrawList* fg = ImGui::GetForegroundDrawList();
@@ -1541,13 +1543,14 @@ void GuiApp::render_document() {
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", reinterpret_cast<const char*>(path.c_str()));
         ImGui::Text("Rev %llu  |  %s", static_cast<unsigned long long>(document_.revision()),
                     document_.dirty() ? "Unsaved" : "Saved");
-        ImGui::BeginDisabled(staged || !document_.can_undo());
-        if (ImGui::Button("Undo")) document_action([&] { document_.undo(); });
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::BeginDisabled(staged || !document_.can_redo());
-        if (ImGui::Button("Redo")) document_action([&] { document_.redo(); });
-        ImGui::EndDisabled();
+        history_panel_.controls(document_, schematic_.dirty(), [&](const auto& run) {
+            const auto rev = document_.revision();
+            document_action(run);
+            auto& editor = schematic_.editor();
+            if (rev != document_.revision() && (document_.can_restore() || document_.redo_repair()) &&
+                !editor.dirty() && !editor.path().empty() && editor.path().parent_path() == document_.path().parent_path())
+                document_action([&] { editor.open(editor.path()); });
+        });
         ImGui::BeginDisabled(staged);
         if (ImGui::Button("Save board")) document_action([&] { document_.save(); });
         if (ImGui::GetItemRectSize().x + gap + calc_button_width("Save As") <= ImGui::GetContentRegionAvail().x)
@@ -1758,10 +1761,10 @@ void GuiApp::render_canvas(float width, float height) {
     ImGui::TextDisabled("Wheel to zoom  /  Right, middle or Space + drag to pan");
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
+    if (size.x > 0 && size.y > 0) pcb_.resize({size.x, size.y});
     if (document_.path().empty()) ImGui::TextWrapped("Open a local board to inspect it.");
     else if (pcb_.draw_order().empty()) ImGui::TextWrapped("No visible board objects.");
     else if (size.x > 0 && size.y > 0) {
-        pcb_.resize({size.x, size.y});
         local_ai_.focus_after_resize(pcb_);
         const auto& io = ImGui::GetIO();
         const Vec2 pixel{io.MousePos.x - origin.x, io.MousePos.y - origin.y};

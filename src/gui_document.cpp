@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_document.hpp"
+#include "kr/library_repair.hpp"
 #include "kr/gui_schematic_view.hpp"
 
 #include "file_set.hpp"
@@ -315,6 +316,7 @@ void GuiDocument::close() {
     if (dirty() || preview_) throw std::logic_error("Save or discard the current edits first.");
     path_.clear();
     history_.clear();
+    actions_.clear();
     saved_.reset();
     saved_hr_.clear();
     cursor_ = 0;
@@ -337,6 +339,7 @@ void GuiDocument::open(const fs::path& board) {
     for (const auto& file : files) file.check();
     saved_hr_ = std::move(binary);
     history_ = {design};
+    actions_.clear();
     saved_ = std::move(design);
     path_ = std::move(path);
     cursor_ = 0;
@@ -396,27 +399,28 @@ void GuiDocument::apply_placement(const KiCadPcb& pcb, std::uint64_t base_revisi
     }
 }
 
-void GuiDocument::accept() {
+void GuiDocument::accept(std::string label) {
     if (!preview_) throw std::logic_error("There is no preview.");
     check_source();
-    history_.resize(cursor_ + 1);
-    history_.push_back(std::move(preview_));
-    ++cursor_;
-    ++revision_;
+    commit(preview_, {});
+    if (!label.empty()) actions_.back().edit.label = std::move(label);
+}
+
+void GuiDocument::apply_repair(const LibraryRepair& repair) {
+    if (dirty() || preview_ || !repair.count()) throw std::logic_error("Save the board and preview the repair first.");
+    check_source();
+    auto design = make_design({repair.preview().at(repair.name_), saved_->project, saved_->rules, {}});
+    commit(std::move(design), std::make_shared<const LibraryRepair>(repair));
 }
 
 void GuiDocument::undo() {
     if (!can_undo()) throw std::logic_error("There is no command to undo.");
-    cancel();
-    --cursor_;
-    ++revision_;
+    replay(false);
 }
 
 void GuiDocument::redo() {
     if (!can_redo()) throw std::logic_error("There is no command to redo.");
-    cancel();
-    ++cursor_;
-    ++revision_;
+    replay(true);
 }
 
 void GuiDocument::save() {

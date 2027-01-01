@@ -337,6 +337,7 @@ add_executable(kr_tests
   test_gui_document.cpp
   test_gui_activebom_collab.cpp
   test_gui_daily_ergonomics.cpp
+  test_gui_history.cpp
   test_coedit_coordinator.cpp
   test_native_shell.cpp
   test_native_menus.cpp
@@ -552,8 +553,9 @@ set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 kr_link_core(kr_tests Catch2::Catch2WithMain kr_spice_regimes ${CMAKE_DL_LIBS})
 if(KR_BUILD_GUI)
   target_sources(kr_tests PRIVATE ../src/gui_xray_canvas.cpp ../src/gui_dialogs.cpp
-    ../src/gui_activebom_collab_panel.cpp)
+    ../src/gui_activebom_collab_panel.cpp ../src/gui_history_panel.cpp)
   set_property(SOURCE test_gui_activebom_collab.cpp APPEND PROPERTY COMPILE_DEFINITIONS KR_TEST_BOM_PANEL)
+  set_property(SOURCE test_gui_history.cpp APPEND PROPERTY COMPILE_DEFINITIONS KR_TEST_HISTORY_PANEL)
   target_link_libraries(kr_tests PRIVATE kr_imgui)
   target_compile_definitions(kr_tests PRIVATE KR_TEST_XRAY_CANVAS)
   if(WIN32)
@@ -650,7 +652,7 @@ if(KR_BUILD_GUI)
     ../src/gui_layer_grid_canvas.cpp
     ../src/gui_xray_canvas.cpp
     test_gui_board_search.cpp ../src/gui_board_search.cpp
-    ../src/gui_app.cpp ../src/gui_dialogs.cpp)
+    ../src/gui_app.cpp ../src/gui_history_panel.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMAKE}\"")
   kr_link_core(kr_gui_tests kr_imgui Catch2::Catch2WithMain)

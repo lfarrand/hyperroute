@@ -158,7 +158,7 @@ void NamedHistory::accept(HistoryAction action) {
         throw std::invalid_argument("Give the edit an action name.");
     // Allocate before accept(). If it fails, keep all Redo steps.
     if (cursor_ == actions_.capacity()) actions_.reserve(cursor_ * 2 + 1);
-    document_.accept();
+    document_.accept(action.name);
     actions_.resize(cursor_);
     actions_.push_back(std::move(action));
     ++cursor_;

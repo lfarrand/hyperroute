@@ -475,6 +475,8 @@ add_library(kr_core STATIC
   src/dense_hit_picker.cpp
   src/gui_document.cpp
   src/gui_daily_ergonomics.cpp
+  src/gui_history.cpp
+  src/library_repair.cpp
   src/editor_extension_api.cpp
   src/coedit_coordinator.cpp
   src/collab_oplog.cpp
@@ -1253,6 +1255,7 @@ if(KR_BUILD_GUI)
     src/gui_main.cpp
     src/gui_app.cpp
     src/gui_keymap.cpp
+    src/gui_history_panel.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
     src/gui_activebom_collab_panel.cpp

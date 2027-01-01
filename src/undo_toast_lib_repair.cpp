@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-#include "kr/undo_toast_lib_repair.hpp"
+#include "kr/library_repair.hpp"
 
 #include "kr/input_sha256.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -26,8 +26,10 @@ std::string digest(const RepairFiles& files) {
     return input_sha256(bytes);
 }
 
+}  // namespace
+
 using Kind = LibraryKind;
-LibraryKey decode(Kind kind, const std::string& id) {
+LibraryKey library_key(Kind kind, const std::string& id) {
     const auto sep = kind == Kind::model ? id.find_last_of("/\\") : id.find(':');
     if (id.empty() || (sep != id.npos && sep + 1 == id.size()) || id.find_first_of("\r\n\0", 0, 3) != id.npos)
         throw std::invalid_argument("invalid library reference");
@@ -35,17 +37,19 @@ LibraryKey decode(Kind kind, const std::string& id) {
     return {kind, id.substr(0, sep), id.substr(sep + 1)};
 }
 
-std::string encode(const LibraryKey& key) {
+std::string library_reference(const LibraryKey& key) {
     const auto id = key.library.empty() ? key.entry :
         key.library + (key.kind == Kind::model ? "/" : ":") + key.entry;
-    if (decode(key.kind, id) != key) throw std::invalid_argument("ambiguous replacement identifier");
+    if (library_key(key.kind, id) != key) throw std::invalid_argument("ambiguous replacement identifier");
     return id;
 }
 
+namespace {
 struct Instance {
     std::string path;
     std::size_t offset, size;
     std::vector<std::string> contacts;
+    std::size_t cache_offset = 0;
 };
 using Groups = std::map<LibraryKey, std::vector<Instance>>;
 
@@ -57,10 +61,13 @@ Groups scan(const RepairFiles& files, const LibraryCatalog& catalog) {
         if (!board && root.head() != "kicad_sch") throw std::invalid_argument("expected board or schematic");
         for (const auto* item : root.find_all(board ? "footprint" : "symbol")) {
             auto record = [&](Kind kind, const KiCadSExpr& field, std::size_t index = 1) {
-                const auto key = decode(kind, field.atom_at(index));
+                const auto key = library_key(kind, field.atom_at(index));
                 if (catalog.contains(key)) return;
                 const auto& atom = field.items[index];
                 Instance instance{path, atom.byte_start, atom.byte_end - atom.byte_start, {}};
+                // Keep the local drawing linked to its original cache key.
+                if (kind == Kind::symbol && !item->find("lib_name") && root.find("lib_symbols"))
+                    instance.cache_offset = field.byte_end;
                 if (kind != Kind::model) {
                     for (const auto* pin : item->find_all(board ? "pad" : "pin"))
                         instance.contacts.push_back(pin->atom_at(1));
@@ -72,9 +79,9 @@ Groups scan(const RepairFiles& files, const LibraryCatalog& catalog) {
                 record(Kind::footprint, *item);
                 for (const auto* model : item->find_all("model")) record(Kind::model, *model);
             } else {
-                const auto* id = item->find("lib_id");
-                if (!id) throw std::invalid_argument("missing symbol identifier");
-                record(Kind::symbol, *id);
+                const auto ids = item->find_all("lib_id");
+                if (ids.size() != 1) throw std::invalid_argument("expected one symbol identifier");
+                record(Kind::symbol, *ids.front());
                 for (const auto* property : item->find_all("property"))
                     if (property->atom_at(1) == "Footprint" && !property->atom_at(2).empty())
                         record(Kind::footprint, *property, 2);
@@ -93,14 +100,13 @@ void ToastHistory::accepted(std::string label, Box affected) {
     ++cursor_;
 }
 
-UndoToast ToastHistory::notification(std::size_t index, bool redo, Box viewport, double padding) const {
-    const auto& action = history_.at(index);
-    const auto b = action.affected;
+UndoToast GuiHistoryAction::toast(bool redo, Box viewport, double padding) const {
+    const auto b = affected;
     const auto w = viewport.x1 - viewport.x0, h = viewport.y1 - viewport.y0;
     if (!valid(viewport) || w <= 0 || h <= 0 || !std::isfinite(padding) || padding < 0)
         throw std::invalid_argument("invalid viewport");
-    UndoToast toast{(redo ? "Redo: " : "Undo: ") + action.label, b, {}};
-    if (viewport.contains({b.x0, b.y0}) && viewport.contains({b.x1, b.y1})) return toast;
+    UndoToast toast{(redo ? "Redo: " : "Undo: ") + label, b, {}};
+    if (b.empty() || (viewport.contains({b.x0, b.y0}) && viewport.contains({b.x1, b.y1}))) return toast;
     const auto fit = b.inflated(padding);
     const double scale = std::max((fit.x1 - fit.x0) / w, (fit.y1 - fit.y0) / h);
     const double dx = w * (scale == 0 ? 1 : scale) / 2, dy = h * (scale == 0 ? 1 : scale) / 2;
@@ -112,13 +118,13 @@ UndoToast ToastHistory::notification(std::size_t index, bool redo, Box viewport,
 
 UndoToast ToastHistory::undo(Box viewport, double padding) {
     if (!cursor_) throw std::out_of_range("nothing to undo");
-    auto toast = notification(cursor_ - 1, false, viewport, padding);
+    auto toast = history_.at(cursor_ - 1).toast(false, viewport, padding);
     --cursor_;
     return toast;
 }
 
 UndoToast ToastHistory::redo(Box viewport, double padding) {
-    auto toast = notification(cursor_, true, viewport, padding);
+    auto toast = history_.at(cursor_).toast(true, viewport, padding);
     ++cursor_;
     return toast;
 }
@@ -149,11 +155,16 @@ LibraryRestore repair_libraries(RepairFiles& files, const LibraryCatalog& catalo
             throw std::invalid_argument("unknown or incompatible library replacement");
         auto required = catalog.at(target);
         std::sort(required.begin(), required.end());
-        const auto replacement = quote_kicad_string(encode(target));
+        const auto replacement = quote_kicad_string(library_reference(target));
         for (const auto& instance : groups.at(source)) {
-            if (required != instance.contacts || (source.kind != Kind::model && required.empty()))
+            if (required != instance.contacts || (source.kind != Kind::model && (required.empty() || required.front().empty())))
                 throw std::invalid_argument("pin or pad identifiers do not match");
-            changes[instance.path].emplace(instance.offset, Change{instance.size, replacement});
+            auto& patches = changes[instance.path];
+            patches.emplace(instance.offset, Change{instance.size, replacement});
+            if (instance.cache_offset) {
+                const auto name = quote_kicad_string(library_reference(source));
+                patches.emplace(instance.cache_offset, Change{0, " (lib_name " + name + ")"});
+            }
         }
     }
     LibraryRestore snapshot(files);

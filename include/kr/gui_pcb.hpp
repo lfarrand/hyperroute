@@ -11,6 +11,7 @@ struct GuiCamera {
     Vec2 size;
     Vec2 center;
     double scale = 1.0;
+    Box viewport() const;
     Vec2 screen(Vec2 world) const { return (world - center) * scale + size * 0.5; }
     Vec2 world(Vec2 pixel) const { return (pixel - size * 0.5) * (1.0 / scale) + center; }
     bool contains(Vec2 p) const { return p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y; }
@@ -40,6 +41,7 @@ public:
 
     void resize(Vec2 size);
     void fit();
+    void show_history(Box target);
     void fit_at(Vec2 center);
     void zoom(Vec2 pixel, double delta);
     void pan(Vec2 pixels);

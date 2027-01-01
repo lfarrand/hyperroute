@@ -18,6 +18,12 @@ struct UndoToast {
     std::optional<Box> show;  // aspect-preserving viewport in world coordinates
 };
 
+struct GuiHistoryAction {
+    std::string label;
+    Box affected;
+    UndoToast toast(bool redo, Box viewport, double padding) const;
+};
+
 // Mirror accepted document commands, including the discarded redo tail after a fork.
 class ToastHistory {
 public:
@@ -25,10 +31,8 @@ public:
     UndoToast undo(Box viewport, double padding);
     UndoToast redo(Box viewport, double padding);
 private:
-    struct Action { std::string label; Box affected; };
-    std::vector<Action> history_;
+    std::vector<GuiHistoryAction> history_;
     std::size_t cursor_ = 0;
-    UndoToast notification(std::size_t index, bool redo, Box viewport, double padding) const;
 };
 
 enum class LibraryKind { symbol, footprint, model };

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/kicad_pcb.hpp"
+#include "kr/undo_toast_lib_repair.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -14,6 +15,8 @@
 #include <vector>
 
 namespace kr {
+
+class LibraryRepair;
 
 struct GuiDesign {
     std::string board;
@@ -57,14 +60,28 @@ public:
 
     void stage(const GuiCommand& command);
     void apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision);
-    void accept();
+    void accept(std::string label = {});
     void cancel() { preview_.reset(); }
     void undo();
     void redo();
+    std::optional<UndoToast> history_toast(Box viewport, double padding) const;
+    void apply_repair(const LibraryRepair& repair);
+    bool can_restore() const;
+    bool redo_repair() const { return can_redo() && actions_[cursor_].repair; }
+    void restore();
     void save();
     void save_as(const std::filesystem::path& board);
 
 private:
+    struct Action {
+        GuiHistoryAction edit;
+        std::shared_ptr<const LibraryRepair> repair;
+    };
+    std::vector<Action> actions_;
+    std::uint64_t announced_revision_ = 0;
+    bool redone_ = false;
+    void commit(std::shared_ptr<const GuiDesign> design, std::shared_ptr<const LibraryRepair> repair);
+    void replay(bool forward);
     void check_source() const;
     LinkFile& link_file_;
     std::filesystem::path path_;
