@@ -2,16 +2,82 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/topological_sketch_router.hpp"
 
+#include "kr/cut_capacity.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
+#include <set>
 #include <tuple>
 
 namespace kr {
 namespace {
 bool valid(Vec2 p) {
     return valid_length_um(std::abs(p.x)) && valid_length_um(std::abs(p.y));
+}
+
+// Use a local frame for each leg. The two ports of each lane are on
+// opposite sides of every partition. A branch has only its own nets.
+// Remove half the specified gap at each wall. Item 847 adds one gap
+// when it counts tracks in each free interval.
+bool audit_leg(const Board& board, const RouteResult& current, const SketchPlan& plan,
+               const std::vector<int>& nets, TrunkCut& cut) {
+    const auto& trunk = plan.trunks[cut.trunk];
+    const auto& rules = plan.rules;
+    const auto a = trunk.guide[cut.segment], b = trunk.guide[cut.segment + 1];
+    const Vec2 axis = (b - a) * (1 / norm(b - a));
+    const Vec2 mid = (a + b) * 0.5;
+    using cuts::Nm;
+    auto nm = [](double um) -> Nm { return std::llround(um * 1000); };
+    const Nm half = nm(norm(b - a) / 2);
+    const Nm span = std::min<Nm>(2'000'000'000, cut.available_nm - rules.spacing_nm);
+    if (span <= 0 || half > 999'999'996) return false;
+    const Nm lo = -span / 2, hi = lo + span, end = half + 4;
+    cuts::Layout layout;
+    layout.min_width = rules.width_nm;
+    layout.clearance = rules.spacing_nm;
+    layout.outline = {{-end, lo}, {end, lo}, {end, hi}, {-end, hi}};
+    for (int net : nets)
+        for (Nm x : {-end + 1, end - 1})
+            layout.features.push_back({{x, 0}, 1, net + 1, 1});
+
+    // Check the centre of each obstruction and the middle of the leg.
+    // Deduct the clearance once. Leave the final check of every swept
+    // segment, including irregular polygons, to the exact verifier.
+    std::set<Nm> stations{0};
+    auto disk = [&](Vec2 p, double radius, Nm gap) {
+        const Nm x = nm(dot(axis, p - mid)), y = nm(cross(axis, p - mid));
+        const Nm r = nm(radius) + gap;
+        if (std::abs(x) > half + r || y + r <= lo || y - r >= hi) return;
+        layout.features.push_back({{x, y}, r, 0, 1, cuts::Kind::Hole});
+        stations.insert(std::clamp(x, -half, half));
+    };
+    for (const auto& v : board.fixed_vias)
+        if (via_touches_layer(effective_via_span(board, v), trunk.layer) &&
+            std::find(nets.begin(), nets.end(), v.net) == nets.end())
+            disk(v.pos, board.vias.at(v.padstack).diameter / 2, rules.spacing_nm);
+    for (const auto& route : current.nets)
+        for (const auto& v : route.vias)
+            if (via_touches_layer(board, board.vias.at(v.padstack), trunk.layer))
+                disk(v.pos, board.vias[v.padstack].diameter / 2, rules.spacing_nm);
+    for (const auto& shape : board.cutouts)
+        if (shape.kind == Shape::Kind::Circle && shape.holes.empty()) disk(shape.a, shape.r, rules.edge_nm);
+    for (const auto& k : board.keepouts)
+        if ((k.layer < 0 || k.layer == trunk.layer) && k.kind != Keepout::Kind::Via &&
+            k.allowed_net < 0 && k.shape.kind == Shape::Kind::Circle && k.shape.holes.empty())
+            disk(k.shape.a, k.shape.r, rules.spacing_nm);
+
+    cuts::Options options;
+    options.sample_board = false;
+    options.max_gap_nm = 0;
+    for (Nm x : stations) options.partitions.push_back({{x, lo}, {x, hi}, "trunk"});
+    const auto audit = cuts::audit_cuts(layout, options);
+    if (audit.status != cuts::Status::Ok || !audit.tightest ||
+        audit.tightest->bound != cuts::Bound::ExactIntervals || audit.tightest->obligated.size() != nets.size())
+        return false;
+    cut.capacity = audit.tightest->capacity.at(1);
+    return audit.tightest->slack >= 0 && audit.overfull.empty();
 }
 
 // Build the terminal permutation bottom-up. Siblings occupy contiguous
@@ -84,7 +150,7 @@ std::string unpack(const Board& b, const RouteResult& current, const SketchPlan&
             if (width < 0 || width > limit) return "invalid cut width";
             const auto deficit = std::max<std::int64_t>(0, need - width);
             out.cuts.push_back({i, j, n, width, need, deficit});
-            shortfall |= deficit > 0;
+            shortfall |= !audit_leg(b, current, plan, out.lane_order[i], out.cuts.back()) || deficit > 0;
         }
     }
     return shortfall ? "insufficient planar cut capacity" : "";

@@ -455,4 +455,62 @@ TEST_CASE("Equal sink projections keep the source order at a trunk", "[trunk][ca
     opt.edge_clearance_um = kMaxLengthUm;
     CHECK_THROWS(set_trunk_rules(stroke, b, opt));
 }
+
+TEST_CASE("A via fence reduces the exact capacity of a child by one lane", "[trunk][sketch890]") {
+    auto b = board();
+    SketchPlan p;
+    p.trunks = {{-1, 0, {{10000, 20000}, {18000, 20000}}, {2000000}},
+                {0, 0, {{22000, 20000}, {50000, 20000}}, {1800000}}};
+    for (int i : {-1, 1}) {
+        const double y = 20000. + i * 700;
+        p.pins.push_back({pair(b, {3000, y}, {63000, y}), 1});
+    }
+    // The opening on each side is 300 um. One nm of translation
+    // leaves too little space for a second 200 um track at the limit.
+    b.fixed_vias.push_back({-1, 0, {37641, 20100}});
+    auto exact = TopologicalSketchRouter(b).preview(p);
+    REQUIRE(exact.cuts.size() == 2);
+    CHECK(exact.cuts[0].capacity == 5);
+    CHECK(exact.cuts[1].capacity == 2);
+    b.fixed_vias[0].pos.y += 0.001;
+    TopologicalSketchRouter router(b);
+    auto failed = router.preview(p);
+    CHECK(failed.error == "insufficient planar cut capacity");
+    REQUIRE(failed.cuts.size() == 2);
+    CHECK(failed.cuts[1].capacity == 1);
+    CHECK(failed.cuts[1].deficit_nm == 0);
+    CHECK(failed.routes.nets.empty());
+    CHECK_FALSE(router.commit());
+    b.fixed_vias.clear();
+    b.keepouts.push_back({Keepout::Kind::Wire, 0, Shape::circle({37000, 20100.001}, 300)});
+    CHECK(TopologicalSketchRouter(b).preview(p).cuts.at(1).capacity == 1);
+}
+
+TEST_CASE("Place two via rows on the layer waypoints of one branch", "[trunk][sketch890]") {
+    auto b = board();
+    SketchPlan p;
+    p.trunks = {{-1, 0, {{12000, 20000}, {22000, 20000}}, {4000000}},
+                {0, 0, {{28000, 19300}, {35000, 19300}}, {2200000}},
+                {0, 0, {{28000, 20700}, {49000, 20700}}, {2200000}},
+                {1, 1, {{35000, 19300}, {42000, 19300}}, {2200000}},
+                {3, 0, {{42000, 19300}, {49000, 19300}}, {2200000}}};
+    for (int i = 0; i < 4; ++i) {
+        const double y = 20000. + (i - 1.5) * 1000;
+        p.pins.push_back({pair(b, {3000, y}, {63000, y}), i < 2 ? 4u : 2u});
+    }
+    TopologicalSketchRouter router(b);
+    const auto draft = router.preview(p);
+    INFO(draft.error);
+    REQUIRE(draft.legal());
+    REQUIRE(router.commit());
+    check(b, router.committed());
+    for (int net : {0, 1}) {
+        const auto& vias = draft.routes.nets[net].vias;
+        REQUIRE(vias.size() == 2);
+        CHECK(vias[0].pos.x == 35000);
+        CHECK(vias[1].pos.x == 42000);
+    }
+    b.keepouts.push_back({Keepout::Kind::Via, 1, Shape::circle({35000, 19300}, 1000)});
+    CHECK_FALSE(TopologicalSketchRouter(b).preview(p).legal());
+}
 }  // namespace
