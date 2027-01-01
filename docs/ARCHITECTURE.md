@@ -6371,6 +6371,69 @@ nanometres. `tests/test_live_process_rules.cpp` compares the complete marker
 set and both differences with `complete_process_rules`, which visits every
 pair without the index.
 
+## Live routing checks for fabrication, assembly and test (item 880)
+
+`include/kr/live_dfx_engine.hpp` and `src/live_dfx_engine.cpp` define
+`kr::dfx::LiveEngine`. Use one engine for each open board and rule set.
+Supply the full scene on the first call to `refresh`. Send each subsequent
+canvas edit as one `Transaction`. Include all changed parts of a footprint
+in the same transaction. Use `put` for additions and replacements. Use
+`erase` for deletions. Send the inverse edit for undo. Do not reuse an ID
+for another part. A failed check leaves the last report in place.
+
+Use board coordinates in micrometres. Use one ID for each solid on each
+physical layer. Give the legend, mask openings, lands and holes on one
+face the same layer key. Split through features across their layers.
+Supply the final mask openings after expansion. Supply ink strokes as
+capsules. Supply the access envelope of each ICT or flying probe. Set
+`probe_target` to the ID of its own land. The checker tests other lands,
+holes, vias, probes and bodies above the height limit.
+
+The checker tests acute same-net track junctions and inward copper corners.
+It checks narrow strokes, copper necks, same-net etch gaps and mask webs.
+Touching or overlapping mask openings also fail. Ink must clear lands,
+vias and holes. A thermal needs the specified number of usable spokes.
+Use one of these two inputs for each thermal connection.
+
+- Supply a `Zone` polygon with its cutouts and resolved relief settings.
+  Clip the zone to the board first. Supply convex pads and separate drills.
+  Mark solid connections with `solid_pad`. The checker uses item 848 to
+  count spokes on the current copper. It includes a count of zero for a
+  thermal land in the zone. A zone edit checks all its lands. A local
+  edit checks nearby lands. The search includes both sides of a possible
+  spoke pair, the minimum copper width and the clearance.
+- Supply a `Thermal` land with explicit bridge capsules for other patterns.
+  Start each centreline in the land. End it in the plane. Foreign copper
+  and holes reduce the available width of a bridge.
+
+The live index uses 1 mm tiles. An edit searches the old and new bounds
+with the largest applicable rule distance. A feature that spans more
+than 4096 tiles uses a separate list. A query of this size scans the
+scene. Large pours and large edits can take longer than a local drag.
+The checker returns a sorted report after all workers finish.
+`full_dfx` checks all pairs and complete pours without the index.
+
+Each finding gives the witness in `x_mm()`, `y_mm()` and `layer`.
+Use `citation()` for the rule label. Use `jump_mm()` for a 1 mm square
+around the witness. Call `suppress` or `restore` with a current finding.
+Filter `suppressed` findings in the view. The complete report retains
+them for comparison. A change to the feature or its local thermal
+obstacles cancels the suppression. A deleted finding loses its suppression.
+
+Use simple polygons, circles and straight capsules. Only zones accept
+polygon cutouts. Keep coordinates within 1500 mm of each axis. Use
+dimensions that item 848 accepts after rounding to nanometres. The native
+zone path uses four axial spokes. Supply explicit bridges for other
+directions. The engine does not read saved fills or infer a probe plan.
+It does not change the board. Run KiCad DRC before release.
+
+`tests/test_live_dfx_engine.cpp` checks edit sequences, suppression,
+witnesses, worker hashes and local refresh times.
+`tests/test_live_dfx_kicad.cpp` compares the control and edited boards
+with KiCad 10.0.9. Run the optional Catch2 case with `[live_dfx_kicad]`.
+The test sets the probe envelope to the test pad size. It uses the same
+clearance as the KiCad copper check. KiCad does not test probe access.
+
 ## Compensated paste tooling (item 680)
 
 `include/kr/stencil_tooling.hpp` and `src/stencil_tooling.cpp` provide
