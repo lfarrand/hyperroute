@@ -6,10 +6,10 @@
 #include "kr/inductor_stray_nearfield.hpp"
 
 #include <algorithm>
-#include <set>
 #include <cmath>
 #include <iomanip>
 #include <locale>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -622,6 +622,7 @@ void signals(const Design& d, const Capture& c, Diagnosis& out) {
         reference = pour(plane);
     }
     TdrRoute route{};
+    double end_ps = 0;
     if (c.format == Format::TdrTime) {
         require(c.tdr_rise_ps > 0 && std::isfinite(c.tdr_rise_ps));
         route.reference_ohm = route.load_ohm = c.nominal_ohm;
@@ -632,9 +633,11 @@ void signals(const Design& d, const Capture& c, Diagnosis& out) {
         route.end = point(w.pts.back());
         for (std::size_t i = 1; i < w.pts.size(); ++i) {
             const double length = norm(w.pts[i] - w.pts[i - 1]) * .001;
-            if (length > 0)
-                route.sections.push_back({point(w.pts[i - 1]), length, std::sqrt(c.eps_eff) / .299792458,
-                                          c.nominal_ohm});
+            if (length > 0) {
+                const double ps_mm = std::sqrt(c.eps_eff) / .299792458;
+                route.sections.push_back({point(w.pts[i - 1]), length, ps_mm, c.nominal_ohm});
+                end_ps += 2 * length * ps_mm;
+            }
         }
     }
     // Keep one peak per contiguous impedance excursion of the same sign.
@@ -651,8 +654,11 @@ void signals(const Design& d, const Capture& c, Diagnosis& out) {
         }
         double distance = peak.x;
         if (c.format == Format::TdrTime) {
-            // Keep the measured distance. The display point can snap to a section end.
-            auto echo = locate_echo(route, peak.x * 1e12, c.tdr_rise_ps);
+            // Item 802 can snap an echo beyond the end to the last pad for display.
+            // A bench observation must lie on the measured path.
+            const double time_ps = peak.x * 1e12;
+            if (time_ps > end_ps) continue;
+            auto echo = locate_echo(route, time_ps, c.tdr_rise_ps);
             if (!echo) continue;
             distance = echo->distance_mm;
         }
