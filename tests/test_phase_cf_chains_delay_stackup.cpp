@@ -475,6 +475,7 @@ TEST_CASE("CF layer profile supplies the rounded pair, single trace and nominal 
         intent.net_n = "DATA_N";
         XSignalAuditOptions opt;
         opt.profiles = book.bind_profile("DATA_P", p.layer, p.stack, &intent);
+        CHECK(intent.reference_layers.size() == (inner ? 2 : 1));
         CHECK(intent.preferred_gap_um == 300);
         CHECK(intent.preferred_width_um == 200);
         CHECK(intent.allowed_layers == std::vector<std::string>{p.layer});
@@ -677,9 +678,11 @@ TEST_CASE("Pair previews use the complete paths and reject stale limits", "[item
 
 namespace {
 
-KiCadPcb profile_board(bool inner) {
+KiCadPcb profile_board(bool inner, bool embedded = false) {
     auto text = board_text();
     text.resize(text.find("(segment"));
+    // These two inline footprints have no external library.
+    while (text.find("T:IC") != text.npos) change(text, "T:IC", "IC");
     text += ")";
     change(text, "(net 2 \"DATA_N\")", "(net 2 \"DATA_N\") (net 3 \"CLK\")");
     for (auto token : {"(die_length 1)", "(die_delay 2)", "(die_delay 3)", "(die_delay 3)"})
@@ -692,6 +695,11 @@ KiCadPcb profile_board(bool inner) {
         change(text, "(2 \"B.Cu\" signal)", "(4 \"In1.Cu\" signal) (6 \"In2.Cu\" signal) (2 \"B.Cu\" signal)");
         while (text.find("(layers \"F.Cu\")") != text.npos)
             change(text, "(layers \"F.Cu\")", "(layers \"In1.Cu\")");
+    }
+    if (embedded) {
+        auto native = profile_for(inner).stack.to_kicad_pcb("main");
+        native.resize(native.rfind(')'));
+        text = native + text.substr(text.find("(net 1"));
     }
     return read_kicad_pcb(text);
 }
@@ -726,7 +734,7 @@ TEST_CASE("One class profile routes and times reloaded traces and pairs", "[prof
     for (const bool inner : {false, true}) {
         CAPTURE(inner);
         const auto p = profile_for(inner);
-        const auto board = profile_board(inner);
+        const auto board = profile_board(inner, true);
         auto rules = profile_rules();
         ConstraintWorkbook book(board, rules);
         const auto preview = book.preview_profile(p);
@@ -775,6 +783,22 @@ TEST_CASE("One class profile routes and times reloaded traces and pairs", "[prof
             CHECK(delay.weave_range_ps->first == Approx(mm * (calc.delay.ps_per_mm - 0.02)));
             CHECK(delay.weave_range_ps->second == Approx(mm * (calc.delay.ps_per_mm + 0.02)));
         }
+        auto pair_options = clock_group(rates, delays.at("DATA_P").nominal_ps);
+        pair_options.groups.front().net_patterns = {"DATA_*"};
+        const auto timed = match_board_lengths(both, &rules, pair_options);
+        REQUIRE(timed.ok);
+        const auto& member = timed.groups.at(0).members.at(0);
+        REQUIRE(member.leg_p);
+        REQUIRE(member.leg_n);
+        CHECK(member.leg_p->copper_delay_ps == Approx(delays.at("DATA_P").nominal_ps));
+        CHECK(member.leg_n->copper_delay_ps == Approx(delays.at("DATA_N").nominal_ps));
+        // Neither tuner may retain the differential rate through a separated meander.
+        pair_options.groups.front().target_delay_ps = delays.at("DATA_P").nominal_ps + 20;
+        const auto separated = match_board_lengths(both, &rules, pair_options);
+        CHECK_FALSE(separated.all_matched);
+        CHECK_FALSE(separated.modified);
+        CHECK(separated.tuned_pcb_text == both.serialize());
+
         auto options = clock_group(rates, delays.at("CLK").nominal_ps + 15);
         const auto matched = match_board_lengths(both, &rules, options);
         REQUIRE(matched.ok);
@@ -801,6 +825,25 @@ TEST_CASE("Profile previews preserve floors and retire stale timing", "[profile7
     const auto route = book.route_profile("CLK", p.layer, p.stack);
     auto copper = read_kicad_pcb(route.board_text);
     auto options = clock_group(route.profiles, 110);
+    SECTION("embedded materials and explicit pair references") {
+        ConstraintWorkbook native(profile_board(false, true), rules);
+        REQUIRE(native.commit(native.preview_json(book.to_json())));
+        auto pair = data_intent();
+        pair.reference_layers = {"In1.Cu"};
+        CHECK_THROWS_AS(native.bind_profile("DATA_P", p.layer, p.stack, &pair), std::invalid_argument);
+        p.stack.library.materials.at("core").glass_style = 1080;
+        CHECK_FALSE(native.preview_profile(p).ok());
+    }
+    SECTION("copy has its own revision") {
+        auto copy = book;
+        auto copied = copy.bind_profile("CLK", p.layer, p.stack);
+        copy = book;
+        CHECK_THROWS_AS(measure_profile_copper(copper, copied), std::invalid_argument);
+        CHECK(measure_profile_copper(copper, route.profiles).size() == 1);
+        copied = route.profiles;
+        copied[{"DATA_P", p.layer}] = route.profiles.begin()->second;
+        CHECK_THROWS_AS(measure_profile_copper(copper, copied), std::invalid_argument);
+    }
     SECTION("material and fixed dimensions") {
         auto changed = p;
         changed.stack.library.materials.at("core").dk += 0.04;
@@ -821,6 +864,30 @@ TEST_CASE("Profile previews preserve floors and retire stale timing", "[profile7
         REQUIRE(book.redo());
         CHECK_THROWS_AS(book.profile("CLK", p.layer, p.stack), std::invalid_argument);
     }
+    SECTION("a layer minimum on the single trace survives a later optimum") {
+        auto& layer = rules.layer_constraints.emplace_back();
+        layer.net_pattern = "CLK";
+        layer.layer_pattern = p.layer;
+        layer.min_width_um = 220;
+        layer.name = "clock minimum";
+        const auto preview = ConstraintWorkbook(pcb, rules).preview_profile(p);
+        CHECK_FALSE(preview.ok());
+        CHECK(preview.error.find("clock minimum") != std::string::npos);
+        CHECK(preview.affected_nets.contains("CLK"));
+    }
+    SECTION("the original class clearance remains a floor") {
+        rules.net_classes.front().clearance_um = 330;
+        ConstraintWorkbook guarded(pcb, rules);
+        REQUIRE(guarded.commit(guarded.preview({{{"Bus", "clearance"}, "90 um"}})));
+        CHECK_FALSE(guarded.preview_profile(p).ok());
+    }
+    SECTION("a second class protects its width") {
+        auto& extra = rules.net_classes.emplace_back();
+        extra.name = "Fast";
+        rules.netclass_assignments.back().second.push_back("Fast");
+        ConstraintWorkbook guarded(pcb, rules, {}, {{{"Fast", "width"}, 250}});
+        CHECK_FALSE(guarded.preview_profile(p).ok());
+    }
     SECTION("pair matrix floor") {
         ConstraintWorkbook guarded(pcb, rules, {}, {{{"Bus", "clearance", "Bus", p.layer}, 330}});
         const auto preview = guarded.preview_profile(p);
@@ -834,9 +901,27 @@ TEST_CASE("Profile previews preserve floors and retire stale timing", "[profile7
         CHECK_FALSE(match_board_lengths(copper, &rules, options).ok);
         CHECK_FALSE(ConstraintWorkbook(pcb, rules).preview_json(book.to_json()).ok());
         rules = profile_rules();
+        rules.net_classes.front().clearance_um = 101;
+        CHECK_FALSE(match_board_lengths(copper, &rules, options).ok);
+        rules = profile_rules();
         rules.netclass_assignments.pop_back();
         CHECK_FALSE(match_board_lengths(copper, &rules, options).ok);
         REQUIRE(book.commit(book.preview({{{"Bus", "clearance"}, "110 um"}})));
+        CHECK_THROWS_AS(measure_profile_copper(copper, route.profiles), std::invalid_argument);
+    }
+    SECTION("removing the declared stack invalidates both rates") {
+        copper.stackup = p.stack.sample_stackup(copper, p.region, p.frequency_hz);
+        ConstraintWorkbook native(copper, rules);
+        REQUIRE(native.commit(native.preview_json(book.to_json())));
+        const auto rates = native.bind_profile("CLK", p.layer, p.stack);
+        copper.stackup = {};
+        CHECK_THROWS_AS(measure_profile_copper(copper, rates), std::invalid_argument);
+        std::swap(copper.layers[0].copper_order, copper.layers[1].copper_order);
+        CHECK_THROWS_AS(measure_profile_copper(copper, route.profiles), std::invalid_argument);
+    }
+    SECTION("a disconnected track has no usable delay") {
+        auto& segment = copper.segments.front();
+        segment.end_um = (segment.start_um + segment.end_um) * 0.5;
         CHECK_THROWS_AS(measure_profile_copper(copper, route.profiles), std::invalid_argument);
     }
     SECTION("width, layer, material and rate edits") {
@@ -853,6 +938,18 @@ TEST_CASE("Profile previews preserve floors and retire stale timing", "[profile7
         x.profiles = options.xsignal_profiles;
         CHECK_FALSE(tune_xsignals(copper, signals(), &rules, x).ok);
     }
+    SECTION("an xSignal edit cannot separate the profiled legs") {
+        const auto pair = book.route_profile("DATA_P", p.layer, p.stack, data_intent());
+        const auto routed = read_kicad_pcb(pair.board_text);
+        auto cfg = signals();
+        for (auto& signal : cfg.xsignals) signal.budget.min_delay_ps = 105;
+        XSignalTuneOptions opt;
+        opt.profiles = pair.profiles;
+        const auto tuned = tune_xsignals(routed, cfg, &rules, opt);
+        CHECK_FALSE(tuned.all_matched);
+        CHECK_FALSE(tuned.modified);
+        CHECK(tuned.tuned_pcb_text == pair.board_text);
+    }
     SECTION("gap changes behind a correct minimum") {
         const auto pair = book.route_profile("DATA_P", p.layer, p.stack, data_intent());
         auto bent = read_kicad_pcb(pair.board_text);
@@ -865,7 +962,9 @@ TEST_CASE("Profile previews preserve floors and retire stale timing", "[profile7
     }
     SECTION("grid and version checks") {
         p.grid_um = 0.0001;
-        CHECK_FALSE(book.preview_profile(p).ok());
+        const auto invalid = book.preview_profile(p);
+        CHECK_FALSE(invalid.ok());
+        CHECK(invalid.affected_nets.contains("CLK"));
         p.grid_um = 10;
         p.min_gap_um = p.max_gap_um = 301;
         CHECK_FALSE(book.preview_profile(p).ok());

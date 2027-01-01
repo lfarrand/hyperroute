@@ -26,12 +26,13 @@ std::map<std::string, ProfileDelay> measure_profile_copper(
 namespace detail {
 std::string profile_error(const KiCadPcb& board, const SignalTraceProfiles& profiles,
                           const KiCadDesignRules* rules = nullptr);
-void check_profile_stack(const KiCadPcb& board, const KiCadStackup& stack);
+void check_profile_stack(const KiCadPcb& board, const RoutingProfile& profile);
 double round_profile_dimension(double value, double grid_um, double lo, double hi);
+void bind_reference_layers(DiffPairIntent& intent, const RoutingProfile& profile);
 void check_pair_clearance(const DruRuleEngine& engine, const DiffPairIntent& pair,
                           const std::string& layer, double gap_um);
-void protect_profile_rates(SignalTraceProfiles& profiles, const KiCadStackup& stack,
-                           const KiCadDesignRules& rules, double weave_bound,
+void protect_profile_rates(SignalTraceProfiles& profiles, const RoutingProfile& profile,
+                           const KiCadDesignRules& rules, bool native_stack,
                            const std::shared_ptr<const int>& revision);
 }  // namespace detail
 }  // namespace kr

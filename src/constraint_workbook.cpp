@@ -354,8 +354,7 @@ ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, con
     }
     for (const auto& [scope, profile] : state->profiles) {
         const auto& [row, layer] = scope;
-        const auto stack = profile.stack.sample_stackup(board_, profile.region, profile.frequency_hz);
-        detail::check_profile_stack(board_, stack);
+        detail::check_profile_stack(board_, profile);
         const auto solved = solve_routing_profile(profile);
         if (!sheet.contains({row, "width", {}, layer}) || !sheet.contains({row, "diff_pair_gap", {}, layer}))
             throw std::invalid_argument("incomplete profile geometry");
@@ -367,11 +366,10 @@ ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, con
             const auto& classes = e.net_classes_for(id);
             if (std::find(classes.begin(), classes.end(), row) == classes.end()) continue;
             matched = true;
-            const auto width = e.query_track_width({id, index, DruItemType::Track, {}, {}});
+            check_profile_limits(e, id, profile, solved);
             const auto gap = effective(e, state->values, rules_, id, index, "diff_pair_gap");
             const auto clearance = effective(e, state->values, rules_, id, index, "clearance");
-            if (width.conflict || width.effective_um != solved.width_um || gap.value != solved.gap_um ||
-                clearance.value.value_or(0) > solved.gap_um)
+            if (gap.value != solved.gap_um || clearance.value.value_or(0) > solved.gap_um)
                 throw std::invalid_argument("profile conflicts with effective rules for " + net.name);
             if (!state->geometry.emplace(std::make_pair(net.name, layer), State::Selection{solved, &profile}).second)
                 throw std::invalid_argument("ambiguous profile for " + net.name);
@@ -384,6 +382,8 @@ ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, con
                 const auto p = state->geometry.find({pair.net_p, layer});
                 const auto n = state->geometry.find({pair.net_n, layer});
                 if (p == state->geometry.end() || n == state->geometry.end()) continue;
+                if (p->second.profile != n->second.profile)
+                    throw std::invalid_argument("pair spans different profile selections");
                 auto intent = pair;
                 detail::check_pair_clearance(e, intent, layer, p->second.solved.gap_um);
                 apply_pair_profile(board_, rules, intent, layer, p->second.solved);
@@ -485,23 +485,26 @@ ConstraintWorkbook::Preview ConstraintWorkbook::preview(const std::vector<Workbo
 }
 
 ConstraintWorkbook::Preview ConstraintWorkbook::preview_profile(const RoutingProfile& profile) const {
+    Preview result;
     try {
         const auto solved = solve_routing_profile(profile);
         const Cell width{profile.net_class, "width", {}, profile.layer};
         const Cell gap{profile.net_class, "diff_pair_gap", {}, profile.layer};
         auto bindings = live_->profiles;
         bindings[{profile.net_class, profile.layer}] = profile;
-        auto preview = stage({{width, literal(solved.width_um, width)}, {gap, literal(solved.gap_um, gap)}},
-                             false, &bindings);
+        result = stage({{width, literal(solved.width_um, width)}, {gap, literal(solved.gap_um, gap)}},
+                       false, &bindings);
+    } catch (const std::invalid_argument& e) {
+        result.error = e.what();
+    }
+    if (!result.ok()) {
         for (int i = 0; i < engine().num_nets(); ++i) {
             const auto& classes = engine().net_classes_for(i);
             if (std::find(classes.begin(), classes.end(), profile.net_class) != classes.end())
-                preview.affected_nets.insert(engine().net_name(i));
+                result.affected_nets.insert(engine().net_name(i));
         }
-        return preview;
-    } catch (const std::invalid_argument& e) {
-        return rejected(e.what());
     }
+    return result;
 }
 
 ProfileGeometry ConstraintWorkbook::profile(std::string_view net, std::string_view layer,
@@ -525,8 +528,7 @@ SignalTraceProfiles ConstraintWorkbook::bind_profile(std::string_view net, std::
     SignalTraceProfiles rates;
     const auto& selected = *live_->geometry.at({std::string(net), std::string(layer)}).profile;
     auto protect = [&] {
-        detail::protect_profile_rates(rates, current.sample_stackup(board_, selected.region, selected.frequency_hz),
-                                      rules_, g.weave_bound_ps_per_mm, revision_.token);
+        detail::protect_profile_rates(rates, selected, rules_, board_.stackup.has_stackup, revision_.token);
     };
     if (!pair) {
         rates[{std::string(net), std::string(layer)}] = rate;
@@ -534,14 +536,14 @@ SignalTraceProfiles ConstraintWorkbook::bind_profile(std::string_view net, std::
         return rates;
     }
     auto intent = *pair;
-    const auto other = profile(intent.net_n, layer, current);
+    profile(intent.net_n, layer, current);
     if (live_->geometry.at({intent.net_n, std::string(layer)}).profile != &selected)
         throw std::invalid_argument("pair spans different profile selections");
-    if (intent.net_p != net || intent.net_p == intent.net_n || other.width_um != g.width_um ||
-        other.gap_um != g.gap_um || other.pair.delay.ps_per_mm != d.ps_per_mm ||
+    if (intent.net_p != net || intent.net_p == intent.net_n ||
         (!intent.allowed_layers.empty() &&
          std::find(intent.allowed_layers.begin(), intent.allowed_layers.end(), layer) == intent.allowed_layers.end()))
         throw std::invalid_argument("pair profile mismatch");
+    detail::bind_reference_layers(intent, selected);
     detail::check_pair_clearance(engine(), intent, std::string(layer), g.gap_um);
     apply_pair_profile(board_, live_->rules, intent, std::string(layer), g);
     rate.gap_um = g.gap_um;
