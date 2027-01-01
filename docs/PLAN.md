@@ -2694,7 +2694,7 @@ item's work can be done on a cloud machine.
 | 851 | Staggered-via differential-pair side-exchange crossover preserving forward travel direction without logical pin swap | CI, PC | diff_pair_router, cli, tests | 57, 189, 357, 569, 570, 740 | done 2027-01-01 |
 | 852 | Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens) | CI, PC | router_repair, unrouted_explain, conflict_sat, cli, tests | 14, 38, 53, 127, 130, 227, 228, 229 | open |
 | 853 | Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb) | CI, PC | router_search, router_portfolio, cli, tests | 9, 33, 78, 294 | open |
-| 854 | Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers) | CI, PC | kicad_pcb, native_plan, cli, tests | 56, 65, 173, 271, 370, 650, 741, 744, 827 | open |
+| 854 | Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers) | CI, PC | kicad_pcb, native_plan, cli, tests | 56, 65, 173, 271, 370, 650, 741, 744, 827 | done 2027-01-01 |
 | 855 | Exact dual-LP weighted HPWL placement lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier | CI | placer, region_infer, decoupling_placement, two_sided_groups, tests | 46, 61, 102, 300, 328, 350, 509, 552, 786 | open |
 | 856 | Deterministic UCB1 bandit placement routability closure loop (--place-closure), dynamic decoupling hinge, and movable footprint-owned keepouts | CI, PC | place_route_loop, placer, cli, tests | 46, 61, 328, 509, 551, 552, 855 | open |
 | 857 | Declarative versioned component-rule catalogue with strict overrides and end-to-end per-instance evidence-to-measurement ledger | CI | region_infer, rule_coverage, cli, tests | 102, 115, 336, 346, 388, 598, 654, 817, 826, 840 | open |
@@ -2703,7 +2703,7 @@ item's work can be done on a cloud machine.
 | 860 | Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links | CI | widen_kept, route_quality, route_tidy, audit_report, review_record, tests | 71, 118, 138, 139, 277, 534, 598 | open |
 | 861 | Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off | CI, PC, Mac | router_session_daemon, gpu_capability, kicad_plugin, tests | 202, 210, 295, 785, 819, 820 | open |
 | 862 | Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview | CI, Mac | teardrops, cli, gui_options, routing_plan, altium_reader, altium_writer, tests | 71, 582, 536, 815 | done 2027-01-01 |
-| 863 | Unified non-modal GUI Constraint Matrix (shared across Schematic and PCB) and interactive custom query-expression rule editor with live syntax validation, precedence trace, and canvas match highlighting | CI | constraint_workbook, dru_rules, rule_formula, gui_app, tests | 598, 599, 654, 826 | open |
+| 863 | Unified non-modal GUI Constraint Matrix (shared across Schematic and PCB) and interactive custom query-expression rule editor with live syntax validation, precedence trace, and canvas match highlighting | CI | constraint_workbook, dru_rules, rule_formula, gui_app, tests | 598, 599, 654, 826 | done 2027-01-01 |
 | 864 | 3D Z-axis inter-layer copper clearance and dielectric withstand rule using stackup prepreg/core thicknesses across overlapping copper and blind/buried via depths | CI | insulation, insulation_construction, stackup_dispersion, tests | 246, 247, 250, 650, 662 | done 2026-12-31 |
 | 865 | Parameterized multi-channel schematic Repeat(Sheet, 1, N) compiler, bounded queryable PCB Rooms, full Copy Room Formats (placement, traces, arcs, vias, and polygon pours), and reusable Design Snippets library | CI | channel_arrays, design_block, gui_schematic_subsheet_nav, tests | 101, 195, 604, 787 | done 2026-12-31 |
 | 866 | Interactive automatic redundant loop removal (preserving RF/power rings and locked copper) and live GUI interactive router (Walkaround, HugAndPush, PushAndShove, Gloss) with stackup impedance width/gap binding | CI | pns_shove, interactive_gloss, trace_drag, layer_impedance_preview, gui_app, tests | 650, 656, 741, 745 | open |
@@ -2833,7 +2833,7 @@ item's work can be done on a cloud machine.
 | 990 | Replay an existing stencil and fixed test fixture on a new revision | CI | stencil registration, test access | 198, 264, 446, 488, 508, 608, 610, 680, 682, 702 | done 2026-12-31 |
 | 991 | Predict cold-board readings and bound first-power current limits | CI | SPICE, rail loads, meter models | 117, 204, 404, 477, 513, 533, 554, 666 | done 2026-12-31 |
 | 992 | Expose probe shorts, loaded waveforms and missed pulses | CI, PC | ground paths, SPICE, sampling, probe pads | 6, 204, 264, 344, 403, 404, 457, 513, 665 | done 2026-12-31 |
-| 993 | Plan a one-cut, one-wire repair and remove prototype features in Rev B | CI | connectivity, repair, ECO preview | 6, 52, 65, 198, 199, 203, 264, 400, 815 | open |
+| 993 | Plan a one-cut, one-wire repair and remove prototype features in Rev B | CI | connectivity, repair, ECO preview | 6, 52, 65, 198, 199, 203, 264, 400, 815 | done 2027-01-01 |
 | 994 | Print useful board legends and distinguish unmarked assemblies | CI | silkscreen, marking sets, overlays | 197, 199, 286, 337, 460, 489, 705, 988 | open |
 | 995 | Export a single-file offline HTML5 Board Companion | CI | local HTML, assembly views, redaction | 199, 286, 345, 413, 489, 523, 728, 893, 994 | open |
 | 996 | Generate a zero-blob hardware change card with hyperroute ci-card | CI | CLI, revision diff, review reports | 109, 198, 286, 321, 410, 729, 985, 986, 989 | open |
@@ -2887,7 +2887,7 @@ item's work can be done on a cloud machine.
 | 1044 | Ship and register a companion HyperRoute KiCad symbol library for built-in schematic symbols | CI, PC, Mac | gui_schematic_editor, schematic_writer, packaging, tests | 419, 787 | done 2026-12-31 |
 | 1045 | Add mid-solve Fast Placement cancellation, tracked-board reroute handling, and exact polygon pads in DSN preview | CI, PC, Mac | gui_fast_placement_panel, gui_quick_view, gui_quick_canvas, tests | 786 | done 2026-12-31 |
 | 1046 | Replace Linux-only `<dlfcn.h>` in `src/amd_bvh_hip.hip` and wire opt-in `KR_ENABLE_GPU_MIS_HIP` and `KR_GPU_ESCAPE_MACROS` builds | CI, PC | amd_bvh_hip, CMakeLists, tests | 83, 84, 212, 213 | done 2026-12-31 |
-| 1047 | Support two-face via backdrill cuts in `ViaPadstack` and `import_tracks()` | CI, PC | board, via_spans, native_plan, tests | 742 | open |
+| 1047 | Support two-face via backdrill cuts in `ViaPadstack` and `import_tracks()` | CI, PC | board, via_spans, native_plan, tests | 742 | done 2027-01-01 |
 
 ### Order of work
 
@@ -3668,7 +3668,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 853 -->
     - **853** Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb) (follows 294).
     <!-- 854 -->
-    - **854** Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers) (follows 271, 370, 650, 741, 744, 827).
     <!-- 855 -->
     - **855** Exact dual-LP weighted HPWL placement lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier (follows 300, 350, 509, 552, 786).
     <!-- 856 -->
@@ -3685,7 +3684,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 42. **Wave 42.** Altium Designer interactive unified-environment parity: non-modal Constraint Matrix & live query editor, 3D Z-axis inter-layer clearance, Multi-Channel Repeat()/Rooms/Copy Room Formats/Snippets, interactive loop removal & router GUI, instant 2D/3D drag collision & MCAD panel, GUI Output Jobs/Drawings/3D PDF, and ActiveBOM/local DbLib/Collab UI.
     <!-- 863 -->
-    - **863** Unified non-modal GUI Constraint Matrix (shared across Schematic and PCB) and interactive custom query-expression rule editor with live syntax validation, precedence trace, and canvas match highlighting (follows 598, 599, 654, 826).
     <!-- 864 -->
     <!-- 865 -->
     <!-- 866 -->
@@ -3934,7 +3932,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 991 -->
     <!-- 992 -->
     <!-- 993 -->
-    - **993** Plan a one-cut, one-wire repair and remove prototype features in Rev B (follows 264, 815).
     <!-- 994 -->
     - **994** Print useful board legends and distinguish unmarked assemblies (follows 460, 489, 705, 988).
     <!-- 995 -->
@@ -4047,13 +4044,12 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 1042 -->
     - **1042** Co-design a hermetic ultrasonic power and data link through an unperforated metal wall (follows 614, 784, 940, 941, 942, 946, 980).
 
-72. **Wave 72.** PR follow-up audit hardening and portability.
+72. **Wave 72.** PR follow-up audit hardening and portability. No open items.
     <!-- 1043 -->
     <!-- 1044 -->
     <!-- 1045 -->
     <!-- 1046 -->
     <!-- 1047 -->
-    - **1047** Support two-face via backdrill cuts in `ViaPadstack` and `import_tracks()` (follows 742).
 
 <!-- plan_graph: end order -->
 
@@ -4806,7 +4802,6 @@ flowchart LR
     %% 853
     i853["853 Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb)"]
     %% 854
-    i854["854 Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers)"]
   end
   %% Lane: Placement dual-LP lower bounds, fixed-role scoring, finite-pose certification, and UCB1 closure
   subgraph placement_dual_lp_lower_bounds_fixed_role_scoring_finite_pose_certification_and_ucb1_closure ["Lane: Placement dual-LP lower bounds, fixed-role scoring, finite-pose certification, and UCB1 closure"]
@@ -4827,12 +4822,9 @@ flowchart LR
   %% Lane: Full KiCad 10 and Altium Designer teardrop parity
     %% 862
   %% Lane: Unified Constraint Matrix UI, Z-axis inter-layer clearance, and Multi-Channel Rooms/Snippets
-  subgraph unified_constraint_matrix_ui_z_axis_inter_layer_clearance_and_multi_channel_rooms_snippets ["Lane: Unified Constraint Matrix UI, Z-axis inter-layer clearance, and Multi-Channel Rooms/Snippets"]
     %% 863
-    i863["863 Unified non-modal GUI Constraint Matrix (shared across Schematic and PCB) and interactive custom query-expression rule editor with live syntax validation, precedence trace, and canvas match highlighting"]
     %% 864
     %% 865
-  end
   %% Lane: Interactive loop removal, real-time 3D drag collision, Output Jobs/Drawings/3D PDF, and ActiveBOM/DbLib UI
   subgraph interactive_loop_removal_real_time_3d_drag_collision_output_jobs_drawings_3d_pdf_and_activebom_dblib_ui ["Lane: Interactive loop removal, real-time 3D drag collision, Output Jobs/Drawings/3D PDF, and ActiveBOM/DbLib UI"]
     %% 866
@@ -5126,7 +5118,6 @@ flowchart LR
     %% 991
     %% 992
     %% 993
-    i993["993 Plan a one-cut, one-wire repair and remove prototype features in Rev B"]
     %% 994
     i994["994 Print useful board legends and distinguish unmarked assemblies"]
     %% 995
@@ -5284,10 +5275,7 @@ flowchart LR
   %% Lane: AMD HIP Windows portability and opt-in build wiring
     %% 1046
   %% Lane: Two-face via backdrill routing importer
-  subgraph two_face_via_backdrill_routing_importer ["Lane: Two-face via backdrill routing importer"]
     %% 1047
-    i1047["1047 Support two-face via backdrill cuts in ViaPadstack and import_tracks()"]
-  end
   %% Boards, editor, power, release and demos
     %% 144
     %% 234
@@ -6745,7 +6733,6 @@ flowchart LR
   %% 875 follows 654
   %% 875 follows 739
   %% 875 follows 863
-  i863 --> i875
   %% 876 follows 408
   %% 876 follows 571
   %% 876 follows 723
@@ -6775,7 +6762,6 @@ flowchart LR
   %% 879 follows 608
   %% 879 follows 655
   %% 879 follows 863
-  i863 --> i879
   %% 879 follows 867
   i867 --> i879
   %% 880 follows 264
@@ -6791,7 +6777,6 @@ flowchart LR
   %% 881 follows 861
   i861 --> i881
   %% 881 follows 863
-  i863 --> i881
   %% 882 follows 658
   %% 882 follows 661
   %% 882 follows 662
@@ -6868,7 +6853,6 @@ flowchart LR
   %% 894 follows 657
   %% 894 follows 695
   %% 894 follows 863
-  i863 --> i894
   %% 894 follows 869
   %% 894 follows 887
   i887 --> i894
@@ -8001,7 +7985,6 @@ flowchart LR
   %% 1033 follows 598
   %% 1033 follows 654
   %% 1033 follows 863
-  i863 --> i1033
   %% 1033 follows 880
   %% 1034 follows 517
   %% 1034 follows 566
@@ -8024,7 +8007,6 @@ flowchart LR
   %% 1038 follows 840
   i840 --> i1038
   %% 1038 follows 863
-  i863 --> i1038
   %% 1038 follows 865
   %% 1038 follows 895
   %% 1038 follows 1024
@@ -33053,7 +33035,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 854. Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers)
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Moved `edit_copper_layers()` into `include/kr/kicad_pcb.hpp` and `src/kicad_pcb.cpp` with lossless `(layers ...)` / `(stackup ...)` edits, occupied-layer/reference-plane/blind-span/impedance/thickness checks, and `check_layer_copy()` KiCad 10.0.9 verification in `src/native_plan.cpp`. Wired `--copper-layers`, `--try-layers`, and `--layer-profiles` through `src/layer_stack_advisor.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `README.md`, and `tests/test_phase_cs_layer_advisor.cpp` (moved into `kr_tests`), reporting SHA-256 stack/rule provenance, optional integer-cent `cost_delta`, `airwire_crossings_per_connection`, and `first_passing_trial` / `no_verified_trial` on disposable copies without mutating the source board.
 
 **Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #10; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
 
@@ -33226,7 +33210,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 863. Unified non-modal GUI Constraint Matrix (shared across Schematic and PCB) and interactive custom query-expression rule editor with live syntax validation, precedence trace, and canvas match highlighting
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added non-modal `GuiMatrixPanel` (`src/gui_matrix_panel.{hpp,cpp}`), `DruRuleEngine::match_objects()` (`include/kr/dru_rules.hpp`), shared immutable copper inventory and bounded clearance sweeps in `src/gui_constraint_matrix.cpp`, and non-modal Schematic Editor integration (`src/gui_app.{hpp,cpp}`, `src/gui_schematic_view.{hpp,cpp}`). Supports symmetric clearance and physical/pair grids, Item `599` formula limits, CSV/TSV copy-paste, live syntax/floor validation, clickable precedence traces, live PCB and schematic pin highlighting, single-step Undo/Redo across both editors, and verified `.kicad_dru` rule deck round-tripping in `tests/test_phase_ct_p0.cpp`, `tests/test_gui_rule_lens.cpp`, and `tests/test_gui_workspace.cpp`.
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Altium Designer Interactive Unified-Environment Parity — Phase CT #1).
 
@@ -35747,7 +35733,9 @@ figure or safety assessment here is a shipped capability.
 
 ### 993. Plan a one-cut, one-wire repair and remove prototype features in Rev B
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added `include/kr/prototype_rework.hpp`, `src/prototype_rework.cpp`, `check_private_board()` in `include/kr/sync_sch_pcb_workflow.hpp` / `src/sync_sch_pcb_workflow.cpp`, and `tests/test_prototype_rework.cpp`. Enumerates de-energized outer-layer one-cut, one-wire repairs across copper/position/kerf/depth/wire tolerance bounds, rejects hidden bypasses, unmodeled features, and ambiguous drill contacts, emits dimensioned JSON drawings and Ghost overlays, prepares Rev A escape/isolation additions with SHA-256-locked Rev B removal manifests (`prepare_a`, `read_manifest`), and verifies Rev B cleanup and schematic/PCB parity through `RevisionB::approve()` / `undo()`.
 
 **Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `S2`, `C12`, `PG10`.
 
@@ -36777,7 +36765,9 @@ Keep board data local. Use the existing CPU checks for every proposed edit and r
 
 ### 1047. Support two-face via backdrill cuts in `ViaPadstack` and `import_tracks()`
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Extended `ViaPadstack` (`include/kr/board.hpp`) with `tertiary_from`, `tertiary_to`, `tertiary_diameter`, `cuts()`, `drill_on()`, `hole_pitch()`, and `two_face_span()`, updated `make_kicad_via()` (`src/kicad_pcb.cpp`), `add_kept_copper()` (`src/native_board_model.cpp`), `InputCopper` and atomic `import_tracks()` (`src/native_plan.{hpp,cpp}`), span/obstacle/grid/verifier checks (`src/via_spans.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/router_internal.hpp`, `src/router_search.cpp`, `src/routing_plan.cpp`, `src/verify.cpp`), and added `tests/fixtures/two_face_backdrill.kicad_pcb` plus `tests/test_via_spans.cpp` coverage verifying two-face preservation, layer-accurate drill clearances, `1t == 4t` determinism, and zero golden drift.
 
 **Source.** Pull request review follow-up (2026-12-31, PR `#504` / Item 742).
 

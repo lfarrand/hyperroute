@@ -6,15 +6,15 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 completes 83 items across Phase CF (**740**, **741**, **743**), Phase CN
+Merge Train 32 completes 87 items across Phase CF (**740**, **741**, **743**), Phase CN
 (**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **821**), Phase CP (**822**, **823**, **824**, **825**, **826**, **827**, **828**), Phase CR (**839**),
-Phase CS (**846**, **849**, **850**, **851**, **858**, **859**, **862**), Phase CT (**864**, **865**,
+Phase CS (**846**, **849**, **850**, **851**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**,
 **868**, **869**), Phase CV (**880**, **884**, **885**, **886**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **900**, **901**, **902**, **903**),
 Phase CX (**906**, **907**, **908**, **909**, **910**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
 **929**, **930**, **931**, **933**, **936**, **937**, **938**), Phase DC (**941**, **949**), Phase DK (**985**, **986**,
-**987**, **990**), Phase DL (**991**, **992**), Phase DM (**1004**, **1005**),
+**987**, **990**), Phase DL (**991**, **992**, **993**), Phase DM (**1004**, **1005**),
 Phase DT (**1029**, **1030**, **1031**, **1034**, **1035**, **1037**, **1039**), and Phase DU (**1045**,
-**1046**), and integrates five open or in-progress foundations (**819** project-open
+**1046**, **1047**), and integrates five open or in-progress foundations (**819** project-open
 Slot-0 NVMe prefix warm-up, greedy draft-verify decoding, and GPU revocation
 verified on `ub-5` RX 7900 XTX Vulkan pending exclusive Pro 8B + Lite 1.7B,
 Metal, and XDNA2 checks; **831** opt-in Arm64 worker/NEON/Accelerate trial with
@@ -24,7 +24,22 @@ efficiency controls pending exclusive StudyPC Step M2 wall-clock timing;
 **867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; and **998** opt-in
 `--learned-potential` certified integer search potential verified byte-identical
 across all 29 boards pending exclusive StudyPC Step M2 timing), bringing the plan to
-**1,047 items** with **847 done**.
+**1,047 items** with **851 done**.
+
+- **Inner copper layer editor & stack advisor, non-modal Constraint Matrix, one-cut/one-wire Rev B rework planner, and two-face via backdrill routing (`854`, `863`, `993`, `1047`).**
+  `--copper-layers`, `--try-layers`, and `--layer-profiles` edit KiCad inner
+  copper tables losslessly and evaluate approved production stackups on
+  disposable copies with KiCad 10.0.9 DRC, SHA-256 provenance, and optional
+  integer-cent `cost_delta` (854). Non-modal `GuiMatrixPanel` shares the
+  Constraint Matrix and custom query-expression rule editor across PCB and
+  Schematic windows with Item `599` formulas, CSV/TSV copy-paste, live syntax
+  and fabrication-floor checks, clickable precedence traces, canvas/pin
+  highlighting, and shared Undo/Redo (863). `kr::rework` enumerates safe
+  de-energized one-cut, one-wire prototype repairs across tolerance limits and
+  drives SHA-256-locked Rev B cleanup with KiCad 10.0.9 DRC and schematic
+  parity checks (993). `ViaPadstack`, `import_tracks()`, and the span-aware
+  router and verifier now preserve both top and bottom via backdrill tools,
+  layer-specific hole clearances, and surviving plated spans (1047).
 
 - **Optimize-My-Board Pareto explorer, sub-200 ms rule lens & `.kicad_dru` author, KiCad 10/Altium teardrop parity, and offline MSRI supply-risk simulator (`824`, `826`, `862`, `902`).**
   `pareto::optimize` explores five isolated copy-verified remediation paths
