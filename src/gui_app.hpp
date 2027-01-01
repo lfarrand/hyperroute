@@ -17,6 +17,7 @@
 #include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "gui_tdr.hpp"
+#include "gui_studio.hpp"
 #include "gui_schematic_view.hpp"
 #include "imgui.h"
 #include "kr/gui_pcb.hpp"
@@ -129,6 +130,8 @@ public:
     void suppress_setup() { onboarding_wizard_.skip(); }
     void open_setup_wizard() { onboarding_wizard_.reopen_from_help(); }
     bool setup_wizard_open() const { return onboarding_wizard_.visible(); }
+    void open_studio() { show_studio_ = true; }
+    GuiStudio& studio() { return studio_; }
     void open_enclosure_studio() { show_enclosure_studio_ = true; }
     bool enclosure_studio_open() const { return show_enclosure_studio_; }
     void open_fast_placement();
@@ -221,6 +224,9 @@ private:
     GuiProcessRunner kicad_probe_, ngspice_probe_, mcp_probe_;
     double probe_deadline_ = 0;
     bool probing_tools_ = false;
+    GuiStudio studio_;
+    StudioWindow studio_window_;
+    bool show_studio_ = false;
     GuiEnclosureStudio enclosure_studio_;
     bool show_enclosure_studio_ = false;
     GuiFastPlacementController fast_placement_;

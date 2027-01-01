@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 #include "kr/studio_component_pbr.hpp"
+#include "kr/studio_pcb_surface_baker.hpp"
 
 namespace kr {
 enum class StudioTone { AgX, ACES };
@@ -16,8 +17,8 @@ Vec3 studio_tone(Vec3 rgb, StudioTone tone = StudioTone::AgX, double stops = 0);
 std::vector<Vec3> studio_denoise(const StudioAov&, unsigned levels = 3, const StudioOidn& plugin = {},
                                  const StudioCancel& cancel = {});
 void studio_png(const StudioAov&, const std::filesystem::path&, unsigned bits = 16,
-                StudioTone tone = StudioTone::AgX, double stops = 0);
-void studio_exr(const StudioAov&, const std::filesystem::path&, bool rle = false);
+                StudioTone tone = StudioTone::AgX, double stops = 0, const StudioCancel& cancel = {});
+void studio_exr(const StudioAov&, const std::filesystem::path&, bool rle = false, const StudioCancel& cancel = {});
 // XY and projected full pixel widths in millimetres.
 StudioOptics studio_table(StudioStage, Vec2 xy, Vec2 footprint);
 
@@ -28,6 +29,12 @@ struct StudioShot {
     StudioRig rig = StudioRig::Softbox;
     StudioStage stage = StudioStage::DarkCuttingMat;
     StudioOptics mask = studio_optics(StudioSurface::Mask);
+    studio::Mask colour = studio::Mask::Green;
+    studio::Finish finish = studio::Finish::ENIG;
+    StudioTone tone = StudioTone::AgX;
+    StudioFilter filter = StudioFilter::Local;
+    bool emblem = false, accelerate = true;
+    unsigned bits = 8, threads = 0;
     double focal_mm = 65, f_stop = 8, focus_um = 0;
     unsigned width = 960, height = 540, spp = 32;
 };
@@ -50,6 +57,15 @@ struct StudioBatch {
     std::uint64_t revision;
     StudioCancel cancelled;
 };
+struct StudioScene {
+    studio::Board board;
+    StudioParts parts;
+    Box3 bounds;
+};
+StudioScene studio_scene(const KiCadPcb&, const StudioModelRoots&, const StudioShot&);
+StudioAov studio_trace(const StudioScene&, const StudioBatch&, bool& used_gpu);
+StudioFilter studio_filter(StudioAov&, StudioFilter, const StudioCancel& cancel = {});
+void studio_save(const StudioAov&, const StudioShot&, const std::filesystem::path&, const StudioCancel& = {});
 class StudioDock {
     StudioShot shot_;
     std::shared_ptr<std::atomic_uint64_t> epoch_ = std::make_shared<std::atomic_uint64_t>(1);
@@ -66,7 +82,7 @@ class StudioDock {
     StudioBatch request() const;
     bool present(const StudioBatch&, StudioAov batch);
     const StudioAov& frame() const { return frame_; }
-    bool focus(const Box3&, const StudioParts&, Vec2 pixel);
+    bool focus(const Box3&, const StudioParts&, Vec2 pixel, std::span<const studio::Triangle> board = {});
     StudioExport still(bool four_k) const;
 };
 #ifdef __APPLE__

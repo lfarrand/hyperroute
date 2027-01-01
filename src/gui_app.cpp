@@ -760,6 +760,12 @@ void GuiApp::render_frame() {
     render_order_check_window();
     render_systems_window();
     render_onboarding_wizard();
+    if (show_studio_) {
+        if (studio_window_.begin("Studio Render", show_studio_, {1100 * s, 620 * s}, {.94f, .9f}))
+            studio_.draw(document_);
+        ImGui::End();
+        if (!show_studio_) studio_.close();
+    }
     render_enclosure_window();
     render_fast_placement_window();
     padstack_panel_.draw();
@@ -1401,6 +1407,7 @@ void GuiApp::render_sidebar(float width, float height) {
     if (ImGui::Button("Setup Wizard...", ImVec2(inner_w, btn_h))) {
         open_setup_wizard();
     }
+    if (ImGui::Button("Studio Render...", ImVec2(inner_w, btn_h))) open_studio();
     if (ImGui::Button("Enclosure CAD...", ImVec2(inner_w, btn_h))) {
         open_enclosure_studio();
     }

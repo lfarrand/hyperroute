@@ -3,8 +3,7 @@
 #include "kr/studio_post_stage.hpp"
 #include <algorithm>
 #include <bit>
-#include <fstream>
-#include <numbers>
+#include "kr/checkpoint.hpp"
 
 namespace kr {
 using namespace studio_math;
@@ -29,12 +28,11 @@ void real(Bytes& v, float x) {
     require(std::isfinite(x));
     put(v, std::bit_cast<uint32_t>(x));
 }
-void write(const std::filesystem::path& path, const Bytes& v) {
-    std::ofstream out;
-    out.exceptions(std::ios::badbit | std::ios::failbit);
-    out.open(path, std::ios::binary);
-    out.write(reinterpret_cast<const char*>(v.data()), v.size());
-    out.close();
+void write(const std::filesystem::path& path, const Bytes& v, const StudioCancel& cancel) {
+    if (cancel && cancel()) return;
+    std::string error;
+    if (!write_file_atomic(path, {reinterpret_cast<const char*>(v.data()), v.size()}, &error))
+        throw std::runtime_error(error);
 }
 void chunk(Bytes& out, std::string_view name, const Bytes& data) {
     put(out, data.size(), 4, true);
@@ -81,16 +79,6 @@ Bytes pack(const Bytes& raw) {
     }
     return out;
 }
-double stripe(double x, double width, double period, double ink) {
-    // Integrate a periodic rectangular pulse over the pixel, including
-    // fractional periods at both ends. At infinity only its DC term survives.
-    auto integral = [&](double a) {
-        double k = floor(a / period);
-        return k * ink + std::min(ink, a - period * k);
-    };
-    double w = std::max(std::abs(width), .0001), p = x + ink * .5;
-    return sat((integral(p + w * .5) - integral(p - w * .5)) / w);
-}
 } // namespace
 bool StudioAov::valid() const {
     size_t n = size_t(width) * height;
@@ -100,7 +88,10 @@ bool StudioAov::valid() const {
     return n > 0 && n <= 100000000 && plane(radiance) && plane(albedo) && plane(normal);
 }
 Vec3 studio_tone(Vec3 rgb, StudioTone tone, double stops) {
-    auto v = mul(rgb, exp2(std::clamp(stops, -24., 24.)));
+    if (!std::isfinite(stops)) stops = 0;
+    auto v = map_rgb(rgb, [&](double x) {
+        return x > 0 ? std::min(x * exp2(std::clamp(stops, -24., 24.)), 1.e20) : 0.;
+    });
     auto srgb = [](double x) {
         x = sat(x);
         return x <= .0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - .055;
@@ -108,13 +99,15 @@ Vec3 studio_tone(Vec3 rgb, StudioTone tone, double stops) {
     if (tone == StudioTone::ACES)
         return map_rgb(v, [&](double x) {
             x = std::clamp(x, 0., 1e6);
-            return srgb(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14));
+            // Scale the ACES fit by its asymptote. Keep detail above white.
+            return srgb((2.43 / 2.51) * x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14));
         });
     // AgX in linear Rec.709. Fit the contrast response in normalized log exposure.
     Vec3 inset{dot(v, {.84247906, .0784336, .07922375}), dot(v, {.04232824, .87846864, .07916613}),
                dot(v, {.04237565, .0784336, .87914297})};
     auto c = map_rgb(inset, [](double a) {
-        double x = sat((log2(std::max(a, 1e-12)) + 12.47393) / 16.5);
+        double x = std::max(0., (log2(std::max(a, 1e-12)) + 12.47393) / 16.5);
+        if (x > .9) x = 1 - .1 / (1 + 10 * (x - .9));
         return (((((15.5 * x - 40.14) * x + 31.96) * x - 6.868) * x + .4298) * x + .1191) * x - .00232;
     });
     Vec3 outset{dot(c, {1.196879, -.09802, -.09903}), dot(c, {-.0528969, 1.151903, -.098961}),
@@ -138,7 +131,8 @@ std::vector<Vec3> studio_denoise(const StudioAov& a, unsigned levels, const Stud
                 auto i = size_t(y) * a.width + x;
                 Vec3 sum{};
                 double norm = 0;
-                double sigma = .012 + .16 * sqrt(square(src[i]));
+                // Use a wider range for the first pass. The guides still isolate printed edges.
+                double sigma = (.026 + .28 * std::min(1., sqrt(square(src[i])))) / (1 + .35 * l);
                 for (int dy = -2; dy <= 2; ++dy)
                     for (int dx = -2; dx <= 2; ++dx) {
                         int xx = x + step * dx, yy = y + step * dy;
@@ -160,7 +154,7 @@ std::vector<Vec3> studio_denoise(const StudioAov& a, unsigned levels, const Stud
     return src;
 }
 void studio_png(const StudioAov& a, const std::filesystem::path& path, unsigned bits, StudioTone tone,
-                double stops) {
+                double stops, const StudioCancel& cancel) {
     require(a.valid() && (bits == 8 || bits == 16) && std::isfinite(stops));
     Bytes out{137, 80, 78, 71, 13, 10, 26, 10}, hdr, raw;
     put(hdr, a.width, 4, true);
@@ -169,7 +163,10 @@ void studio_png(const StudioAov& a, const std::filesystem::path& path, unsigned 
     chunk(out, "IHDR", hdr);
     chunk(out, "sRGB", {0});
     for (size_t i = 0; i < a.radiance.size(); ++i) {
-        if (i % a.width == 0) raw.push_back(0);
+        if (i % a.width == 0) {
+            if (cancel && cancel()) return;
+            raw.push_back(0);
+        }
         auto c = studio_tone(a.radiance[i], tone, stops);
         for (double x : {c.x, c.y, c.z})
             put(raw, std::lround(x * ((1u << bits) - 1)), bits / 8, true);
@@ -191,9 +188,9 @@ void studio_png(const StudioAov& a, const std::filesystem::path& path, unsigned 
     put(z, (y << 16) | x, 4, true);
     chunk(out, "IDAT", z);
     chunk(out, "IEND", {});
-    write(path, out);
+    write(path, out, cancel);
 }
-void studio_exr(const StudioAov& a, const std::filesystem::path& path, bool rle) {
+void studio_exr(const StudioAov& a, const std::filesystem::path& path, bool rle, const StudioCancel& cancel) {
     require(a.valid());
     Bytes out, channels, box, one;
     put(out, 20000630);
@@ -228,6 +225,7 @@ void studio_exr(const StudioAov& a, const std::filesystem::path& path, bool rle)
     auto table = out.size();
     out.resize(table + 8 * a.height);
     for (size_t y = 0; y < a.height; ++y) {
+        if (cancel && cancel()) return;
         Bytes raw;
         for (auto ch : {&Vec3::z, &Vec3::y, &Vec3::x})
             for (unsigned x = 0; x < a.width; ++x)
@@ -242,46 +240,7 @@ void studio_exr(const StudioAov& a, const std::filesystem::path& path, bool rle)
         put(out, raw.size());
         out.insert(out.end(), raw.begin(), raw.end());
     }
-    write(path, out);
-}
-StudioOptics studio_table(StudioStage stage, Vec2 xy, Vec2 footprint) {
-    auto [x, y] = xy;
-    auto [w, h] = footprint;
-    auto wave = [](double v, double width, double period) {
-        double k = 2 * std::numbers::pi / period;
-        return sin(k * v) * exp(-.125 * k * k * width * width);
-    };
-    auto p = studio_optics(StudioSurface::Nylon);
-    switch (stage) {
-    case StudioStage::DarkCuttingMat: {
-        auto grid = [&](double period, double ink) {
-            double a = stripe(x, w, period, ink), b = stripe(y, h, period, ink);
-            return a + b - a * b;
-        };
-        double ticks = stripe(x, w, 1, .075) * stripe(y, h, 10, 1.4) +
-                       stripe(y, h, 1, .075) * stripe(x, w, 10, 1.4);
-        double value = (1 + 1.2 * grid(5, .09) + 2.2 * grid(10, .14) + .9 * ticks) /
-                       (1 + .000005 * (x * x + y * y));
-        p.base_rgb = mul({.023, .045, .05}, value);
-        p.roughness = .77 + .035 * wave(x + y, w + h, .21);
-        break;
-    }
-    case StudioStage::BrushedAluminumBench:
-        p = studio_optics(StudioSurface::Steel);
-        p.roughness = .33 + .06 * wave(y, h, .09);
-        p.base_rgb = mul(p.base_rgb, .84 + .07 * wave(y, h, .14));
-        break;
-    case StudioStage::WarmWalnutDesk:
-        p.base_rgb = mul({.22, .094, .039}, 1 + .16 * wave(y + .7 * wave(x, w, 48), h + .09 * w, 2.1) +
-                                                .06 * wave(y, h, .32));
-        p.roughness = .44;
-        break;
-    case StudioStage::InfiniteStudioSweep:
-        p.base_rgb = {.58, .59, .62};
-        p.roughness = .86;
-        break;
-    }
-    return p;
+    write(path, out, cancel);
 }
 StudioLens studio_lens(const Box3& box, const StudioShot& s) {
     require(!box.empty() && s.width && s.height && s.focal_mm >= 35 && s.focal_mm <= 105 &&
@@ -363,21 +322,30 @@ bool StudioDock::present(const StudioBatch& job, StudioAov batch) {
     ++count_;
     return true;
 }
-bool StudioDock::focus(const Box3& box, const StudioParts& parts, Vec2 pixel) {
+bool StudioDock::focus(const Box3& box, const StudioParts& parts, Vec2 pixel,
+                       std::span<const studio::Triangle> board) {
+    if (!(pixel.x >= 0 && pixel.y >= 0 && pixel.x < shot_.width && pixel.y < shot_.height)) return false;
     auto l = studio_lens(box, shot_);
     auto d = add(l.forward, add(mul(l.right, (pixel.x + .5 - .5 * shot_.width) * l.pixel_slope),
                                 mul(l.down, (pixel.y + .5 - .5 * shot_.height) * l.pixel_slope)));
     double near = INFINITY;
+    auto intersect = [&](Vec3 a, Vec3 b, Vec3 c) {
+        auto u = sub(b, a), w = sub(c, a), p = cross(d, w);
+        double det = dot(u, p);
+        if (abs(det) < 1e-12) return;
+        auto r = sub(l.eye, a), q = cross(r, u);
+        double x = dot(r, p) / det, y = dot(d, q) / det, z = dot(w, q) / det;
+        if (x >= 0 && y >= 0 && x + y <= 1 && z > 0) near = std::min(near, z);
+    };
+    auto position = [&](studio::Float3 v) {
+        return Vec3{v.x, v.y, v.z + (parts.assembly.instances.empty() ? 0. : std::copysign(20., v.z))};
+    };
+    for (auto& t : board) intersect(position(t.a), position(t.b), position(t.c));
     for (auto& inst : parts.assembly.instances) {
         auto& m = parts.assembly.prototypes.at(inst.prototype);
         for (auto& t : m.triangles) {
             auto v = [&](int k) { return point(inst.transform, m.vertices.at(t[k]).position_um); };
-            auto a = v(0), u = sub(v(1), a), w = sub(v(2), a), p = cross(d, w);
-            double det = dot(u, p);
-            if (abs(det) < 1e-12) continue;
-            auto r = sub(l.eye, a), q = cross(r, u);
-            double x = dot(r, p) / det, y = dot(d, q) / det, z = dot(w, q) / det;
-            if (x >= 0 && y >= 0 && x + y <= 1 && z > 0) near = std::min(near, z);
+            intersect(v(0), v(1), v(2));
         }
     }
     if (!std::isfinite(near)) return false;

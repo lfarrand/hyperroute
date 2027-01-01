@@ -1438,3 +1438,60 @@ TEST_CASE_METHOD(Workspace, "The Properties dock follows canvas tools and select
 }
 
 }  // namespace
+
+TEST_CASE_METHOD(Workspace, "Studio dock shows only the latest revision and cancels a still", "[873][gui_workspace]") {
+    auto& dock = app.studio();
+    dock.shot.width = 80;
+    dock.shot.height = 45;
+    dock.shot.spp = 16;
+    dock.shot.accelerate = false;
+    dock.shot.threads = 2;
+    unsigned uploads = 0;
+    dock.upload = [&](unsigned w, unsigned h, const unsigned char* rgba) -> ImTextureID {
+        CHECK(w == 80);
+        CHECK(h == 45);
+        CHECK(rgba[3] == 255);
+        ++uploads;
+        return 42;
+    };
+    app.open_studio();
+    frame();
+    CHECK(dock.status().starts_with("Open a board"));
+    REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
+    auto wait = [&] {
+        auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(45);
+        do {
+            frame();
+            std::this_thread::yield();
+        } while (dock.samples() != dock.shot.spp && std::chrono::steady_clock::now() < limit);
+        INFO(dock.status());
+        REQUIRE(dock.samples() == dock.shot.spp);
+    };
+    wait();
+    REQUIRE(uploads > 0);
+    auto* win = find_pane("Studio Render");
+    auto start = win->WorkRect.Min;
+    auto right = win->WorkRect.Max.x;
+    float panel = 19 * ImGui::GetFontSize();
+    click((start.x + panel + right) / 2, start.y + (right - start.x - panel) * .28125f);
+    wait();
+    REQUIRE(dock.shot.focus_um > 0);
+    tap("Studio Render", "Reset focus");
+    CHECK(dock.shot.focus_um == 0);
+    tap("Studio Render", "Corner emblem");
+    CHECK(dock.shot.emblem);
+    tap("Studio Render", "Cancel");
+    CHECK(dock.status() == "Cancelled");
+    tap("Studio Render", "Restart preview");
+    wait();
+    auto file = std::filesystem::temp_directory_path() /
+                ("studio-cancel-" + std::to_string(std::random_device{}()) + ".png");
+    dock.save(true, file);
+    frame();
+    CHECK(dock.status().starts_with("Rendering still"));
+    dock.shot.finish = kr::studio::Finish::ImmersionSilver;
+    dock.restart();
+    CHECK(dock.samples() == 0);
+    wait();
+    CHECK_FALSE(std::filesystem::exists(file));
+}

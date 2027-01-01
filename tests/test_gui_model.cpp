@@ -689,3 +689,26 @@ TEST_CASE("Teardrop settings validate before the desktop starts the CLI", "[862]
     state.set_string("teardrop_style", "bad");
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
 }
+
+TEST_CASE("Studio settings round trip without routing options", "[873][gui_model]") {
+    kr::GuiOptionState state;
+    state.set_string("stage", "sweep");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("studio_render", "photo.kicad_pcb");
+    state.set_string("output", "photo.EXR");
+    state.set_string("finish", "silver");
+    state.set_string("mask_color", "blue");
+    state.set_string("tone_map", "aces");
+    state.set_string("denoise", "oidn");
+    state.set_string("studio_device", "cpu");
+    state.set_int("threads", 4);
+    CHECK(kr::gui_validate_state(state).empty());
+    auto args = kr::gui_build_cli_args(state);
+    for (auto flag : {"--studio-render", "--stage", "--finish", "--mask-color", "--tone-map",
+                      "--denoise", "--studio-device", "--threads", "--output"})
+        REQUIRE(std::count(args.begin(), args.end(), flag) == 1);
+    kr::GuiOptionState restored;
+    std::vector<std::string> error;
+    REQUIRE(kr::gui_parse_cli_args(args, restored, error));
+    CHECK(kr::gui_build_cli_args(restored) == args);
+}
