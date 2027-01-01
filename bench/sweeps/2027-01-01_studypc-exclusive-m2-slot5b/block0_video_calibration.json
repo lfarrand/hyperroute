@@ -1,0 +1,181 @@
+{
+  "block": "block0_video_calibration",
+  "board": "video",
+  "page_mode": "ordinary",
+  "rules_flags": [
+    "--edge-clearance-um",
+    "10.0",
+    "--min-clearance-um",
+    "100.0",
+    "--hole-clearance-um",
+    "0.0",
+    "--hole-to-hole-um",
+    "250.0"
+  ],
+  "bench_check_env_rc": 0,
+  "bench_check_env_stdout": "Host: Windows AMD64 (10)\nCPU: AMD Ryzen 9 9950X3D2 16-Core Processor\nCores: active=32, logical=32\nSlot: exclusive=yes\nPower: source=ac, mode=Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\nThermal: state=unknown, throttled=no\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9\n",
+  "boundary_before": {
+    "label": "block0_video_before",
+    "utc": "2027-01-01T10:59:29.465746+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "boundary_after": {
+    "label": "block0_video_after",
+    "utc": "2027-01-01T11:06:48.483060+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "bg_cpu_before": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.531,
+    "PctOf32Threads": 1.11,
+    "Top": [
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.141
+      },
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.109
+      },
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.094
+      },
+      {
+        "Name": "firefox",
+        "Id": 25904,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "powershell",
+        "Id": 62412,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "explorer",
+        "Id": 15368,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "bg_cpu_after": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.391,
+    "PctOf32Threads": 0.81,
+    "Top": [
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 77440,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "firefox",
+        "Id": 1272,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "powershell",
+        "Id": 9452,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "ProcessLasso",
+        "Id": 83664,
+        "CpuSec": 0.031
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "runs": [
+    {
+      "round": -1,
+      "warmup": true,
+      "rc": 2,
+      "mono_s": 107.991388,
+      "wall_s": 107.990375,
+      "clock_drift_s": 0.001013,
+      "ses_sha256": "5e52180394bc67de021d06a6c9975354c356375927e3bf643f283c9cde9f2dd4",
+      "expansions": 1003230893,
+      "routed": 1434,
+      "total": 1458
+    },
+    {
+      "round": 0,
+      "warmup": false,
+      "rc": 2,
+      "mono_s": 108.139369,
+      "wall_s": 108.138355,
+      "clock_drift_s": 0.001014,
+      "ses_sha256": "5e52180394bc67de021d06a6c9975354c356375927e3bf643f283c9cde9f2dd4",
+      "expansions": 1003230893,
+      "routed": 1434,
+      "total": 1458
+    },
+    {
+      "round": 1,
+      "warmup": false,
+      "rc": 2,
+      "mono_s": 107.608341,
+      "wall_s": 107.607332,
+      "clock_drift_s": 0.001009,
+      "ses_sha256": "5e52180394bc67de021d06a6c9975354c356375927e3bf643f283c9cde9f2dd4",
+      "expansions": 1003230893,
+      "routed": 1434,
+      "total": 1458
+    },
+    {
+      "round": 2,
+      "warmup": false,
+      "rc": 2,
+      "mono_s": 108.912448,
+      "wall_s": 108.911427,
+      "clock_drift_s": 0.001021,
+      "ses_sha256": "5e52180394bc67de021d06a6c9975354c356375927e3bf643f283c9cde9f2dd4",
+      "expansions": 1003230893,
+      "routed": 1434,
+      "total": 1458
+    }
+  ],
+  "stats_s": {
+    "n": 3,
+    "values": [
+      108.139369,
+      107.608341,
+      108.912448
+    ],
+    "min": 107.608341,
+    "median": 108.139369,
+    "mean": 108.22005266666666,
+    "max": 108.912448,
+    "spread": 0.012059502585039144,
+    "spread_pct": 1.2059502585039144
+  },
+  "all_sessions_identical": true,
+  "unique_session_sha256": [
+    "5e52180394bc67de021d06a6c9975354c356375927e3bf643f283c9cde9f2dd4"
+  ],
+  "all_expansions_identical": true,
+  "expansions": 1003230893,
+  "spread_within_5pct": true,
+  "max_clock_drift_s": 0.001021
+}

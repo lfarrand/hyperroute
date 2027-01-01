@@ -9,6 +9,15 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## StudyPC on 1 January 2027, Slot 5B
+
+The [per-board results](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5b/README.md) compare the default router with
+`--crowded-source --reachability-abort`. KiCad counted 6,729 and 6,737 of 7,523
+connections respectively. The combination lost one connection each on `interf_u`
+and coldfire. Keep both options off. Eight boards lack clean timings. The learned
+potential matched all 19 completed boards on session bytes and expansions.
+Neither comparison supports a suite speed claim.
+
 ## StudyPC on 31 December 2026
 
 **6,729 of 7,523 connections, 794 open, zero new KiCad DRC violations.**

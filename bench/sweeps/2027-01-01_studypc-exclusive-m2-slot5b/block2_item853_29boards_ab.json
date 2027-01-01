@@ -1,0 +1,1974 @@
+{
+  "variants": [
+    "base",
+    "strict"
+  ],
+  "board_count": 29,
+  "timing": {
+    "valid": true,
+    "mode": "exclusive_subgroups_step_m2",
+    "group_count": 5,
+    "groups": [
+      {
+        "group": "g1",
+        "boards": [
+          "ecc83-pp",
+          "interf_u",
+          "pic_programmer",
+          "StickHub",
+          "multichannel_mixer-unrouted",
+          "complex_hierarchy",
+          "cap_chain",
+          "esp_prog",
+          "flat_hierarchy",
+          "lvds_converter_dualclk",
+          "qfn_csi_underpad_diff",
+          "qfn_diffpair_escape",
+          "qfn_interior_pads",
+          "qfn_underpad_coupling",
+          "rp2350_fpga_eensy_prePlane",
+          "sonde_u",
+          "splitflap_driver",
+          "tigard",
+          "watchy"
+        ],
+        "timing_valid": true,
+        "ab_timing": {
+          "warmup": 1,
+          "valid": true,
+          "before": {
+            "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+            "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+            "ac": true
+          },
+          "drift_s": -0.006731,
+          "after": {
+            "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+            "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+            "ac": true
+          }
+        },
+        "boundary_before": {
+          "label": "item853_g1_before",
+          "utc": "2027-01-01T11:12:19.542271+00:00",
+          "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+          "standby_idle_ac_sec": 0,
+          "hibernate_idle_ac_sec": 0,
+          "forbidden_processes": [],
+          "valid": true
+        },
+        "boundary_after": {
+          "label": "item853_g1_after",
+          "utc": "2027-01-01T11:24:02.784379+00:00",
+          "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+          "standby_idle_ac_sec": 0,
+          "hibernate_idle_ac_sec": 0,
+          "forbidden_processes": [],
+          "valid": true
+        },
+        "bg_cpu_before": {
+          "SampleSeconds": 1.5,
+          "TotalCpuSec": 0.594,
+          "PctOf32Threads": 1.24,
+          "Top": [
+            {
+              "Name": "Taskmgr",
+              "Id": 58212,
+              "CpuSec": 0.109
+            },
+            {
+              "Name": "ylintegrateservice",
+              "Id": 34672,
+              "CpuSec": 0.094
+            },
+            {
+              "Name": "explorer",
+              "Id": 15368,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "firefox",
+              "Id": 25904,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "agy",
+              "Id": 51188,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "1Password",
+              "Id": 39844,
+              "CpuSec": 0.031
+            },
+            {
+              "Name": "powershell",
+              "Id": 5072,
+              "CpuSec": 0.031
+            },
+            {
+              "Name": "ProcessLasso",
+              "Id": 83664,
+              "CpuSec": 0.031
+            }
+          ]
+        },
+        "bg_cpu_after": {
+          "SampleSeconds": 1.5,
+          "TotalCpuSec": 0.594,
+          "PctOf32Threads": 1.24,
+          "Top": [
+            {
+              "Name": "Taskmgr",
+              "Id": 58212,
+              "CpuSec": 0.109
+            },
+            {
+              "Name": "T3 Code (Nightly)",
+              "Id": 38720,
+              "CpuSec": 0.094
+            },
+            {
+              "Name": "ylintegrateservice",
+              "Id": 34672,
+              "CpuSec": 0.094
+            },
+            {
+              "Name": "powershell",
+              "Id": 83052,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "bun",
+              "Id": 79024,
+              "CpuSec": 0.031
+            },
+            {
+              "Name": "explorer",
+              "Id": 15368,
+              "CpuSec": 0.031
+            },
+            {
+              "Name": "firefox",
+              "Id": 55036,
+              "CpuSec": 0.031
+            }
+          ]
+        },
+        "hyperroute_sha256": "ca0e0c441b041e5950e6698708397f7bc672c9dd825902806270868f2ae54a09"
+      },
+      {
+        "group": "g2",
+        "boards": [
+          "fb_t2q_fresh",
+          "fb_t2q_human",
+          "fb_t2q_pairs",
+          "fb_t2q_pairs2",
+          "orangecrab_ext_pll"
+        ],
+        "timing_valid": true,
+        "ab_timing": {
+          "warmup": 1,
+          "valid": true,
+          "before": {
+            "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+            "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+            "ac": true
+          },
+          "drift_s": -0.007532,
+          "after": {
+            "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+            "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+            "ac": true
+          }
+        },
+        "boundary_before": {
+          "label": "item853_g2_before",
+          "utc": "2027-01-01T11:24:50.899384+00:00",
+          "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+          "standby_idle_ac_sec": 0,
+          "hibernate_idle_ac_sec": 0,
+          "forbidden_processes": [],
+          "valid": true
+        },
+        "boundary_after": {
+          "label": "item853_g2_after",
+          "utc": "2027-01-01T11:39:12.077138+00:00",
+          "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+          "standby_idle_ac_sec": 0,
+          "hibernate_idle_ac_sec": 0,
+          "forbidden_processes": [],
+          "valid": true
+        },
+        "bg_cpu_before": {
+          "SampleSeconds": 1.5,
+          "TotalCpuSec": 0.547,
+          "PctOf32Threads": 1.14,
+          "Top": [
+            {
+              "Name": "T3 Code (Nightly)",
+              "Id": 38720,
+              "CpuSec": 0.156
+            },
+            {
+              "Name": "powershell",
+              "Id": 5232,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "Taskmgr",
+              "Id": 58212,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "explorer",
+              "Id": 15368,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "ylintegrateservice",
+              "Id": 34672,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "agy",
+              "Id": 51188,
+              "CpuSec": 0.031
+            }
+          ]
+        },
+        "bg_cpu_after": {
+          "SampleSeconds": 1.5,
+          "TotalCpuSec": 1.719,
+          "PctOf32Threads": 3.58,
+          "Top": [
+            {
+              "Name": "git",
+              "Id": 85960,
+              "CpuSec": 1.344
+            },
+            {
+              "Name": "Taskmgr",
+              "Id": 58212,
+              "CpuSec": 0.078
+            },
+            {
+              "Name": "ylintegrateservice",
+              "Id": 34672,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "powershell",
+              "Id": 32232,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "explorer",
+              "Id": 15368,
+              "CpuSec": 0.031
+            },
+            {
+              "Name": "OpenConsole",
+              "Id": 37044,
+              "CpuSec": 0.031
+            },
+            {
+              "Name": "ProcessLasso",
+              "Id": 83664,
+              "CpuSec": 0.031
+            }
+          ]
+        },
+        "hyperroute_sha256": "ca0e0c441b041e5950e6698708397f7bc672c9dd825902806270868f2ae54a09"
+      },
+      {
+        "group": "g3",
+        "boards": [
+          "kit-dev-coldfire-xilinx_5213",
+          "glasgow_revC",
+          "ulx3s"
+        ],
+        "timing_valid": true,
+        "ab_timing": {
+          "warmup": 1,
+          "valid": true,
+          "before": {
+            "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+            "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+            "ac": true
+          },
+          "drift_s": -0.009065,
+          "after": {
+            "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+            "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+            "ac": true
+          }
+        },
+        "boundary_before": {
+          "label": "item853_g3_before",
+          "utc": "2027-01-01T11:39:27.596633+00:00",
+          "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+          "standby_idle_ac_sec": 0,
+          "hibernate_idle_ac_sec": 0,
+          "forbidden_processes": [],
+          "valid": true
+        },
+        "boundary_after": {
+          "label": "item853_g3_after",
+          "utc": "2027-01-01T11:54:00.990297+00:00",
+          "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+          "standby_idle_ac_sec": 0,
+          "hibernate_idle_ac_sec": 0,
+          "forbidden_processes": [],
+          "valid": true
+        },
+        "bg_cpu_before": {
+          "SampleSeconds": 1.5,
+          "TotalCpuSec": 2.297,
+          "PctOf32Threads": 4.79,
+          "Top": [
+            {
+              "Name": "git",
+              "Id": 85960,
+              "CpuSec": 1.406
+            },
+            {
+              "Name": "Taskmgr",
+              "Id": 58212,
+              "CpuSec": 0.141
+            },
+            {
+              "Name": "pwsh",
+              "Id": 53252,
+              "CpuSec": 0.094
+            },
+            {
+              "Name": "T3 Code (Nightly)",
+              "Id": 38720,
+              "CpuSec": 0.078
+            },
+            {
+              "Name": "ylintegrateservice",
+              "Id": 34672,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "powershell",
+              "Id": 18720,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "agy",
+              "Id": 51188,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "sublime_text",
+              "Id": 31480,
+              "CpuSec": 0.047
+            }
+          ]
+        },
+        "bg_cpu_after": {
+          "SampleSeconds": 1.5,
+          "TotalCpuSec": 0.625,
+          "PctOf32Threads": 1.3,
+          "Top": [
+            {
+              "Name": "T3 Code (Nightly)",
+              "Id": 77440,
+              "CpuSec": 0.156
+            },
+            {
+              "Name": "Taskmgr",
+              "Id": 58212,
+              "CpuSec": 0.109
+            },
+            {
+              "Name": "ylintegrateservice",
+              "Id": 34672,
+              "CpuSec": 0.078
+            },
+            {
+              "Name": "powershell",
+              "Id": 73588,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "firefox",
+              "Id": 1272,
+              "CpuSec": 0.031
+            },
+            {
+              "Name": "Superhuman.AppsManager.CoreServices.Service",
+              "Id": 35624,
+              "CpuSec": 0.031
+            }
+          ]
+        },
+        "hyperroute_sha256": "ca0e0c441b041e5950e6698708397f7bc672c9dd825902806270868f2ae54a09"
+      },
+      {
+        "group": "g4",
+        "boards": [
+          "video"
+        ],
+        "timing_valid": true,
+        "ab_timing": {
+          "warmup": 1,
+          "valid": true,
+          "before": {
+            "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+            "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+            "ac": true
+          },
+          "drift_s": -0.009686,
+          "after": {
+            "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+            "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+            "ac": true
+          }
+        },
+        "boundary_before": {
+          "label": "item853_g4_before",
+          "utc": "2027-01-01T11:54:19.144709+00:00",
+          "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+          "standby_idle_ac_sec": 0,
+          "hibernate_idle_ac_sec": 0,
+          "forbidden_processes": [],
+          "valid": true
+        },
+        "boundary_after": {
+          "label": "item853_g4_after",
+          "utc": "2027-01-01T12:09:40.724130+00:00",
+          "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+          "standby_idle_ac_sec": 0,
+          "hibernate_idle_ac_sec": 0,
+          "forbidden_processes": [],
+          "valid": true
+        },
+        "bg_cpu_before": {
+          "SampleSeconds": 1.5,
+          "TotalCpuSec": 0.844,
+          "PctOf32Threads": 1.76,
+          "Top": [
+            {
+              "Name": "T3 Code (Nightly)",
+              "Id": 38720,
+              "CpuSec": 0.234
+            },
+            {
+              "Name": "ylintegrateservice",
+              "Id": 34672,
+              "CpuSec": 0.125
+            },
+            {
+              "Name": "Taskmgr",
+              "Id": 58212,
+              "CpuSec": 0.109
+            },
+            {
+              "Name": "powershell",
+              "Id": 49460,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "firefox",
+              "Id": 1272,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "msedge",
+              "Id": 59752,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "bun",
+              "Id": 79024,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "firefox",
+              "Id": 25904,
+              "CpuSec": 0.031
+            }
+          ]
+        },
+        "bg_cpu_after": {
+          "SampleSeconds": 1.5,
+          "TotalCpuSec": 0.391,
+          "PctOf32Threads": 0.81,
+          "Top": [
+            {
+              "Name": "T3 Code (Nightly)",
+              "Id": 77440,
+              "CpuSec": 0.078
+            },
+            {
+              "Name": "ylintegrateservice",
+              "Id": 34672,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "agy",
+              "Id": 51188,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "Taskmgr",
+              "Id": 58212,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "powershell",
+              "Id": 76880,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "firefox",
+              "Id": 20924,
+              "CpuSec": 0.031
+            },
+            {
+              "Name": "firefox",
+              "Id": 1272,
+              "CpuSec": 0.031
+            },
+            {
+              "Name": "ProcessLasso",
+              "Id": 83664,
+              "CpuSec": 0.031
+            }
+          ]
+        },
+        "hyperroute_sha256": "ca0e0c441b041e5950e6698708397f7bc672c9dd825902806270868f2ae54a09"
+      },
+      {
+        "group": "g5",
+        "boards": [
+          "haasoscope_pro_max_test"
+        ],
+        "timing_valid": true,
+        "ab_timing": {
+          "warmup": 1,
+          "valid": true,
+          "before": {
+            "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+            "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+            "ac": true
+          },
+          "drift_s": -0.010392,
+          "after": {
+            "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+            "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+            "ac": true
+          }
+        },
+        "boundary_before": {
+          "label": "item853_g5_before",
+          "utc": "2027-01-01T12:09:56.436067+00:00",
+          "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+          "standby_idle_ac_sec": 0,
+          "hibernate_idle_ac_sec": 0,
+          "forbidden_processes": [],
+          "valid": true
+        },
+        "boundary_after": {
+          "label": "item853_g5_after",
+          "utc": "2027-01-01T12:27:57.867155+00:00",
+          "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+          "standby_idle_ac_sec": 0,
+          "hibernate_idle_ac_sec": 0,
+          "forbidden_processes": [],
+          "valid": true
+        },
+        "bg_cpu_before": {
+          "SampleSeconds": 1.5,
+          "TotalCpuSec": 0.453,
+          "PctOf32Threads": 0.94,
+          "Top": [
+            {
+              "Name": "Taskmgr",
+              "Id": 58212,
+              "CpuSec": 0.078
+            },
+            {
+              "Name": "T3 Code (Nightly)",
+              "Id": 38720,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "ylintegrateservice",
+              "Id": 34672,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "powershell",
+              "Id": 2960,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "explorer",
+              "Id": 15368,
+              "CpuSec": 0.031
+            },
+            {
+              "Name": "ProcessLasso",
+              "Id": 83664,
+              "CpuSec": 0.031
+            }
+          ]
+        },
+        "bg_cpu_after": {
+          "SampleSeconds": 1.5,
+          "TotalCpuSec": 1.062,
+          "PctOf32Threads": 2.21,
+          "Top": [
+            {
+              "Name": "T3 Code (Nightly)",
+              "Id": 77440,
+              "CpuSec": 0.469
+            },
+            {
+              "Name": "agy",
+              "Id": 43540,
+              "CpuSec": 0.125
+            },
+            {
+              "Name": "T3 Code (Nightly)",
+              "Id": 38720,
+              "CpuSec": 0.109
+            },
+            {
+              "Name": "Taskmgr",
+              "Id": 58212,
+              "CpuSec": 0.094
+            },
+            {
+              "Name": "powershell",
+              "Id": 40360,
+              "CpuSec": 0.062
+            },
+            {
+              "Name": "ylintegrateservice",
+              "Id": 34672,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "T3 Code (Nightly)",
+              "Id": 70400,
+              "CpuSec": 0.047
+            },
+            {
+              "Name": "bun",
+              "Id": 79024,
+              "CpuSec": 0.031
+            }
+          ]
+        },
+        "hyperroute_sha256": "ca0e0c441b041e5950e6698708397f7bc672c9dd825902806270868f2ae54a09"
+      }
+    ],
+    "review": "The original flags record harness checks only. Exclude g2 and g3. See block2_item853_runs.json for acceptance and raw samples."
+  },
+  "failures": [],
+  "differences": [
+    "interf_u: the variants' sessions differ",
+    "interf_u: the variants' expansions or routed counts differ",
+    "pic_programmer: the variants' sessions differ",
+    "pic_programmer: the variants' expansions or routed counts differ",
+    "StickHub: the variants' sessions differ",
+    "StickHub: the variants' expansions or routed counts differ",
+    "multichannel_mixer-unrouted: the variants' sessions differ",
+    "multichannel_mixer-unrouted: the variants' expansions or routed counts differ",
+    "complex_hierarchy: the variants' sessions differ",
+    "complex_hierarchy: the variants' expansions or routed counts differ",
+    "esp_prog: the variants' sessions differ",
+    "esp_prog: the variants' expansions or routed counts differ",
+    "flat_hierarchy: the variants' sessions differ",
+    "flat_hierarchy: the variants' expansions or routed counts differ",
+    "lvds_converter_dualclk: the variants' sessions differ",
+    "lvds_converter_dualclk: the variants' expansions or routed counts differ",
+    "qfn_csi_underpad_diff: the variants' sessions differ",
+    "qfn_csi_underpad_diff: the variants' expansions or routed counts differ",
+    "rp2350_fpga_eensy_prePlane: the variants' sessions differ",
+    "rp2350_fpga_eensy_prePlane: the variants' expansions or routed counts differ",
+    "sonde_u: the variants' sessions differ",
+    "sonde_u: the variants' expansions or routed counts differ",
+    "splitflap_driver: the variants' sessions differ",
+    "splitflap_driver: the variants' expansions or routed counts differ",
+    "tigard: the variants' sessions differ",
+    "tigard: the variants' expansions or routed counts differ",
+    "watchy: the variants' sessions differ",
+    "watchy: the variants' expansions or routed counts differ",
+    "fb_t2q_fresh: the variants' sessions differ",
+    "fb_t2q_fresh: the variants' expansions or routed counts differ",
+    "fb_t2q_human: the variants' sessions differ",
+    "fb_t2q_human: the variants' expansions or routed counts differ",
+    "fb_t2q_pairs: the variants' sessions differ",
+    "fb_t2q_pairs: the variants' expansions or routed counts differ",
+    "fb_t2q_pairs2: the variants' sessions differ",
+    "fb_t2q_pairs2: the variants' expansions or routed counts differ",
+    "orangecrab_ext_pll: the variants' sessions differ",
+    "orangecrab_ext_pll: the variants' expansions or routed counts differ",
+    "kit-dev-coldfire-xilinx_5213: the variants' sessions differ",
+    "kit-dev-coldfire-xilinx_5213: the variants' expansions or routed counts differ",
+    "glasgow_revC: the variants' sessions differ",
+    "glasgow_revC: the variants' expansions or routed counts differ",
+    "ulx3s: the variants' sessions differ",
+    "ulx3s: the variants' expansions or routed counts differ",
+    "video: the variants' sessions differ",
+    "video: the variants' expansions or routed counts differ",
+    "haasoscope_pro_max_test: the variants' sessions differ",
+    "haasoscope_pro_max_test: the variants' expansions or routed counts differ"
+  ],
+  "boards": {
+    "StickHub": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 2.5039,
+          "wall_min": 2.4868,
+          "wall_max": 2.5302,
+          "wall_spread": 0.017332960581492737,
+          "expansions": 8840897,
+          "connections_routed": 222,
+          "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+          "self_consistent": true,
+          "cpu_median": 3.9219,
+          "cpu_min": 3.2812,
+          "cpu_max": 4.0781
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 2.535,
+          "wall_min": 2.4018,
+          "wall_max": 2.6493,
+          "wall_spread": 0.09763313609467457,
+          "expansions": 9337371,
+          "connections_routed": 222,
+          "session_sha256": "efe967365a7e6853812989fbfc1c6b6fe31e8d269f35758f80932d2293feebcb",
+          "self_consistent": true,
+          "cpu_median": 3.5781,
+          "cpu_min": 3.5156,
+          "cpu_max": 3.6562
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.988,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "cap_chain": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.1208,
+          "wall_min": 0.1076,
+          "wall_max": 0.1306,
+          "wall_spread": 0.19039735099337743,
+          "expansions": 3252,
+          "connections_routed": 4,
+          "session_sha256": "e47d30e3761c0c978463745b3cf39a356d2ce19fa074775a5f9097581558ac31",
+          "self_consistent": true,
+          "cpu_median": 0.0312,
+          "cpu_min": 0.0156,
+          "cpu_max": 0.0312
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.1247,
+          "wall_min": 0.1207,
+          "wall_max": 0.1303,
+          "wall_spread": 0.07698476343223734,
+          "expansions": 3252,
+          "connections_routed": 4,
+          "session_sha256": "e47d30e3761c0c978463745b3cf39a356d2ce19fa074775a5f9097581558ac31",
+          "self_consistent": true,
+          "cpu_median": 0.0156,
+          "cpu_min": 0.0156,
+          "cpu_max": 0.0312
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.969,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "complex_hierarchy": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.6072,
+          "wall_min": 0.6053,
+          "wall_max": 0.6074,
+          "wall_spread": 0.003458498023715583,
+          "expansions": 1029658,
+          "connections_routed": 112,
+          "session_sha256": "76cb6a891b3eb42b6e4814eee0d1484f56e0d847b29bf1527b2e06261cf04edb",
+          "self_consistent": true,
+          "cpu_median": 1.0469,
+          "cpu_min": 1,
+          "cpu_max": 1.2812
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.6103,
+          "wall_min": 0.6039,
+          "wall_max": 0.6311,
+          "wall_spread": 0.044568245125348196,
+          "expansions": 1006132,
+          "connections_routed": 112,
+          "session_sha256": "89b37dbb794c42919ea681b16c702db9fbd08e7e805cabc9be741b14f3f1ba6e",
+          "self_consistent": true,
+          "cpu_median": 1.0781,
+          "cpu_min": 0.9688,
+          "cpu_max": 1.0938
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.995,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "ecc83-pp": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.1546,
+          "wall_min": 0.1459,
+          "wall_max": 0.1782,
+          "wall_spread": 0.20892626131953426,
+          "expansions": 51955,
+          "connections_routed": 20,
+          "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+          "self_consistent": true,
+          "cpu_median": 0.0469,
+          "cpu_min": 0.0312,
+          "cpu_max": 0.0625
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.1613,
+          "wall_min": 0.1467,
+          "wall_max": 0.168,
+          "wall_spread": 0.13205207687538756,
+          "expansions": 51955,
+          "connections_routed": 20,
+          "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+          "self_consistent": true,
+          "cpu_median": 0.0312,
+          "cpu_min": 0.0312,
+          "cpu_max": 0.0469
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.958,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "esp_prog": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.296,
+          "wall_min": 0.2917,
+          "wall_max": 0.3133,
+          "wall_spread": 0.072972972972973,
+          "expansions": 882569,
+          "connections_routed": 45,
+          "session_sha256": "c25af9e7a8af127b21d03da8026ff4a5b5db19bbf34daebe41d8a7f3e370d260",
+          "self_consistent": true,
+          "cpu_median": 0.2812,
+          "cpu_min": 0.2656,
+          "cpu_max": 0.2812
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.3069,
+          "wall_min": 0.3006,
+          "wall_max": 0.3159,
+          "wall_spread": 0.04985337243401771,
+          "expansions": 866152,
+          "connections_routed": 45,
+          "session_sha256": "09d9323d50102e2889234178abc1521302907ba6016e368370ed66bb9fc0572c",
+          "self_consistent": true,
+          "cpu_median": 0.2656,
+          "cpu_min": 0.1875,
+          "cpu_max": 0.3594
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.964,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "fb_t2q_fresh": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 23.1149,
+          "wall_min": 22.7599,
+          "wall_max": 23.2263,
+          "wall_spread": 0.020177461291201786,
+          "expansions": 155665937,
+          "connections_routed": 115,
+          "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+          "self_consistent": true,
+          "cpu_median": 159.5938,
+          "cpu_min": 157.7812,
+          "cpu_max": 160.5781
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 18.4641,
+          "wall_min": 18.2988,
+          "wall_max": 18.527,
+          "wall_spread": 0.012359118505640735,
+          "expansions": 137282419,
+          "connections_routed": 116,
+          "session_sha256": "ca8f4fcf7dba618f5f0304c5de5d24801c82168cd6ab3fd1890e4e70367a5e4e",
+          "self_consistent": true,
+          "cpu_median": 188.1875,
+          "cpu_min": 187.4375,
+          "cpu_max": 190.7344
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 1.252,
+          "verdict": "faster"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "fb_t2q_human": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 17.7703,
+          "wall_min": 17.5615,
+          "wall_max": 18.0483,
+          "wall_spread": 0.027394022610760786,
+          "expansions": 127439869,
+          "connections_routed": 118,
+          "session_sha256": "534e45dd7db95c9718f60db4540f0ec2607d8341f99b047273d897286ed8371c",
+          "self_consistent": true,
+          "cpu_median": 151.9062,
+          "cpu_min": 150.2344,
+          "cpu_max": 155.8438
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 19.5317,
+          "wall_min": 19.3332,
+          "wall_max": 19.8822,
+          "wall_spread": 0.02810815238816895,
+          "expansions": 121844482,
+          "connections_routed": 119,
+          "session_sha256": "504b766d92e0e80312f56b613f12c8a508171ec48731c8ac0b72734469520f9b",
+          "self_consistent": true,
+          "cpu_median": 166.5938,
+          "cpu_min": 166.3438,
+          "cpu_max": 168.1094
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.91,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "fb_t2q_pairs": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 22.6694,
+          "wall_min": 22.3291,
+          "wall_max": 23.3916,
+          "wall_spread": 0.04686934810802227,
+          "expansions": 155665937,
+          "connections_routed": 115,
+          "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+          "self_consistent": true,
+          "cpu_median": 158.8125,
+          "cpu_min": 158.0469,
+          "cpu_max": 162.2031
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 18.191,
+          "wall_min": 17.9957,
+          "wall_max": 18.1998,
+          "wall_spread": 0.011219833983838185,
+          "expansions": 137282419,
+          "connections_routed": 116,
+          "session_sha256": "ca8f4fcf7dba618f5f0304c5de5d24801c82168cd6ab3fd1890e4e70367a5e4e",
+          "self_consistent": true,
+          "cpu_median": 186.5938,
+          "cpu_min": 185.4688,
+          "cpu_max": 186.8125
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 1.246,
+          "verdict": "faster"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "fb_t2q_pairs2": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 14.1484,
+          "wall_min": 13.697,
+          "wall_max": 14.5259,
+          "wall_spread": 0.058586129880410565,
+          "expansions": 117590150,
+          "connections_routed": 118,
+          "session_sha256": "a17199d45fe33fd9b17e03047b9c9a89bab9defdc3421845901f9516b46265cb",
+          "self_consistent": true,
+          "cpu_median": 90.1562,
+          "cpu_min": 89.375,
+          "cpu_max": 90.2656
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 15.5593,
+          "wall_min": 15.0969,
+          "wall_max": 15.6899,
+          "wall_spread": 0.038112254407331944,
+          "expansions": 125060241,
+          "connections_routed": 119,
+          "session_sha256": "c7f57e80c3d37d8df080523c9811b52f14d80262a56901ec5b9f75f4ca9457d6",
+          "self_consistent": true,
+          "cpu_median": 56.7969,
+          "cpu_min": 56.0469,
+          "cpu_max": 57.8594
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.909,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "flat_hierarchy": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 3.0104,
+          "wall_min": 2.8683,
+          "wall_max": 3.0923,
+          "wall_spread": 0.07440871644964116,
+          "expansions": 5283367,
+          "connections_routed": 127,
+          "session_sha256": "4b195c91bff0f70840dca758a6b372dd9e0e18903bde02036964abe0ee41419f",
+          "self_consistent": true,
+          "cpu_median": 3.5312,
+          "cpu_min": 3.4688,
+          "cpu_max": 3.8125
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 3.0664,
+          "wall_min": 2.9963,
+          "wall_max": 3.0843,
+          "wall_spread": 0.02869814766501423,
+          "expansions": 5305178,
+          "connections_routed": 127,
+          "session_sha256": "1933c0cb3b40b5598414014d321d379648d9cac0c5094fc55a560f84d6c1debc",
+          "self_consistent": true,
+          "cpu_median": 3.7344,
+          "cpu_min": 3.6875,
+          "cpu_max": 3.75
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.982,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "glasgow_revC": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 34.1586,
+          "wall_min": 33.7102,
+          "wall_max": 34.4738,
+          "wall_spread": 0.02235454614650474,
+          "expansions": 233218779,
+          "connections_routed": 807,
+          "session_sha256": "2961bd7f78923e5690e7dd9fcebfb3168018efe7291ae831c185dd07f58f87f3",
+          "self_consistent": true,
+          "cpu_median": 150.1406,
+          "cpu_min": 147.2344,
+          "cpu_max": 152.5469
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 36.8474,
+          "wall_min": 36.6243,
+          "wall_max": 37.1404,
+          "wall_spread": 0.014006415649408141,
+          "expansions": 211721503,
+          "connections_routed": 810,
+          "session_sha256": "f91cd0a8a5bedb8523fb5b8cd616e22cbc61efb75d1e166f563fa6604372bf36",
+          "self_consistent": true,
+          "cpu_median": 153.0312,
+          "cpu_min": 150.1562,
+          "cpu_max": 154.5312
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.927,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "haasoscope_pro_max_test": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 131.8274,
+          "wall_min": 131.0589,
+          "wall_max": 133.1382,
+          "wall_spread": 0.015772896984997183,
+          "expansions": 2046280318,
+          "connections_routed": 336,
+          "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+          "self_consistent": true,
+          "cpu_median": 1207.5156,
+          "cpu_min": 1199.8906,
+          "cpu_max": 1209.0781
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 133.5281,
+          "wall_min": 133.0005,
+          "wall_max": 134.1867,
+          "wall_spread": 0.008883523393203481,
+          "expansions": 2043711116,
+          "connections_routed": 336,
+          "session_sha256": "95222d3805860a7187f5698926ceeeb10e2132c999b803b673fed9b046b19aac",
+          "self_consistent": true,
+          "cpu_median": 1217.8438,
+          "cpu_min": 1217.8281,
+          "cpu_max": 1220.3281
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.987,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "interf_u": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 4.3028,
+          "wall_min": 4.1255,
+          "wall_max": 4.4082,
+          "wall_spread": 0.06570140373710145,
+          "expansions": 32889047,
+          "connections_routed": 198,
+          "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+          "self_consistent": true,
+          "cpu_median": 12.25,
+          "cpu_min": 12.2031,
+          "cpu_max": 13.0469
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 4.7083,
+          "wall_min": 4.6736,
+          "wall_max": 4.9105,
+          "wall_spread": 0.05031540046301201,
+          "expansions": 31099080,
+          "connections_routed": 197,
+          "session_sha256": "fb42a15b1a5e852f7d476ec1f17fbf7c0e9161227a1e0db6464c0a53b0abce4f",
+          "self_consistent": true,
+          "cpu_median": 12.6406,
+          "cpu_min": 11.625,
+          "cpu_max": 13.0625
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.914,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 38.9246,
+          "wall_min": 38.3141,
+          "wall_max": 39.1985,
+          "wall_spread": 0.022720850053693536,
+          "expansions": 251654514,
+          "connections_routed": 534,
+          "session_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+          "self_consistent": true,
+          "cpu_median": 140.1406,
+          "cpu_min": 139.2969,
+          "cpu_max": 141.375
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 46.0602,
+          "wall_min": 45.0945,
+          "wall_max": 47.0533,
+          "wall_spread": 0.04252695385604065,
+          "expansions": 245691245,
+          "connections_routed": 533,
+          "session_sha256": "7304d4d2ab9e423e24940a0d6cfd99133863bea215599f10b524898f007a64fc",
+          "self_consistent": true,
+          "cpu_median": 170.5938,
+          "cpu_min": 168.5469,
+          "cpu_max": 170.8125
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.845,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "lvds_converter_dualclk": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.4103,
+          "wall_min": 0.4086,
+          "wall_max": 0.4408,
+          "wall_spread": 0.07847916158908118,
+          "expansions": 1547820,
+          "connections_routed": 54,
+          "session_sha256": "0460373ef0dd941d0cd64f8ef63cc55aa1f6fbdbcb08624ee9cf6a536fac0377",
+          "self_consistent": true,
+          "cpu_median": 0.5312,
+          "cpu_min": 0.5156,
+          "cpu_max": 0.5469
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.4093,
+          "wall_min": 0.4078,
+          "wall_max": 0.4163,
+          "wall_spread": 0.020767163449792347,
+          "expansions": 1491469,
+          "connections_routed": 54,
+          "session_sha256": "944621b6133fe0e341225d470747527ac5792fc424578ca861e67224792190cf",
+          "self_consistent": true,
+          "cpu_median": 0.3906,
+          "cpu_min": 0.3438,
+          "cpu_max": 0.5781
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 1.002,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "multichannel_mixer-unrouted": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 1.0266,
+          "wall_min": 1.0195,
+          "wall_max": 1.1063,
+          "wall_spread": 0.08455094486654977,
+          "expansions": 4342918,
+          "connections_routed": 160,
+          "session_sha256": "74072440fddc2f3cb21cfac25637a4b5be73049a62cca7b99c016a62c727dc0c",
+          "self_consistent": true,
+          "cpu_median": 3.5469,
+          "cpu_min": 3.4375,
+          "cpu_max": 3.8125
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 1.0489,
+          "wall_min": 0.9906,
+          "wall_max": 1.0619,
+          "wall_spread": 0.06797597483077512,
+          "expansions": 4327729,
+          "connections_routed": 160,
+          "session_sha256": "999bd0f62d3a9b66fc3cf0d2de6ce7ebc962d9136422fc188621a0f78a8ec684",
+          "self_consistent": true,
+          "cpu_median": 3.5156,
+          "cpu_min": 3.3906,
+          "cpu_max": 3.8594
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.979,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "orangecrab_ext_pll": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 20.725,
+          "wall_min": 20.7008,
+          "wall_max": 20.9971,
+          "wall_spread": 0.014296743063932384,
+          "expansions": 220780953,
+          "connections_routed": 547,
+          "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+          "self_consistent": true,
+          "cpu_median": 257,
+          "cpu_min": 253.1406,
+          "cpu_max": 264.7344
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 24.9106,
+          "wall_min": 24.5198,
+          "wall_max": 24.9783,
+          "wall_spread": 0.01840581920949318,
+          "expansions": 218282360,
+          "connections_routed": 548,
+          "session_sha256": "5d4a98194ab52e524aaada5ab463962a5cdbb3fa773956b3c3f12345038c6a87",
+          "self_consistent": true,
+          "cpu_median": 341.4219,
+          "cpu_min": 340.5,
+          "cpu_max": 344.1719
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.832,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "pic_programmer": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 1.4802,
+          "wall_min": 1.4368,
+          "wall_max": 1.5049,
+          "wall_spread": 0.04600729631130917,
+          "expansions": 3247439,
+          "connections_routed": 125,
+          "session_sha256": "b69ba62d89eafc6263c2b31bcf92fe7c684e167703479e98e4bb6205c19c8ced",
+          "self_consistent": true,
+          "cpu_median": 2.8594,
+          "cpu_min": 2.4531,
+          "cpu_max": 2.9375
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 1.4921,
+          "wall_min": 1.4667,
+          "wall_max": 1.5053,
+          "wall_spread": 0.02586957978687768,
+          "expansions": 3215405,
+          "connections_routed": 125,
+          "session_sha256": "e498d3ad78176b12eb1b0037239dd924043f01aaeb4bfa928198299d2d8c9474",
+          "self_consistent": true,
+          "cpu_median": 2.75,
+          "cpu_min": 2.6094,
+          "cpu_max": 2.9375
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.992,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "qfn_csi_underpad_diff": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.3379,
+          "wall_min": 0.2958,
+          "wall_max": 0.3488,
+          "wall_spread": 0.15685113939035217,
+          "expansions": 1511886,
+          "connections_routed": 4,
+          "session_sha256": "c10228942541cd812b256f3484c44a1ba04a950e7af97a0d8ad3ed289887f07c",
+          "self_consistent": true,
+          "cpu_median": 0.2344,
+          "cpu_min": 0.2188,
+          "cpu_max": 0.2344
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.2522,
+          "wall_min": 0.24,
+          "wall_max": 0.2656,
+          "wall_spread": 0.10150674068199847,
+          "expansions": 830711,
+          "connections_routed": 4,
+          "session_sha256": "27a4fb0a0e4d7051e71993cd2329031a666067af44adbf7aa99aa8a8b5c1d129",
+          "self_consistent": true,
+          "cpu_median": 0.1719,
+          "cpu_min": 0.1719,
+          "cpu_max": 0.2344
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 1.34,
+          "verdict": "faster"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "qfn_diffpair_escape": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.1319,
+          "wall_min": 0.1274,
+          "wall_max": 0.151,
+          "wall_spread": 0.1789234268385139,
+          "expansions": 4,
+          "connections_routed": 1,
+          "session_sha256": "161ee78f642c1e563e4ef797aec867d0512fedb0bd18d9cd14ad082cc73aadb6",
+          "self_consistent": true,
+          "cpu_median": 0.0312,
+          "cpu_min": 0.0156,
+          "cpu_max": 0.0469
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.1468,
+          "wall_min": 0.1312,
+          "wall_max": 0.148,
+          "wall_spread": 0.11444141689373283,
+          "expansions": 4,
+          "connections_routed": 1,
+          "session_sha256": "161ee78f642c1e563e4ef797aec867d0512fedb0bd18d9cd14ad082cc73aadb6",
+          "self_consistent": true,
+          "cpu_median": 0.0156,
+          "cpu_min": 0.0156,
+          "cpu_max": 0.0312
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.899,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "qfn_interior_pads": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.1456,
+          "wall_min": 0.1318,
+          "wall_max": 0.1494,
+          "wall_spread": 0.12087912087912091,
+          "expansions": 38,
+          "connections_routed": 3,
+          "session_sha256": "949f6fa61885bc21110a7e23b6bc0c8f44711fb2a15265a995450bc5d875df2a",
+          "self_consistent": true,
+          "cpu_median": 0.0312,
+          "cpu_min": 0.0156,
+          "cpu_max": 0.0312
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.152,
+          "wall_min": 0.1293,
+          "wall_max": 0.1559,
+          "wall_spread": 0.1750000000000001,
+          "expansions": 38,
+          "connections_routed": 3,
+          "session_sha256": "949f6fa61885bc21110a7e23b6bc0c8f44711fb2a15265a995450bc5d875df2a",
+          "self_consistent": true,
+          "cpu_median": 0.0312,
+          "cpu_min": 0.0156,
+          "cpu_max": 0.0469
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.958,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "qfn_underpad_coupling": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.1476,
+          "wall_min": 0.1355,
+          "wall_max": 0.1512,
+          "wall_spread": 0.1063685636856368,
+          "expansions": 0,
+          "connections_routed": 0,
+          "session_sha256": "79f21e7192b4685b752a0af17246980db8ddcb1d23fde26c1098fd5327c382a6",
+          "self_consistent": true,
+          "cpu_median": 0.0312,
+          "cpu_min": 0.0312,
+          "cpu_max": 0.0312
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.1385,
+          "wall_min": 0.1306,
+          "wall_max": 0.1551,
+          "wall_spread": 0.1768953068592057,
+          "expansions": 0,
+          "connections_routed": 0,
+          "session_sha256": "79f21e7192b4685b752a0af17246980db8ddcb1d23fde26c1098fd5327c382a6",
+          "self_consistent": true,
+          "cpu_median": 0.0312,
+          "cpu_min": 0.0156,
+          "cpu_max": 0.0469
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 1.066,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 8.1255,
+          "wall_min": 7.8613,
+          "wall_max": 8.19,
+          "wall_spread": 0.04045289520644878,
+          "expansions": 98788999,
+          "connections_routed": 193,
+          "session_sha256": "cacb17b1208e01d3dbf1870f3dbd734d9b8e354271cad9eb070db509c5b85f56",
+          "self_consistent": true,
+          "cpu_median": 39.8438,
+          "cpu_min": 38.6562,
+          "cpu_max": 39.9375
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 8.1906,
+          "wall_min": 8.1797,
+          "wall_max": 8.314,
+          "wall_spread": 0.01639684516396841,
+          "expansions": 95182177,
+          "connections_routed": 193,
+          "session_sha256": "ba6de35ede82bc1ed2aa6e3afe9de7b53bffe08e767fe65226cd91e359b4edfb",
+          "self_consistent": true,
+          "cpu_median": 40.1094,
+          "cpu_min": 38.4375,
+          "cpu_max": 40.625
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.992,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "sonde_u": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.5789,
+          "wall_min": 0.5701,
+          "wall_max": 0.5917,
+          "wall_spread": 0.03731214372084981,
+          "expansions": 1221785,
+          "connections_routed": 66,
+          "session_sha256": "61c5ac5af804093619582e5d9502e7e0bef2a6fa403bd304414807744f9050d4",
+          "self_consistent": true,
+          "cpu_median": 0.9688,
+          "cpu_min": 0.7969,
+          "cpu_max": 0.9688
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 0.6295,
+          "wall_min": 0.6002,
+          "wall_max": 0.6432,
+          "wall_spread": 0.06830818109610809,
+          "expansions": 1235306,
+          "connections_routed": 66,
+          "session_sha256": "01c387413433e1d9cd91b1e4377f70af373fc25d462f68a7f07e79707ec77595",
+          "self_consistent": true,
+          "cpu_median": 0.9062,
+          "cpu_min": 0.875,
+          "cpu_max": 0.9219
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.92,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "splitflap_driver": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 1.8172,
+          "wall_min": 1.8015,
+          "wall_max": 1.9561,
+          "wall_spread": 0.08507594100814432,
+          "expansions": 9764432,
+          "connections_routed": 201,
+          "session_sha256": "bca1b8a4a8bbd547a9860948fab479045a901b5ee30feb86501ab197b1024100",
+          "self_consistent": true,
+          "cpu_median": 5.3438,
+          "cpu_min": 4.9219,
+          "cpu_max": 5.375
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 1.7707,
+          "wall_min": 1.7318,
+          "wall_max": 1.7954,
+          "wall_spread": 0.035917998531654206,
+          "expansions": 9578585,
+          "connections_routed": 201,
+          "session_sha256": "eaf8963ec110deb6fae31724b8f16a6d92f7006355c214c91ac972301c6a7983",
+          "self_consistent": true,
+          "cpu_median": 5.7188,
+          "cpu_min": 5.3906,
+          "cpu_max": 6.5
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 1.026,
+          "verdict": "faster"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "tigard": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 2.0073,
+          "wall_min": 1.9999,
+          "wall_max": 2.1941,
+          "wall_spread": 0.09674687391022775,
+          "expansions": 16395620,
+          "connections_routed": 311,
+          "session_sha256": "96f619d68f3d68c2749a8d85c563d130a39d6c6dacd2a2d2c73b8c3a1eea56c4",
+          "self_consistent": true,
+          "cpu_median": 5.6094,
+          "cpu_min": 4.8906,
+          "cpu_max": 5.7656
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 1.9065,
+          "wall_min": 1.8866,
+          "wall_max": 1.9998,
+          "wall_spread": 0.05937581956464724,
+          "expansions": 15316191,
+          "connections_routed": 311,
+          "session_sha256": "9d20d446baf2e16c39b34a76f16c6f33c5e1a3828a5a1aad575124cbaa09fd55",
+          "self_consistent": true,
+          "cpu_median": 5.1562,
+          "cpu_min": 4.8281,
+          "cpu_max": 5.3906
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 1.053,
+          "verdict": "faster"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "ulx3s": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 23.5811,
+          "wall_min": 23.5623,
+          "wall_max": 23.9508,
+          "wall_spread": 0.016475058415425934,
+          "expansions": 502891487,
+          "connections_routed": 693,
+          "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+          "self_consistent": true,
+          "cpu_median": 211.2031,
+          "cpu_min": 206.7031,
+          "cpu_max": 216.8125
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 27.113,
+          "wall_min": 26.8074,
+          "wall_max": 27.3978,
+          "wall_spread": 0.021775532032604246,
+          "expansions": 501615050,
+          "connections_routed": 693,
+          "session_sha256": "daf8b1981252916714c70b0a8fb0a0f21fe4ab3e92fc32538c9b08f2c1642c60",
+          "self_consistent": true,
+          "cpu_median": 231.1562,
+          "cpu_min": 230.3438,
+          "cpu_max": 232.2969
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.87,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "video": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 107.727,
+          "wall_min": 107.5951,
+          "wall_max": 108.0681,
+          "wall_spread": 0.00439072841534619,
+          "expansions": 1003230893,
+          "connections_routed": 1434,
+          "session_sha256": "5e52180394bc67de021d06a6c9975354c356375927e3bf643f283c9cde9f2dd4",
+          "self_consistent": true,
+          "cpu_median": 404.2656,
+          "cpu_min": 402.3594,
+          "cpu_max": 406.4688
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 117.3137,
+          "wall_min": 117.2875,
+          "wall_max": 119.7434,
+          "wall_spread": 0.020934468864250294,
+          "expansions": 956617213,
+          "connections_routed": 1436,
+          "session_sha256": "5ab30bf93ed8fb3fdc946ae1eca20d8d765e0b886440ebfe0caaeda50c15752a",
+          "self_consistent": true,
+          "cpu_median": 428.0469,
+          "cpu_min": 425.3906,
+          "cpu_max": 430.75
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.918,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    },
+    "watchy": {
+      "variants": {
+        "base": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 1.188,
+          "wall_min": 1.1618,
+          "wall_max": 1.2742,
+          "wall_spread": 0.09461279461279466,
+          "expansions": 7190299,
+          "connections_routed": 178,
+          "session_sha256": "4474f85a950b5e32bbc95ce377b3e115082f7715d1ef485ed0eafc00c0a68dfb",
+          "self_consistent": true,
+          "cpu_median": 2.7031,
+          "cpu_min": 2.625,
+          "cpu_max": 2.7812
+        },
+        "strict": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 1.1999,
+          "wall_min": 1.1346,
+          "wall_max": 1.2267,
+          "wall_spread": 0.07675639636636374,
+          "expansions": 7048595,
+          "connections_routed": 178,
+          "session_sha256": "37660a2f2fd196704ccd54a814f7c608f190372fd5f288cd0f1396e3e7934a66",
+          "self_consistent": true,
+          "cpu_median": 2.2344,
+          "cpu_min": 2.1406,
+          "cpu_max": 2.2969
+        }
+      },
+      "comparisons": {
+        "strict": {
+          "ratio": 0.99,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": []
+    }
+  }
+}

@@ -1,0 +1,273 @@
+{
+  "block": "block4_item867_3d_drag_collision",
+  "plan_item": 867,
+  "page_mode": "ordinary",
+  "kr_tests_sha256": "277841b1c9f0814a270fb2b73ec1a5506635b288a34fc25e2b340eab8bb93bd4",
+  "kr_gui_tests_sha256": "1d03153d1accbd29d0c9128f37f12683852bfd345bdb0285daca0b6b51c97b41",
+  "test_case": "Live incremental motion detects every planted STEP overlap",
+  "env_flags": {
+    "KR_CHECK_DRAG_TIME": "1"
+  },
+  "instances": 1027,
+  "updates_per_round": 720,
+  "timed_rounds": 5,
+  "total_timed_updates": 3600,
+  "boundary_before": {
+    "label": "block4_item867_before",
+    "utc": "2027-01-01T11:07:06.663781+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "boundary_after": {
+    "label": "block4_item867_after",
+    "utc": "2027-01-01T11:07:18.682073+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "bg_cpu_before": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.609,
+    "PctOf32Threads": 1.27,
+    "Top": [
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.094
+      },
+      {
+        "Name": "firefox",
+        "Id": 20924,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "powershell",
+        "Id": 84804,
+        "CpuSec": 0.062
+      },
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "agy",
+        "Id": 51188,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "ProcessLasso",
+        "Id": 83664,
+        "CpuSec": 0.031
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 77440,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "bg_cpu_after": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.812,
+    "PctOf32Threads": 1.69,
+    "Top": [
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.125
+      },
+      {
+        "Name": "lghub_agent",
+        "Id": 59864,
+        "CpuSec": 0.109
+      },
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.094
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "powershell",
+        "Id": 28424,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "ProcessLasso",
+        "Id": 83664,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "agy",
+        "Id": 51188,
+        "CpuSec": 0.031
+      },
+      {
+        "Name": "sublime_text",
+        "Id": 31480,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "runs": [
+    {
+      "round": -1,
+      "warmup": true,
+      "rc": 0,
+      "instances": 1027,
+      "updates": 720,
+      "min_ms": 0.0789,
+      "median_ms": 0.1145,
+      "max_ms": 0.2228,
+      "proc_mono_s": 0.150465,
+      "clock_drift_s": 2e-06,
+      "under_16ms": true
+    },
+    {
+      "round": 0,
+      "warmup": false,
+      "rc": 0,
+      "instances": 1027,
+      "updates": 720,
+      "min_ms": 0.0537,
+      "median_ms": 0.0804,
+      "max_ms": 0.2197,
+      "proc_mono_s": 0.134353,
+      "clock_drift_s": 2e-06,
+      "under_16ms": true
+    },
+    {
+      "round": 1,
+      "warmup": false,
+      "rc": 0,
+      "instances": 1027,
+      "updates": 720,
+      "min_ms": 0.0804,
+      "median_ms": 0.115,
+      "max_ms": 0.3368,
+      "proc_mono_s": 0.155824,
+      "clock_drift_s": 0.0,
+      "under_16ms": true
+    },
+    {
+      "round": 2,
+      "warmup": false,
+      "rc": 0,
+      "instances": 1027,
+      "updates": 720,
+      "min_ms": 0.0544,
+      "median_ms": 0.1147,
+      "max_ms": 1.0134,
+      "proc_mono_s": 0.148611,
+      "clock_drift_s": 1e-06,
+      "under_16ms": true
+    },
+    {
+      "round": 3,
+      "warmup": false,
+      "rc": 0,
+      "instances": 1027,
+      "updates": 720,
+      "min_ms": 0.0553,
+      "median_ms": 0.11725,
+      "max_ms": 0.2341,
+      "proc_mono_s": 0.149266,
+      "clock_drift_s": 1e-06,
+      "under_16ms": true
+    },
+    {
+      "round": 4,
+      "warmup": false,
+      "rc": 0,
+      "instances": 1027,
+      "updates": 720,
+      "min_ms": 0.054,
+      "median_ms": 0.1169,
+      "max_ms": 0.2268,
+      "proc_mono_s": 0.138579,
+      "clock_drift_s": 1e-06,
+      "under_16ms": true
+    }
+  ],
+  "per_round_min_ms": {
+    "n": 5,
+    "values": [
+      0.0537,
+      0.0804,
+      0.0544,
+      0.0553,
+      0.054
+    ],
+    "min": 0.0537,
+    "median": 0.0544,
+    "mean": 0.05956,
+    "max": 0.0804,
+    "spread": 0.4908088235294118,
+    "spread_pct": 49.08088235294118
+  },
+  "per_round_median_ms": {
+    "n": 5,
+    "values": [
+      0.0804,
+      0.115,
+      0.1147,
+      0.11725,
+      0.1169
+    ],
+    "min": 0.0804,
+    "median": 0.115,
+    "mean": 0.10885,
+    "max": 0.11725,
+    "spread": 0.32043478260869557,
+    "spread_pct": 32.043478260869556
+  },
+  "per_round_max_ms": {
+    "n": 5,
+    "values": [
+      0.2197,
+      0.3368,
+      1.0134,
+      0.2341,
+      0.2268
+    ],
+    "min": 0.2197,
+    "median": 0.2341,
+    "mean": 0.40616,
+    "max": 1.0134,
+    "spread": 3.3904314395557456,
+    "spread_pct": 339.0431439555746
+  },
+  "overall_min_ms": 0.0537,
+  "median_of_medians_ms": 0.115,
+  "overall_max_ms": 1.0134,
+  "budget_ms": 16.0,
+  "headroom_vs_16ms_max": 15.79,
+  "all_under_16ms": true,
+  "core_suite_rc": 0,
+  "core_suite_tail": [
+    "1027 instances, 720 updates, ms min 0.0549, median 0.1158, max 0.3757",
+    "===============================================================================",
+    "All tests passed (5572 assertions in 4 test cases)"
+  ],
+  "gui_suite_rc": 0,
+  "gui_suite_tail": [
+    "Randomness seeded to: 3127257747",
+    "===============================================================================",
+    "All tests passed (89 assertions in 2 test cases)"
+  ]
+}

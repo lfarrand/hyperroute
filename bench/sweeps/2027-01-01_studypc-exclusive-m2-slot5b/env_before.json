@@ -1,0 +1,95 @@
+{
+  "captured_utc": "2027-01-01T10:59:22.012149+00:00",
+  "page_mode": "ordinary",
+  "git_branch": "merge-train-32",
+  "git_head": "4141a714cf023b840fb1fc183899895f51f54650",
+  "git_status": "",
+  "host_info": {
+    "OS": "Microsoft Windows 11 Pro",
+    "OSVersion": "10.0.26300",
+    "LastBoot": "2026-12-29T07:23:53.5000000+00:00",
+    "UptimeSeconds": 272130.1,
+    "TotalVisibleMemoryKB": 131716448,
+    "FreePhysicalMemoryKB": 87066436,
+    "CPU": "AMD Ryzen 9 9950X3D2 16-Core Processor         ",
+    "Cores": 16,
+    "LogicalProcessors": 32,
+    "GPUs": [
+      "AMD Radeon RX 9070 XT (32.0.33002.161)",
+      "AMD Radeon(TM) Graphics (32.0.21042.62)"
+    ],
+    "BatteryCount": 0,
+    "commit_memory": {
+      "page_bytes": 4096,
+      "commit_total_bytes": 59510018048,
+      "commit_limit_bytes": 168163639296,
+      "total_phys_bytes": 134877642752,
+      "avail_phys_bytes": 89222635520,
+      "commit_total_gib": 55.423,
+      "total_phys_gib": 125.615,
+      "commit_over_total_phys": 0.4412
+    }
+  },
+  "kicad_cli_version": "10.0.9",
+  "pcbnew_version": "10.0.9",
+  "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+  "standby_idle_ac_sec": 0,
+  "hibernate_idle_ac_sec": 0,
+  "forbidden_processes": [],
+  "binaries": {
+    "hyperroute.exe": {
+      "size": 28812288,
+      "sha256": "ca0e0c441b041e5950e6698708397f7bc672c9dd825902806270868f2ae54a09"
+    },
+    "kr_tests.exe": {
+      "size": 131852800,
+      "sha256": "277841b1c9f0814a270fb2b73ec1a5506635b288a34fc25e2b340eab8bb93bd4"
+    },
+    "kr_gui_tests.exe": {
+      "size": 29326336,
+      "sha256": "1d03153d1accbd29d0c9128f37f12683852bfd345bdb0285daca0b6b51c97b41"
+    },
+    "probe_745.exe": {
+      "size": 2720768,
+      "sha256": "56e0e8851d76884642acc45f701c3e21f5144c8428af08d0f2f147ce3d377172"
+    }
+  },
+  "power_sleep_raw": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n",
+  "bg_cpu_before": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.531,
+    "PctOf32Threads": 1.11,
+    "Top": [
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.141
+      },
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.109
+      },
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.094
+      },
+      {
+        "Name": "firefox",
+        "Id": 25904,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "powershell",
+        "Id": 62412,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "explorer",
+        "Id": 15368,
+        "CpuSec": 0.031
+      }
+    ]
+  }
+}

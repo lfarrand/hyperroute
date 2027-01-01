@@ -2709,7 +2709,7 @@ item's work can be done on a cloud machine.
 | 864 | 3D Z-axis inter-layer copper clearance and dielectric withstand rule using stackup prepreg/core thicknesses across overlapping copper and blind/buried via depths | CI | insulation, insulation_construction, stackup_dispersion, tests | 246, 247, 250, 650, 662 | done 2026-12-31 |
 | 865 | Parameterized multi-channel schematic Repeat(Sheet, 1, N) compiler, bounded queryable PCB Rooms, full Copy Room Formats (placement, traces, arcs, vias, and polygon pours), and reusable Design Snippets library | CI | channel_arrays, design_block, gui_schematic_subsheet_nav, tests | 101, 195, 604, 787 | done 2026-12-31 |
 | 866 | Interactive automatic redundant loop removal (preserving RF/power rings and locked copper) and live GUI interactive router (Walkaround, HugAndPush, PushAndShove, Gloss) with stackup impedance width/gap binding | CI | pns_shove, interactive_gloss, trace_drag, layer_impedance_preview, gui_app, tests | 650, 656, 741, 745 | done 2027-01-01 |
-| 867 | Instant hotkey native 2D/3D PCB canvas toggle with real-time sub-16 ms 3D STEP/enclosure collision checking while dragging components, interactive rigid-flex fold scrubbing, and GUI MCAD CoDesigner (IDX) review panel | CI, PC, Mac | assembly_view_3d, rigid_flex_folds, mcad_interactive_bridge, gui_enclosure_studio, tests | 378, 612, 613, 784, 788 | open |
+| 867 | Instant hotkey native 2D/3D PCB canvas toggle with real-time sub-16 ms 3D STEP/enclosure collision checking while dragging components, interactive rigid-flex fold scrubbing, and GUI MCAD CoDesigner (IDX) review panel | CI, PC, Mac | assembly_view_3d, rigid_flex_folds, mcad_interactive_bridge, gui_enclosure_studio, tests | 378, 612, 613, 784, 788 | done 2027-01-01 |
 | 868 | Interactive GUI Output Job (.hrjob) pipeline editor mapped to assembly variants, live-updating associative fabrication/assembly drawing studio, and deterministic 3D assembly PDF / self-contained 3D HTML jobset export | CI | release_jobset, fab_drawings, gui_order_check_panel, tests | 605, 606, 789 | done 2027-01-01 |
 | 869 | Unified GUI ActiveBOM and local DbLib / managed component template workbench (SQLite/CSV/Git-backed stock, pricing tiers, lifecycle, alternates, opt-in snapshot refresh) plus local Git-backed Collaborative Review / CausalOpLog UI | CI | parts_db_binding, variant_cost, assembly_stock, collab_oplog, gui_app, tests | 463, 602, 615, 616, 685 | done 2027-01-01 |
 | 870 | Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and <= 3 s 2048x1400 256-spp desktop GPU target | CI, PC, Mac | studio_gpu_path_tracer, studio_gpu_path_tracer_metal, studio_render, tests | 782, 830, 832 | done 2026-12-31 |
@@ -3684,13 +3684,12 @@ Beside the waves: item 7 in a separate visible editor session.
     - **861** Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off (follows 202, 295, 785, 819, 820).
     <!-- 862 -->
 
-42. **Wave 42.** Altium Designer interactive unified-environment parity: non-modal Constraint Matrix & live query editor, 3D Z-axis inter-layer clearance, Multi-Channel Repeat()/Rooms/Copy Room Formats/Snippets, interactive loop removal & router GUI, instant 2D/3D drag collision & MCAD panel, GUI Output Jobs/Drawings/3D PDF, and ActiveBOM/local DbLib/Collab UI.
+42. **Wave 42.** Altium Designer interactive unified-environment parity: non-modal Constraint Matrix & live query editor, 3D Z-axis inter-layer clearance, Multi-Channel Repeat()/Rooms/Copy Room Formats/Snippets, interactive loop removal & router GUI, instant 2D/3D drag collision & MCAD panel, GUI Output Jobs/Drawings/3D PDF, and ActiveBOM/local DbLib/Collab UI. No open items.
     <!-- 863 -->
     <!-- 864 -->
     <!-- 865 -->
     <!-- 866 -->
     <!-- 867 -->
-    - **867** Instant hotkey native 2D/3D PCB canvas toggle with real-time sub-16 ms 3D STEP/enclosure collision checking while dragging components, interactive rigid-flex fold scrubbing, and GUI MCAD CoDesigner (IDX) review panel (follows 612, 613, 784, 788).
     <!-- 868 -->
     <!-- 869 -->
 
@@ -4798,13 +4797,10 @@ flowchart LR
     %% 864
     %% 865
   %% Lane: Interactive loop removal, real-time 3D drag collision, Output Jobs/Drawings/3D PDF, and ActiveBOM/DbLib UI
-  subgraph interactive_loop_removal_real_time_3d_drag_collision_output_jobs_drawings_3d_pdf_and_activebom_dblib_ui ["Lane: Interactive loop removal, real-time 3D drag collision, Output Jobs/Drawings/3D PDF, and ActiveBOM/DbLib UI"]
     %% 866
     %% 867
-    i867["867 Instant hotkey native 2D/3D PCB canvas toggle with real-time sub-16 ms 3D STEP/enclosure collision checking while dragging components, interactive rigid-flex fold scrubbing, and GUI MCAD CoDesigner (IDX) review panel"]
     %% 868
     %% 869
-  end
   %% Lane: Photorealistic hardware-RT GPU studio PCB path tracer, PBR surface baking, STEP/VRML + solder fillets, and LAN render hub
   subgraph photorealistic_hardware_rt_gpu_studio_pcb_path_tracer_pbr_surface_baking_step_vrml_solder_fillets_and_lan_render_hub ["Lane: Photorealistic hardware-RT GPU studio PCB path tracer, PBR surface baking, STEP/VRML + solder fillets, and LAN render hub"]
     %% 870
@@ -6722,7 +6718,6 @@ flowchart LR
   %% 879 follows 655
   %% 879 follows 863
   %% 879 follows 867
-  i867 --> i879
   %% 880 follows 264
   %% 880 follows 597
   %% 880 follows 610
@@ -6893,7 +6888,6 @@ flowchart LR
   %% 911 follows 694
   %% 911 follows 784
   %% 911 follows 867
-  i867 --> i911
   %% 912 follows 439
   %% 912 follows 645
   %% 912 follows 751
@@ -7338,7 +7332,6 @@ flowchart LR
   %% 974 follows 802
   %% 974 follows 823
   %% 974 follows 867
-  i867 --> i974
   %% 974 follows 891
   %% 974 follows 896
   %% 974 follows 902
@@ -7457,7 +7450,6 @@ flowchart LR
   %% 988 follows 456
   %% 988 follows 728
   %% 988 follows 867
-  i867 --> i988
   %% 989 follows 271
   %% 989 follows 331
   %% 989 follows 463
@@ -7936,7 +7928,6 @@ flowchart LR
   %% 1048 follows 785
   %% 1048 follows 863
   %% 1048 follows 867
-  i867 --> i1048
   %% 1048 follows 889
   %% 1049 follows 785
   %% 1049 follows 1048
@@ -31221,8 +31212,10 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 **Status:** in progress
 
+**1 January 2027, [Slot 5B](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5b/README.md).** The seeded extra clearance pass triggered all eight frame and marker gates in both dispatch modes. All 22 retained replays agreed on copper and markers. The harness checked round boundaries and missed checks between probes. Repeat with individual process checks before accepting the exclusive latency gate.
+
 **Merge Train 30 (2026-12-31):** Standalone `dense_shove_replay` engine and tests added; StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) measured sequential (`6,730.6 ms`) vs burst (`7,155.3 ms`, `0` violations, `0` stale frames, `5/5` SHA). Seeded-slowdown detection gate remains open.
-In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md), Block 5 timed runs halted cleanly at `09:02:27 UTC` when an unrelated `hyperdrc` build and test started on StudyPC; the compiled baseline and seeded-slowdown probe remain staged for Slot 5B.
+In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md), Block 5 timed runs halted cleanly at `09:02:27 UTC` when an unrelated `hyperdrc` build and test started on StudyPC; the compiled baseline and seeded-slowdown probe were staged for Slot 5B.
 
 **Priority / Source.** `P1` (High-speed board review, 2026-12-29).
 
@@ -32961,6 +32954,8 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 **Status:** open
 
+**1 January 2027, [Slot 5B](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5b/README.md).** KiCad scored 6,729 to 6,737 connections on the 29 boards with `--crowded-source --reachability-abort`. The combination lost one connection each on `interf_u` and `kit-dev-coldfire-xilinx_5213`. Keep both options off and isolate the losses. Git activity excluded eight boards from timing. The six large boards remain pending.
+
 **Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #9; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
 
 **Depends on.** 9, 33, 78, 294.
@@ -32975,7 +32970,7 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 **Kill criterion.** Keep off or revert any sub-feature that loses a clean connection, introduces a DRC violation, causes a false reachability abort, or cuts failed strict-search expansions by `< 15%` on the incomplete KRT and large-board corpora.
 
-**Progress (Merge Train 32, 2027-01-01).** Added opt-in `--crowded-source`, `--reachability-abort`, and `--search-mem-mb` controls plus per-phase `SearchEfficiency` counters (`crowded_source_reversals`, `reachability_checks`, `reachability_aborts`, `failed_strict_expansions`) across `include/kr/router.hpp`, `src/router_internal.hpp`, `src/router_search.cpp`, `src/router.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `README.md`, `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md`, and `tests/test_search_efficiency.cpp`. All three controls default off (`35/35` default sessions byte-identical, `0` new KiCad `10.0.9` DRC violations, `0` lost connections). On M5 Max across the 17 incomplete KRT and large boards (`bench/sweeps/2027-01-01_item853-strict-search/`), `--crowded-source --reachability-abort` cut failed strict-search expansions by `62.00%` (`425,787,600` to `161,791,105`) and routed `+9` clean connections with `0` losses and `0` new DRC violations. In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md), Block 6 timed runs halted cleanly at `09:02:27 UTC` when an unrelated `hyperdrc` build and test started on StudyPC; all 35 KiCad `10.0.9` DSNs remain staged for Slot 5B. Item `853` stays `open` until exclusive StudyPC Step M2 wall-clock A/B timing finishes.
+**Progress (Merge Train 32, 2027-01-01).** Added opt-in `--crowded-source`, `--reachability-abort`, and `--search-mem-mb` controls plus per-phase `SearchEfficiency` counters (`crowded_source_reversals`, `reachability_checks`, `reachability_aborts`, `failed_strict_expansions`) across `include/kr/router.hpp`, `src/router_internal.hpp`, `src/router_search.cpp`, `src/router.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `README.md`, `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md`, and `tests/test_search_efficiency.cpp`. All three controls default off (`35/35` default sessions byte-identical, `0` new KiCad `10.0.9` DRC violations, `0` lost connections). On M5 Max across the 17 incomplete KRT and large boards (`bench/sweeps/2027-01-01_item853-strict-search/`), `--crowded-source --reachability-abort` cut failed strict-search expansions by `62.00%` (`425,787,600` to `161,791,105`) and routed `+9` clean connections with `0` losses and `0` new DRC violations. In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md), Block 6 timed runs halted cleanly at `09:02:27 UTC` when an unrelated `hyperdrc` build and test started on StudyPC; all 35 KiCad `10.0.9` DSNs were staged for Slot 5B.
 
 ### 854. Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers)
 
@@ -33238,7 +33233,9 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 ### 867. Instant hotkey native 2D/3D PCB canvas toggle with real-time sub-16 ms 3D STEP/enclosure collision checking while dragging components, interactive rigid-flex fold scrubbing, and GUI MCAD CoDesigner (IDX) review panel
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**1 January 2027, [Slot 5B](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5b/README.md).** All 3,600 measured drag updates on 1,027 instances passed the 16 ms limit (0.0537 ms minimum, 0.1150 ms median of round medians, 1.0134 ms maximum). The live canvas detected every planted STEP overlap. Core and GUI tests covered view switching, fold scrubbing and local IDX review, commit and rollback.
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Altium Designer Interactive Unified-Environment Parity — Phase CT #5).
 
@@ -35844,6 +35841,8 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 **Status:** open
 
+**1 January 2027, [Slot 5B](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5b/README.md).** The first 19 boards matched on full session bytes and all 87,830,287 expansions per arm. Git activity at the group boundary excludes these times. The restart stopped in calibration. Repeat group 1 for timing and complete groups 2 to 5 in a fresh exclusive window before judging inference cost.
+
 **Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PMC2`.
 
 **Depends on.** 9, 207, 372, 627, 774.
@@ -35858,7 +35857,7 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 **Kill criterion.** Stop on a changed path or per-edge clipping that breaks telescoping. Retire the speed claim if end-to-end timings fail to resolve a gain.
 
-**Progress (Merge Train 32, 2027-01-01).** Added opt-in `--learned-potential` with pre-search integer potential certification and fail-closed fallback (`include/kr/learned_potential.hpp`, `src/learned_potential.cpp`, `src/router_search.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `tests/test_learned_potential.cpp`). All `29/29` benchmark boards produced byte-identical sessions and `0` new KiCad `10.0.9` DRC violations vs `--search-contract straight` while cutting contract cell work by `50,928,473` cells (`1.10%`, `224,749` accepted searches, `0` fallbacks; `bench/sweeps/2027-01-01_item998-learned-potential/README.md`). In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md), Block 6 timed runs halted cleanly at `09:02:27 UTC` when an unrelated `hyperdrc` build and test started on StudyPC; all 29 KiCad `10.0.9` benchmark DSNs remain staged for Slot 5B. Item 998 remains `open` pending exclusive StudyPC Step M2 wall-clock timing including setup and inference cost.
+**Progress (Merge Train 32, 2027-01-01).** Added opt-in `--learned-potential` with pre-search integer potential certification and fail-closed fallback (`include/kr/learned_potential.hpp`, `src/learned_potential.cpp`, `src/router_search.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `tests/test_learned_potential.cpp`). All `29/29` benchmark boards produced byte-identical sessions and `0` new KiCad `10.0.9` DRC violations vs `--search-contract straight` while cutting contract cell work by `50,928,473` cells (`1.10%`, `224,749` accepted searches, `0` fallbacks; `bench/sweeps/2027-01-01_item998-learned-potential/README.md`). In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md), Block 6 timed runs halted cleanly at `09:02:27 UTC` when an unrelated `hyperdrc` build and test started on StudyPC; all 29 KiCad `10.0.9` benchmark DSNs were staged for Slot 5B. Item 998 remains `open` pending exclusive StudyPC Step M2 wall-clock timing including setup and inference cost.
 
 ### 999. Bound the error of a passive parametric EM model
 
