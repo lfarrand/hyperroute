@@ -235,6 +235,8 @@ TEST_CASE("824 approval rechecks evidence, refuses stale and modified revisions 
 Config profile() {
     Config cfg;
     auto& f = cfg.fab.emplace();
+    cfg.reference_timestamp_utc = "2026-12-30T09:00:00Z";
+    f.snapshot_timestamp_utc = cfg.reference_timestamp_utc;
     f.standard.min_track_width_um = 127;
     f.standard.min_copper_spacing_um = 127;
     f.standard.min_via_drill_um = 300;
@@ -407,6 +409,7 @@ Config catalog() {
     good.volts = 25;
     good.amps = 2;
     good.watts = 1;
+    good.max_temp_c = 85;
     good.unit_price_cents = 13;
     good.setup_cents = 75;
     good.stock_qty = 20;
@@ -464,7 +467,7 @@ TEST_CASE("827 local catalog verifies each rating, pinout, package, value, lifec
 
     auto& alt = parts.at("safe");
     const auto good = alt;
-    for (auto rating : {&CatalogPart::volts, &CatalogPart::amps, &CatalogPart::watts}) {
+    for (auto rating : {&CatalogPart::volts, &CatalogPart::amps, &CatalogPart::watts, &CatalogPart::max_temp_c}) {
         alt.*rating *= 0.99;
         REQUIRE_FALSE(find(assess(b, cfg), Tier::Supply).remediation);
         alt = good;

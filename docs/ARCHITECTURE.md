@@ -12376,6 +12376,60 @@ The trial needs the project checks in [desktop AI edit review](#desktop-ai-edit-
 The checks do not prove that the bench fault is gone. Repeat the measurement on Rev B.
 The command line and the router do not change.
 
+## Offline cost review
+
+Item 827 uses `include/kr/ai_cost_cliff_optimizer.hpp` and
+`src/ai_cost_cliff_optimizer.cpp` to rank order charges. The host supplies
+`Config` in memory. Give each local profile and catalog a UTC timestamp in
+`YYYY-MM-DDTHH:MM:SSZ` format. Supply a reference time and an order quantity.
+Each source has its own assessment. A missing or future timestamp, an invalid
+profile, or an incomplete quote leaves that source unassessed. Old data gives a
+warning. The report gives the timestamp and SHA-256 of each assessed input.
+The digest covers the typed values in key order. It uses length prefixes and
+little-endian binary64 values. There is no network lookup or wall clock.
+
+Each fabrication tier adds one charge, one setup fee and a number of days per
+order. The quote includes all active surcharges. A diagnostic can show the
+isolated charge even when no edit is safe. Only an edit has an after quote.
+The supply quote covers the affected order line. Include existing demand for
+the alternate in the stock check. Charge setup once per part number. Compare
+the lead times of the two parts. These times do not predict the shipment date.
+The ranking uses integer cents, then days saved. The maximum line total is
+2^53 - 1 cents. Analyze each change against the same original board. Run the
+audit again after a change.
+
+`src/ai_cost_cliff_native.hpp` and `src/ai_cost_cliff_native.cpp` prepare private
+KiCad copies for `assess_native`. Set `GhostProject::cost` for this review.
+Use the base assembly from `audit_assembly_variant`. Exclude DNP parts.
+Supply a unique reference, UUID, path, package, value and part number for each
+BOM entry. The local catalog must approve the alternate and match the package,
+value and pinout. A swap changes one MPN property per affected footprint.
+It leaves the schematic and the external BOM unchanged. Synchronize them
+before the next board update.
+
+The native review supports straight tracks and simple vias. It does not
+convert routed arcs, backdrilled vias or custom via pad stacks. Use the board
+outline bounds for rectangular area and panel estimates. The model ignores
+kerf. The geometry projection has a limit of 1,000,000 objects and compares
+pairs. Use it on small boards. The native fabrication audit also measures
+spacing to pads and filled copper. An insufficient gap blocks a width fix.
+The optimizer does not reroute tracks. Only the listed bottom passives can
+move to the front at the same position. It does not move locked objects.
+
+Use the verified preview's `ghost_edit<GhostEdit, GhostDomain>` with
+`AutoFix::preview_edit`. Keep the cost configuration in the project for
+preview and approval. Item 815 reads both copies and reconstructs the exact
+edit. The CPU checks placement, connectivity, copper and electrical limits.
+Use conservative derated limits for the board and the parts. Supply the peak
+current and the heat loads for each revision, including a load for each
+changed part. The voltage check uses the specified SPICE probe. The power
+check uses the largest supplied part load. The temperature check uses the
+steady board peak. These are upper bounds for the selected operating case.
+Missing evidence, a negative margin, an open connection or a remaining DRC
+fault blocks approval. The ledger records the measurements and source digest.
+`tests/test_ai_cost_cliff_native.cpp` checks the four changes, refused edits,
+replay, Reject and one Undo.
+
 ## Desktop AI edit review
 
 The desktop owns the board, the root sheet and the Code Mode script. The AI can propose

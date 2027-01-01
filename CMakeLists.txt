@@ -510,6 +510,7 @@ add_library(kr_core STATIC
   src/ai_bench_multimodal_diag.cpp
   src/ai_bringup_test_gen.cpp
   src/ai_cost_cliff_optimizer.cpp
+  src/ai_cost_cliff_native.cpp
   src/ai_datasheet_rag_bboxes.cpp
   src/ai_fastpath_prefix_delta.cpp
   src/ai_ghost_diff_preview.cpp

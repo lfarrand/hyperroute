@@ -384,6 +384,7 @@ add_executable(kr_tests
   test_phase_cp_hw_fw_bringup.cpp
   test_ai_bringup_fixture.cpp
   test_phase_cp_pareto_cost_cliff.cpp
+  test_ai_cost_cliff_native.cpp
   test_phase_cq_apple_metal_cpu.cpp
   test_phase_cq_zen5_longtail.cpp
   test_phase_cr_vlm_digitizer_router.cpp

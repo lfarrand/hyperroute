@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_ghost_diff_preview.hpp"
 
+#include "ai_cost_cliff_native.hpp"
 #include "kr/ai_remediation_loop.hpp"
 #include "kr/audit_report.hpp"
 #include "kr/enclosure_code_mode.hpp"
@@ -223,15 +224,25 @@ void solve(Revision& r, const GhostDesign& design, const KiCadPcb& pcb, const Gh
     double margin = std::numeric_limits<double>::infinity();
     for (auto v : probe->samples) {
         require(v.imag() == 0 && std::isfinite(v.real()), "Expected real voltage samples");
+        if (p.cost) r.metrics["peak_v"] = std::max(r.metrics["peak_v"], std::abs(v.real()));
         margin = std::min({margin, v.real() - p.min_voltage, p.max_voltage - v.real()});
     }
     r.metrics["spice_margin_v"] = margin;
+    if (p.cost) {
+        require(model.peak_amps && std::isfinite(*model.peak_amps) && *model.peak_amps >= 0,
+                "Missing peak current");
+        r.metrics["peak_a"] = *model.peak_amps;
+    }
     auto board = ThermalDcBoard::from_kicad_pcb(pcb);
     // Explicit loads replace embedded operating points for the same part.
     std::erase_if(board.heat_sources, [&](const auto& load) { return model.watts.contains(load.ref); });
     for (const auto& [ref, watts] : model.watts) {
         const auto* fp = pcb.find_footprint(ref);
         require(fp && !fp->dnp && std::isfinite(watts) && watts >= 0, "Invalid thermal load");
+        if (p.cost) {
+            r.metrics["peak_w"] = std::max(r.metrics["peak_w"], watts);
+            r.metrics["cost/watts/" + ref] = watts;
+        }
         inputs << ' ' << input_sha256(ref) << ' ' << watts;
         PartHeatSource heat;
         heat.ref = ref;
@@ -434,7 +445,7 @@ void qualify(const GhostDesign& before, const GhostDesign& after, const GhostPro
     if (!d.complete) d.refusal = b.incomplete.empty() ? a.incomplete : b.incomplete;
     else if (!b.mechanical.empty()) d.refusal = b.mechanical;
     else if (!before.enclosure.empty() && after.enclosure.empty()) d.refusal = "The enclosure script is empty.";
-    else if (a.fixed != b.fixed) d.refusal = "Protected board or rule inputs changed";
+    else if (!p.cost && a.fixed != b.fixed) d.refusal = "Protected board or rule inputs changed";
     else if (auto lost = find_broken_connectivity_pair(a.connectivity, b.connectivity))
         d.refusal = "Disconnected " + *lost;
     else if (!added.empty()) d.refusal = "The edit adds a violation. Check " + added.front();
@@ -445,10 +456,52 @@ void qualify(const GhostDesign& before, const GhostDesign& after, const GhostPro
     if (!d.complete) return;
     std::ranges::set_difference(a.shapes, b.shapes, std::back_inserter(geometry.before));
     std::ranges::set_difference(b.shapes, a.shapes, std::back_inserter(geometry.after));
+    // Only an exact reconstruction can authorize a layer or part number change.
+    if (p.cost && d.refusal.empty()) cost_cliff::detail::verify_cost(before, after, p, d, geometry);
     if (d.refusal.empty() && geometry.before.empty() && geometry.after.empty()) d.refusal = "No visible geometry change";
 }
 
 } // namespace
+
+cost_cliff::Report cost_cliff::assess_native(const GhostDesign& live, const GhostProject& project) {
+    Report report;
+    try {
+        report = detail::candidates(live, project);
+    } catch (const std::exception& e) {
+        report.warnings.push_back(e.what());
+        return report;
+    }
+    for (auto& c : report.ranked) {
+        if (!c.after) continue;
+        if (c.remediation) {
+            try {
+                GhostGeometry geometry;
+                VerificationDelta d;
+                auto trial = live;
+                trial.pcb = c.remediation->after.pcb;
+                qualify(live, trial, project, d, geometry);
+                if (d.complete && d.refusal.empty()) {
+                    c.remediation->baseline.drc_violations = d.drc_before;
+                    c.remediation->result.drc_violations = d.drc_after;
+                    c.remediation->delta.drc_violations = d.drc_after - d.drc_before;
+                    c.verification = std::move(d);
+                    continue;
+                }
+                report.warnings.push_back(d.refusal);
+            } catch (const std::exception& e) {
+                report.warnings.push_back(e.what());
+            }
+        }
+        c.remediation.reset();
+        c.after.reset();
+        c.alternate.clear();
+        c.priced = false;
+        c.savings_cents = c.lead_time_days_delta = 0;
+        c.dollar_delta_usd = c.setup_fee_delta_usd = 0;
+    }
+    detail::rank(report);
+    return report;
+}
 
 GhostDiffPreview::GhostDiffPreview(const GhostDesign& live, const GhostEdit& edit, const GhostProject& p,
                                    ai_provenance::ReviewTurn turn, ai_provenance::ReviewLedger& ledger)

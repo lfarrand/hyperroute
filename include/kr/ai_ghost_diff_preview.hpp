@@ -9,9 +9,12 @@
 #include <array>
 #include <compare>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <utility>
 
 namespace kr {
+namespace cost_cliff { struct Config; }
 
 // The editor owns these exact file bytes. No writer, serializer or model runs on live.
 struct GhostDesign {
@@ -36,6 +39,7 @@ struct GhostPath {
 struct GhostModels {
     std::string design_sha256, spice_deck;
     std::map<std::string, double> watts; // Footprint reference -> applied heat.
+    std::optional<double> peak_amps{}; // Required for cost review.
 };
 struct GhostProject {
     std::string project_json, custom_rules;
@@ -46,6 +50,8 @@ struct GhostProject {
     // Regenerate solver inputs from each private revision. No pass/fail callbacks.
     std::function<GhostModels(const GhostDesign&)> models;
     EnclosureCodeOptions enclosure{};
+    // Set only for a cost review. Accept repeats the audit with current inputs.
+    std::shared_ptr<const cost_cliff::Config> cost{};
 };
 
 enum class GhostKind { Component, Courtyard, Ratline, Segment, Via, Symbol, Wire, Label, Bounds, Surface };
