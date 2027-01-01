@@ -155,7 +155,8 @@ struct GuiRotationCard::Source {
 GuiRotationCard::GuiRotationCard(GuiDocument& document, std::string reference, double grid_um,
                                  EditClearance clear, double clearance_um)
     : document_(document), source_(std::make_unique<Source>(document.snapshot())),
-      reference_(std::move(reference)), grid_um_(std::round(grid_um * 1000) / 1000), clear_(std::move(clear)), clearance_um_(clearance_um) {
+      reference_(std::move(reference)), grid_um_(std::round(grid_um * 1000) / 1000),
+      clear_(std::move(clear)), clearance_um_(clearance_um) {
     const auto* part = source_->board.find_footprint(reference_);
     if (!part || !std::isfinite(grid_um_) || grid_um < .001 || !clear_)
         throw std::invalid_argument("Select a part, a grid and a clearance check.");

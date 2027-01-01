@@ -69,11 +69,14 @@ std::string coordinates(Vec2 p) {
 bool copper_clear(const KiCadPcb& board, const KiCadFootprint& original, const KiCadFootprint& moved,
                   const std::vector<KiCadSegment>& changed, double gap) {
     const auto trace = [](const KiCadSegment& s) { return Shape::capsule(s.start_um, s.end_um, s.width_um / 2); };
-    auto legal = [&](const Shape& shape, const std::string& layer, const std::string& net) {
-        const auto conflict = [&](const std::string& name, const Shape& other) {
-            if (!net.empty() && name == net) return false;
+    auto legal = [&](const Shape& prior, const Shape& shape, const std::string& layer, const std::string& net) {
+        const auto conflict = [&](const std::string& name, const Shape& other, const KiCadSegment* old = nullptr) {
             const double distance = dist_shape_shape(shape, other);
-            return !std::isfinite(distance) || distance <= kZeroGap || distance < gap;
+            if (!std::isfinite(distance)) return true;
+            // The pad partition cannot detect a loose track on a net with only one pad.
+            if (!net.empty() && name == net)
+                return distance > kZeroGap && dist_shape_shape(prior, old ? trace(*old) : other) <= kZeroGap;
+            return distance <= kZeroGap || distance < gap;
         };
         for (const auto& fp : board.footprints) {
             if (&fp == &original) continue;
@@ -90,15 +93,24 @@ bool copper_clear(const KiCadPcb& board, const KiCadFootprint& original, const K
             const auto it = std::find_if(changed.begin(), changed.end(), [&](const auto& edit) {
                 return edit.top_level_index == segment.top_level_index;
             });
-            if (conflict(segment.net_name, trace(it == changed.end() ? segment : *it))) return false;
+            if (conflict(segment.net_name, trace(it == changed.end() ? segment : *it), &segment)) return false;
         }
         return true;
     };
-    for (const auto& pad : moved.pads)
+    for (std::size_t i = 0; i < moved.pads.size(); ++i) {
+        const auto& pad = moved.pads[i];
         for (const auto& layer : pad.copper_layers)
-            if (!legal(pad.copper_shape_world(), layer, pad.net_name)) return false;
-    for (const auto& segment : changed)
-        if (!legal(trace(segment), segment.layer, segment.net_name)) return false;
+            if (!legal(original.pads[i].copper_shape_world(), pad.copper_shape_world(), layer, pad.net_name))
+                return false;
+    }
+    // The changed segments retain board order.
+    auto next = changed.begin();
+    for (const auto& segment : board.segments) {
+        if (next == changed.end()) break;
+        if (segment.top_level_index != next->top_level_index) continue;
+        if (!legal(trace(segment), trace(*next), segment.layer, segment.net_name)) return false;
+        ++next;
+    }
     return true;
 }
 
