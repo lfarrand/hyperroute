@@ -11,6 +11,7 @@
 #include "gui_history_panel.hpp"
 #include "gui_project_files_panel.hpp"
 #include "gui_hazard_explorer_panel.hpp"
+#include "gui_padstack_editor.hpp"
 #include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "gui_tdr.hpp"
@@ -184,6 +185,7 @@ private:
     bool opening_quick_board_ = false;
     GuiLocalAiPanel local_ai_;
     GuiOutputJobPanel output_job_;
+    PadstackPanel padstack_panel_;
     std::unique_ptr<GuiOrderCheckPanel> order_check_;
     bool show_order_check_ = false;
     std::string order_check_error_;

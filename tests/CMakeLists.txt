@@ -393,6 +393,7 @@ add_executable(kr_tests
   test_phase_ct_p0.cpp
   test_phase_cv_cx_ext_spice_sandbox.cpp
   test_phase_cv_p1_hdi_wca_padstack.cpp
+  test_hrpad_library.cpp
   test_phase_cw_p0_dfm_edrc_redact.cpp
   test_ipc4761_dfsc_audit.cpp
   test_phase_cw_p1_reuse_cam_hazard.cpp

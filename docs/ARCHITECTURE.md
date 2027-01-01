@@ -959,6 +959,61 @@ Use the item 652 JSON or HTML exporter for the margins.
 The screen adds insertion losses in dB.
 It omits reflection interactions, equalization, receiver training and clock driver timing.
 
+## Reusable padstacks (item 886)
+
+`include/kr/hrpad_library.hpp` and `src/hrpad_library.cpp` define the library
+and the KiCad update procedure. Each `.hrpad` file contains one schema 1 JSON
+record. Use a unique ID and a positive revision. Use integer nanometres for
+lengths. The SHA-256 digest covers the canonical JSON bytes and the final LF.
+`src/padstack_library_editor.cpp` reads and writes these records. It also checks
+local pin bindings for the controller in `include/kr/padstack_library_editor.hpp`.
+
+Use an even number of copper layers from 2 to 32. List them from front to back.
+Each layer has a circular land, an antipad gap and optional thermal spokes.
+The route and via rings share an inner radius. A zero outer radius disables
+that ring. The mask value gives the radial expansion. The paste value gives
+the aperture diameter as a fraction of the land diameter in parts per million.
+Each face can override the common values. The drill field gives the tool
+diameter. Subtract twice the plating thickness to get the finished diameter.
+The backdrill stops before the specified layer. The first layer has index 0.
+
+Open **All Options**. Select **Padstack Editor**. Enter the dimensions.
+Select **Update section**. The view uses one horizontal scale for all layers.
+The vertical spacing is schematic. **Undo edit** and **Redo edit** change
+the draft. Use **Export snapshot** to save a standalone definition in a new
+folder. The controller and the section model are in `src/gui_padstack_editor.hpp`
+and `src/gui_padstack_editor.cpp`. The native window is in `src/gui_padstack_panel.cpp`.
+
+To bind a pad, select **Copy KiCad binding and geometry**. Put the first line
+in the footprint. This hidden property has the name `HRPAD.<pin>` and the value
+`<id>@<sha256>`. Put the second line in the circular through-hole pad as its
+geometry fields. Keep the original pin, position and net. Only unlocked
+front-side footprints with unique references and unique bound pins qualify.
+The board must have the same layer order. The checker rejects ambiguous or
+stale bindings. It rejects geometry that differs from the supplied definition.
+
+Enter the source definition first in **Inputs**. Add each other definition
+and each project board on a separate line. Set the fabrication limits.
+Select **Load inputs and limits**. Only the loaded boards participate.
+Select **Verify current boards** to check the original placement.
+Increase the revision. Select **Preview all changes**. Review each pad and
+each layer. **Approve this diff** repeats the checks against the source
+board hashes and the complete diff. One operation changes all in-memory
+boards and the definition. **Roll back update** restores the previous bytes.
+Export writes a new folder with the definitions and numbered board copies.
+It leaves input files and previous exports unchanged.
+
+`HrPadLibrary::verify` checks bound pads against other pads, track segments,
+enclosing arc chords and via spans. Keepouts also apply to the same net.
+The update stops on a clearance or annular ring failure. Custom via stacks
+and unbound custom pads also stop the update. The KiCad writer requires
+plating, a common mask expansion and one ratio for all active paste faces.
+KiCad stores the primary thermal angle. Keep the definition with the board
+for other angles, spoke counts, plating and keepout data.
+The check excludes zones, board edges and project-specific rule files.
+Run KiCad DRC before release. See `tests/test_hrpad_library.cpp`,
+`tests/test_gui_padstack_panel.cpp` and `tests/test_phase_cv_p1_hdi_wca_padstack.cpp`.
+
 ## Protocol compliance kits (item 652)
 
 Each kit checks one interface type offline. The result is an engineering screen.

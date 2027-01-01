@@ -305,7 +305,8 @@ TEST_CASE("Cross-footprint propagation is digest pinned, reviewed and reversible
     REQUIRE_THROWS(PadstackEditor({p, other}, original, 150000));
     REQUIRE_THROWS(PadstackEditor({p, p}, {}, 150000));
     REQUIRE(editor.preview(p).size() == 2);
-    REQUIRE(editor.apply(p));
+    REQUIRE_FALSE(editor.apply(p, {}));
+    REQUIRE(editor.apply(p, editor.preview(p)));
     REQUIRE(editor.bindings()[0].sha256 == p.sha256());
     REQUIRE(editor.bindings()[1] == original[1]);
     REQUIRE(editor.bindings()[2].sha256 == p.sha256());
@@ -317,23 +318,16 @@ TEST_CASE("Cross-footprint propagation is digest pinned, reviewed and reversible
     REQUIRE(diff.size() == 2);
     REQUIRE(diff[0].shifted);
     REQUIRE(diff[1].pin_dropped);
-    REQUIRE_FALSE(editor.apply(p, moves));
-    REQUIRE_FALSE(editor.apply(p, moves, {true, false, false}));
+    REQUIRE_FALSE(editor.apply(p, diff));
     p.layers[1].diameter_nm = 799999;
     PadstackEditor unbound({stack()}, {}, 150000);
-    REQUIRE_FALSE(unbound.apply(p));
-    REQUIRE(unbound.apply(p, {}, {false, false, true}));
+    REQUIRE_FALSE(unbound.apply(p, {}));
     REQUIRE(editor.preview(p)[1].undersized);
-    REQUIRE_FALSE(editor.apply(p, moves, {true, true, false}));
+    REQUIRE_FALSE(editor.apply(p, editor.preview(p)));
     REQUIRE(editor.bindings() == original);
     REQUIRE_FALSE(editor.undo());
-    REQUIRE(editor.apply(p, moves, {true, true, true}));
-    REQUIRE(editor.bindings().size() == 2);
-    REQUIRE(editor.bindings()[0].location.x_nm == 1);
-    REQUIRE(editor.undo());
     moves.at({"U1", "1"}).pin = "2";
-    REQUIRE_THROWS(editor.apply(p, moves, {true, true, true}));
-    REQUIRE(editor.bindings() == original);
+    REQUIRE_FALSE(editor.apply(p, editor.preview(p, moves)));
     moves[{"U4", "2"}] = {"3", 0, 0};
     REQUIRE_THROWS(editor.preview(p, moves));
 }

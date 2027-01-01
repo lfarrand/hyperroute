@@ -739,6 +739,7 @@ void GuiApp::render_frame() {
     render_onboarding_wizard();
     render_enclosure_window();
     render_fast_placement_window();
+    padstack_panel_.draw();
 
     render_keymap(blocked);
 
@@ -1230,9 +1231,9 @@ void GuiApp::render_sidebar(float width, float height) {
     const float frame_h = ImGui::GetFrameHeight();
     const float btn_h = std::max(std::round(26.0f * s), frame_h);
     const float item_sp_y = ImGui::GetStyle().ItemSpacing.y;
-    // Five studio buttons, appearance, zoom and the CLI locator.
-    const float footer_h = line_h + 7 * btn_h + std::max(line_h, frame_h) +
-                           2.0f + item_sp_y * 11.0f;
+    // Six studio buttons, appearance, zoom and the CLI locator.
+    const float footer_h = line_h + 8 * btn_h + std::max(line_h, frame_h) +
+                           2.0f + item_sp_y * 12.0f;
     const float nav_h = std::max(std::round(58.0f * s), height - footer_h - pad * 2.0f);
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
@@ -1381,6 +1382,7 @@ void GuiApp::render_sidebar(float width, float height) {
         open_fast_placement();
     }
 
+    if (ImGui::Button("Padstack Editor...", ImVec2(inner_w, btn_h))) padstack_panel_.open = true;
     // Theme mode segmented switch: Dark | Light | Auto
     {
         if (fonts_.bold) ImGui::PushFont(fonts_.bold);

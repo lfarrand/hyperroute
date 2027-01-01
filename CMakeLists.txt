@@ -560,6 +560,8 @@ add_library(kr_core STATIC
   src/open_repair_diagnosis.cpp
   src/package_micromech_fem.cpp
   src/padstack_library_editor.cpp
+  src/hrpad_library.cpp
+  src/gui_padstack_editor.cpp
   src/physics_eval_harness.cpp
   src/placer_vulkan.cpp
   src/process_profile_provenance.cpp
@@ -1279,6 +1281,7 @@ if(KR_BUILD_GUI)
     src/gui_keymap.cpp
     src/gui_history_panel.cpp
     src/gui_hazard_explorer_panel.cpp
+    src/gui_padstack_panel.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
     src/gui_activebom_collab_panel.cpp
@@ -1639,6 +1642,8 @@ if(KR_BUILD_TESTS)
   if(TARGET kr_gui_tests)
     target_sources(kr_gui_tests PRIVATE
       src/gui_keymap.cpp
+      src/gui_padstack_panel.cpp
+      tests/test_gui_padstack_panel.cpp
       src/gui_local_ai_panel.cpp
       src/gui_order_check_panel.cpp
       src/gui_output_job_panel.cpp

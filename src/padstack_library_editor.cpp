@@ -38,7 +38,9 @@ void validate(const HrPad& p) {
         const auto& l = p.layers[i];
         const bool outer = i == 0 || i + 1 == p.layers.size();
         check(l.diameter_nm > p.drill_nm && l.antipad_nm >= 0 &&
-                  (!outer || (!l.plane && l.diameter_nm + 2LL * p.mask_expansion_nm > 0)),
+                  (outer ? !l.plane && l.diameter_nm + 2LL * l.mask_expansion_nm.value_or(p.mask_expansion_nm) > 0
+                         : !l.mask_expansion_nm && !l.paste_ppm) &&
+                  (!l.paste_ppm || (*l.paste_ppm >= 0 && *l.paste_ppm <= 1000000)),
               "invalid land or mask");
         check(((l.spokes == 0 && l.spoke_width_nm == 0) ||
                (l.spokes >= 2 && l.spokes <= 32 && l.spoke_width_nm > 0 &&
@@ -91,7 +93,10 @@ std::string HrPad::json() const {
           << ",\"antipad_nm\":" << l.antipad_nm << ",\"spokes\":" << l.spokes
           << ",\"spoke_width_nm\":" << l.spoke_width_nm << ",\"angle_deg\":" << l.angle_deg
           << ",\"ring_inner_nm\":" << l.ring_inner_nm << ",\"route_outer_nm\":" << l.route_outer_nm
-          << ",\"via_outer_nm\":" << l.via_outer_nm << '}';
+          << ",\"via_outer_nm\":" << l.via_outer_nm;
+        if (l.mask_expansion_nm) s << ",\"mask_expansion_nm\":" << *l.mask_expansion_nm;
+        if (l.paste_ppm) s << ",\"paste_ppm\":" << *l.paste_ppm;
+        s << '}';
     }
     return s.str() + "]}\n";
 }
@@ -116,11 +121,14 @@ HrPad HrPad::parse(std::string_view bytes) {
     p.entry = entry == "front" ? FabFace::Front : FabFace::Back;
     for (const auto& l : j::get(root, "layers", j::Kind::Array).arr_val) {
         j::fields(l, {"plane", "diameter_nm", "antipad_nm", "spokes", "spoke_width_nm", "angle_deg",
-                      "ring_inner_nm", "route_outer_nm", "via_outer_nm"});
+                      "ring_inner_nm", "route_outer_nm", "via_outer_nm", "mask_expansion_nm", "paste_ppm"});
         p.layers.push_back({j::get(l, "plane", j::Kind::Bool).bool_val, integer(l, "diameter_nm"),
                             integer(l, "antipad_nm"), integer(l, "spokes"), integer(l, "spoke_width_nm"),
                             integer(l, "angle_deg"), integer(l, "ring_inner_nm"),
                             integer(l, "route_outer_nm"), integer(l, "via_outer_nm")});
+        if (l.obj_val.contains("mask_expansion_nm"))
+            p.layers.back().mask_expansion_nm = integer(l, "mask_expansion_nm");
+        if (l.obj_val.contains("paste_ppm")) p.layers.back().paste_ppm = integer(l, "paste_ppm");
     }
     validate(p);
     return p;
@@ -150,7 +158,13 @@ std::vector<PadSection> PadstackEditor::section(const HrPad& p) {
                                                                         : "In" + std::to_string(i) + ".Cu";
         const bool cut = p.backdrill_nm && (p.entry == FabFace::Front ? i < p.stop_layer : i > p.stop_layer);
         const int drill = cut ? p.backdrill_nm : p.drill_nm;
-        result.push_back({label, land, drill, (land.diameter_nm - drill) / 2.0});
+        PadSection row{label, land, drill, (land.diameter_nm - drill) / 2.0};
+        row.barrel_nm = cut ? 0 : p.plating_nm;
+        if (i == 0 || i + 1 == static_cast<int>(p.layers.size())) {
+            row.mask_diameter_nm = land.diameter_nm + 2LL * land.mask_expansion_nm.value_or(p.mask_expansion_nm);
+            row.paste_diameter_nm = (std::int64_t{land.diameter_nm} * land.paste_ppm.value_or(p.paste_ppm) + 500000) / 1000000;
+        }
+        result.push_back(row);
     }
     return result;
 }
@@ -175,34 +189,42 @@ std::vector<PadChange> PadstackEditor::preview(const HrPad& draft, const Locatio
         }
         const auto& a = b.location;
         const auto& z = next.location;
-        changes.push_back({b, next, a.x_nm != z.x_nm || a.y_nm != z.y_nm, a.pin != z.pin, small});
+        // Legacy bindings have local coordinates only. Check all peers on this
+        // footprint against their proposed lands, including unchanged pins.
+        bool clearance_hold = false;
+        for (const auto& peer : state_.bindings) {
+            if (peer.footprint != b.footprint || &peer == &b) continue;
+            const auto& stack = peer.padstack_id == draft.id ? draft : definition(peer.padstack_id);
+            if (stack.layers.size() != draft.layers.size()) {
+                clearance_hold = true;
+                break;
+            }
+            const auto distance = std::hypot(double(a.x_nm) - peer.location.x_nm,
+                                             double(a.y_nm) - peer.location.y_nm);
+            for (std::size_t i = 0; i < stack.layers.size(); ++i) {
+                const auto& l = draft.layers[i];
+                const auto& r = stack.layers[i];
+                if (distance < (l.diameter_nm + double(r.diameter_nm)) / 2 + std::max(l.antipad_nm, r.antipad_nm))
+                    clearance_hold = true;
+            }
+        }
+        changes.push_back({b, next, a.x_nm != z.x_nm || a.y_nm != z.y_nm, a.pin != z.pin, small, clearance_hold});
     }
     check(used == moves.size(), "edit targets an unbound footprint pin");
     return changes;
 }
 
-bool PadstackEditor::apply(const HrPad& draft, const Locations& moves, PadWaiver waiver) {
-    auto changes = preview(draft, moves);
-    if (changes.empty() && !waiver.small_ring) {
-        for (const auto& layer : section(draft))
-            if (layer.annular_nm < floor_) return false;
-    }
-    State staged;
-    staged.library = state_.library;
+bool PadstackEditor::apply(const HrPad& draft, const std::vector<PadChange>& approved) {
+    if (approved != preview(draft)) return false;
+    for (const auto& change : approved)
+        if (change.clearance_hold) return false;
+    for (const auto& layer : section(draft))
+        if (layer.annular_nm < floor_) return false;
+    State staged = state_;
     staged.library.at(draft.id) = draft;
-    auto next = changes.begin();
-    for (const auto& b : state_.bindings) {
-        if (b.padstack_id != draft.id) {
-            staged.bindings.push_back(b);
-            continue;
-        }
-        const auto& change = *next++;
-        if ((change.shifted && !waiver.shift) || (change.pin_dropped && !waiver.drop_pin) ||
-            (change.undersized && !waiver.small_ring))
-            return false;
-        if (!change.after.location.pin.empty()) staged.bindings.push_back(change.after);
-    }
-    distinct(staged.bindings);
+    auto next = approved.begin();
+    for (auto& b : staged.bindings)
+        if (b.padstack_id == draft.id) b = (next++)->after;
     previous_ = std::move(state_);
     state_ = std::move(staged);
     return true;
