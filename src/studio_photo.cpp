@@ -2,9 +2,11 @@
 // Copyright (C) 2027 Lee Farrand
 #include "kr/studio_rt_pathtracer.hpp"
 #include <algorithm>
-#include <cstdlib>
+#include <bit>
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #else
 #include <dlfcn.h>
@@ -37,16 +39,16 @@ bool oidn(StudioAov& a, const StudioCancel& cancel) {
     using Handle = void*;
     using Plane = void (*)(Handle, const char*, void*, int, size_t, size_t, size_t, size_t, size_t);
     using Action = void (*)(Handle);
-    auto create = reinterpret_cast<Handle (*)(int)>(lib.symbol("oidnNewDevice"));
-    auto commit = reinterpret_cast<Action>(lib.symbol("oidnCommitDevice"));
-    auto error = reinterpret_cast<int (*)(Handle, const char**)>(lib.symbol("oidnGetDeviceError"));
-    auto filter = reinterpret_cast<Handle (*)(Handle, const char*)>(lib.symbol("oidnNewFilter"));
-    auto bind = reinterpret_cast<Plane>(lib.symbol("oidnSetSharedFilterImage"));
-    auto flag = reinterpret_cast<void (*)(Handle, const char*, bool)>(lib.symbol("oidnSetFilterBool"));
-    auto prepare = reinterpret_cast<Action>(lib.symbol("oidnCommitFilter"));
-    auto execute = reinterpret_cast<Action>(lib.symbol("oidnExecuteFilter"));
-    auto release = reinterpret_cast<Action>(lib.symbol("oidnReleaseFilter"));
-    auto close = reinterpret_cast<Action>(lib.symbol("oidnReleaseDevice"));
+    auto create = std::bit_cast<Handle (*)(int)>(lib.symbol("oidnNewDevice"));
+    auto commit = std::bit_cast<Action>(lib.symbol("oidnCommitDevice"));
+    auto error = std::bit_cast<int (*)(Handle, const char**)>(lib.symbol("oidnGetDeviceError"));
+    auto filter = std::bit_cast<Handle (*)(Handle, const char*)>(lib.symbol("oidnNewFilter"));
+    auto bind = std::bit_cast<Plane>(lib.symbol("oidnSetSharedFilterImage"));
+    auto flag = std::bit_cast<void (*)(Handle, const char*, bool)>(lib.symbol("oidnSetFilterBool"));
+    auto prepare = std::bit_cast<Action>(lib.symbol("oidnCommitFilter"));
+    auto execute = std::bit_cast<Action>(lib.symbol("oidnExecuteFilter"));
+    auto release = std::bit_cast<Action>(lib.symbol("oidnReleaseFilter"));
+    auto close = std::bit_cast<Action>(lib.symbol("oidnReleaseDevice"));
     if (!create || !commit || !error || !filter || !bind || !flag || !prepare || !execute || !release || !close)
         return false;
     std::unique_ptr<void, Action> device(create(1), close); // OIDN_DEVICE_TYPE_CPU
@@ -70,7 +72,7 @@ bool oidn(StudioAov& a, const StudioCancel& cancel) {
     prepare(rt.get());
     if (error(device.get(), nullptr) || (cancel && cancel())) return false;
     execute(rt.get());
-    if (error(device.get(), nullptr) || !std::all_of(output.begin(), output.end(), [](auto v) {
+    if (error(device.get(), nullptr) || (cancel && cancel()) || !std::all_of(output.begin(), output.end(), [](auto v) {
             return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
         })) return false;
     std::transform(output.begin(), output.end(), a.radiance.begin(), unpack);
@@ -147,6 +149,7 @@ StudioFilter studio_filter(StudioAov& a, StudioFilter filter, const StudioCancel
     if (!a.valid()) throw std::invalid_argument("Invalid studio image");
     if (filter == StudioFilter::None || (cancel && cancel())) return StudioFilter::None;
     if (filter == StudioFilter::Oidn && oidn(a, cancel)) return StudioFilter::Oidn;
+    if (cancel && cancel()) return StudioFilter::None;
     auto filtered = studio_denoise(a, 3, {}, cancel);
     if (filtered.empty()) return StudioFilter::None;
     a.radiance.swap(filtered);

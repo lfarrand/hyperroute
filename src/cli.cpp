@@ -3984,8 +3984,7 @@ static int run_studio(const std::vector<std::string>& args, std::ostream& out, s
             else if (a == "--spp") number(value, 256, s.spp);
             else if (a == "--threads") {
                 if (value != "0") number(value, 1024, s.threads);
-            }
-            else if (a == "--camera") s.preset = StudioPreset(choose({"HeroMacro", "Studio", "Iso", "Top", "Bottom"}));
+            } else if (a == "--camera") s.preset = StudioPreset(choose({"HeroMacro", "Studio", "Iso", "Top", "Bottom"}));
             else if (a == "--tone-map") s.tone = StudioTone(choose({"agx", "aces"}));
             else if (a == "--stage") s.stage = StudioStage(choose({"mat", "bench", "walnut", "sweep"}));
             else if (a == "--denoise") s.filter = StudioFilter(choose({"off", "local", "oidn"}));
@@ -4016,6 +4015,21 @@ static int run_studio(const std::vector<std::string>& args, std::ostream& out, s
         auto image = studio_trace(scene, {s, 0, 1, {}}, gpu);
         auto filter = studio_filter(image, s.filter);
         studio_save(image, s, output);
+        // Keep the PNG record for clients of the original still command.
+        if (lower_extension(output) == ".png") {
+            constexpr std::array cameras{"HeroMacro", "Studio", "Iso", "Top", "Bottom"};
+            constexpr std::array filters{"none", "local", "oidn"};
+            std::ostringstream record;
+            record.imbue(std::locale::classic());
+            record << "{\n  \"revision\": 1,\n  \"camera\": \"" << cameras.at(unsigned(s.preset))
+                   << "\",\n  \"seed\": 1,\n  \"backend\": \"" << (gpu ? "gpu" : "cpu")
+                   << "\",\n  \"filter\": \"" << filters.at(unsigned(filter))
+                   << "\",\n  \"width\": " << s.width << ",\n  \"height\": " << s.height
+                   << ",\n  \"sample_count\": " << s.spp << "\n}\n";
+            std::string error;
+            if (!write_file_atomic(fs::path(output).replace_extension(".json"), record.str(), &error))
+                throw std::runtime_error(error);
+        }
         out << "loaded_models=" << scene.parts.loaded << " solder_joints=" << scene.parts.joints
             << " fallback_body_count=" << scene.parts.fallback << '\n'
             << "device=" << (gpu ? "metal" : "cpu") << " denoise="

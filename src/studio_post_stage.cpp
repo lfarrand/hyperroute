@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/studio_post_stage.hpp"
+#include "kr/checkpoint.hpp"
 #include <algorithm>
 #include <bit>
-#include "kr/checkpoint.hpp"
 
 namespace kr {
 using namespace studio_math;
@@ -357,6 +357,6 @@ StudioExport StudioDock::still(bool four_k) const {
     auto s = shot_;
     s.width = four_k ? 3840 : 2048;
     s.height = std::max(1u, unsigned(std::lround(double(s.width) * shot_.height / shot_.width)));
-    return {s, epoch_->load()};
+    return {s, epoch_->load(), s.tone, s.bits};
 }
 } // namespace kr

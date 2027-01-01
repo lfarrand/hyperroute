@@ -43,6 +43,7 @@ std::string GuiStudio::render(Request& request, const GuiSnapshot& snapshot,
     auto job = request.job;
     StudioModelRoots roots;
     roots.project = folder;
+    if (job.cancelled()) return {};
     auto board = read_kicad_pcb(snapshot.design->board, UnknownBoardToken::Preserve);
     auto scene = studio_scene(board, roots, job.shot);
     if (job.cancelled()) return {};
@@ -134,6 +135,14 @@ void GuiStudio::draw(const GuiDocument& doc) {
     bool columns = width > 43 * ImGui::GetFontSize();
     float panel = columns ? 19 * ImGui::GetFontSize() : width;
     ImGui::BeginGroup();
+    if (ImGui::Button("Restart preview")) restart();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) {
+        dock_.cancel();
+        request_.reset();
+        status_ = "Cancelled";
+    }
+    ImGui::Spacing();
     ImGui::PushItemWidth(panel * .59f);
     auto combo = [](const char* label, auto& value, const char* names) {
         int index = int(value);
@@ -173,6 +182,12 @@ void GuiStudio::draw(const GuiDocument& doc) {
         shot.spp = unsigned(std::clamp(spp, 16, 64));
         changed = true;
     }
+    bool deep = shot.bits == 16;
+    if (ImGui::Checkbox("16-bit PNG", &deep)) {
+        shot.bits = deep ? 16 : 8;
+        changed = true;
+    }
+    changed |= ImGui::Checkbox("Use GPU if available", &shot.accelerate);
     ImGui::PopItemWidth();
     if (changed) restart();
     ImGui::Spacing();
@@ -188,17 +203,10 @@ void GuiStudio::draw(const GuiDocument& doc) {
     export_still(false);
     ImGui::SameLine();
     export_still(true);
-    if (ImGui::Button("Restart preview")) restart();
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) {
-        dock_.cancel();
-        request_.reset();
-        status_ = "Cancelled";
-    }
     ImGui::EndGroup();
     if (columns) ImGui::SameLine(panel);
     ImGui::BeginGroup();
-    float w = ImGui::GetContentRegionAvail().x;
+    float w = std::max(1.f, ImGui::GetContentRegionAvail().x);
     ImVec2 size{w, w * shot.height / shot.width};
     if (texture_) {
         auto origin = ImGui::GetCursorScreenPos();

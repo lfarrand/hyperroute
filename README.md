@@ -292,7 +292,8 @@ For a 4K still, add `--width 3840 --height 2160 --spp 256 --png-bits 16`.
 For a 2K still, use `--width 2048 --height 1152`. Use 16 to 64 samples per pixel
 for a preview. PNG uses the selected display curve. An `.exr` file contains
 linear RGB samples with 32 bits per channel. Use `--denoise off` to keep the
-original samples. The local filter uses the colour and surface direction at
+original samples. The CLI also writes the PNG settings to a file with the
+same name and a `.json` extension. The local filter uses the colour and surface direction at
 each point. If you select `--denoise oidn`, the renderer tries the installed
 Open Image Denoise 2 library. If the library is absent or fails, the renderer
 uses the local filter. Check the device and filter names in the CLI output.
@@ -304,7 +305,7 @@ In the desktop app, open the board. Select **All Options** and then
 and tabletop. Click a part or the board in the preview to set the focus.
 Select **Reset focus** to return to the centre. A change starts a new preview
 and cancels the previous job. Select **Export 2K** or **Export 4K** and
-save the still as a 16-bit PNG or a linear EXR. Each still uses 256 samples
+save the still as a PNG (16 bits by default) or a linear EXR. Each still uses 256 samples
 per pixel. Keep the window open until the save operation is complete.
 
 The board must have a closed outline. Keep project models in the board folder or a subfolder. Use a relative path or
