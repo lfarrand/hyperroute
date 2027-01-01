@@ -219,6 +219,7 @@ struct AltiumRegion {
     int polygon_index = -1;
     std::string unique_id;
     bool is_split_plane = false;
+    bool is_teardrop = false;
     bool locked = false;
     std::string keepout_restrictions;
     std::vector<Vec2> outline_um;

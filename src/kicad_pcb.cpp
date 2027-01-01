@@ -3782,6 +3782,31 @@ KiCadDesignRules parse_kicad_project_rules(std::string_view json_text) {
 
     if (const auto* board = root.get("board")) {
         if (const auto* ds = board->get("design_settings")) {
+            if (const auto* td = ds->get("teardrop_parameters")) {
+                for (const auto& entry : td->arr) {
+                    std::string group;
+                    const auto* target = entry.get("td_target_name");
+                    if (!target || !target->as_string(group)) continue;
+                    auto& values = rules.teardrop_defaults[group];
+                    auto read = [&](const char* source, const char* name) {
+                        const auto* field = entry.get(source);
+                        double number;
+                        bool flag;
+                        if (field && field->as_double(number)) values[name] = number;
+                        if (field && field->as_bool(flag)) values[name] = flag;
+                    };
+                    read("td_length_ratio", "best_length_ratio");
+                    read("td_height_ratio", "best_width_ratio");
+                    read("td_maxlen", "max_length_mm");
+                    read("td_maxheight", "max_width_mm");
+                    read("td_width_to_size_filter_ratio", "filter_ratio");
+                    read("td_allow_use_two_tracks", "allow_two_segments");
+                    read("td_on_pad_in_zone", "td_onpadinzone");
+                    read("td_curve_segcount", "curved_edges");
+                    read("td_curved_edges", "curved_edges");
+                    read("td_only_when_needed", "only_when_needed");
+                }
+            }
             if (const auto* r = ds->get("rules")) {
                 for (const std::string key : {"min_clearance", "min_track_width"})
                     if (const auto* v = r->get(key)) rules.project_lines.emplace_back("board_rules." + key, v->line);

@@ -1376,6 +1376,9 @@ void decode_altium_streams(const AltiumCfbArchive& cfb, AltiumBoard& ab, InputFa
             roff += params_len;
 
             if (auto it = rparams.find("UNIQUEID"); it != rparams.end()) reg.unique_id = it->second;
+            for (const char* key : {"ISTEARDROP", "TEARDROP"})
+                if (auto flag = rparams.find(key); flag != rparams.end())
+                    reg.is_teardrop |= parse_bool_token(flag->second, false);
             reg.unique_id = lookup_uid("REGION", reg.index, reg.unique_id);
             if (auto it = rparams.find("POLYGONINDEX"); it != rparams.end() && reg.polygon_index < 0) {
                 reg.polygon_index = parse_strict_int(it->second, "Regions6 POLYGONINDEX");
