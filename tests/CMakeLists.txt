@@ -418,6 +418,7 @@ add_executable(kr_tests
   test_phase_cw_final_rom_msri_reqif.cpp
   test_phase_cw_p1_pdn_swizzle_multiboard.cpp
   test_phase_cx_git_kicad11.cpp
+  test_project_files.cpp
   test_phase_cx_p0_power_guard.cpp
   test_phase_da_stream_framing_lifecycle.cpp
   test_phase_db_eigenmode.cpp
@@ -511,7 +512,8 @@ set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 kr_link_core(kr_tests Catch2::Catch2WithMain kr_spice_regimes)
 if(KR_BUILD_GUI)
   target_sources(kr_tests PRIVATE ../src/gui_xray_canvas.cpp ../src/gui_dialogs.cpp
-    ../src/gui_activebom_collab_panel.cpp)
+    ../src/gui_activebom_collab_panel.cpp ../src/gui_project_files_panel.cpp)
+  set_property(SOURCE test_project_files.cpp APPEND PROPERTY COMPILE_DEFINITIONS KR_TEST_PROJECT_PANEL)
   set_property(SOURCE test_gui_activebom_collab.cpp APPEND PROPERTY COMPILE_DEFINITIONS KR_TEST_BOM_PANEL)
   target_link_libraries(kr_tests PRIVATE kr_imgui)
   target_compile_definitions(kr_tests PRIVATE KR_TEST_XRAY_CANVAS)
@@ -520,7 +522,7 @@ if(KR_BUILD_GUI)
   endif()
 endif()
 if(MSVC)
-  set_property(SOURCE test_gui_schematic_editor.cpp test_gui_workspace.cpp
+  set_property(SOURCE test_project_files.cpp test_gui_schematic_editor.cpp test_gui_workspace.cpp
     APPEND PROPERTY COMPILE_OPTIONS /W4 $<$<BOOL:${KR_WERROR}>:/WX>)
   set_source_files_properties(test_hr_format.cpp test_ai_device_select.cpp PROPERTIES COMPILE_OPTIONS "/W4")
   target_link_libraries(kr_tests PRIVATE dxgi)
@@ -607,7 +609,7 @@ if(KR_BUILD_GUI)
     ../src/gui_layer_grid_canvas.cpp
     ../src/gui_xray_canvas.cpp
     test_gui_board_search.cpp ../src/gui_board_search.cpp
-    ../src/gui_app.cpp ../src/gui_dialogs.cpp)
+    ../src/gui_app.cpp ../src/gui_dialogs.cpp ../src/gui_project_files_panel.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMAKE}\"")
   kr_link_core(kr_gui_tests kr_imgui Catch2::Catch2WithMain)

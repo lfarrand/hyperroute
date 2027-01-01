@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gui_board_search.hpp"
+#include "gui_project_files_panel.hpp"
 #include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "gui_schematic_view.hpp"
@@ -157,6 +158,7 @@ private:
     std::string layer_error_;
     GuiOptionState state_;
     GuiDocument document_;
+    GuiProjectFilesPanel project_files_;
     bool sync_quick_document(const std::string& path);
     bool opening_quick_board_ = false;
     GuiLocalAiPanel local_ai_;

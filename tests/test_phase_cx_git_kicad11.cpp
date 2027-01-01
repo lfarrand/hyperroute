@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/kicad11_schema_preserve.hpp"
 #include "kr/project_git_sidebar.hpp"
+#include "kr/gui_document.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -84,17 +85,18 @@ TEST_CASE("Local commands use literal arguments and refuse dirty branch changes"
     CHECK(panel.run("status").output.find("? other") != std::string::npos);
     REQUIRE(std::system(R"(git -C "$CX_TEST_ROOT" branch design)") == 0);
     CHECK(panel.run("branch").output == "design\nmain\n");
-    CHECK(panel.run("checkout", "design", true).output.find("unsaved") != std::string::npos);
+    GuiDocument document;
+    CHECK(panel.switch_branch("design", document, true).output.find("unsaved") != std::string::npos);
     CHECK_FALSE(panel.run("checkout", "design").ok());
-    CHECK_FALSE(panel.run("checkout", "origin/main", false).ok());
-    CHECK_FALSE(panel.run("checkout", "--force", false).ok());
+    CHECK_FALSE(panel.switch_branch("origin/main", document, false).ok());
+    CHECK_FALSE(panel.switch_branch("--force", document, false).ok());
     CHECK(panel.run("status").output.find("head main") != std::string::npos);
-    REQUIRE(panel.run("checkout", "design", false).ok());
+    REQUIRE(panel.switch_branch("design", document, false).ok());
     w.put(file, "new");
     CHECK(panel.run("diff").output.find("surprise") != std::string::npos);
     REQUIRE(panel.run("add", file).ok());
     REQUIRE(panel.run("commit", "second").ok());
-    REQUIRE(panel.run("checkout", "main", false).ok());
+    REQUIRE(panel.switch_branch("main", document, false).ok());
     CHECK(w.get(file) == "content");
 
     // An external clean filter inherits the socket restriction. No connection

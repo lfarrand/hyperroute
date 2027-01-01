@@ -1295,6 +1295,10 @@ void GuiApp::render_sidebar(float width, float height) {
         }
         rdl->PopClipRect();
         if (local && board_view_) render_document();
+        if (local && project_files_.draw(document_, schematic_.dirty())) {
+            if (!document_.path().empty()) open_quick_board(gui_path_text(document_.path()));
+            schematic_.reload_after_checkout();
+        }
     }
     schematic_.render(tokens_);
 
