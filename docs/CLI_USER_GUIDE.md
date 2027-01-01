@@ -558,6 +558,8 @@ The target check accepts `altium` or `allegro`. It checks the session against do
 - EAGLE XML and EasyEDA Standard PCB JSON require sufficient rules and geometry. Raw Gerber data is for inspection. Routing from plots requires a declared design supplement.
 - For native storage, use `--pcb-in board.kicad_pcb --save-hr board.hr`. Inspect with `hyperroute --inspect-hr board.hr`. Convert back with `--pcb-in board.hr --export-kicad copy.kicad_pcb`. Convert offline tscircuit Circuit JSON boards with `--circuit-json-in board.json --pcb-out board.kicad_pcb` or `--pcb-in board.kicad_pcb --circuit-json-out copy.json` (inspect the loss report on standard output or `--report loss.json`). Export a checked HyperLynx board for signal analysis with `--pcb-in board.kicad_pcb --export-hyp board.hyp`. Check footprint pads against reviewed manufacturer drawings with `--pcb-in board.kicad_pcb --audit-land-patterns drawings --trusted-brands brands.json` (add `--strict-land-patterns` to stop before routing on any unverified footprint). Run a read-only planar cut-capacity check with `--pcb-in board.kicad_pcb --audit-cuts` (adjust the gap limit with `--cut-max-gap-mm`). Check Day-1 and Year-N capacitor aging on rails with `--pcb-in board.kicad_pcb --pdn-target NET=V:R:I --aging-years N`. Reserve clear thermal spokes before routing with `--pcb-in board.kicad_pcb --protect-thermal-spokes`. Try relaxed-clearance rescue with full-clearance verification using `--relax-rescue` (set conflict span bends with `--legalize-subdivide-um N`). Allow a joint `diff_pairs` plan stage to cross a mirrored pair with staggered vias using `--diff-staggered-crossover`.
 
+- Render offline filmic board stills with `--studio-render board.kicad_pcb --output photo.png` (or `.exr`). Control framing, finishes, lighting, tabletops, and AOV denoising with `--camera`, `--width`, `--height`, `--spp`, `--tone-map`, `--stage`, `--denoise`, `--png-bits`, `--mask-color`, `--finish`, `--lighting`, `--emblem`, `--studio-device`, `--focal-mm`, `--f-stop`, and `--focus-mm`.
+
 ### Use the Python tools from a checkout
 
 Run the tools from the repository root. Substitute the actual executable path and use a fresh output directory. The round-trip harness strips copper in a working copy, exports DSN, routes, imports the session and scores KiCad DRC. Keep the original board and the baseline DRC report.
@@ -604,7 +606,7 @@ See [No route](troubleshooting/no-route.md), [Open connection](troubleshooting/o
 
 `--variant-portfolio` runs the normal route and compares five variants. Inspect `variant_portfolio` in the report. All attempts share any time limit. Use a direct route. Do not combine it with a multi-run `--portfolio`, either pass rollback switch, pruning, parallel A*, global routing, bus lane ordering, plan execution, saving a plan, resume or wave replay.
 
-The parser and help for this edition list **426 option names** (424 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
+The parser and help for this edition list **438 option names** (436 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
 
 ### How images work on GitHub
 

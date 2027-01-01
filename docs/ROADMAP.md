@@ -6,12 +6,12 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 completes 92 items across Phase CF (**740**, **741**, **743**), Phase CN
-(**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **820**, **821**), Phase CP (**822**, **823**, **824**, **825**, **826**, **827**, **828**), Phase CR (**838**, **839**),
-Phase CS (**846**, **849**, **850**, **851**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**,
-**868**, **869**), Phase CU (**872**), Phase CV (**875**, **880**, **884**, **885**, **886**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **900**, **901**, **902**, **903**),
-Phase CX (**906**, **907**, **908**, **909**, **910**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
-**929**, **930**, **931**, **933**, **936**, **937**, **938**), Phase DC (**941**, **949**), Phase DK (**985**, **986**,
+Merge Train 32 completes 99 items across Phase CF (**740**, **741**, **743**), Phase CN
+(**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **820**, **821**), Phase CP (**822**, **823**, **824**, **825**, **826**, **827**, **828**), Phase CR (**838**, **839**, **840**),
+Phase CS (**846**, **849**, **850**, **851**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**, **866**,
+**868**, **869**), Phase CU (**872**, **873**), Phase CV (**875**, **880**, **884**, **885**, **886**, **889**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **900**, **901**, **902**, **903**),
+Phase CX (**906**, **907**, **908**, **909**, **910**, **912**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
+**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DJ (**981**), Phase DK (**985**, **986**,
 **987**, **989**, **990**), Phase DL (**991**, **992**, **993**), Phase DM (**1004**, **1005**),
 Phase DT (**1029**, **1030**, **1031**, **1034**, **1035**, **1037**, **1039**), and Phase DU (**1045**,
 **1046**, **1047**), and integrates five open or in-progress foundations (**819** project-open
@@ -24,7 +24,28 @@ efficiency controls pending exclusive StudyPC Step M2 wall-clock timing;
 **867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; and **998** opt-in
 `--learned-potential` certified integer search potential verified byte-identical
 across all 29 boards pending exclusive StudyPC Step M2 timing), bringing the plan to
-**1,047 items** with **856 done**.
+**1,047 items** with **863 done**.
+
+- **Design-intent contracts, live interactive routing, AgX/ACES Studio dock, Properties dock, build replay timeline, `.hremcomp` container, and pre-route pinout survival (`840`, `866`, `873`, `889`, `912`, `939`, `981`).**
+  `ai_intent_watch` checks `.hrintent.json` contracts on each Watch revision,
+  gates Item `815` Ghost Fixes, and appends hash-chained ECO records (840).
+  `loop_removal` and `gui_interactive_router` add automatic redundant loop
+  pruning (keeping locked copper and tagged rings) and live Local Board
+  Walkaround/HugAndPush/PushAndShove/Gloss routing with stackup impedance
+  width/gap binding and `0` live KiCad `10.0.9` DRC violations (866).
+  `studio_photo`, `studio_post_stage`, and `gui_studio` add AgX/ACES tone
+  mapping, local and optional OIDN 2 AOV denoising, four tabletop stages, `12`
+  new `--studio-render` options (`438` CLI / `430` GUI), progressive Studio
+  previews, and live StudyPC RX 9070 XT Vulkan RT AOV parity (873).
+  `gui_inspector` binds the persistent Properties dock to active PCB tools and
+  mixed multi-selections with single-step Undo (889). `native_build_replay`
+  adds scrubbable step timelines, numbered canvas callouts, and targeted
+  single-decision revision with downstream DRC verification (912).
+  `em3d_blackbox_comp` exchanges zero-leakage `.hremcomp` archives across FDTD,
+  Palace, and SBR with passive S-parameter and Huygens current checks (939).
+  `preroute_pinout` ranks pre-route cut poses, certifies empty strip minimum
+  layers with dual witnesses, and replays locked copper survival across approved
+  pinouts with `0` live KiCad `10.0.9` DRC violations (981).
 
 - **KiCad 10 IPC Local AI parity, canvas Command Bar, Studio STEP/PBR/solder pipeline, reusable Constraint Sets, and shop tariff/strip-feeder proof (`820`, `838`, `872`, `875`, `989`).**
   `kicad_plugin/hyperroute_ipc/ai_copilot.py` and
