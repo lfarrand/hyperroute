@@ -57,12 +57,12 @@ Strip strip(const PatchSubstrate& s, double lambda, double impedance) {
 
 // Sample T_(N-1)(x0 cos(psi/2)) at N harmonics. The half-integer centre for
 // even N is essential to recover the symmetric real voltage coefficients.
-std::vector<double> weights(const PatchArraySpec& s, int n) {
+std::vector<double> weights(PatchTaper taper, double sidelobe_db, int n) {
     std::vector<double> a(n, 1);
-    if (s.taper == PatchTaper::Uniform) return a;
-    require(s.taper == PatchTaper::DolphChebyshev && s.feed == PatchFeed::Series &&
-            s.sidelobe_db >= -60 && s.sidelobe_db < 0, "Invalid series taper");
-    const double x0 = std::cosh(std::acosh(std::pow(10., -s.sidelobe_db / 20)) / (n - 1));
+    if (taper == PatchTaper::Uniform) return a;
+    require(taper == PatchTaper::DolphChebyshev && sidelobe_db >= -60 && sidelobe_db < 0,
+            "Invalid amplitude taper");
+    const double x0 = std::cosh(std::acosh(std::pow(10., -sidelobe_db / 20)) / (n - 1));
     std::fill(a.begin(), a.end(), 0.);
     for (int k = 0; k < n; ++k) {
         const double x = x0 * std::cos(pi * k / n);
@@ -390,7 +390,8 @@ PatchArrayDesign PatchArraySynthesizer::build(const PatchArraySpec& s, std::size
         require(!series || d.pitch_nm == L + d.series_link_nm, "Series link must be half a guided wave");
     }
     const int n = tree || series ? s.count : 1;
-    const auto taper = weights(s, n);
+    require(series || s.taper == PatchTaper::Uniform, "Only a series feed can taper the copper");
+    const auto taper = weights(s.taper, s.sidelobe_db, n);
     for (int row = 0; row < n; ++row)
         for (int col = 0; col < (tree ? n : 1); ++col)
             d.elements.push_back({col * d.pitch_nm, row * d.pitch_nm,
@@ -441,6 +442,41 @@ PatchArrayDesign PatchArraySynthesizer::build(const PatchArraySpec& s, std::size
     }
     d.nominal = serialize(cu, sub, d.ground_margin_nm, minimum, feed.width);
     return d;
+}
+
+FiniteArray PatchArraySynthesizer::finite_array(const PatchArrayDesign& design, std::size_t rows,
+        std::size_t columns, std::size_t observations, std::size_t memory_cap_bytes) {
+    finite_array_bytes(rows, columns, observations, memory_cap_bytes);
+    require(observations && design.elements.size() == rows * columns, "Invalid patch array dimensions");
+    FiniteArray array;
+    array.rows = rows;
+    array.columns = columns;
+    array.memory_cap_bytes = memory_cap_bytes;
+    for (const auto& e : design.elements) {
+        // KiCad Y increases down the board. The scan azimuth increases towards -Y.
+        array.positions_m.push_back({1e-9 * e.x_nm, -1e-9 * e.y_nm, 0});
+        array.taper.push_back(e.weight);
+    }
+    return array;
+}
+
+FiniteArray PatchArraySynthesizer::finite_array(const PatchGrid& grid, std::size_t observations,
+        std::size_t memory_cap_bytes) {
+    finite_array_bytes(grid.rows, grid.columns, observations, memory_cap_bytes);
+    require(observations && grid.pitch_x_nm > 0 && grid.pitch_y_nm > 0, "Invalid patch grid");
+    const auto x = weights(grid.taper, grid.sidelobe_db, static_cast<int>(grid.columns));
+    const auto y = weights(grid.taper, grid.sidelobe_db, static_cast<int>(grid.rows));
+    FiniteArray array;
+    array.rows = grid.rows;
+    array.columns = grid.columns;
+    array.memory_cap_bytes = memory_cap_bytes;
+    for (std::size_t row = 0; row < grid.rows; ++row) {
+        for (std::size_t col = 0; col < grid.columns; ++col) {
+            array.positions_m.push_back({1e-9 * grid.pitch_x_nm * col, -1e-9 * grid.pitch_y_nm * row, 0});
+            array.taper.push_back(x[col] * y[row]);
+        }
+    }
+    return array;
 }
 
 std::complex<double> PatchArraySynthesizer::array_factor(const PatchArrayDesign& d, double theta,

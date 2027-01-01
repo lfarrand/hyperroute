@@ -20,6 +20,7 @@ constexpr double pi = std::numbers::pi, rad = pi / 180;
 using Wave = FloquetWave;
 using Pol = FloquetPolarization;
 using Point = FloquetPoint;
+constexpr const char* names[] = {"TE", "TM", "RHC", "LHC"};
 void check(bool ok, const char* message) {
     if (!ok) throw std::invalid_argument(message);
 }
@@ -52,9 +53,12 @@ void validate_pair(const PeriodicPair& pair, Point translation) {
           "em.floquet: different periodic mesh sizes");
     // Node correspondence is explicit by index. Permit reversal of outward
     // face winding and permutation of facets, but never interpolate a mesh.
+    std::set<Point> donor, receiver;
     for (std::size_t i = 0; i < a.vertices_m.size(); ++i) {
         auto delta = difference(difference(b.vertices_m[i], a.vertices_m[i]), translation);
-        check(dot(delta, delta) <= 1e-24 * dot(translation, translation),
+        check(std::hypot(delta[0], delta[1], delta[2]) <=
+                  1e-12 * std::hypot(translation[0], translation[1]) &&
+                  donor.insert(a.vertices_m[i]).second && receiver.insert(b.vertices_m[i]).second,
               "em.floquet: unmatched periodic nodes");
     }
     auto facets = [](const PeriodicMesh& mesh) {
@@ -79,16 +83,20 @@ FloquetRequest request(const FloquetCell& c, FloquetScan s, const std::array<Poi
     double k0 = wave_number(s);
     std::ostringstream json;
     json.imbue(std::locale::classic());
-    json << std::setprecision(17) << R"({"Boundaries":{"Periodic":[)";
+    json << std::setprecision(17) << R"({"Boundaries":{"Periodic":{"BoundaryPairs":[)";
     for (int i = 0; i < 2; ++i) {
         auto& pair = c.sides[i];
         auto d = shifts[i];
         if (i) json << ',';
-        json << R"({"Donor":[)" << pair.donor.attribute << R"(],"Receiver":[)" << pair.receiver.attribute
-             << R"(],"Translation":[)" << d[0] << ',' << d[1] << R"(,0],"Phase":)" << -dot(k, d) << '}';
+        json << R"({"DonorAttributes":[)" << pair.donor.attribute
+             << R"(],"ReceiverAttributes":[)" << pair.receiver.attribute
+             << R"(],"Translation":[)" << d[0] << ',' << d[1] << ",0]}";
     }
-    json << R"(],"FloquetPort":[)";
-    constexpr const char* names[] = {"TE", "TM", "RHCP", "LHCP"};
+    // Palace applies exp(-j k_t dot d) to each translated face.
+    json << R"(],"FloquetWaveVector":[)" << k[0] << ',' << k[1]
+         << R"(,0],"FloquetReferenceFrequency":)" << s.frequency_hz / 1e9
+         << R"(},"FloquetPort":[)";
+    int limit = 0;
     std::set<std::tuple<int, int, Pol>> seen;
     std::map<std::pair<int, int>, bool> circular;
     for (auto order : c.orders) {
@@ -106,13 +114,15 @@ FloquetRequest request(const FloquetCell& c, FloquetScan s, const std::array<Poi
         bool propagating = z2 > 1e-12 * k0 * k0;
         Wave z = propagating ? Wave(std::sqrt(z2)) : Wave(0, -std::sqrt(std::max(0., -z2)));
         req.channels.push_back({order, x, y, z, propagating});
-        for (int attr : {c.top_attribute, c.bottom_attribute}) {
-            if (req.channels.size() > 1 || attr == c.bottom_attribute) json << ',';
-            json << R"({"Attributes":[)" << attr << R"(],"Order":[)" << m << ',' << n
-                 << R"(],"Polarization":")" << names[static_cast<int>(p)] << R"("})";
-        }
+        check(m >= -64 && m <= 64 && n >= -64 && n <= 64, "em.floquet: excessive port order");
+        limit = std::max({limit, std::abs(m), std::abs(n)});
     }
-    json << "]}}";
+    check(req.channels.front().propagating, "em.floquet: grazing excitation");
+    json << R"({"Index":1,"Attributes":[)" << c.top_attribute
+         << R"(],"Excitation":true,"IncidentPolarization":")"
+         << names[static_cast<int>(c.orders.front().polarization)]
+         << R"(","MaxOrder":)" << limit << R"(},{"Index":2,"Attributes":[)"
+         << c.bottom_attribute << R"(],"MaxOrder":)" << limit << "}]}}";
     req.palace_json = json.str();
     return req;
 }
@@ -146,15 +156,12 @@ bool surface_match(const FloquetCell& c, const FloquetChannel& channel, double k
     return std::abs(std::sin(q * c.substrate_height_m) - a / q * std::cos(q * c.substrate_height_m)) <
            .02;
 }
-}  // namespace
-
-std::vector<FloquetResult> sweep_floquet(const FloquetCell& c, const std::vector<FloquetScan>& scans,
-                                         const FloquetSolver& solve) {
+std::array<Point, 2> validate_cell(const FloquetCell& c) {
     check(c.pitch_x_m > 0 && c.pitch_y_m > 0 && c.reference_spacing_m >= 0 && c.substrate_dk >= 1 &&
               c.substrate_height_m >= 0 &&
               std::isfinite(c.pitch_x_m + c.pitch_y_m + c.reference_spacing_m + c.substrate_dk +
                             c.substrate_height_m) &&
-              std::isfinite(c.offset_x_m) && !scans.empty() && solve && !c.orders.empty() &&
+              std::isfinite(c.offset_x_m) && !c.orders.empty() &&
               !c.orders[0].m && !c.orders[0].n,
           "em.floquet: invalid cell or missing fundamental");
     std::array<Point, 2> shifts = {Point{c.pitch_x_m, 0, 0}, Point{c.offset_x_m, c.pitch_y_m, 0}};
@@ -165,12 +172,51 @@ std::vector<FloquetResult> sweep_floquet(const FloquetCell& c, const std::vector
         attributes.insert(c.sides[i].receiver.attribute);
     }
     check(attributes.size() == 6 && *attributes.begin() > 0, "em.floquet: invalid boundary labels");
+    return shifts;
+}
+}  // namespace
+
+FloquetRequest prepare_floquet(const FloquetCell& c, FloquetScan scan) {
+    return request(c, scan, validate_cell(c));
+}
+
+std::vector<FloquetS> read_floquet_waves(const FloquetRequest& req, std::istream& in) {
+    // Bind the result to the exact scan, mesh boundary labels and excitation.
+    std::string header;
+    check(std::getline(in, header) && header == req.palace_json, "em.floquet: wrong Palace request");
+    std::map<std::tuple<int, int, std::string>, FloquetS> data;
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream row(line);
+        row.imbue(std::locale::classic());
+        int m, n;
+        std::string pol, extra;
+        double ar, ai, br, bi;
+        check(row >> m >> n >> pol >> ar >> ai >> br >> bi && !(row >> extra) &&
+                  data.emplace(std::tuple{m, n, pol}, FloquetS{{ar, ai}, {br, bi}}).second,
+              "em.floquet: invalid Palace row");
+    }
+    std::vector<FloquetS> waves(req.channels.size());
+    for (std::size_t i = 0; i < waves.size(); ++i) {
+        if (!req.channels[i].propagating) continue;
+        const auto [m, n, p] = req.channels[i].order;
+        check(p >= Pol::TE && p <= Pol::LHCP, "em.floquet: invalid polarization");
+        auto it = data.find({m, n, names[static_cast<int>(p)]});
+        check(it != data.end(), "em.floquet: missing open channel or wrong polarization basis");
+        waves[i] = it->second;
+    }
+    return waves;
+}
+
+std::vector<FloquetResult> sweep_floquet(const FloquetCell& c, const std::vector<FloquetScan>& scans,
+                                         const FloquetSolver& solve) {
+    check(!scans.empty() && solve, "em.floquet: missing scan or solver");
+    const auto shifts = validate_cell(c);
     std::vector<FloquetResult> result;
     for (auto scan : scans) {
         auto req = request(c, scan, shifts);
         auto waves = solve(req);
-        check(waves.size() == c.orders.size() && req.channels.front().propagating,
-              "em.floquet: incomplete solve or grazing excitation");
+        check(waves.size() == c.orders.size(), "em.floquet: incomplete solve");
         FloquetResult r{};
         r.scan = scan;
         r.grating_lobe = has_grating_lobe(c, scan);
@@ -187,6 +233,8 @@ std::vector<FloquetResult> sweep_floquet(const FloquetCell& c, const std::vector
         check(r.outgoing_power <= 1 + 1e-8, "em.floquet: nonpassive port data");
         r.gamma_active = waves.front().reflection;
         r.s21 = waves.front().transmission;
+        check(std::isfinite(req.channels.front().kz.real() * c.reference_spacing_m),
+              "em.floquet: invalid reference phase");
         if (std::abs(r.s21) > 0)
             r.ipd_deg =
                 std::remainder(-std::arg(r.s21) - req.channels.front().kz.real() * c.reference_spacing_m,
@@ -211,9 +259,27 @@ FloquetS floquet_slab(FloquetScan s, Pol pol, double dk, double thickness) {
     return {b * (1 / y - y) / denom, 2. / denom};
 }
 
-ActiveArray synthesize_active_array(const FiniteArray& a, FloquetScan steering) {
-    check(a.rows >= 2 && a.rows <= 8 && a.columns >= 2 && a.columns <= 8,
+std::size_t finite_array_bytes(std::size_t rows, std::size_t columns, std::size_t observations,
+                               std::size_t budget) {
+    check(rows >= 2 && rows <= 8 && columns >= 2 && columns <= 8,
           "em.array: use a 2x2 to 8x8 array or unit-cell Floquet mode");
+    const auto n = rows * columns;
+    // Include the input and output vectors. Charge one byte per mask bit.
+    const auto fixed = n * (n * sizeof(Wave) + sizeof(Point) + sizeof(double) + 2 * sizeof(Wave) +
+                            sizeof(std::optional<Wave>) + sizeof(std::optional<double>));
+    const auto sample = (n + 1) * sizeof(Wave) + sizeof(std::vector<Wave>) + 1;
+    check(fixed <= budget && observations <= (budget - fixed) / sample,
+          "em.array: memory cap exceeded. Use unit-cell Floquet mode");
+    return fixed + observations * sample;
+}
+
+std::optional<double> ActiveArray::vswr_at(std::size_t row, std::size_t column) const {
+    check(row < rows && column < columns, "em.array: invalid VSWR map index");
+    return vswr.at(row * columns + column);
+}
+
+ActiveArray synthesize_active_array(const FiniteArray& a, FloquetScan steering) {
+    finite_array_bytes(a.rows, a.columns, a.embedded.size(), a.memory_cap_bytes);
     auto n = a.rows * a.columns;
     check(a.positions_m.size() == n && a.taper.size() == n && a.scattering.size() == n * n &&
               !a.embedded.empty() && a.phase_bits <= 24 &&
@@ -221,6 +287,11 @@ ActiveArray synthesize_active_array(const FiniteArray& a, FloquetScan steering) 
           "em.array: missing full S or embedded patterns");
     auto k = vector_k(steering);
     ActiveArray out;
+    out.rows = a.rows;
+    out.columns = a.columns;
+    out.incident.reserve(n);
+    out.reflected.reserve(n);
+    out.field.reserve(a.embedded.size());
     double input = 0, output = 0;
     bool coupled = false;
     for (std::size_t i = 0; i < n; ++i) {
@@ -229,7 +300,7 @@ ActiveArray synthesize_active_array(const FiniteArray& a, FloquetScan steering) 
               "em.array: invalid excitation");
         if (a.phase_bits) {
             double step = 2 * pi / (1u << a.phase_bits);
-            phase = step * std::round(phase / step);
+            phase = step * std::round(std::remainder(phase, 2 * pi) / step);
         }
         out.incident.push_back(std::polar(a.taper[i], phase));
         input += std::norm(out.incident.back());
@@ -248,10 +319,11 @@ ActiveArray synthesize_active_array(const FiniteArray& a, FloquetScan steering) 
         output += std::norm(b);
         if (a.taper[i] == 0) continue;
         out.active_s[i] = b / out.incident[i];
+        check(finite(*out.active_s[i]), "em.array: invalid active ratio");
         double g = std::abs(*out.active_s[i]);
         out.vswr[i] = g >= 1 ? std::numeric_limits<double>::infinity() : (1 + g) / (1 - g);
     }
-    check(coupled && output <= input * (1 + 1e-8), "em.array: uncoupled or nonpassive response");
+    check(coupled && std::isfinite(output) && output / input <= 1 + 1e-8, "em.array: uncoupled or nonpassive response");
     double main = 0, side = 0;
     for (std::size_t i = 0; i < a.embedded.size(); ++i) {
         auto& pattern = a.embedded[i];

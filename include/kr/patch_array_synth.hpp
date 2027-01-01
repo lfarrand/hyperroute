@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/em3d_contract.hpp"
+#include "kr/em3d_floquet_array.hpp"
 
 #include <complex>
 #include <cstdint>
@@ -58,6 +59,14 @@ struct PatchGeometry {
     Em3dCutout cutout;      // Pass with kicad_pcb to export_em3d_cutout.
 };
 
+// Independent patch ports on a rectangular grid. No feed network is implied.
+struct PatchGrid {
+    std::size_t rows = 0, columns = 0;
+    std::int64_t pitch_x_nm = 0, pitch_y_nm = 0;
+    PatchTaper taper = PatchTaper::Uniform;
+    double sidelobe_db = -25;
+};
+
 struct PatchBeam {
     // Principal cut of the ideal array factor. Absent if no crossing or sidelobe is resolved.
     std::optional<double> hpbw_deg, sll_db;
@@ -83,6 +92,14 @@ public:
     static PatchArrayDesign synthesize(const PatchArraySpec&);
     // Generate a process corner by index into design.corners without retuning the antenna.
     static PatchGeometry geometry(const PatchArraySpec&, std::size_t corner);
+
+    // Prepare independent ports for the measured or simulated S and embedded fields.
+    // Use the patch centres and weights in row order. The feed tree has no phase control.
+    static FiniteArray finite_array(const PatchArrayDesign&, std::size_t rows, std::size_t columns,
+        std::size_t observations, std::size_t memory_cap_bytes = array_budget_bytes);
+
+    static FiniteArray finite_array(const PatchGrid&, std::size_t observations,
+        std::size_t memory_cap_bytes = array_budget_bytes);
 
     // Normalized ideal AF with exp(+jwt), phi from +X towards -Y in the KiCad plane.
     // Steering is hypothetical. The passive feed has no phase shifters. Optional complex

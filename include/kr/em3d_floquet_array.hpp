@@ -6,6 +6,7 @@
 #include <complex>
 #include <cstddef>
 #include <functional>
+#include <iosfwd>
 #include <optional>
 #include <string>
 #include <vector>
@@ -48,7 +49,7 @@ struct FloquetChannel {
 };
 struct FloquetRequest {
     FloquetScan scan;
-    std::string palace_json;  // Boundary fragment for a Floquet-capable Palace adapter.
+    std::string palace_json;  // Palace boundaries for a mesh in metres.
     std::vector<FloquetChannel> channels;
 };
 struct FloquetS {
@@ -63,11 +64,20 @@ struct FloquetResult {
     // checks the requested harmonics. Blindness also requires |Gamma| >= 0.95.
     bool grating_lobe, surface_wave_match, scan_blind;
 };
+// Use the same polarization basis as the incident wave for open Palace orders.
+// The adapter checks both polarizations even if the caller selects only one.
+FloquetRequest prepare_floquet(const FloquetCell&, FloquetScan);
+std::vector<FloquetS> read_floquet_waves(const FloquetRequest&, std::istream&);
 using FloquetSolver = std::function<std::vector<FloquetS>(const FloquetRequest&)>;
 std::vector<FloquetResult> sweep_floquet(const FloquetCell&, const std::vector<FloquetScan>&,
                                          const FloquetSolver&);
 // Exact lossless air / uniform slab / air reference for TE or TM.
 FloquetS floquet_slab(FloquetScan, FloquetPolarization, double dk, double thickness_m);
+
+// Check the payload size before you allocate the full S matrix and field samples.
+inline constexpr std::size_t array_budget_bytes = 256 * 1024 * 1024;
+std::size_t finite_array_bytes(std::size_t rows, std::size_t columns, std::size_t observations,
+                               std::size_t budget = array_budget_bytes);
 
 struct FiniteArray {
     std::size_t rows = 0, columns = 0;
@@ -79,6 +89,7 @@ struct FiniteArray {
     // per unit incident wave, other ports matched. One vector per observation.
     std::vector<std::vector<FloquetWave>> embedded;
     std::vector<bool> sidelobe_region;  // Optional mask in observation order.
+    std::size_t memory_cap_bytes = array_budget_bytes;
 };
 struct ActiveArray {
     std::vector<FloquetWave> incident, reflected, field;
@@ -86,6 +97,9 @@ struct ActiveArray {
     std::vector<std::optional<FloquetWave>> active_s;
     std::vector<std::optional<double>> vswr;
     std::optional<double> sidelobe_db;
+    // Row-major VSWR map. An inactive element has no defined ratio.
+    std::size_t rows = 0, columns = 0;
+    std::optional<double> vswr_at(std::size_t row, std::size_t column) const;
 };
 ActiveArray synthesize_active_array(const FiniteArray&, FloquetScan steering);
 }  // namespace kr

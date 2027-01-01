@@ -270,3 +270,42 @@ TEST_CASE("Patch inputs refuse nonphysical or unsupported seeds", "[patch_array]
     CHECK_THROWS_AS(Synth::synthesize(s), std::invalid_argument);
 }
 }  // namespace
+
+TEST_CASE("Independent patch ports use the KiCad azimuth and require coupled data", "[patch_array]") {
+    kr::PatchArraySpec spec;
+    spec.feed = kr::PatchFeed::Corporate;
+    spec.count = 2;
+    using Synth = kr::PatchArraySynthesizer;
+    auto design = Synth::synthesize(spec);
+    design.elements[2].weight = .7;
+    CHECK_THROWS(Synth::finite_array(design, 2, 3, 1));
+    CHECK_THROWS(Synth::finite_array(design, 2, 2, 1, 64));
+    auto array = Synth::finite_array(design, 2, 2, 1);
+    kr::FloquetScan scan{double(spec.frequency_hz), 20, 90};
+    CHECK_THROWS(kr::synthesize_active_array(array, scan));
+    array.scattering.resize(16);
+    array.embedded = {{1., .9, .8, .7}};
+    CHECK_THROWS(kr::synthesize_active_array(array, scan));
+    array.scattering[2] = array.scattering[8] = .1;
+    auto result = kr::synthesize_active_array(array, scan);
+    double phase = 2 * std::numbers::pi * design.pitch_nm / design.wavelength_nm *
+                   std::sin(20 * std::numbers::pi / 180);
+    auto wave = std::polar(.7, phase);
+    CHECK(std::abs(result.incident[2] - wave) < 1e-12);
+    CHECK(std::abs(result.active_s[0].value() - .1 * wave) < 1e-12);
+    CHECK(std::abs(result.field[0] - (1.9 + 1.8 * wave)) < 1e-12);
+}
+
+TEST_CASE("Independent rectangular patch arrays use a separable voltage taper", "[patch_array]") {
+    kr::PatchGrid grid{5, 8, 15000000, 12000000, kr::PatchTaper::DolphChebyshev, -30};
+    const auto array = kr::PatchArraySynthesizer::finite_array(grid, 181);
+    REQUIRE(array.positions_m.size() == 40);
+    CHECK(std::abs(array.positions_m.back()[0] - .105) < 1e-12);
+    CHECK(std::abs(array.positions_m.back()[1] + .048) < 1e-12);
+    CHECK(array.taper.front() == array.taper.back());
+    CHECK(array.taper[0] < array.taper[3]);
+    CHECK(array.taper[3] < array.taper[19]);
+    CHECK(array.taper[19] == 1);
+    grid.columns = 9;
+    CHECK_THROWS(kr::PatchArraySynthesizer::finite_array(grid, 181));
+}

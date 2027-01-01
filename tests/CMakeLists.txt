@@ -389,6 +389,7 @@ add_executable(kr_tests
   test_phase_cx_p1_ergo_dir_repair.cpp
   test_phase_cz_cx_fdtd_materials_keymaps.cpp
   test_phase_da_canvas_carousel_quickfill.cpp
+  test_em3d_floquet_array.cpp
   test_phase_db_cma_floquet_thermal.cpp
   test_phase_db_optimetrics.cpp
   test_phase_dc_materials_eval_tsv.cpp
@@ -996,6 +997,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_other_routers_238 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_other_routers_238.py)
   # Plan item 495: external Kelvin adapter, rule/source guards, network isolation, and status classification.
   add_test(NAME python_kelvin_adapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kelvin_adapter.py)
+  add_test(NAME python_em3d_palace_floquet COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_floquet.py)
   add_test(NAME python_em3d_palace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace.py)
   add_test(NAME python_topor_lite_adapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_topor_lite_adapter.py)
   # Plan item 128: offline Kill-gate audit of Item 127's continuous-geometry pad-access ledger.

@@ -2615,6 +2615,53 @@ scan mismatch, beam squint, realized gain and process corners.
 `tests/test_patch_array_synth.cpp` checks dimensions, feed geometry, the scan and
 process bounds, footprint copper and the cutout contract.
 
+## Periodic cells and independent patch ports (item 931)
+
+Use `prepare_floquet` in `include/kr/em3d_floquet_array.hpp` for each frequency and
+scan angle. Supply the two side meshes in matching node order. The translations
+are (pitch X, 0, 0) and (offset X, pitch Y, 0) in metres. For an equilateral
+triangular lattice, set the offset to half the pitch X and the pitch Y to
+sqrt(3) times the offset. The solver checks the translated nodes and the triangles
+before it calls the supplied solver. The first order must be (0, 0).
+
+Save the single line in `FloquetRequest::palace_json` as the request. Run
+`python3 tools/em3d_palace_floquet.py request.json cell.msh domains.json --waves waves.txt`.
+Use a Gmsh 2.2 ASCII mesh in metres with linear tetrahedra or hexahedra and
+physical surface tags. Supply the Palace `Domains` object and use `--pec` for
+optional conductor tags. Both port faces must adjoin air. The adapter checks the
+actual mesh again. It matches node positions and face edges in either winding.
+It runs Palace in a new directory. Gmsh remains a separate process.
+Exit code 2 means Palace is unavailable. Read the wave file only after exit code 0.
+
+Pass the stream to `read_floquet_waves` in the `sweep_floquet` callback.
+Palace uses RHC and LHC for RHCP and LHCP. Select open orders in the basis of
+the incident wave. The adapter checks both polarizations through the largest
+requested absolute index on either axis (maximum 64). It reverses the order
+indices to convert the Palace transverse wave vector G - k to k + G.
+Closed orders carry no real power. The result reports the power of the selected
+open orders, the reflection and transmission in the incident polarization,
+and the principal phase delay relative to air. A zero transmission has no phase.
+The grating check uses the full lattice. The blindness check requires both
+a grounded substrate TM match in a requested harmonic and a reflection magnitude
+of at least 0.95. The patch test uses a reduced aperture model.
+
+For a finite array, call `PatchArraySynthesizer::finite_array` with a patch
+design or a rectangular `PatchGrid`. The latter supports a separable
+Dolph-Chebyshev voltage taper. Supply the complete row-major S matrix and
+complex embedded fields for unit incident waves with all other ports matched.
+Use one common field phase origin. Set a taper entry to zero for a matched
+outage. Set `phase_bits` for a quantized phase shifter and mark the sidelobe
+samples in `sidelobe_region`. Call `synthesize_active_array` for each steering
+direction. It computes b = S a, active S = b / a at each driven port and the
+weighted sum of the embedded fields. Use `vswr_at(row, column)` for the map.
+A port with no drive has no active ratio. These fields do not specify absolute
+gain. The ideal array factor remains a separate estimate.
+
+Call `finite_array_bytes` before allocation. The default 256 MiB payload budget
+covers the port data, field samples and result vectors. It excludes allocator
+overhead and the external field solve. Each axis permits 2 to 8 ports.
+Use a periodic cell for larger arrays or if the data exceed the budget.
+
 ## NFC loop and matching tank (item 714)
 
 Call `kr::NfcCoilSynthesizer::synthesize` in `include/kr/nfc_coil_synth.hpp`.

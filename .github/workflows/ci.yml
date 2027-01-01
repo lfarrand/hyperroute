@@ -522,6 +522,7 @@ jobs:
           run_bg test_hard_regions 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_hard_regions.py || rc=1'
           run_bg test_other_routers_238 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_other_routers_238.py || rc=1'
           run_bg test_kelvin_adapter 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_kelvin_adapter.py || rc=1'
+          run_bg test_em3d_palace_floquet 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_em3d_palace_floquet.py || rc=1'
           run_bg test_em3d_palace 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_em3d_palace.py || rc=1'
           run_bg test_topor_lite_adapter 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_topor_lite_adapter.py || rc=1'
           run_bg test_copperhead 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_copperhead.py || rc=1'

@@ -202,8 +202,8 @@ TEST_CASE("Oblique slab transmission matches the Fresnel multiple-reflection ser
         auto results = sweep_floquet(c, scans, [&](auto& req) {
             CHECK(req.palace_json.find("\"Periodic\"") != std::string::npos);
             CHECK(req.palace_json.find("\"FloquetPort\"") != std::string::npos);
-            CHECK(req.palace_json.find("RHCP") != std::string::npos);
-            CHECK(req.palace_json.find("LHCP") != std::string::npos);
+            CHECK(req.channels[2].order.polarization == Pol::RHCP);
+            CHECK(req.channels[3].order.polarization == Pol::LHCP);
             CHECK(req.channels[1].kz.imag() < 0);
             std::vector<FloquetS> waves(4, {NAN, NAN});
             waves.front() = floquet_slab(req.scan, pol, er, h);
