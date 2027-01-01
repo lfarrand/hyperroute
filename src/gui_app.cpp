@@ -1523,6 +1523,11 @@ void GuiApp::sync_document_view(bool reset) {
     load_item_ = nullptr;
     pcb_.load(snapshot, reset);
     if (reset) tdr_ = {};
+    if (document_.tool() != GuiPcbTool::Select) {
+        const auto& layer = document_.settings().layer;
+        const auto it = std::ranges::find(pcb_.layers(), layer);
+        pcb_.activate(it == pcb_.layers().end() ? 0 : static_cast<std::size_t>(it - pcb_.layers().begin()));
+    }
     board_search_.load(snapshot);
     const auto* obj = pcb_.selected();
     part_value_ = obj ? pcb_.board().footprints.at(obj->index).value : "";
@@ -1680,6 +1685,7 @@ void GuiApp::render_board_search() {
         BoardSearchQuery query;
         board_hit_.reset();
         pcb_.clear_selection();
+        inspector_.select({}, false);
         query.text = board_query_;
         board_search_.search(std::move(query));
     }
@@ -1727,6 +1733,13 @@ void GuiApp::render_board_search() {
 void GuiApp::focus_board_hit(const BoardSearchIndex& index) {
     const auto& hit = *board_hit_;
     const auto& target = hit.target;
+    pcb_.clear_selection();
+    std::optional<std::size_t> id;
+    if (target.kind == BoardObjectKind::Part || target.kind == BoardObjectKind::Pin)
+        id = pcb_.board().footprints.at(target.primary_index).top_level_index;
+    if (target.kind == BoardObjectKind::Rule && target.has_position && target.primary_index < pcb_.board().zones.size())
+        id = pcb_.board().zones[target.primary_index].top_level_index;
+    inspector_.select(id, ImGui::GetIO().KeyShift);
     if (!target.has_position) return;
     const auto& item = index.items().at(hit.item_id);
     for (std::size_t i = 0; i < pcb_.layers().size(); ++i) {
@@ -1772,8 +1785,8 @@ bool GuiApp::matches_board_hit(const GuiPcbObject& obj) const {
 void GuiApp::render_pcb(float width, float height) {
     tdr_.sync(pcb_, document_.revision(), state_.value("tdr_net").str_val, state_.value("xsignals").str_val);
     constexpr auto fixed = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-    const float panel = std::clamp(width * 0.26f, 200.0f, 286.0f);
     const float s = ui_scale();
+    const float panel = std::min(width * 0.45f, std::clamp(width * 0.26f, 200.0f*s, 286.0f*s));
     const float center = width - panel - ImGui::GetStyle().ItemSpacing.x;
     const float search_h = ImGui::GetFrameHeightWithSpacing() + 2 * ImGui::GetTextLineHeightWithSpacing() + 26 * s;
     const float upper = std::max(std::min(search_h, height * 0.65f), std::floor(height * 0.24f));
@@ -1792,8 +1805,8 @@ void GuiApp::render_pcb(float width, float height) {
     ImGui::EndGroup();
     ImGui::SameLine();
     ImGui::BeginGroup();
-    render_layers(panel, layers);
-    render_inspector(panel, height - layers - ImGui::GetStyle().ItemSpacing.y);
+    render_layers(panel, commands_.properties ? layers : height);
+    if (commands_.properties) render_inspector(panel, height - layers - ImGui::GetStyle().ItemSpacing.y);
     ImGui::EndGroup();
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
@@ -1816,7 +1829,9 @@ void GuiApp::render_layers(float width, float height) {
         ImGui::PushID(static_cast<int>(i));
         bool shown = pcb_.visible(i);
         if (ImGui::Checkbox("##Visible", &shown)) {
+            const bool selected = pcb_.selected() != nullptr;
             pcb_.show(i, shown);
+            if (selected && !pcb_.selected()) inspector_.select({}, false);
             if (pcb_.value_pending() && !pcb_.can_edit_value()) {
                 pcb_.cancel_value(document_);
                 document_error_ = "The part is hidden. The inspector canceled the preview.";
@@ -1834,6 +1849,12 @@ void GuiApp::render_layers(float width, float height) {
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::EndChild();
+    if (previous != pcb_.active() && document_.tool() != GuiPcbTool::Select &&
+        document_.selection().empty() && !document_.preview()) {
+        const auto layer = layers.at(pcb_.active());
+        if (layer.ends_with(".Cu")) document_action([&] { inspector_.edit("Layer", layer); });
+        else pcb_.activate(previous);
+    }
 }
 
 void GuiApp::render_canvas(float width, float height) {
@@ -1848,6 +1869,26 @@ void GuiApp::render_canvas(float width, float height) {
     if (degrees != pcb_.camera().theta_deg) pcb_.rotate_to(degrees);
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
+    ImGui::BeginDisabled(document_.path().empty() || document_.preview());
+    constexpr const char* tools[] = {"Select", "Route", "Pair", "Via", "Place"};
+    int tool = static_cast<int>(document_.tool());
+    ImGui::SetNextItemWidth(6 * ImGui::GetFontSize());
+    if (ImGui::Combo("##PcbTool", &tool, tools, IM_ARRAYSIZE(tools))) {
+        document_.activate(static_cast<GuiPcbTool>(tool));
+        if (document_.tool() != GuiPcbTool::Select) {
+            const auto& layer = document_.settings().layer;
+            const auto it = std::ranges::find(pcb_.layers(), layer);
+            pcb_.activate(it == pcb_.layers().end() ? 0 : static_cast<std::size_t>(it - pcb_.layers().begin()));
+        }
+        pcb_.clear_selection();
+        board_hit_.reset();
+        commands_.properties = true;
+    }
+    ImGui::SameLine();
+    ImGui::Checkbox("Properties", &commands_.properties);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Shift-click to select more objects. Press Enter to apply a field.");
+    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     auto& lasso = local_ai_.lasso();
     if (ImGui::Button("Lasso")) lasso.arm();
     ImGui::SameLine();
@@ -1876,13 +1917,14 @@ void GuiApp::render_canvas(float width, float height) {
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
         const bool on_canvas = ImGui::IsItemHovered();
         const auto view = thermal_lasso_ ? ai_vlm::ViewKind::ThermalIR : ai_vlm::ViewKind::Copper2D;
-        const bool pick = !io.KeyShift && !lasso.owns(view) && !commands_.open() && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending();
+        const bool shift_click = io.KeyShift && on_canvas && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+            std::hypot(io.MousePos.x - io.MouseClickedPos[0].x, io.MousePos.y - io.MouseClickedPos[0].y) < 4.f;
+        const bool pick = !lasso.owns(view) && !commands_.open() && !ImGui::IsKeyDown(ImGuiKey_Space) &&
+            !pcb_.value_pending() && ((!io.KeyShift && ImGui::IsItemClicked()) || shift_click);
         if (pick) {
             board_hit_.reset();
             pcb_.pick(pixel);
-            const auto* obj = pcb_.selected();
-            if (obj && (obj->kind == GuiPcbKind::Part || obj->kind == GuiPcbKind::Pad))
-                part_value_ = pcb_.board().footprints[obj->index].value;
+            select_canvas_object(io.KeyShift);
         }
 
         auto* draw = ImGui::GetWindowDrawList();
@@ -1917,8 +1959,10 @@ void GuiApp::render_canvas(float width, float height) {
             const auto& s = obj.shape;
             const bool active = pcb_.visible(pcb_.active()) &&
                 std::find(obj.layers.begin(), obj.layers.end(), pcb_.active()) != obj.layers.end();
-            const bool chosen = board_hit_ ? matches_board_hit(obj) :
-                selected && obj.kind == selected->kind && obj.index == selected->index && obj.pad == selected->pad;
+            const auto record = GuiInspector::record(pcb_, obj);
+            const bool chosen = (board_hit_ && matches_board_hit(obj)) ||
+                                (record && document_.selection().contains(*record)) ||
+                                (selected && obj.kind == selected->kind && obj.index == selected->index && obj.pad == selected->pad);
             const bool affected = rule_preview_ && rule_preview_->highlights(pcb_.board(), obj);
             const bool match = matrix_.highlights(pcb_, obj);
             const auto color = to_imu32(affected || match ? tokens_.status_warn_border : chosen ? tokens_.accent_secondary_fg :
@@ -1967,6 +2011,24 @@ void GuiApp::render_canvas(float width, float height) {
                     capsule(*hole, to_imu32(tokens_.canvas_bg));
             }
         }
+        if (document_.tool() != GuiPcbTool::Select && document_.selection().empty() && ImGui::IsItemHovered()) {
+            const auto& settings = document_.settings();
+            const auto world = pcb_.camera().world(pixel);
+            const double step = settings.grid_nm / 1000.0;
+            const auto p = point({std::round(world.x / step) * step, std::round(world.y / step) * step});
+            const auto ink = to_imu32(tokens_.accent_secondary_fg);
+            const float scale = static_cast<float>(pcb_.camera().scale / 1000);
+            if (document_.tool() == GuiPcbTool::Via) {
+                draw->AddCircle(p, scale * settings.diameter_nm / 2, ink);
+                draw->AddCircle(p, scale * settings.drill_nm / 2, ink);
+            } else {
+                const bool pair = document_.tool() == GuiPcbTool::Pair;
+                const float radius = document_.tool() == GuiPcbTool::Place ? 4 : scale * settings.width_nm / 2;
+                const float offset = pair ? radius + scale * settings.gap_nm / 2 : 0;
+                draw->AddCircle({p.x, p.y-offset}, radius, ink);
+                if (pair) draw->AddCircle({p.x, p.y+offset}, radius, ink);
+            }
+        }
         if (board_hit_ && board_hit_->target.has_position) {
             draw->AddCircle(point(board_hit_->target.position_um), 10,
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
@@ -1974,8 +2036,10 @@ void GuiApp::render_canvas(float width, float height) {
         draw_ruler(*draw, origin, pcb_.camera(), 1000);
         tdr_.canvas(pcb_, origin, pick, pixel);
         if (!ghost_.browsing()) ghost_.overlay(pcb_, {origin.x, origin.y}, active_theme_id_);
+        const bool was_open = commands_.open();
         const bool applied = !lasso.owns(view) && !document_.view_only() && !document_.preview() &&
             commands_.pcb(ghost_, pcb_, board_hit_, origin, active_theme_id_);
+        if (!was_open && commands_.open() && commands_.radial() && !board_hit_) select_canvas_object(false);
         if (local_ai_.open()) local_ai_.pins(pcb_, {origin.x, origin.y});
         lasso.pcb(pcb_, {origin.x, origin.y}, pcb_.camera().size, pcb_.camera().center * .001,
                   pcb_.camera().scale * 1000, view);
@@ -2024,10 +2088,67 @@ void GuiApp::render_rules() {
     ImGui::EndDisabled();
 }
 
+void GuiApp::select_canvas_object(bool extend) {
+    const auto* obj = pcb_.selected();
+    inspector_.select(obj ? GuiInspector::record(pcb_, *obj) : std::nullopt, extend);
+    if (obj && (obj->kind == GuiPcbKind::Part || obj->kind == GuiPcbKind::Pad))
+        part_value_ = pcb_.board().footprints[obj->index].value;
+    if (extend) pcb_.clear_selection();
+}
+
+void GuiApp::inspector_fields() {
+    const auto& objects = inspector_.objects();
+    if (ImGui::BeginCombo("##Objects", "Select objects")) {
+        if (ImGui::Selectable("Clear selection")) {
+            inspector_.select({}, false);
+            board_hit_.reset();
+            pcb_.clear_selection();
+        }
+        for (const auto& [i, label] : objects) {
+            const auto name = std::to_string(i) + "  " + label;
+            if (ImGui::Selectable(name.c_str(), document_.selection().contains(i), ImGuiSelectableFlags_NoAutoClosePopups)) {
+                inspector_.select(i, true);
+                board_hit_.reset();
+                pcb_.clear_selection();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    auto context = std::to_string(static_cast<int>(document_.tool()));
+    for (auto id : document_.selection()) context += "/" + std::to_string(id);
+    if (context != inspector_context_) {
+        inspector_context_ = context;
+        ImGui::SetScrollY(0);
+    }
+    const auto& rows = inspector_.rows();
+    if (rows.empty()) return;
+    ImGui::TextWrapped("Press Enter to apply one field.");
+    // Give each context a new input ID. Discard text from the previous selection.
+    context += ":" + std::to_string(document_.revision());
+    ImGui::PushID(context.c_str());
+    for (const auto& [field, row] : rows) {
+        if (row.targets.empty()) ImGui::TextUnformatted(field.c_str());
+        else ImGui::TextWrapped("%s (%zu)", field.c_str(), row.targets.size());
+        if (field == "Net class") ImGui::TextWrapped("This changes all objects on each target net.");
+        auto value = row.value;
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::InputText(("##" + field).c_str(), &value,
+                             ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll)) {
+            document_action([&] { inspector_.edit(field, value); });
+            break;
+        }
+    }
+    ImGui::PopID();
+}
+
 void GuiApp::render_inspector(float width, float height) {
     ImGui::BeginChild("##Inspector", ImVec2(width, height), ImGuiChildFlags_Borders);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImGui::GetStyle().ItemInnerSpacing);
-    ImGui::TextColored(to_imvec4(tokens_.text_muted), "INSPECTOR");
+    if (commands_.take_focus()) {
+        ImGui::SetWindowFocus();
+        ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::TextColored(to_imvec4(tokens_.text_muted), "PROPERTIES");
     tdr_.render(pcb_);
     ImGui::Separator();
     const auto& board = pcb_.board();
@@ -2045,7 +2166,8 @@ void GuiApp::render_inspector(float width, float height) {
         }
         ImGui::TextWrapped("%s", hit.object_key.c_str());
     } else if (!obj) {
-        ImGui::TextWrapped("Select a part, track, via or zone in the 2D view.");
+        if (!document_.selection().empty()) ImGui::Text("%zu selected", document_.selection().size());
+        else if (document_.tool() == GuiPcbTool::Select) ImGui::TextWrapped("Shift-click to select more objects.");
     } else if (obj->kind == GuiPcbKind::Part || obj->kind == GuiPcbKind::Pad) {
         const auto& fp = board.footprints[obj->index];
         ImGui::TextWrapped("%s  /  %s%s", fp.reference.c_str(), fp.layer.c_str(), fp.locked ? "  (locked)" : "");
@@ -2100,6 +2222,14 @@ void GuiApp::render_inspector(float width, float height) {
         ImGui::Text("Width  %.3f mm", track.width_um / 1000);
         const double length = arc ? board.arcs[obj->index].length_um() : track.length_um();
         ImGui::Text("Length  %.3f mm", length / 1000);
+    }
+    if (!document_.path().empty() && !document_.preview()) {
+        ImGui::SetNextItemWidth(-1);
+        try {
+            inspector_fields();
+        } catch (const std::exception& e) {
+            ImGui::TextWrapped("%s", e.what());
+        }
     }
     if (load_item_ != obj) {
         trace_load_.reset();

@@ -22,6 +22,7 @@
 #include "kr/gui_pcb.hpp"
 #include "kr/keymap_presets.hpp"
 #include "kr/gui_rule_lens.hpp"
+#include "kr/gui_inspector.hpp"
 #include <future>
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_fast_placement_panel.hpp"
@@ -94,6 +95,7 @@ public:
     GuiSchematicEditor& sheet() { return schematic_.editor(); }
     GuiEnclosureStudio& enclosure() { return enclosure_studio_; }
     const GuiMatrixPanel& matrix() const { return matrix_; }
+    const GuiDocument& board_document() const { return document_; }
     const GuiPcb& pcb() const { return pcb_; }
     const GuiRulePreview* rule_preview() const { return rule_preview_.get(); }
     bool checking_rule() const { return rule_check_.valid(); }
@@ -199,6 +201,10 @@ private:
     GuiProjectFilesPanel project_files_;
     DailyEdits daily_;
     MeasurementFields measurements_;
+    GuiInspector inspector_{document_};
+    std::string inspector_context_;
+    void inspector_fields();
+    void select_canvas_object(bool extend);
     bool sync_quick_document(const std::string& path);
     bool opening_quick_board_ = false;
     GuiLocalAiPanel local_ai_;

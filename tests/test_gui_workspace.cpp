@@ -1180,7 +1180,6 @@ TEST_CASE_METHOD(Workspace, "The PCB inspector cancels on hide and shares Undo a
     CHECK(view.board().footprints.front().value == "10k");
 }
 
-
 TEST_CASE_METHOD(Workspace, "Both editors share matrix revisions and canvas previews", "[gui_workspace][matrix]") {
     io.DisplaySize = {1650, 1250};
     frame();
@@ -1322,4 +1321,105 @@ TEST_CASE_METHOD(Workspace, "Both editors share matrix revisions and canvas prev
     settle();
     CHECK(panel.result().base->deck() == reset);
 }
+
+TEST_CASE_METHOD(Workspace, "The Properties dock follows canvas tools and selection", "[889][gui_workspace]") {
+    const auto zoom = GENERATE(1.f, 2.f);
+    const auto mode = GENERATE(kr::GuiThemeMode::Light, kr::GuiThemeMode::Dark);
+    io.DisplaySize = {1720 * zoom, 1240 * zoom};
+    io.FontGlobalScale = zoom;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    app.set_dpi_scale(zoom);
+    app.set_theme_mode(mode);
+    REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
+    app.show_local_board();
+    frame();
+    frame();
+    const auto& doc = app.board_document();
+    const auto key = [&](ImGuiKey k) {
+        io.AddKeyEvent(k, true);
+        frame();
+        io.AddKeyEvent(k, false);
+        frame();
+    };
+    const auto menu = [&] {
+        io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        key(ImGuiKey_K);
+        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        frame();
+        REQUIRE(app.commands().open());
+    };
+    const auto tool = [&](kr::GuiPcbTool choice) {
+        tap("##Board2D", "##PcbTool");
+        auto* popup = find_pane("##Combo_");
+        const auto pos = popup->WorkRect.Min;
+        click(pos.x + 10, pos.y + ImGui::GetTextLineHeightWithSpacing() * (static_cast<int>(choice) + .5f));
+        REQUIRE(doc.tool() == choice);
+        const auto at = find_pane("##Board2D")->Rect().GetCenter();
+        io.AddMousePosEvent(at.x, at.y);
+        frame();
+    };
+    auto* dock = find_pane("##Inspector");
+    CHECK(dock->InnerRect.GetWidth() > 150 * zoom);
+    CHECK(dock->OuterRectClipped.Max.x <= io.DisplaySize.x);
+    CHECK(dock->DrawList->VtxBuffer.Size > 0);
+    menu();
+    key(ImGuiKey_P);
+    CHECK_FALSE(app.commands().properties);
+    menu();
+    key(ImGuiKey_I);
+    REQUIRE(app.commands().properties);
+    frame();
+    CHECK(context->NavWindow == dock);
+    tool(kr::GuiPcbTool::Pair);
+    tool(kr::GuiPcbTool::Via);
+    tool(kr::GuiPcbTool::Place);
+    const auto set = [&](const char* field, const char* value) {
+        auto id = std::to_string(static_cast<int>(doc.tool()));
+        for (auto index : doc.selection()) id += "/" + std::to_string(index);
+        id += ":" + std::to_string(doc.revision());
+        context->NavWindow = dock;
+        context->NavId = ImHashStr(field, 0, ImHashStr(id.c_str(), 0, dock->ID));
+        frame();
+        REQUIRE(context->NavIdIsAlive);
+        const auto rect = ImGui::WindowRectRelToAbs(dock, dock->NavRectRel[ImGuiNavLayer_Main]);
+        REQUIRE(dock->InnerRect.Contains(rect.GetCenter()));
+        click(rect.GetCenter().x, rect.GetCenter().y);
+        io.AddInputCharactersUTF8(value);
+        frame();
+        key(ImGuiKey_Enter);
+    };
+    set("##Grid", "0.5 mm");
+    CHECK(doc.settings().grid_nm == 500000);
+    set("##Layer", "B.Cu");
+    CHECK(app.pcb().active() == 1);
+    tap("##SidebarScroll", "Undo");
+    CHECK(app.pcb().active() == 0);
+    tap("##SidebarScroll", "Redo");
+    CHECK(app.pcb().active() == 1);
+    tool(kr::GuiPcbTool::Select);
+    const auto pick = [&](kr::Vec2 p) {
+        const auto start = canvas_origin();
+        const auto pixel = app.pcb().camera().screen(p);
+        click(start.x + static_cast<float>(pixel.x), start.y + static_cast<float>(pixel.y));
+    };
+    pick({10500, 9000});
+    REQUIRE(doc.selection().size() == 1);
+    io.AddKeyEvent(ImGuiMod_Shift, true);
+    pick({6000, 7000});
+    io.AddKeyEvent(ImGuiMod_Shift, false);
+    frame();
+    REQUIRE(doc.selection().size() == 2);
+    set("##Footprint", "Lib:Edited");
+    CHECK(app.pcb().board().footprints.at(1).library_id == "Lib:Edited");
+    CHECK(app.pcb().board().footprints.at(0).library_id == "Header");
+    tap("##SidebarScroll", "Undo");
+    CHECK(app.pcb().board().footprints.at(1).library_id == "Sensor");
+    CHECK(doc.selection().size() == 2);
+    tap("##Inspector", "##Objects");
+    auto* popup = find_pane("##Combo_");
+    const auto top = popup->WorkRect.Min;
+    click(top.x + 10, top.y + 5);
+    CHECK(doc.selection().empty());
+}
+
 }  // namespace

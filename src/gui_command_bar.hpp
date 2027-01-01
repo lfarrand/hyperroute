@@ -7,6 +7,8 @@
 #include "kr/board_search.hpp"
 #include "imgui.h"
 
+#include <utility>
+
 namespace kr {
 struct GuiSchematicCoach;
 
@@ -24,6 +26,8 @@ public:
     static Choices pcb_actions(const GuiPcb&, const BoardSearchHit*, Vec2 cursor, const Box& region = {});
     static Choices sheet_actions(const GuiSchematicEditor&, const GuiSchematicCoach&, Vec2 cursor);
     static bool shortcut();
+    bool properties = true;
+    bool take_focus() { return std::exchange(focus_, false); }
     bool open() const { return open_; }
     bool radial() const { return radial_; }
     auto index() const { return index_; }
@@ -34,6 +38,7 @@ public:
     void close(GuiGhostReview&);
 
 private:
+    bool focus_ = false;
     Choices choices_;
     std::size_t index_ = 0;
     std::optional<std::size_t> shown_;
@@ -46,6 +51,6 @@ private:
     std::string base_, error_;
     bool start(GuiGhostReview&);
     bool draw(GuiGhostReview&, GuiThemeId, const std::function<GhostEdit(const Choice&)>&,
-              const std::function<void()>& overlay);
+              const std::function<void()>& overlay, bool pcb_menu = false);
 };
 } // namespace kr

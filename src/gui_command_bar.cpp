@@ -310,8 +310,14 @@ bool GuiCommandBar::pcb(GuiGhostReview& review, GuiPcb& view, std::optional<Boar
         choices_ = pcb_actions(view, hit ? &*hit : nullptr, point, region_);
     }
     if (!open_) return false;
+    if (ImGui::IsKeyPressed(ImGuiKey_P, false) || ImGui::IsKeyPressed(ImGuiKey_I, false)) {
+        focus_ = ImGui::IsKeyPressed(ImGuiKey_I, false);
+        properties = focus_ || !properties;
+        close(review);
+        return false;
+    }
     return draw(review, theme, [&](const Choice& c) { return copper(view.board(), c, base_); },
-                [&] { review.overlay(view, {origin.x, origin.y}, theme); });
+                [&] { review.overlay(view, {origin.x, origin.y}, theme); }, true);
 }
 
 void GuiCommandBar::sheet(GuiGhostReview& review, GuiSchematicEditor& e, const GuiSchematicCoach& coach,
@@ -344,7 +350,7 @@ void GuiCommandBar::sheet(GuiGhostReview& review, GuiSchematicEditor& e, const G
 
 bool GuiCommandBar::draw(GuiGhostReview& review, GuiThemeId theme,
                          const std::function<GhostEdit(const Choice&)>& prepare,
-                         const std::function<void()>& overlay) {
+                         const std::function<void()>& overlay, bool pcb_menu) {
     const auto& io = ImGui::GetIO();
     const auto owner = ImGui::GetID("##CanvasCommands");
     const auto key = [&](ImGuiKey k) {
@@ -360,7 +366,7 @@ bool GuiCommandBar::draw(GuiGhostReview& review, GuiThemeId theme,
     const auto low = list->GetClipRectMin(), high = list->GetClipRectMax();
     const float em = ImGui::GetFontSize();
     const float wheel = radial_ ? 6*em : 0;
-    const float w = std::min(high.x-low.x, wheel + 28*em), h = 10*em;
+    const float w = std::min(high.x-low.x, wheel + 28*em), h = (pcb_menu ? 11.3f : 10.f)*em;
     if (w < wheel + 10*em || high.y-low.y < h) {
         list->AddText(low, ImGui::GetColorU32(ImGuiCol_Text), "Enlarge the canvas.");
         return false;
@@ -469,6 +475,7 @@ bool GuiCommandBar::draw(GuiGhostReview& review, GuiThemeId theme,
         }
     }
     line(x+wheel+.5f*em, y+8.6f*em, focus, state);
+    if (pcb_menu) line(x+wheel+.5f*em, y+9.9f*em, text, "P  Properties     I  Focus inspector");
     return false;
 }
 } // namespace kr

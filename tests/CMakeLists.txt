@@ -342,6 +342,7 @@ add_executable(kr_tests
   test_gui_activebom_collab.cpp
   test_gui_daily_ergonomics.cpp
   test_gui_history.cpp
+  test_gui_inspector.cpp
   test_coedit_coordinator.cpp
   test_native_shell.cpp
   test_native_menus.cpp

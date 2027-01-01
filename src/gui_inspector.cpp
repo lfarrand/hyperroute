@@ -6,6 +6,7 @@
 #include "strict_json.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 namespace kr {
@@ -39,7 +40,7 @@ int quantity(std::string_view s, bool angle = false) {
         s.remove_prefix(1);
     }
     require(digit, "Enter a decimal number.");
-    if (s.starts_with(' ')) s.remove_prefix(1);
+    if (s.size() > 1 && s.starts_with(' ')) s.remove_prefix(1);
     if (angle) {
         require(s.empty() || s == "deg" || s == "degrees" || s == "°", "Use degrees.");
         require(digits <= 360 * divisor, "Use -360 to 360 degrees.");
@@ -118,7 +119,14 @@ void GuiInspector::load() {
     if (current == design_) return;
     auto board = read_kicad_pcb(current->board, UnknownBoardToken::Preserve);
     KiCadDesignRules rules;
-    if (current->project) rules = parse_kicad_project_rules(*current->project);
+    if (current->project) {
+        try {
+            rules = parse_kicad_project_rules(*current->project);
+        } catch (const std::runtime_error&) {
+            // Keep board fields available when the companion file has no usable rules.
+            rules = {};
+        }
+    }
     pcb_ = std::move(board);
     rules_ = std::move(rules);
     objects_.clear();
@@ -194,16 +202,23 @@ void GuiInspector::add_record(std::size_t i) {
             put(key == "Reference" || key == "Value" ? key : "Field: " + key, p->atom_at(2));
         }
     }
-    if (footprints_.contains(i) || n.head() == "gr_text") {
-        if (auto* at = n.find("at")) put("Rotation", (at->size() > 3 ? at->atom_at(3) : "0") + " deg");
+    if (const auto* at = n.find("at"); at && (footprints_.contains(i) || n.head() == "gr_text")) {
+        const double angle = at->size() > 3 ? at->number_at(3) : 0;
+        const auto degrees = static_cast<int>(std::round(std::fmod(angle, 360.0) * 1e6));
+        put("Rotation", decimal((degrees + 360000000) % 360000000) + " deg");
     }
     if (n.head() == "gr_text") put("Text", n.atom_at(1));
-    if (n.head() == "segment" || n.head() == "arc") {
-        if (auto* width = n.find("width")) put("Width", width->atom_at(1) + " mm");
-    }
+    const auto dimension = [&](const char* key, const char* field) {
+        if (const auto* size = n.find(key)) {
+            const auto nm = size->number_at(1) * 1e6;
+            put(field, nm > 0 && nm <= 1e8 && std::abs(nm - std::round(nm)) < 1e-6
+                ? mm(static_cast<int>(std::round(nm))) : size->atom_at(1) + " mm");
+        }
+    };
+    if (n.head() == "segment" || n.head() == "arc") dimension("width", "Width");
     if (n.head() == "via") {
-        if (auto* size = n.find("size")) put("Diameter", size->atom_at(1) + " mm");
-        if (auto* drill = n.find("drill")) put("Drill", drill->atom_at(1) + " mm");
+        dimension("size", "Diameter");
+        dimension("drill", "Drill");
     }
     if (nets_.contains(i) && !rules_.net_classes.empty()) {
         string names;
