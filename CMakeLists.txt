@@ -805,6 +805,21 @@ if(KR_GIT2_INCLUDE_DIR AND KR_GIT2_LIBRARY)
   endif()
 endif()
 
+# Read a complete SQLite image in memory. Some builds omit this API.
+find_package(SQLite3 3.31 QUIET)
+if(SQLite3_FOUND)
+  include(CheckCXXSymbolExists)
+  include(CMakePushCheckState)
+  cmake_push_check_state(RESET)
+  set(CMAKE_REQUIRED_LIBRARIES SQLite::SQLite3)
+  check_cxx_symbol_exists(sqlite3_deserialize "sqlite3.h" KR_SQLITE_DESERIALIZE)
+  cmake_pop_check_state()
+  if(KR_SQLITE_DESERIALIZE)
+    target_compile_definitions(kr_core PRIVATE KR_MSRI_SQLITE=1)
+    target_link_libraries(kr_core PRIVATE SQLite::SQLite3)
+  endif()
+endif()
+
 if(APPLE)
   enable_language(OBJCXX)
   set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
@@ -1070,6 +1085,9 @@ add_library(kr_worker_io STATIC src/worker_frame.cpp src/input_sha256.cpp src/po
 target_link_libraries(kr_worker_io PUBLIC Threads::Threads)
 target_include_directories(kr_worker_io PUBLIC include)
 target_link_libraries(kr_core PUBLIC kr_worker_io)
+
+add_executable(hyperroute-msri src/supply_chain_risk_msri_main.cpp)
+kr_link_core(hyperroute-msri)
 
 # Isolated LAN concurrent co-design transport (items 887, 894): keeps OpenSSL out of hyperroute's link line.
 set(KR_HAS_CONCURRENT_LAN OFF)

@@ -103,6 +103,7 @@ def main(build, host):
     tests = build / "tests" / "kr_tests"
     os.environ.update(KR_ROUTER=str(router), HYPERROUTE_BIN=str(router), KR_REQUIRE_LIVE="1")
     checked([tests, "[golden]"])
+    checked([tests, "[msri]"], no_sockets=True)
     checked([sys.executable, "tests/python/test_release_jobset.py"], no_sockets=True)
     checked([tests, "[live_view]"], viewer=True)
     checked([sys.executable, "tests/python/test_live_scene.py"], viewer=True)

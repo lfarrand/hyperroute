@@ -12263,6 +12263,60 @@ The map cannot identify a unique fault.
   `PATH` before a merge. Git gives it the base file, our file and their file.
   The installer supplies no merge engine. **Remove merge driver** removes the managed entries.
   `tests/test_project_files.cpp` checks these controls with temporary repositories.
+- **Offline supply risk (Item 902).** `supply_chain_risk_msri.hpp` and
+  `supply_chain_risk_msri.cpp` check the snapshot and calculate each trial.
+  `supply_chain_risk_msri_main.cpp` reads local files and runs the selection
+  loop. `test_supply_chain_risk_msri.cpp` checks the formats, time limits,
+  outages, pin maps and trials. See the README for the two CSV headers.
+
+  **Operating limits.** Use a local file system and one complete snapshot.
+  CSV and JSON are always available. SQLite needs version 3.31 or later
+  with `sqlite3_deserialize`. Close the database and combine the write log
+  with the database before use. The reader uses a read-only copy in memory.
+  It rejects views and virtual tables. The earlier 11-column schema has no
+  region or LTB data. The reader accepts it and omits the region analysis.
+  Use UTC seconds and an explicit reference time. The maximum age includes
+  the last second of the interval. A day has 86400 seconds. No clock,
+  network service or background update supplies missing data.
+
+  Use the verified ActiveBOM probe digest and its approved part IDs. The
+  engine checks digest equality. It cannot qualify a part or verify the
+  electrical design. The library permits a primary-only assessment without
+  a design digest. All other cases require the design digest. All market
+  rows require a digest. Count each stock pool once. Use positive board and
+  placement counts. Quantities, lead days and prices must fit a signed
+  32-bit integer. The board cost must fit a signed 64-bit integer.
+
+  The MSRI range is 0 to 100. A line with no stock before EOL scores 100.
+  Otherwise, use 50 points for concentration, 20 for lead variation, 20
+  for lifecycle and 10 for the fraction of demand without stock. For
+  concentration, give each source with stock before EOL an equal share.
+  Sum the squared group shares for each dimension. Use the mean across
+  supplier, fab, commodity and region. For lead variation, divide the
+  population standard deviation by the mean and limit the ratio to 1.
+  Use 0 for a zero mean. Give each qualified source equal weight and each
+  sample in that source equal weight. P95 is the first day at which the
+  cumulative weight reaches 95 percent. Weight BOM results by placements.
+  BOM P95 uses the combined distribution.
+
+  The lifecycle factor per source is 1 at EOL, 0.8 at LTB, 0.6 at NRND
+  and 0.4 for an active source within 365 days of EOL. Otherwise it is 0.
+  Use the mean factor. Each source has one state per date. The default
+  curve uses today, day 90 and calendar years 1, 2, 3 and 5. Use 28 February
+  for a leap day anniversary in a common year. Unknown dates give no
+  forecast transition. These scores are engineering estimates.
+
+  Remove all stock in one group at a time. Count all short lines. The
+  smallest number of complete boards that any line can supply limits
+  the build. Both percentages include the baseline shortage. Placement
+  exposure uses the shares before loss. The model assumes no new stock.
+  A trial adds a qualified source and uses its unit quote for the whole
+  line. The price excludes setup, volume breaks and split orders. Rank
+  positive BOM score reductions by reduction per extra unit of currency.
+  Savings and zero cost increases come first. Break ties by lower BOM
+  score, lower cost change, primary ID and alternate ID. Each candidate
+  retains a full outage table. Memory use increases with the number of
+  candidates, groups and short lines.
 - **Apple Metal backends, escape/placement closure, Studio PBR, Time Machine, and
   continuum physics (Items 94, 211, 213, 216, 829, 838–844, 855–856, 862, 872–873,
   907, 911–913, 918, 936–939, 944–946):** `metal_explain_unrouted.mm`,

@@ -150,6 +150,53 @@ See the [dependency versions and licences](https://github.com/lfarrand/hyperrout
 for a sample Ubuntu 24.04 run. Each job records its own list in the run summary. To update
 the file in the same environment, run `python3 .github/scripts/dependencies.py > docs/OFFLINE_DEPENDENCIES.md`.
 
+### Check supply risk offline
+
+Build the simulator with `cmake --build build --target hyperroute-msri`.
+Start `build/hyperroute-msri`. Enter the local market file path, the design
+BOM file path and the assessment time on separate lines. Then enter the
+maximum age in days and the board count on one line. For example, `7 100`
+permits seven days of age for a build of 100 boards. The simulator rejects
+missing dates, mixed dates, future dates and data above the age limit.
+
+Use this market CSV header. Use one row for each orderable part.
+
+```csv
+date,part,pinout_sha256,supplier,fab,commodity,cost_micros,available,lead_days,nrnd,eol,region,ltb
+```
+
+- Use a UTC time such as `2027-01-01T12:30:45Z` for the snapshot and the
+  assessment. A date without a time means midnight UTC. Use the same
+  manufacturer ID in `supplier` for all parts from that manufacturer.
+- Give the unit price in millionths of one currency. Give stock in units.
+  Separate two or more lead times in days with `|`. For example, use `10|20`.
+- Use calendar dates for the start of NRND (do not use for new designs),
+  LTB (last time buy) and EOL (obsolete). Leave an unknown date empty.
+- A JSON file contains an array of objects with the same keys. Use integers
+  for price and stock and strings for all other fields. With SQLite support,
+  use a complete `.sqlite` file with a table named `supply_snapshot`. Use the
+  CSV column order. Keep the file on a local disk.
+
+Use this header for the design BOM in CSV format.
+
+```csv
+primary,per_board,verified_pinout_sha256,in_use,approved
+```
+
+Use part IDs from the snapshot. Separate IDs in each list with `|`.
+Put the other qualified sources in `in_use`. Put approved candidates in
+`approved`. Copy the verified pin map SHA-256 from the design. Each digest
+must have 64 lowercase hexadecimal digits. A missing or different design
+digest stops the check. A different candidate digest blocks that candidate.
+
+Read the Multi-Source Risk Index (MSRI) for each line and for the BOM.
+A higher score means more risk. Compare the baseline shortage with the
+loss of each supplier, fab, commodity or region. Select a rank to make
+that part the primary source for the trial. The previous source stays
+qualified. Check the new price, lead time and loss table. Select another
+rank to combine changes. Enter `0` to reset or `q` to exit. The simulator
+does not change the design or the snapshot.
+
 ## Build
 
 The core needs CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). The tool tests use Python 3.

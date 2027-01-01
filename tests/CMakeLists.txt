@@ -454,6 +454,7 @@ add_executable(kr_tests
   test_si_pi_canvas_overlay.cpp
   test_phase_cw_final_rom_msri_reqif.cpp
   test_mbe_governance.cpp
+  test_supply_chain_risk_msri.cpp
   test_phase_cw_p1_pdn_swizzle_multiboard.cpp
   test_multiboard_system_matcher.cpp
   test_multidomain_pdn_gen7.cpp
@@ -572,6 +573,10 @@ set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 # Link the dependent archive first so the linker needs kr_core only once.
 target_link_libraries(kr_tests PRIVATE kr_spice_regimes)
 kr_link_core(kr_tests Catch2::Catch2WithMain ${CMAKE_DL_LIBS})
+if(SQLite3_FOUND AND KR_SQLITE_DESERIALIZE)
+  target_compile_definitions(kr_tests PRIVATE KR_MSRI_SQLITE=1)
+  target_link_libraries(kr_tests PRIVATE SQLite::SQLite3)
+endif()
 if(KR_BUILD_GUI)
   target_sources(kr_tests PRIVATE ../src/gui_xray_canvas.cpp ../src/gui_dialogs.cpp
     ../src/gui_activebom_collab_panel.cpp ../src/gui_history_panel.cpp ../src/gui_project_files_panel.cpp)

@@ -259,9 +259,12 @@ TEST_CASE("902 outage counts complete builds and second sourcing respects approv
                 row("D", "V,H,E,1300,50,10|10,,") + row("D2", "V,H,E,1300,50,10|10,,") +
                 row("X", "V,H,E,800,50,10|10,,", input_sha256("swapped")) +
                 row("Y", "Y,J,K,800,50,10|10,,2025-12-31") + row("Z", "S,F,C,1000,60,0|200,2025-01-01,");
-    auto run = [&](const std::vector<Line> &lines) {
+    auto run = [&](std::vector<Line> lines) {
+        for (auto &line : lines)
+            line.verified_pinout_sha256 = pinout;
         return simulate(data, Format::csv, "2026-01-01", 0, 10, lines);
     };
+    CHECK_THROWS(simulate(data, Format::csv, "2026-01-01", 0, 10, {{"A", 1, {}, {"C"}}}));
     const auto r = run({{"A", 2, {"B"}, {"D", "X", "Y", "missing", "C", "C"}}, {"Z", 1}});
     auto tied = run({{"A", 1, {}, {"D2", "D"}}});
     REQUIRE(tied.ranking.size() == 2);
