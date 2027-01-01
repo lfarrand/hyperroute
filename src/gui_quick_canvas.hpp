@@ -10,6 +10,7 @@
 #include "gui_xray_canvas.hpp"
 #include "imgui.h"
 #include "kr/gui_layer_grid.hpp"
+#include "kr/gui_gpu_2d_renderer.hpp"
 #include "kr/gui_quick_view.hpp"
 #include "kr/gui_theme.hpp"
 
@@ -27,6 +28,7 @@ enum class GuiQuickSplitMode {
 
 struct GuiQuickViewState {
     GuiQuickBoardScene scene;
+    gpu2d::Renderer renderer;
     GuiLayerFilter filter;
     GuiQuickBoardSync sync;
     GuiCamera2D cam2d;

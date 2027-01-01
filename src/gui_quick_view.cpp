@@ -635,7 +635,7 @@ static bool load_preview(std::string_view kicad_pcb_text, const std::string& dis
                     ring.push_back({static_cast<float>(p.x * .001), static_cast<float>(p.y * .001)});
                 const auto mesh = gui_triangulate_polygon(ring);
                 for (const auto& t : mesh.tris)
-                    loaded.pours.push_back({layer->second, mesh.vertices[t.i0], mesh.vertices[t.i1], mesh.vertices[t.i2]});
+                    loaded.pours.push_back({layer->second, mesh.vertices[t.i0], mesh.vertices[t.i1], mesh.vertices[t.i2], zone.net_id});
             }
         }
         loaded.tracks.reserve(pcb.segments.size() + pcb.arcs.size() * 8u);
@@ -648,7 +648,7 @@ static bool load_preview(std::string_view kicad_pcb_text, const std::string& dis
                 static_cast<float>(x1), static_cast<float>(y1),
                 static_cast<float>(x2), static_cast<float>(y2),
                 static_cast<float>(std::max(0.05, seg.width_um * 0.001)),
-                find_layer_idx(seg.layer),
+                find_layer_idx(seg.layer), seg.net_id,
             });
             grow_bounds(x1, y1);
             grow_bounds(x2, y2);
@@ -665,7 +665,7 @@ static bool load_preview(std::string_view kicad_pcb_text, const std::string& dis
                     static_cast<float>(x1), static_cast<float>(y1),
                     static_cast<float>(x2), static_cast<float>(y2),
                     static_cast<float>(std::max(0.05, ch.width_um * 0.001)),
-                    lyr,
+                    lyr, arc.net_id,
                 });
                 grow_bounds(x1, y1);
                 grow_bounds(x2, y2);
@@ -685,7 +685,7 @@ static bool load_preview(std::string_view kicad_pcb_text, const std::string& dis
                 static_cast<float>(std::max(0.2, via.size_um * 0.001)),
                 static_cast<float>(std::max(0.1, via.drill_um * 0.001)),
                 std::min(s_idx, e_idx),
-                std::max(s_idx, e_idx),
+                std::max(s_idx, e_idx), via.net_id,
             });
             grow_bounds(x, y);
         }
@@ -728,7 +728,7 @@ static bool load_preview(std::string_view kicad_pcb_text, const std::string& dis
                     lyr,
                     th,
                     parse_pad_shape(pad.pad_shape),
-                    fp.reference,
+                    fp.reference, pad.net_id,
                 });
                 grow_bounds(px, py);
             }

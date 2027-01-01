@@ -7,8 +7,60 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <numeric>
 
 namespace kr {
+
+namespace {
+// Limit the number of cells for a large pour or a long diagonal.
+constexpr std::uint64_t large_cell = ~std::uint64_t{0};
+bool visit_cells(Box box, const auto& visit) {
+    const auto cell = [](double v) {
+        return static_cast<unsigned>(std::clamp(std::floor(v / 2.0) + 1e8, 0.0, 2e8));
+    };
+    const auto x0 = cell(box.x0), y0 = cell(box.y0), x1 = cell(box.x1), y1 = cell(box.y1);
+    if (std::uint64_t(x1 - x0 + 1) * (y1 - y0 + 1) > 256) return false;
+    for (auto x = x0; x <= x1; ++x)
+        for (auto y = y0; y <= y1; ++y) visit((std::uint64_t(x) << 32) | y);
+    return true;
+}
+} // namespace
+
+void gpu2d::Grid::set(std::size_t id, Box box) {
+    if (id >= boxes_.size()) boxes_.resize(id + 1);
+    const auto old = boxes_[id];
+    if (!old.empty() && old.x0 == box.x0 && old.x1 == box.x1 && old.y0 == box.y0 && old.y1 == box.y1) return;
+    if (!old.empty()) {
+        const auto remove = [&](auto key) {
+            auto& ids = cells_.at(key);
+            std::erase(ids, id);
+            if (ids.empty()) cells_.erase(key);
+        };
+        if (!visit_cells(old, remove)) remove(large_cell);
+    }
+    boxes_[id] = box;
+    const auto add = [&](auto key) { cells_[key].push_back(id); };
+    if (!box.empty() && !visit_cells(box, add)) add(large_cell);
+}
+
+std::vector<std::size_t> gpu2d::Grid::query(Vec2 p, double radius) const {
+    std::vector<std::size_t> ids;
+    const auto add = [&](auto key) {
+        if (auto it = cells_.find(key); it != cells_.end())
+            ids.insert(ids.end(), it->second.begin(), it->second.end());
+    };
+    if (radius < 0 || !std::isfinite(p.x + p.y + radius)) return ids;
+    if (visit_cells(Box{p.x, p.y, p.x, p.y}.inflated(radius), add)) {
+        add(large_cell);
+        std::sort(ids.begin(), ids.end());
+        ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    } else {
+        ids.resize(boxes_.size());
+        std::iota(ids.begin(), ids.end(), std::size_t{0});
+    }
+    std::erase_if(ids, [&](auto i) { return !boxes_[i].inflated(radius).contains(p); });
+    return ids;
+}
 
 void GuiPcb::load(const GuiSnapshot& snapshot, bool reset) {
     std::string part;
@@ -22,6 +74,8 @@ void GuiPcb::load(const GuiSnapshot& snapshot, bool reset) {
     revision_ = snapshot.revision;
     selection_.reset();
     pending_.reset();
+    const auto previous_count = objects_.size();
+    if (reset) grid_ = {};
     objects_.clear();
     part_keys_.clear();
     bounds_ = {};
@@ -40,6 +94,7 @@ void GuiPcb::load(const GuiSnapshot& snapshot, bool reset) {
         wheel_ = 0;
         fit_ = true;
     }
+    occupied_.assign(layers_.size(), false);
     const auto add = [&](GuiPcbKind kind, std::size_t index, Shape shape,
                          const std::vector<std::string>& names, std::size_t pad = 0) {
         std::vector<std::size_t> ids;
@@ -50,7 +105,10 @@ void GuiPcb::load(const GuiSnapshot& snapshot, bool reset) {
         if (ids.empty()) return;
         if ((kind == GuiPcbKind::Part || kind == GuiPcbKind::Pad) && part_keys_[index] == part &&
             (kind == GuiPcbKind::Part || selected_pad == pad)) selection_ = objects_.size();
-        bounds_.add(shape.bbox());
+        for (auto id : ids) occupied_[id] = true;
+        const auto box = shape.bbox();
+        bounds_.add(box);
+        grid_.set(objects_.size(), {box.x0 * .001, box.y0 * .001, box.x1 * .001, box.y1 * .001});
         objects_.push_back({kind, index, pad, std::move(shape), std::move(ids)});
     };
     for (const auto& edge : edges.segments) {
@@ -83,13 +141,25 @@ void GuiPcb::load(const GuiSnapshot& snapshot, bool reset) {
             }
         }
     }
-    order_objects();
+    if (!reset)
+        for (auto i = objects_.size(); i < previous_count; ++i) grid_.set(i, {});
+    geometry_key_ = std::make_shared<const int>();
+    order_dirty_ = true;
+    if (selection_ && std::ranges::none_of(selected()->layers, [&](auto l) { return visible_[l]; }))
+        selection_.reset();
     if (fit_) fit();
 }
 
 // Areas go behind the copper. Within each group, draw the active layer last.
 // A via or pad that spans several visible layers occurs only once.
-void GuiPcb::order_objects() {
+bool GuiPcb::has_visible_objects() const {
+    for (std::size_t i = 0; i < occupied_.size(); ++i)
+        if (occupied_[i] && visible_[i]) return true;
+    return false;
+}
+
+void GuiPcb::order_objects() const {
+    order_dirty_ = false;
     order_.clear();
     std::vector<std::size_t> groups[4];
     for (std::size_t i = 0; i < objects_.size(); ++i) {
@@ -106,18 +176,19 @@ void GuiPcb::order_objects() {
         groups[group + (active ? 1 : 0)].push_back(i);
     }
     for (const auto& group : groups) order_.insert(order_.end(), group.begin(), group.end());
-    if (selection_ && std::find(order_.begin(), order_.end(), *selection_) == order_.end()) selection_.reset();
 }
 
 void GuiPcb::activate(std::size_t layer) {
     if (layer >= layers_.size() || layer == active_) return;
     active_ = layer;
-    order_objects();
+    order_dirty_ = true;
 }
 
 void GuiPcb::show(std::size_t layer, bool visible) {
     visible_.at(layer) = visible;
-    order_objects();
+    order_dirty_ = true;
+    if (selection_ && std::ranges::none_of(selected()->layers, [&](auto l) { return visible_[l]; }))
+        selection_.reset();
 }
 
 void GuiPcb::layer_wheel(double delta) {
@@ -177,7 +248,14 @@ void GuiPcb::pick(Vec2 pixel) {
     selection_.reset();
     const auto world = camera_.world(pixel);
     double best = 3.0;
-    for (auto id : order_) {
+    std::vector<std::size_t> groups[4];
+    for (auto id : grid_.query(world * .001, .006 / camera_.scale)) {
+        const auto& obj = objects_[id];
+        if (std::ranges::none_of(obj.layers, [&](auto l) { return visible_[l]; })) continue;
+        const bool active = visible_[active_] && std::ranges::find(obj.layers, active_) != obj.layers.end();
+        groups[(obj.kind == GuiPcbKind::Zone ? 0 : 2) + (active ? 1 : 0)].push_back(id);
+    }
+    for (const auto& group : groups) for (auto id : group) {
         const auto& obj = objects_[id];
         if (obj.kind == GuiPcbKind::Edge) continue;
         double distance = dist_point_shape(world, obj.shape) * camera_.scale;

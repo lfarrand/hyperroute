@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -43,6 +44,7 @@ struct GuiQuickTrack {
     float y2 = 0.0f;
     float width_mm = 0.25f;
     int layer_idx = 0;
+    int net_id = 0;
 };
 
 // Pad outline shape preserved for both 2D and 3D preview rendering.
@@ -67,6 +69,7 @@ struct GuiQuickPad {
     bool thru_hole = false;
     GuiPadShape shape = GuiPadShape::Rect;
     std::string ref;
+    int net_id = 0;
 };
 
 // Build the rotated world-space polygon outline (in mm, KiCad Y-down) for a pad.
@@ -82,6 +85,7 @@ struct GuiQuickVia {
     float drill_mm = 0.3f;
     int start_layer_idx = 0;
     int end_layer_idx = 0;
+    int net_id = 0;
 };
 
 struct GuiQuickPart {
@@ -116,7 +120,7 @@ struct GuiQuickBoardScene {
     std::vector<std::vector<GuiVec2>> outline_polygons_mm;
     std::vector<GuiEdgeLine> outline_edges_mm;
 
-    struct PourTriangle { int layer; GuiVec2 a, b, c; };
+    struct PourTriangle { int layer; GuiVec2 a, b, c; int net_id = 0; };
     std::vector<PourTriangle> pours;
     std::vector<GuiQuickTrack> tracks;
     std::vector<GuiQuickPad> pads;
@@ -129,6 +133,8 @@ struct GuiQuickBoardScene {
     std::size_t track_count = 0;
     std::size_t via_count = 0;
     std::size_t net_count = 0;
+
+    std::shared_ptr<const int> geometry_key = std::make_shared<const int>();
 
     double width_mm() const { return max_x_mm > min_x_mm ? (max_x_mm - min_x_mm) : 0.0; }
     double height_mm() const { return max_y_mm > min_y_mm ? (max_y_mm - min_y_mm) : 0.0; }

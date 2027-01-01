@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/gui_document.hpp"
+#include "kr/gui_gpu_2d_renderer.hpp"
 
 namespace kr {
 
@@ -45,7 +46,13 @@ public:
     void pan(Vec2 pixels);
     const GuiCamera& camera() const { return camera_; }
 
-    const auto& draw_order() const { return order_; }
+    const auto& draw_order() const {
+        if (order_dirty_) order_objects();
+        return order_;
+    }
+    bool has_visible_objects() const;
+    const auto& objects() const { return objects_; }
+    const auto& geometry_key() const { return geometry_key_; }
     const GuiPcbObject& object(std::size_t id) const { return objects_.at(id); }
     void pick(Vec2 pixel);
     void clear_selection() { selection_.reset(); }
@@ -57,7 +64,7 @@ public:
     void cancel_value(GuiDocument& document);
 
 private:
-    void order_objects();
+    void order_objects() const;
     const KiCadSExpr* value_atom() const;
 
     std::uint64_t revision_ = 0;
@@ -70,7 +77,11 @@ private:
     Box bounds_;
     bool fit_ = true;
     std::vector<GuiPcbObject> objects_;
-    std::vector<std::size_t> order_;
+    mutable std::vector<std::size_t> order_;
+    mutable bool order_dirty_ = true;
+    std::vector<bool> occupied_;
+    gpu2d::Grid grid_;
+    std::shared_ptr<const int> geometry_key_;
     std::optional<std::size_t> selection_;
     std::optional<std::size_t> pending_;
     std::vector<std::string> part_keys_;

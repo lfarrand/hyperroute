@@ -183,6 +183,7 @@ private:
     std::optional<BoardSearchHit> board_hit_;
     GuiSchematicView schematic_;
     GuiPcb pcb_;
+    gpu2d::Renderer board_renderer_;
     bool board_view_ = false;
     std::string part_value_;
     std::string board_path_input_;

@@ -667,6 +667,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_dx.device, g_dx.ctx);
+    kr::gpu2d::desktop_context(g_dx.device);
 
     kr::GuiApp app;
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&app));
@@ -799,6 +800,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         }
     }
 
+    kr::gpu2d::desktop_context(nullptr);
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();
@@ -877,6 +879,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
+    kr::gpu2d::desktop_context(window);
     glfwSetScrollCallback(window, [](GLFWwindow* w, double xoff, double yoff) {
         const bool ctrl = glfwGetKey(w, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS ||
                           glfwGetKey(w, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS;
@@ -1016,6 +1019,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         if (args.exit_after_frames > 0 && frame_count >= args.exit_after_frames && captures.empty()) break;
     }
 
+    kr::gpu2d::desktop_context(nullptr);
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();

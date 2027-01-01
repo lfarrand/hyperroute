@@ -601,7 +601,7 @@ if(KR_SPICE_ACCELERATE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KR_ACCELERATE
 endif()
 
 if(KR_BUILD_GUI)
-  add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp test_gui_runner.cpp
+  add_executable(kr_gui_tests test_gui_gpu_2d_renderer.cpp test_gui_workspace.cpp test_cross_probe_view.cpp test_gui_runner.cpp
     ../src/gui_icon.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp
@@ -611,7 +611,7 @@ if(KR_BUILD_GUI)
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMAKE}\"")
-  kr_link_core(kr_gui_tests kr_imgui Catch2::Catch2WithMain)
+  kr_link_core(kr_gui_tests kr_gui_gpu_2d Catch2::Catch2WithMain)
   if(WIN32)
     target_link_libraries(kr_gui_tests PRIVATE comdlg32 ole32 shell32)
   endif()

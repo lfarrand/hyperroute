@@ -1178,6 +1178,24 @@ if(KR_BUILD_GUI)
     target_link_libraries(kr_imgui PUBLIC glfw OpenGL::GL)
   endif()
 
+  add_library(kr_gui_gpu_2d OBJECT src/gui_gpu_2d_renderer.cpp include/kr/gui_gpu_2d_renderer.hpp)
+  target_include_directories(kr_gui_gpu_2d PRIVATE include)
+  target_link_libraries(kr_gui_gpu_2d PUBLIC kr_imgui)
+  if(APPLE)
+    target_sources(kr_gui_gpu_2d PRIVATE src/gui_gpu_2d_metal.mm)
+    set_target_properties(kr_gui_gpu_2d PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+    set_source_files_properties(src/gui_gpu_2d_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(kr_gui_gpu_2d PRIVATE "-framework Metal" "-framework Foundation")
+  elseif(WIN32)
+    target_link_libraries(kr_gui_gpu_2d PRIVATE d3d11 d3dcompiler)
+  endif()
+  if(MSVC)
+    target_compile_options(kr_gui_gpu_2d PRIVATE /W4 /permissive- /utf-8 /fp:strict $<$<BOOL:${KR_WERROR}>:/WX>)
+  else()
+    target_compile_options(kr_gui_gpu_2d PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off $<$<BOOL:${KR_WERROR}>:-Werror>)
+  endif()
+  kr_coverage(kr_gui_gpu_2d)
+
   add_executable(hyperroute-gui
     src/gui_main.cpp
     src/gui_app.cpp
@@ -1198,7 +1216,7 @@ if(KR_BUILD_GUI)
     src/gui_xray_canvas.hpp
     src/gui_dialogs.cpp
   )
-  kr_link_core(hyperroute-gui kr_imgui)
+  kr_link_core(hyperroute-gui kr_gui_gpu_2d)
   set(KR_AI_WORKER_PATH "" CACHE FILEPATH "Override the sibling offline AI worker")
   if(KR_AI_WORKER_PATH)
     target_compile_definitions(hyperroute-gui PRIVATE KR_AI_WORKER_PATH="${KR_AI_WORKER_PATH}")

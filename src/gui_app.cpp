@@ -1757,7 +1757,7 @@ void GuiApp::render_canvas(float width, float height) {
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
     if (document_.path().empty()) ImGui::TextWrapped("Open a local board to inspect it.");
-    else if (pcb_.draw_order().empty()) ImGui::TextWrapped("No visible board objects.");
+    else if (!pcb_.has_visible_objects()) ImGui::TextWrapped("No visible board objects.");
     else if (size.x > 0 && size.y > 0) {
         pcb_.resize({size.x, size.y});
         local_ai_.focus_after_resize(pcb_);
@@ -1798,13 +1798,18 @@ void GuiApp::render_canvas(float width, float height) {
             }
         };
         const auto* selected = pcb_.selected();
-        for (auto id : pcb_.draw_order()) {
+        const auto rgba = [](GuiColor c) { return gpu2d::Color{c.r, c.g, c.b, c.a}; };
+        const auto texture = board_renderer_.editor(pcb_, rgba(tokens_.accent_primary),
+            rgba(tokens_.text_muted), rgba(tokens_.canvas_bg));
+        if (texture) gpu2d::paint(draw, texture, origin.x, origin.y, size.x, size.y);
+        if (!texture || selected || board_hit_) for (auto id : pcb_.draw_order()) {
             const auto& obj = pcb_.object(id);
             const auto& s = obj.shape;
             const bool active = pcb_.visible(pcb_.active()) &&
                 std::find(obj.layers.begin(), obj.layers.end(), pcb_.active()) != obj.layers.end();
             const bool chosen = board_hit_ ? matches_board_hit(obj) :
                 selected && obj.kind == selected->kind && obj.index == selected->index && obj.pad == selected->pad;
+            if (texture && !chosen) continue;
             const auto color = to_imu32(chosen ? tokens_.accent_secondary_fg :
                                         active ? tokens_.accent_primary : tokens_.text_muted);
             if (obj.kind == GuiPcbKind::Zone) {

@@ -164,9 +164,18 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
                                  dark ? IM_COL32(20, 48, 34, 235) : IM_COL32(29, 78, 52, 225));
     }
 
+    std::optional<Vec2> press;
+    if (ImGui::IsItemClicked()) {
+        const auto p = qstate.cam2d.screen_to_world(io.MousePos.x, io.MousePos.y, cv_x, cv_y, cv_w, cv_h);
+        press = Vec2{p.x, p.y};
+    }
+    const auto texture = qstate.renderer.quick(scene, filter, qstate.cam2d,
+        static_cast<unsigned>(cv_w), static_cast<unsigned>(cv_h), press);
+    if (texture) gpu2d::paint(dl, texture, cv_x, cv_y, cv_w, cv_h);
+
     // 2. Copper tracks bottom-to-top so F.Cu draws on top
     const int num_layers = static_cast<int>(scene.copper_layers.size());
-    for (int lyr = num_layers - 1; lyr >= 0; --lyr) {
+    for (int lyr = texture ? -1 : num_layers - 1; lyr >= 0; --lyr) {
         if (!filter.is_copper_visible(lyr)) continue;
         const ImU32 col = q_layer_u32(gui_copper_layer_color(scene.copper_layers[static_cast<std::size_t>(lyr)], lyr));
         if (filter.show_pours) {
@@ -206,7 +215,7 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     }
 
     // 4. Pads (true rotated pad shapes: circle, oval stadium, rect, roundrect)
-    if (filter.show_pads) {
+    if (!texture && filter.show_pads) {
         std::vector<ImVec2> pad_pts;
         for (const auto& pad : scene.pads) {
             if (!pad.thru_hole && !filter.is_copper_visible(pad.layer_idx)) continue;
@@ -235,7 +244,7 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     }
 
     // 5. Vias
-    if (filter.show_vias) {
+    if (!texture && filter.show_vias) {
         for (const auto& via : scene.vias) {
             const GuiVec2 ctr = qstate.cam2d.world_to_screen(via.x, via.y, cv_x, cv_y, cv_w, cv_h);
             const float r_out = std::max(1.8f, 0.5f * via.size_mm * qstate.cam2d.px_per_mm);
