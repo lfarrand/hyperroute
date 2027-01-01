@@ -4,6 +4,8 @@
 
 #include "kr/em3d_verify.hpp"
 
+#include <span>
+
 namespace kr::optimetrics {
 
 using Point = std::vector<double>;
@@ -38,12 +40,14 @@ struct Evaluation {
     Status status = Status::failed;
     Point objectives = {};  // All minimized, in the same order as the supplied weights.
     std::string reason = {};
+    std::uint64_t elements = 0;  // The Em3dSolver bridge supplies mesh evidence.
     bool operator==(const Evaluation&) const = default;
 };
 
 struct Trial {
     Point point;
     Evaluation result;
+    std::string cutout_sha256 = {};  // Empty if the point could not be bound.
     bool operator==(const Trial&) const = default;
 };
 
@@ -53,8 +57,13 @@ struct Trial {
 using Clearance = std::function<bool(std::string_view)>;
 using Solve = std::function<Evaluation(Backend, std::string_view, Em3dMesh)>;
 
+// Bind an item 559 adapter to one backend. Audit the run before scoring it.
+using Score = std::function<Evaluation(const Em3dRun&)>;
+Solve bind_solver(Backend, Em3dCheck, Em3dSolver, Score);
+
 struct Report {
     std::vector<Trial> trials;
+    std::string manifest_json, manifest_sha256;
     double yield() const;
 };
 
@@ -84,26 +93,51 @@ struct Nominal {
     double eps_r, tan_delta;
     Complex mode_hz, participation;
 };
+// All regions use the same drives, power normalization and simple mode.
+// The field rows can have different lengths in different regions.
+struct Region {
+    Matrix fields;
+    double eps_r, tan_delta;
+    Complex participation;
+};
 struct Response {
     Matrix s;
     Complex mode_hz;
+    bool operator==(const Response&) const = default;
 };
 struct Derivatives {
     Response eps_r, tan_delta;
+    bool operator==(const Derivatives&) const = default;
 };
 // One nominal multiport field solution supplies every matrix entry.
 Derivatives adjoint(const Nominal&);
 
-struct VerifiedRadius {
+std::vector<Derivatives> adjoint(const Em3dSample&, Complex mode_hz, std::span<const Region>);
+
+struct Radius {
     double eps_r, tan_delta;  // Absolute one-axis limits from independent validation.
 };
 // Validate both signs of each proposed radius against separate holdouts.
 // The callback takes absolute (eps_r, tan_delta). Limits apply to every S
 // entry (absolute) and to the complex eigenfrequency (relative).
 using MaterialReplay = std::function<Response(double, double)>;
-VerifiedRadius verify_radius(const Nominal&, const Derivatives&, VerifiedRadius,
+class VerifiedRadius {
+public:
+    VerifiedRadius() = default;
+    Radius limits() const { return radius; }
+
+private:
+    Radius radius{};
+    double hz{}, eps_r{}, tan_delta{};
+    Response nominal;
+    Derivatives slopes;
+    friend VerifiedRadius verify_radius(const Nominal&, const Derivatives&, Radius,
+                                        double, double, const MaterialReplay&);
+    friend Response tune(const Nominal&, const Derivatives&, const VerifiedRadius&, double, double);
+};
+VerifiedRadius verify_radius(const Nominal&, const Derivatives&, Radius,
                              double max_s_error, double max_mode_error, const MaterialReplay&);
 // Throws out_of_range outside the verified weighted L1 ball.
-Response tune(const Nominal&, const Derivatives&, VerifiedRadius, double delta_eps, double delta_loss);
+Response tune(const Nominal&, const Derivatives&, const VerifiedRadius&, double delta_eps, double delta_loss);
 
 }  // namespace kr::optimetrics
