@@ -3767,6 +3767,8 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
         clean.protected_areas.clear();
         return route_board(protected_board, clean);
     }
+    if (opt.live_events && (opt.portfolio > 1 || opt.parallel_astar || opt.time_limit_s > 0))
+        throw std::invalid_argument("live events need one untimed route without parallel A*");
     if (opt.wave_capture) grid_router::check_wave_options(opt);
     if (!opt.initial_session.empty()) {
         throw std::invalid_argument(

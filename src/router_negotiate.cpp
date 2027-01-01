@@ -935,10 +935,12 @@ bool GridRouter::vertex_exact_conflict(int net, int l, int x, int y, double widt
     return false;
 }
 
-template <bool SingleOther, bool HasOv>
+template <bool SingleOther, bool HasOv, bool Probe>
 bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int x1, int y1, double width,
                                              int only_other, const RepairOverlay* ov) const {
     if constexpr (!HasOv) (void)ov;
+    // A diagnostic width can exceed the widest class on the board.
+    const int reach_limit = Probe ? std::max(nx_, ny_) : exact_reach_cells_ + 1;
     const int min_x = std::min(x0, x1), max_x = std::max(x0, x1);
     const int min_y = std::min(y0, y1), max_y = std::max(y0, y1);
     if constexpr (SingleOther) {
@@ -993,7 +995,7 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
         const double def_hw = w_def_ * 0.5;
         const double def_need = std::max(p.c, c_def_);
         const double thr = exact_thr(hw + def_hw, def_need, 0.0, eps);
-        const int r_def = std::min(detail::ceil_to_cell(thr * inv_g) + 2, exact_reach_cells_ + 1);
+        const int r_def = std::min(detail::ceil_to_cell(thr * inv_g) + 2, reach_limit);
         const int bx0 = std::max(0, min_x - r_def) >> sh, bx1 = std::min(nx_ - 1, max_x + r_def) >> sh;
         const int by0 = std::max(0, min_y - r_def) >> sh, by1 = std::min(ny_ - 1, max_y + r_def) >> sh;
         const IntBounds b = make_int_bounds(thr, inv_g, unit_query);
@@ -1029,7 +1031,7 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
     // 3. Non-default (wide / high-clearance) tracks on layer `l`.
     if (exact_wide_count_ > 0) {
         const double max_um = exact_wide_max_um(p, hw, /*is_via=*/false, /*check_track=*/true, 0.0);
-        const int r_wide = std::min(detail::ceil_to_cell(max_um * inv_g) + 2, exact_reach_cells_ + 1);
+        const int r_wide = std::min(detail::ceil_to_cell(max_um * inv_g) + 2, reach_limit);
         const int bx0 = std::max(0, min_x - r_wide) >> sh, bx1 = std::min(nx_ - 1, max_x + r_wide) >> sh;
         const int by0 = std::max(0, min_y - r_wide) >> sh, by1 = std::min(ny_ - 1, max_y + r_wide) >> sh;
         const IntBounds max_b = make_int_bounds(max_um, inv_g, unit_query);
@@ -1091,7 +1093,7 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
     // 4. Stamped through vias (2D grid with L1-resident bitmap + SIMD SoA filter).
     {
         const double max_um = exact_via_max_um(p, hw, /*is_via=*/false, /*check_track=*/true, 0.0);
-        const int r_via = std::min(detail::ceil_to_cell(max_um * inv_g) + 1, exact_reach_cells_ + 1);
+        const int r_via = std::min(detail::ceil_to_cell(max_um * inv_g) + 1, reach_limit);
         const int bx0 = std::max(0, min_x - r_via) >> sh, bx1 = std::min(nx_ - 1, max_x + r_via) >> sh;
         const int by0 = std::max(0, min_y - r_via) >> sh, by1 = std::min(ny_ - 1, max_y + r_via) >> sh;
         const IntBounds max_b = make_int_bounds(max_um, inv_g, unit_query);
@@ -2356,40 +2358,50 @@ PassageProbe GridRouter::live_probe(int net, int node, bool horizontal, detail::
     decode(node, l, x, y);
     // Probe a complete three-by-three window. A via or a width-dependent
     // rule cannot be diagnosed with this monotone, single-layer test.
-    if (x < 1 || x + 1 >= nx_ || y < 1 || y + 1 >= ny_ || policy_.dru_active) return {};
+    if (x < 1 || x + 1 >= nx_ || y < 1 || y + 1 >= ny_ || policy_.dru_active || partial_vias_active_ ||
+        (static_cast<std::size_t>(net) < has_wide_peer_.size() && has_wide_peer_[net])) return {};
     const double width = net_layer_width(net, l, false) * 1000;
-    if (!(width > 0 && width < INT_MAX)) return {};
+    if (!(width > 0 && width < std::numeric_limits<int>::max())) return {};
     const int required = static_cast<int>(std::ceil(width));
     std::vector<PassageCell> cells;
     // Each edge gets its own vertex so a legal endpoint cannot hide a pinch.
-    // Test only widths available to this attempt (no track widening).
+    // Stop at 32 mm. Report an open upper bound as unknown.
+    constexpr int limit = 32000000;
     for (int j = -1; j <= 1; ++j)
         for (int i = -1; i <= 1; ++i)
-            cells.push_back({live_site(static_cast<int>(idx(l, x + i, y + j))), required, required, {}});
+            cells.push_back({live_site(static_cast<int>(idx(l, x + i, y + j))), limit, limit, {}});
     auto edge = [&](int a, int b) {
         const int ax = x + a % 3 - 1, ay = y + a / 3 - 1, bx = x + b % 3 - 1, by = y + b / 3 - 1;
-        auto capacity = [&](bool fixed) {
-            int lo = 0, hi = required;
+        auto capacity = [&](bool fixed, int ceiling) {
+            const auto fits = [&](int nm) {
+                const double w = nm * 0.001;
+                return fixed ? exact_ok_ro(scratch, net, l, center(ax, ay), center(bx, by), w)
+                             : !segment_exact_conflict_core<false, false, true>(net, l, ax, ay, bx, by, w, -1, nullptr);
+            };
+            int lo = 0, hi = std::min(required, ceiling);
+            while (hi < ceiling && fits(hi)) {
+                lo = hi;
+                hi = std::min(2 * hi, ceiling);
+            }
             while (lo < hi) {
                 const int mid = lo + (hi - lo + 1) / 2;
-                const double w = mid * 0.001;
-                const bool fits = fixed ? exact_ok_ro(scratch, net, l, center(ax, ay), center(bx, by), w)
-                                        : !segment_exact_conflict(net, l, ax, ay, bx, by, w);
-                if (fits) lo = mid;
+                if (fits(mid)) lo = mid;
                 else hi = mid - 1;
             }
             return lo;
         };
         cells[a].neighbours.push_back(cells.size());
         cells[b].neighbours.push_back(cells.size());
-        cells.push_back({cells[b].site, capacity(true), capacity(false),
+        const int fixed = capacity(true, limit);
+        cells.push_back({cells[b].site, fixed, capacity(false, fixed),
                          {static_cast<std::size_t>(a), static_cast<std::size_t>(b)}});
     };
     for (int i = 0; i < 9; ++i) {
         if (i % 3 < 2) edge(i, i + 1);
         if (i < 6) edge(i, i + 3);
     }
-    return probe_passage(cells, horizontal ? 3 : 1, horizontal ? 5 : 7, required, 2 * cells.size());
+    const auto probe = probe_passage(cells, horizontal ? 3 : 1, horizontal ? 5 : 7, required, 2 * cells.size());
+    return probe.widest_gap_fixed_only_nm == limit ? PassageProbe{} : probe;
 }
 
 void GridRouter::publish_attempts(const std::vector<int>& todo,

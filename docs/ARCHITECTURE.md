@@ -458,6 +458,48 @@ The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
+## Live attempts and terminal jobs (item 858)
+
+Capture starts only with `--live-record`. The CLI accepts a single untimed DSN route.
+It excludes portfolios, parallel A*, plans and conflict replay.
+Automatic capture stays off. The 1% cost limit needs a measurement on the PC.
+
+An attempt is one net in a negotiation pass. Each worker counts fine A* expansions
+in a private grid. After the workers join, `src/router_negotiate.cpp` adds the grids
+in pass order. The history channel counts conflict cells that get a history update.
+Both channels use at most 128 by 128 bins. The pass snapshot gives the grid corners.
+The event stream covers negotiation. It excludes cleanup and repair.
+
+The router emits each net in the pass order. It saves the first path in conflict
+and the first conflict site. For a failed search, it saves the path to the last
+expanded cell if one exists. This cell marks the search frontier.
+The local probe checks all 12 edges of a three by three window on one layer.
+It measures each edge against fixed obstacles and against other routed copper.
+Two widest path searches use these widths. The second search takes the smaller
+width on each edge. The units are nanometres. A clipped window, a layer change,
+a custom width rule, a wide clearance peer, partial vias or the 32 mm probe limit
+gives an unknown result. The probe cannot certify a route.
+
+The observer uses `include/kr/live_stall_replay.hpp` and `src/live_stall_replay.cpp`.
+A single producer sends numbered events to a queue with 4096 slots.
+It never waits for a reader. A full queue or a path above 65536 sites gives an
+`OverflowResync` marker. The marker gives the last missing number.
+The consumer in `src/live_view.cpp` writes an independent frame for each event.
+Only a normal finish writes `End`. The CLI checks sequence numbers and the end
+marker as it reads. It rejects decoded frames above 4 MiB.
+The viewer keeps up to 4096 events and 16 MiB of JSONL.
+Each tab has its own cursor. A gap clears the previous path and heat.
+The inspector freezes after consecutive failed verdicts. More routed connections
+or fewer conflicts at the same count clear the failure count.
+A budget stop also clears it. The board continues to show current copper.
+
+The terminal model in `include/kr/cli_tui.hpp` and `src/cli_tui.cpp` uses the option
+catalog in `src/gui_options.cpp`. The host checks the last 64 KiB of each specified
+progress file every 250 ms. It ignores incomplete lines. The user supplies the
+process IDs. The host does not start jobs or change terminal input modes.
+`tests/test_live_view.cpp` checks the CLI and the observer.
+`tests/live_replay.mjs` checks the tab controls without a display.
+
 ## Installed antennas
 
 `AntennaIntent` schema 1 describes a printed radiator or a discrete assembly and its board

@@ -970,6 +970,43 @@ The Python entry point accepts `python3 tools/prompt_to_pcb.py --prompt "5 V LED
 Use `--edit-from DIR` to refine a project. Skipping KiCad with `--no-drc`
 also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 `verified` or `needs_review`, 1 for `incomplete` and 2 for a safety refusal.
+
+## Inspect a routing attempt
+
+Use one untimed DSN route. Use a separate file for the recording.
+
+```sh
+hyperroute --input board.dsn --output board.ses --live-record run.log --live --live-hold
+hyperroute --live-replay run.log > run.jsonl
+```
+
+Open the local viewer URL. Select **Inspect** in **Rejected paths**.
+Set the number of consecutive failures for a freeze. A budget stop clears the count.
+The router continues while the inspector holds the rejected path.
+Select **Step** for the next event. Enter an event number for **Seek**.
+Select **Catch up** to follow the newest event. Select **expansions** or **history** for the heat overlay.
+
+The recorder uses one zstd frame per line when CMake finds zstd 1.4 or later.
+Otherwise it writes plain JSONL. Set `KR_LIVE_ZSTD=OFF` to force plain JSONL.
+A reader without zstd needs plain JSONL. Check the replay exit code before you use the output.
+A missing frame or end marker makes the replay incomplete.
+For offline inspection, open the same board with `--live-board`.
+Select **Open replay JSONL**. Use the CLI for logs above 4096 events or 16 MiB.
+
+## Options and jobs in a terminal
+
+Run `hyperroute tui`. Press Enter after each command.
+Use `/--threads` to find an option. Use `j` or `k` to move the selection.
+Use `tab` to change the scope. Enter `=4` to set a value.
+File settings override project settings. Project settings override global settings.
+Use `reset` to remove the selected override. Use `json` to show the three scopes.
+Use `args` to print the effective command. Use `q` to exit. The settings last for this session.
+
+To follow several jobs, add `--progress` to each route.
+Redirect each job's standard error to a separate file.
+Supply the process ID and file for each job, for example `hyperroute tui 312=a.log 409=b.log`.
+The terminal reads the last complete progress line in each file.
+
 ## Command-line reference
 
 | Option | Default | Meaning |

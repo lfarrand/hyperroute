@@ -617,6 +617,8 @@ endif()
 
 find_program(KR_NODE_EXECUTABLE node)
 if(KR_NODE_EXECUTABLE)
+  add_test(NAME live_replay_controls COMMAND "${KR_NODE_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/live_replay.mjs")
   add_test(NAME scene_2d_browser COMMAND "${KR_NODE_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/scene_2d.mjs" $<TARGET_FILE:kr_tests>)
 endif()

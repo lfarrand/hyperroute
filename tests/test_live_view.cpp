@@ -242,10 +242,12 @@ TEST_CASE("Live CLI recording preserves sessions and attempts across workers", "
             REQUIRE(read_replay(replay.str()).events == saved.events);
         }
     }
-    bool attempted = false, rejected = false, measured = false, heat = false;
+    bool attempted = false, rejected = false, measured = false, heat = false, contested = false;
     for (const auto& e : reference) {
         attempted |= e.kind == RouteEventKind::AttemptStart;
         rejected |= e.kind == RouteEventKind::RejectedPath && e.path.size() > 1;
+        contested |= e.probe.cause == BlockerCause::ContestedCopper &&
+                     e.probe.widest_gap_fixed_only_nm > 250000 && e.probe.widest_gap_all_copper_nm < 250000;
         measured |= e.kind == RouteEventKind::BlockerSite && e.probe.status == ProbeStatus::Measured;
         if (!e.heat) continue;
         REQUIRE(e.heat->columns() <= 128);
@@ -259,19 +261,61 @@ TEST_CASE("Live CLI recording preserves sessions and attempts across workers", "
     CHECK(attempted);
     CHECK(rejected);
     CHECK(measured);
+    CHECK(contested);
     CHECK(heat);
 
     std::ostringstream out, err;
     for (const auto& opts : std::vector<std::vector<std::string>>{
         {"--live-record"}, {"--live-record", session}, {"--live-record", report}, {"--live-record", log, "--time-limit-s", "1"},
-        {"--live-record", log, "--live-record", log}, {"--live-replay", log}}) {
+        {"--live-record", log, "--live-record", log}, {"--live-replay", log},
+        {"--live-record", dir.at("stop"), "--cancel-file", dir.at("stop")}}) {
         std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
         args.insert(args.end(), opts.begin(), opts.end());
         CHECK(run_cli(args, out, err) == kExitUsage);
     }
     CHECK(run_cli({"--live-record", log}, out, err) == kExitUsage);
+    CHECK_FALSE(fs::exists(dir.at("stop")));
+    CHECK(run_cli({"--input", input, "--output", session, "--live-record", dir.at("missing/log")}, out, err) == kExitError);
+    CHECK(run_cli({"--input", input, "--output", session, "--live-record", dir.path.string()}, out, err) == kExitUsage);
     CHECK(run_cli({"--live-replay", dir.file("empty", "")}, out, err) == kExitError);
     CHECK_THAT(err.str(), ContainsSubstring("Missing frames"));
+}
+
+TEST_CASE("A blocked net has a frontier and a pure budget stop cannot freeze playback", "[858]") {
+    krtest::BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"SMD1", "A", 2000, 5000}, {"SMD1", "B", 18000, 5000}};
+    s.nets = {{"N", {"A-1", "B-1"}}};
+    s.extra_structure = "(keepout \"\" (polygon F.Cu 0 8000 -10 10000 -10 10000 10010 8000 10010))\n";
+    const auto board = read_dsn(krtest::make_dsn(s));
+    for (int budget : {0, 1}) {
+        RouterOptions opt;
+        opt.threads = 1;
+        opt.max_expansions = budget;
+        opt.max_iterations = 2;
+        const auto base = route_board(board, opt);
+        RouteEventQueue events(128);
+        opt.live_events = &events;
+        auto concurrent = opt;
+        concurrent.portfolio = 2;
+        CHECK_THROWS_AS(route_board(board, concurrent), std::invalid_argument);
+        const auto result = route_board(board, opt);
+        CHECK(result.expansions == base.expansions);
+        CHECK(render_ses(board, result) == render_ses(board, base));
+        CHECK(verify_routes(board, result, opt).empty());
+        CHECK_FALSE(krtest::copper_connected(board, result, 0));
+        StallFreeze view(1, 128);
+        bool frontier = false, exhausted = false;
+        while (auto e = events.poll()) {
+            view.receive(*e);
+            frontier |= e->kind == RouteEventKind::RejectedPath && !e->path.empty();
+            exhausted |= e->outcome == AttemptOutcome::BudgetExhausted;
+        }
+        CHECK(frontier == !budget);
+        CHECK(exhausted == (budget != 0));
+        CHECK(view.frozen() == !budget);
+    }
 }
 
 TEST_CASE("Viewer reconnect and playback preserve gaps and incomplete tails", "[live_view][858]") {

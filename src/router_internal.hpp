@@ -1022,7 +1022,7 @@ private:
     template <bool SingleOther, bool IsVia, bool CheckTrack, bool HasOv>
     bool vertex_exact_conflict_core(int net, int l, int x, int y, double width, double extra_margin, int only_other,
                                     const RepairOverlay* ov) const;
-    template <bool SingleOther, bool HasOv>
+    template <bool SingleOther, bool HasOv, bool Probe = false>
     bool segment_exact_conflict_core(int net, int l, int x0, int y0, int x1, int y1, double width, int only_other,
                                      const RepairOverlay* ov) const;
     std::vector<int> net_conflicts_;

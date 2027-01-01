@@ -4151,6 +4151,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (a == "--explain-rule") return explain_rule_cli(args, out, err);
     }
     std::string live_board, finished_board, live_record;
+    bool recording_failed = false;
     bool live_hold = false;
     std::size_t viewer_args = 0;
     std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_gerber_path, pcb_in, pcb_out, currents_file;
@@ -9786,6 +9787,12 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             const auto& name = record ? live_record : conflict_replay_file;
             const auto flag = record ? "--live-record" : "--conflict-replay";
             const auto path = job_path(name);
+            if (record && !check_no_path_alias(name, flag, report_paths(), err)) return kExitUsage;
+            std::error_code path_ec;
+            if (record && fs::exists(path, path_ec) && !fs::is_regular_file(path, path_ec)) {
+                err << "error: --live-record needs a regular file.\n";
+                return kExitUsage;
+            }
             if (!record) conflict_path = path;
             const auto suffix = lower_extension(path);
             if (suffix == ".ses" || suffix == ".dsn" || suffix == ".kicad_pcb" || suffix == ".hr" || name == "-") {
@@ -10607,7 +10614,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             plan_exec_report = std::move(prep);
         } else if (!live_record.empty()) {
             std::ofstream stream(job_path(live_record), std::ios::binary);
-            if (!stream) return fail("output.write", live_record, "Cannot open the live recording.");
+            if (!stream) {
+                err << "error: cannot open the live recording.\n";
+                return fail("output.write", live_record, "Cannot open the live recording.");
+            }
             LiveRecording recording(stream, opt.live_view);
             route_opt.live_events = &recording.queue;
             res = route_board(board, route_opt);
@@ -10616,9 +10626,9 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             stream.close();
             if (!problem.empty() || !stream) {
                 err << "error: incomplete live recording: " << problem << "\n";
-                return fail("output.write", live_record, "Cannot complete the live recording.");
-            }
-            if (!report.empty()) status.completed.push_back(live_record);
+                // Keep the routed session even if the observer lost events.
+                recording_failed = true;
+            } else if (!report.empty()) status.completed.push_back(live_record);
         } else if (conflict_path) {
             NativeCheckpointOptionContext ctx;
             ctx.rule_floors = floors;
@@ -11562,6 +11572,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     notify_stop_flushed();
     if (job && (res.stopped_early || complete_code == kExitPartial) && opt.cancel())
         job->status = JobStatus::Cancelled;
+    if (recording_failed) return fail("output.write", live_record, "Cannot complete the live recording.");
     if (complete_code != kExitOk) return complete_code;
     if (!record_wave_file.empty() && !wave_capture.recorded) {
         err << "error: --record-wave: "
