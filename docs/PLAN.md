@@ -2692,7 +2692,7 @@ item's work can be done on a cloud machine.
 | 849 | Seeded broken-board physical DRC defect-injection parity suite and weekly upstream KiCad drift CI job | CI | verify, kicad_roundtrip, tests | 106, 108, 143, 145, 597, 845 | done 2027-01-01 |
 | 850 | Approved manufacturer 2D datasheet land-pattern footprint auditor with handedness-aware rigid alignment (--audit-land-patterns) | CI | footprint_gen, input_referee, part_library_workflow, cli, tests | 186, 401, 455, 602, 817 | done 2027-01-01 |
 | 851 | Staggered-via differential-pair side-exchange crossover preserving forward travel direction without logical pin swap | CI, PC | diff_pair_router, cli, tests | 57, 189, 357, 569, 570, 740 | done 2027-01-01 |
-| 852 | Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens) | CI, PC | router_repair, unrouted_explain, conflict_sat, cli, tests | 14, 38, 53, 127, 130, 227, 228, 229 | open |
+| 852 | Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens) | CI, PC | router_repair, unrouted_explain, conflict_sat, cli, tests | 14, 38, 53, 127, 130, 227, 228, 229 | done 2027-01-01 |
 | 853 | Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb) | CI, PC | router_search, router_portfolio, cli, tests | 9, 33, 78, 294 | open |
 | 854 | Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers) | CI, PC | kicad_pcb, native_plan, cli, tests | 56, 65, 173, 271, 370, 650, 741, 744, 827 | done 2027-01-01 |
 | 855 | Exact dual-LP weighted HPWL placement lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier | CI | placer, region_infer, decoupling_placement, two_sided_groups, tests | 46, 61, 102, 300, 328, 350, 509, 552, 786 | open |
@@ -2758,7 +2758,7 @@ item's work can be done on a cloud machine.
 | 915 | Switchable multi-EDA keymap presets (HyperRoute / KiCad / Altium two-key chords / EAGLE command aliases) with chord-hint HUD and user hotkey import | CI | gui_options, gui_app, tests | 416, 440, 519 | done 2027-01-01 |
 | 916 | Forward-compatible KiCad 11 schema primitive reader, checker, and preserver (ellipses, line-end shapes, copper thieving, pin-to-pad maps, scaled footprints, and locked geometric constraints while keeping Decision 42 on KiCad 10.0.9) | CI | kicad_pcb, kicad_pcb_stream, tests | 65, 136, 311, 400, 449 | done 2027-01-01 |
 | 917 | Bidirectional offline tscircuit Circuit JSON (--circuit-json-in/--circuit-json-out) board interchange with explicit lossless and loss-approximation report | CI | tscircuit_bridge, kicad_pcb, tests | 65, 164, 168, 659, 859 | done 2027-01-01 |
-| 918 | Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review | CI | gui_document, gui_app, visual_report, git_history_trace, tests | 286, 321, 413, 557, 869, 912, 914 | open |
+| 918 | Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review | CI | gui_document, gui_app, visual_report, git_history_trace, tests | 286, 321, 413, 557, 869, 912, 914 | done 2027-01-01 |
 | 919 | Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity | CI, PC | fdtd_cpu, fdtd_port, fdtd_accel, field_mesh, tests | 538, 539, 540, 542, 543, 546 | open |
 | 920 | Streaming hyperroute-ai-worker token and live tool-progress pills, instant Esc interrupt preserving verified tool outputs, and speculative hover Ghost Diff pre-computation | CI, PC | ai_native_worker_main, gui_ai_worker, tests | 620, 755, 812, 815, 819, 838 | open |
 | 921 | Trusted/untrusted split chat-framing tokenization inside hyperroute-ai-worker and deterministic board-fact context compaction for long multi-turn sessions | CI, PC | ai_native_worker_main, gui_ai_worker, tests | 620, 755, 767, 812, 813, 840 | open |
@@ -2800,9 +2800,9 @@ item's work can be done on a cloud machine.
 | 957 | Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer | CI | native_pdf_datasheet, gui_local_ai_panel, gui_ai_engineering, tests | 737, 839, 840, 922, 924 | open |
 | 958 | Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding | CI, PC | local_ai_model_manager, gui_ai_worker, gui_local_ai_panel, tests | 769, 811, 821, 920, 922, 923, 925 | in progress |
 | 959 | Temporal SMT power-tree, reset-tree, and fault-sequencing formal model checker with native SPICE counterexample confirmation and brownout-recoverable supervisor synthesis | CI | formal_power_seq, pin_voltage_limits, spice_sim, tests | 204, 459, 460, 507, 639, 665, 792, 840 | done 2027-01-01 |
-| 960 | Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL | CI | hw_fw_lockstep, swap_contract, ai_schematic_copilot, tests | 256, 258, 410, 501, 665, 684, 732, 822, 899, 959 | open |
+| 960 | Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL | CI | hw_fw_lockstep, swap_contract, ai_schematic_copilot, tests | 256, 258, 410, 501, 665, 684, 732, 822, 899, 959 | done 2027-01-01 |
 | 961 | Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients | CI | fw_noise_schedule, pin_voltage_limits, spice_sim, tests | 407, 635, 793, 898, 960 | open |
-| 962 | Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone <2,000 LoC zero-dependency proof kernel | CI | proof_carrying_layout, insulation_surface, tests | 246, 247, 248, 250, 251, 506, 507, 672, 687, 794, 864, 903, 959 | open |
+| 962 | Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone <2,000 LoC zero-dependency proof kernel | CI | proof_carrying_layout, insulation_surface, tests | 246, 247, 248, 250, 251, 506, 507, 672, 687, 794, 864, 903, 959 | done 2027-01-01 |
 | 963 | Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs | CI | circuit_crate, design_block, collab_oplog, tests | 286, 507, 604, 657, 687, 840, 865, 895, 939, 959, 960 | open |
 | 964 | Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector | CI | semantic_git_merge, router_repair, collab_oplog, tests | 53, 109, 198, 400, 483, 516, 598, 846, 848, 914, 918, 963 | open |
 | 965 | Air-gapped local bench instrument bus (USBTMC/USB-CDC/CMSIS-DAP/LXI/UVC IR), cross-instrument event-order alignment, live boundary-scan overlay, and AR optical-probe digital twin | CI | local_instrument_twin, gui_ai_engineering, tests | 286, 410, 541, 566, 610, 725, 732, 798, 802, 825, 828, 956 | open |
@@ -2811,7 +2811,7 @@ item's work can be done on a cloud machine.
 | 968 | Offline verifier-guided cross-tier distillation (Best-of-N STaR/ReST^EM + on-policy GKD) and RLVR/GRPO recursive self-improvement pipeline for local AI with anti-collapse sealed gates | CI, PC | local_circuit_eval, hrpack_registry, ai_native_worker_main, tests | 286, 813, 814, 921, 952, 953, 954, 956, 957 | open |
 | 969 | Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine | CI, PC | delaunay_topological_router, bus_router, router_repair, tests | 143, 239, 242, 243, 496, 846, 847, 890 | open |
 | 970 | Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer | CI | planar_passive_synth, rf_copper, em3d_optimetrics, tests | 611, 668, 712, 795, 823, 864, 919, 926, 933, 944, 945 | open |
-| 971 | Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones | CI | bounded_damage_router, bus_router, proof_carrying_layout, tests | 143, 186, 506, 672, 962 | open |
+| 971 | Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones | CI | bounded_damage_router, bus_router, proof_carrying_layout, tests | 143, 186, 506, 672, 962 | done 2027-01-01 |
 | 972 | Autonomous bed-of-nails mechanical test fixture CAD, FEM load-deflection/MLCC-strain (<500 ue) clamp solver, and 100%-autorouted pogo carrier PCB compiler | CI | fixture_compiler, board_reliability_mech, dft_coverage, tests | 334, 345, 400, 610, 644, 645, 671, 675, 682, 694, 784, 828, 942 | open |
 | 973 | Proof-carrying IEEE 1149.1/1149.6 boundary-scan and ICT vector generator certifying contention-free drive transitions and back-drive safety | CI | boundary_scan_proof, dft_coverage, hw_fw_lockstep, tests | 610, 682, 960 | open |
 | 974 | Zero-spin physics-verified alternate-part qualification, firmware-invariant field drop-in proofs, and multi-source co-footprint synthesizer | CI | alternate_part_qual, variant_cost, dfa_solder_audit, tests | 406, 407, 410, 564, 639, 666, 685, 686, 687, 799, 802, 823, 867, 891, 896, 902, 944, 963 | open |
@@ -2822,7 +2822,7 @@ item's work can be done on a cloud machine.
 | 979 | Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier | CI | conformal_3d_mid_router, rigid_flex_fold, fdtd_cpu, tests | 239, 244, 443, 708, 784, 911, 926, 930, 937, 969 | open |
 | 980 | Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics | CI | extreme_env_physics, thermal_dc, fdtd_cpu, tests | 247, 537, 617, 672, 691, 864, 919, 928, 940, 944, 962, 966, 971 | open |
 | 981 | Find pre-route bottlenecks and copper that survives a pinout change | CI, PC | cut capacity, poses, incremental routes | 6, 55, 61, 65, 125, 198, 471, 482, 627, 847 | done 2027-01-01 |
-| 982 | Explain a routed detour or via and preview a bounded net swap | CI, PC | route quality, repair, preview | 6, 63, 120, 130, 815, 852 | open |
+| 982 | Explain a routed detour or via and preview a bounded net swap | CI, PC | route quality, repair, preview | 6, 63, 120, 130, 815, 852 | done 2027-01-01 |
 | 983 | Paint local routing preferences on the canvas | CI, PC | canvas, rule areas, search costs | 67, 278, 426, 815, 861, 909 | open |
 | 984 | Preview stackup, width and clearance changes on the selected net | CI, PC | stackup, impedance, DC, editor | 118, 331, 475, 477, 533, 650, 741, 815 | done 2027-01-01 |
 | 985 | Check connector orientation, contact order and discrete pin functions | CI | mating geometry, pin functions | 103, 197, 203, 204, 456, 457, 730, 771 | done 2026-12-31 |
@@ -3658,7 +3658,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 850 -->
     <!-- 851 -->
     <!-- 852 -->
-    - **852** Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens).
     <!-- 853 -->
     - **853** Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb) (follows 294).
     <!-- 854 -->
@@ -3758,9 +3757,8 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 916 -->
     <!-- 917 -->
 
-47. **Wave 47.** Interactive Visual Design Time Machine for PCB, Schematic, and Setup history scrubbing, semantic change summaries, live diff overlays, reversible restore, and synchronized Before/After review.
+47. **Wave 47.** Interactive Visual Design Time Machine for PCB, Schematic, and Setup history scrubbing, semantic change summaries, live diff overlays, reversible restore, and synchronized Before/After review. No open items.
     <!-- 918 -->
-    - **918** Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review (follows 321, 557, 869, 912, 914).
 
 48. **Wave 48.** Native 3D full-wave FDTD material physics upgrade: causal copper surface-impedance/roughness loss, magnetic materials (μr > 1 and dispersive ferrites/absorbers), and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion.
     <!-- 919 -->
@@ -3842,11 +3840,9 @@ Beside the waves: item 7 in a separate visible editor session.
 53. **Wave 53.** HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge.
     <!-- 959 -->
     <!-- 960 -->
-    - **960** Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL (follows 258, 501, 665, 684, 732, 822, 899, 959).
     <!-- 961 -->
     - **961** Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients (follows 407, 635, 793, 898, 960).
     <!-- 962 -->
-    - **962** Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone <2,000 LoC zero-dependency proof kernel (follows 506, 507, 672, 687, 794, 864, 903, 959).
     <!-- 963 -->
     - **963** Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs (follows 507, 604, 657, 687, 840, 865, 895, 939, 959, 960).
     <!-- 964 -->
@@ -3868,7 +3864,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 970 -->
     - **970** Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer (follows 611, 668, 712, 795, 823, 864, 919, 926, 933, 944, 945).
     <!-- 971 -->
-    - **971** Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones (follows 506, 672, 962).
 
 56. **Wave 56.** HyperRoute 2030+ Autonomous Bed-of-Nails Fixtures, Proof-Carrying Boundary-Scan, Zero-Spin Alternate Qualification, Reflow Meniscus Yield, and Right-to-Repair Cartridges.
     <!-- 972 -->
@@ -3895,7 +3890,6 @@ Beside the waves: item 7 in a separate visible editor session.
 58. **Wave 58.** Route choices in the editor.
     <!-- 981 -->
     <!-- 982 -->
-    - **982** Explain a routed detour or via and preview a bounded net swap (follows 815, 852).
     <!-- 983 -->
     - **983** Paint local routing preferences on the canvas (follows 426, 815, 861, 909).
     <!-- 984 -->
@@ -4759,13 +4753,10 @@ flowchart LR
     i857["857 Declarative versioned component-rule catalogue with strict overrides and end-to-end per-instance evidence-to-measurement ledger"]
   end
   %% Lane: Off-lattice SQP rescue, planar cut certificates, in-memory zone refill, and counterfactual open diagnostics
-  subgraph off_lattice_sqp_rescue_planar_cut_certificates_in_memory_zone_refill_and_counterfactual_open_diagnostics ["Lane: Off-lattice SQP rescue, planar cut certificates, in-memory zone refill, and counterfactual open diagnostics"]
     %% 846
     %% 847
     %% 848
     %% 852
-    i852["852 Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens)"]
-  end
   %% Lane: Staggered diff crossover, search efficiency guards, and approved stack/layer advisor
   subgraph staggered_diff_crossover_search_efficiency_guards_and_approved_stack_layer_advisor ["Lane: Staggered diff crossover, search efficiency guards, and approved stack/layer advisor"]
     %% 851
@@ -4887,10 +4878,7 @@ flowchart LR
     %% 915
   end
   %% Lane: Interactive Visual Design Time Machine and synchronized Before/After PCB & Schematic review
-  subgraph interactive_visual_design_time_machine_and_synchronized_before_after_pcb_schematic_review ["Lane: Interactive Visual Design Time Machine and synchronized Before/After PCB & Schematic review"]
     %% 918
-    i918["918 Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review"]
-  end
   %% Lane: Native 3D FDTD copper SIBC/roughness, magnetic media, and Djordjevic-Sarkar dispersion
   subgraph native_3d_fdtd_copper_sibc_roughness_magnetic_media_and_djordjevic_sarkar_dispersion ["Lane: Native 3D FDTD copper SIBC/roughness, magnetic media, and Djordjevic-Sarkar dispersion"]
     %% 919
@@ -4989,14 +4977,12 @@ flowchart LR
   subgraph formal_electrical_sequencing_hw_fw_fpga_lockstep_and_noise_aware_firmware_scheduling ["Lane: Formal electrical sequencing, HW-FW-FPGA lockstep, and noise-aware firmware scheduling"]
     %% 959
     %% 960
-    i960["960 Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL"]
     %% 961
     i961["961 Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients"]
   end
   %% Lane: Proof-carrying layouts, Verifiable Circuit Crates, and semantic Git hardware merge
   subgraph proof_carrying_layouts_verifiable_circuit_crates_and_semantic_git_hardware_merge ["Lane: Proof-carrying layouts, Verifiable Circuit Crates, and semantic Git hardware merge"]
     %% 962
-    i962["962 Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone #lt;2,000 LoC zero-dependency proof kernel"]
     %% 963
     i963["963 Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs"]
     %% 964
@@ -5023,7 +5009,6 @@ flowchart LR
     %% 970
     i970["970 Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer"]
     %% 971
-    i971["971 Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones"]
   end
   %% Lane: Autonomous test fixtures, proof-carrying boundary-scan, alternate qualification, reflow yield, and Right-to-Repair
   subgraph autonomous_test_fixtures_proof_carrying_boundary_scan_alternate_qualification_reflow_yield_and_right_to_repair ["Lane: Autonomous test fixtures, proof-carrying boundary-scan, alternate qualification, reflow yield, and Right-to-Repair"]
@@ -5053,7 +5038,6 @@ flowchart LR
   subgraph route_choices_in_the_editor ["Lane: Route choices in the editor"]
     %% 981
     %% 982
-    i982["982 Explain a routed detour or via and preview a bounded net swap"]
     %% 983
     i983["983 Paint local routing preferences on the canvas"]
     %% 984
@@ -6947,7 +6931,6 @@ flowchart LR
   i842 --> i923
   %% 923 follows 912
   %% 923 follows 918
-  i918 --> i923
   %% 924 follows 812
   %% 924 follows 817
   %% 924 follows 829
@@ -7155,7 +7138,6 @@ flowchart LR
   %% 954 follows 840
   %% 954 follows 914
   %% 954 follows 918
-  i918 --> i954
   %% 954 follows 922
   i922 --> i954
   %% 954 follows 923
@@ -7213,7 +7195,6 @@ flowchart LR
   %% 961 follows 793
   %% 961 follows 898
   %% 961 follows 960
-  i960 --> i961
   %% 962 follows 506
   %% 962 follows 507
   %% 962 follows 672
@@ -7232,7 +7213,6 @@ flowchart LR
   %% 963 follows 939
   %% 963 follows 959
   %% 963 follows 960
-  i960 --> i963
   %% 964 follows 483
   %% 964 follows 516
   %% 964 follows 598
@@ -7240,7 +7220,6 @@ flowchart LR
   %% 964 follows 848
   %% 964 follows 914
   %% 964 follows 918
-  i918 --> i964
   %% 964 follows 963
   i963 --> i964
   %% 965 follows 541
@@ -7312,7 +7291,6 @@ flowchart LR
   %% 971 follows 506
   %% 971 follows 672
   %% 971 follows 962
-  i962 --> i971
   %% 972 follows 345
   %% 972 follows 610
   %% 972 follows 644
@@ -7328,7 +7306,6 @@ flowchart LR
   %% 973 follows 610
   %% 973 follows 682
   %% 973 follows 960
-  i960 --> i973
   %% 974 follows 407
   %% 974 follows 564
   %% 974 follows 639
@@ -7386,7 +7363,6 @@ flowchart LR
   %% 977 follows 947
   i947 --> i977
   %% 977 follows 960
-  i960 --> i977
   %% 977 follows 969
   i969 --> i977
   %% 978 follows 651
@@ -7425,18 +7401,15 @@ flowchart LR
   %% 980 follows 944
   i944 --> i980
   %% 980 follows 962
-  i962 --> i980
   %% 980 follows 966
   i966 --> i980
   %% 980 follows 971
-  i971 --> i980
   %% 981 follows 471
   %% 981 follows 482
   %% 981 follows 627
   %% 981 follows 847
   %% 982 follows 815
   %% 982 follows 852
-  i852 --> i982
   %% 983 follows 426
   %% 983 follows 815
   %% 983 follows 861
@@ -7583,7 +7556,6 @@ flowchart LR
   %% 1006 follows 940
   i940 --> i1006
   %% 1006 follows 962
-  i962 --> i1006
   %% 1007 follows 666
   %% 1007 follows 672
   %% 1007 follows 903
@@ -7595,7 +7567,6 @@ flowchart LR
   i945 --> i1007
   %% 1007 follows 959
   %% 1007 follows 971
-  i971 --> i1007
   %% 1007 follows 1003
   i1003 --> i1007
   %% 1008 follows 137
@@ -7607,7 +7578,6 @@ flowchart LR
   %% 1008 follows 945
   i945 --> i1008
   %% 1008 follows 962
-  i962 --> i1008
   %% 1008 follows 963
   i963 --> i1008
   %% 1008 follows 965
@@ -7626,7 +7596,6 @@ flowchart LR
   %% 1009 follows 950
   i950 --> i1009
   %% 1009 follows 960
-  i960 --> i1009
   %% 1009 follows 970
   i970 --> i1009
   %% 1010 follows 671
@@ -7670,7 +7639,6 @@ flowchart LR
   %% 1013 follows 945
   i945 --> i1013
   %% 1013 follows 960
-  i960 --> i1013
   %% 1013 follows 977
   i977 --> i1013
   %% 1014 follows 514
@@ -7740,7 +7708,6 @@ flowchart LR
   i943 --> i1019
   %% 1019 follows 959
   %% 1019 follows 960
-  i960 --> i1019
   %% 1019 follows 965
   i965 --> i1019
   %% 1019 follows 974
@@ -7755,9 +7722,7 @@ flowchart LR
   %% 1020 follows 903
   %% 1020 follows 959
   %% 1020 follows 960
-  i960 --> i1020
   %% 1020 follows 962
-  i962 --> i1020
   %% 1020 follows 963
   i963 --> i1020
   %% 1020 follows 1019
@@ -7811,7 +7776,6 @@ flowchart LR
   %% 1024 follows 820
   %% 1024 follows 907
   %% 1024 follows 918
-  i918 --> i1024
   %% 1024 follows 922
   i922 --> i1024
   %% 1024 follows 923
@@ -7848,7 +7812,6 @@ flowchart LR
   i1024 --> i1025
   %% 1026 follows 840
   %% 1026 follows 918
-  i918 --> i1026
   %% 1026 follows 953
   i953 --> i1026
   %% 1026 follows 954
@@ -32910,7 +32873,9 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 ### 852. Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens)
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32 Wave 10A, 2027-01-01).** Implemented read-only `--diagnose-opens` across `include/kr/diagnose_opens.hpp`, `src/diagnose_opens.cpp`, `include/kr/copper_connected.hpp`, `src/cli.cpp`, `src/gui_options.cpp`, `README.md`, `docs/ARCHITECTURE.md`, and `tests/test_diagnose_opens.cpp`, with the per-open comparison against `--explain-unrouted` filed in [bench/sweeps/2027-01-01_item852-open-diagnostics/README.md](../bench/sweeps/2027-01-01_item852-open-diagnostics/README.md). Verified `99.51%` changed-line coverage, `29/29` default-off byte-identical sessions, `1t == 4t` deterministic JSON reports, `replay_open` verification with `verify_routes()` and `copper_connected()`, and live KiCad `10.0.9` DRC replay of a depth-1 `esp_prog` witness (`0` new DRC violations, `-1` unconnected item, `100%` of restored nets connected).
 
 **Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #8; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
 
@@ -34209,7 +34174,9 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 ### 918. Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32 Wave 10A, 2027-01-01).** Implemented `include/kr/visual_time_machine.hpp`, `src/visual_time_machine.cpp`, `src/gui_visual_time_machine.hpp`, `src/gui_visual_time_machine.cpp`, `Timeline` extraction in `design_time_machine.{hpp,cpp}`, atomic `replace_files` in `src/file_set.hpp` and `src/gui_document.cpp`, desktop **Design history** wiring in `src/gui_app.{hpp,cpp}` and `src/native_build_replay.cpp`, and `tests/test_visual_time_machine.cpp`. Verified multi-track Schematic/PCB/Setup timeline scrubbing, `You` vs `Local AI` / `Autorouter` filtering, exact nm displacement summaries, non-destructive earlier-version inspection, reversible `Restore this version` with Undo/Redo, synchronized `Before`/`After` camera and offline HTML export (`0` external URLs), live `tools/git_history_trace.py` (`KR_TEST_GIT_TRACE=1`), `94.8%` changed-line coverage, and zero MSVC `/W4 /WX` warnings.
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Visual PCB & Schematic Change-Over-Time Review — Phase CY #1).
 
@@ -35016,7 +34983,9 @@ Synthesized from the two independent 2026-12-30 long-term strategic vision audit
 
 ### 960. Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32 Wave 10A, 2027-01-01).** Implemented `include/kr/hw_fw_fpga_cosynth.hpp`, `src/hw_fw_fpga_cosynth.cpp`, and `tests/test_hw_fw_fpga_cosynth.cpp` linking Item `959` power-tree proofs, Item `256`/`260`/`501` reversible pin-swap publication, and Item `639` native SPICE virtual-time HIL across `CMSIS-SVD`, Zephyr `.dtsi`, Rust HAL, `XDC`, `LPF`, and `PCF` manifests. Verified `98.81%` changed-line coverage, POR dual-driver contention detection (`66 mA -> 0 mA` after lockstep co-synthesis), bit-identical `1t == 4t` HIL waveforms, atomic `publish_project` forward/undo roundtrip, and `0` live KiCad `10.0.9` DRC violations, `0` ERC errors, and `0` schematic parity errors.
 
 **Priority / Source.** `P0` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Astra 6.3 Extra High `V1` + Gemini Carbon `G2`).
 
@@ -35052,7 +35021,9 @@ Synthesized from the two independent 2026-12-30 long-term strategic vision audit
 
 ### 962. Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone <2,000 LoC zero-dependency proof kernel
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32 Wave 10A, 2027-01-01).** Implemented `include/kr/hrproof.hpp`, `src/hrproof.cpp`, `src/hrproof_wide.hpp`, standalone `hrproof-verify` (`src/hrproof_verify_main.cpp`, C++20 standard library only, zero external or network dependencies, `457` physical lines for v1 and `601` lines including Item `971` v2 `< 2,000` LoC), `tests/test_hrproof.cpp`, and `tests/python/hrproof_cli.py`. Verified `100%` changed-line coverage (`653/653`), exact 128-bit integer clearance and geodesic creepage bounds under etch/registration/mask/milling tolerances, single-fault open/short barrier checks, `992/992` tampered witnesses rejected, and `8.6`–`32.2 ms` (`< 1 s`) standalone verification on Windows MSVC `/W4 /WX`, Linux GCC, and Clang.
 
 **Priority / Source.** `P0` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Astra 6.3 Extra High `V4` + Gemini Carbon `G3`).
 
@@ -35222,7 +35193,9 @@ Synthesized from the 2026-12-30 HyperRoute 2030+ vision audits (`G7`, `G8`, `V14
 
 ### 971. Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32 Wave 10A, 2027-01-01).** Implemented `include/kr/spatial_redundancy.hpp`, `src/spatial_redundancy.cpp`, `.hrproof` version 2 exact 192-bit integer projection checking in `src/hrproof_verify_main.cpp` and `src/hrproof_wide.hpp` (`601` physical lines total, zero external dependencies), `tests/test_spatial_redundancy.cpp`, and live KiCad `10.0.9` DRC checking in `tests/python/hrproof_cli.py` and `.github/workflows/ci.yml`. Verified `100%` changed-line coverage (`515/515`), sphere/cylinder/cone damage volumes across tracks, pads, planes, and full via drill spans, `1t == 4t` bit-identical routes and proofs, `8.6`–`11.4 ms` standalone verification across all 13 v2 proofs, and `0` live KiCad `10.0.9` DRC violations and `0` opens across all 6 routed boards.
 
 **Priority / Source.** `P1` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — Astra 6.3 Extra High `V14`).
 
@@ -35452,7 +35425,9 @@ figure or safety assessment here is a shipped capability.
 
 ### 982. Explain a routed detour or via and preview a bounded net swap
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32 Wave 10A, 2027-01-01).** Implemented `include/kr/detour_via_explain.hpp`, `src/detour_via_explain.cpp`, `diagnostic_path` in `diagnose_opens.{hpp,cpp}`, `native_board_snapshot` in `native_board_model.{hpp,cpp}`, `clean_swap_drc` in `native_plan.{hpp,cpp}`, `fixed_index` tracking in `obstacles.{hpp,cpp}`, inspector buttons and asynchronous cancelable **Route explanation** / **Review copper swap** Ghost Diff wiring in `src/gui_app.cpp` and `src/gui_ghost_review.{hpp,cpp}`, `docs/USER_GUIDE.md`, `tests/test_detour_via_explain.cpp`, and `tests/test_gui_detour_via.cpp`. Verified `97.84%` changed-line coverage, single-lift causal replay across tracks/vias/keepouts/pads/custom-rule clauses, 3-net priority swap cost reduction (`60 mm -> 26 mm`), `0` live KiCad `10.0.9` DRC violations and `0` opens, exact SHA-256 Undo/Redo, and `1t == 4t` repeatability.
 
 **Priority / Source.** `P0` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C2`, `PG2`.
 

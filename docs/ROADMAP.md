@@ -6,12 +6,12 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 (including [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) Blocks 0–4) completes 107 items across Phase AO (**321**), Phase BC (**402**), Phase CF (**740**, **741**, **743**), Phase CN
+Merge Train 32 (including [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) Blocks 0–4 and Wave 10A) completes 113 items across Phase AO (**321**), Phase BC (**402**), Phase CF (**740**, **741**, **743**), Phase CN
 (**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **820**, **821**), Phase CP (**822**, **823**, **824**, **825**, **826**, **827**, **828**), Phase CR (**838**, **839**, **840**),
-Phase CS (**846**, **847**, **849**, **850**, **851**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**, **866**,
+Phase CS (**846**, **847**, **849**, **850**, **851**, **852**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**, **866**,
 **868**, **869**), Phase CU (**872**, **873**), Phase CV (**875**, **880**, **883**, **884**, **885**, **886**, **889**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **899**, **900**, **901**, **902**, **903**),
-Phase CX (**906**, **907**, **908**, **909**, **910**, **912**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
-**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DE (**959**), Phase DJ (**981**, **984**), Phase DK (**985**, **986**,
+Phase CX (**906**, **907**, **908**, **909**, **910**, **912**, **914**, **915**, **916**, **917**), Phase CY (**918**), Phase DB (**926**, **927**, **928**,
+**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DE (**959**, **960**, **962**), Phase DG (**971**), Phase DJ (**981**, **982**, **984**), Phase DK (**985**, **986**,
 **987**, **989**, **990**), Phase DL (**991**, **992**, **993**, **996**), Phase DM (**1004**, **1005**),
 Phase DT (**1029**, **1030**, **1031**, **1034**, **1035**, **1037**, **1039**), and Phase DU (**1045**,
 **1046**, **1047**), and integrates six open or in-progress foundations (**819** project-open
@@ -26,7 +26,28 @@ signed offline local-LAN Studio Render Hub mobile client pending live Wi-Fi
 browser checks on physical iOS and Android devices; and **998** opt-in
 `--learned-potential` certified integer search potential verified byte-identical
 across all 29 boards and staged for Slot 5B exclusive StudyPC Step M2 timing),
-bringing the plan to **1,047 items** with **871 done**.
+bringing the plan to **1,047 items** with **877 done**.
+
+- **Wave 10A proof kernel, spatial redundancy, lockstep MCU/FPGA co-synthesis, counterfactual open/detour witnesses, Visual Design Time Machine, and PR concurrency (`962`, `971`, `960`, `852`, `982`, `918`).**
+  `kr::hrproof::compile` and the standalone zero-dependency `hrproof-verify`
+  kernel (`601` physical lines across v1 and v2, `< 2,000` LoC, `8.6`–`32.2 ms`)
+  certify fabrication-tolerant clearance, geodesic creepage, single-fault
+  barriers (`962`), and bounded sphere/cylinder/cone spatial separation across
+  redundant channels with `0` live KiCad `10.0.9` DRC violations (`971`).
+  `kr::cosynth` proves MCU/FPGA pad ownership from POR through sleep,
+  co-synthesizes lockstep `CMSIS-SVD`/Zephyr `.dtsi`/Rust HAL/`XDC`/`LPF`/`PCF`
+  updates, and confirms `66 mA -> 0 mA` shoot-through in native SPICE HIL with
+  `0` live KiCad `10.0.9` DRC/ERC/parity errors (`960`). `--diagnose-opens`
+  (`450` CLI options / `442` GUI settings) reports verified counterfactual
+  repair-depth upper bounds on disposable copies without altering default
+  sessions (`852`), and desktop **Explain my detour** / **Explain my via** runs
+  single-lift causal replay and 3-net priority swaps through Ghost Diff with
+  live KiCad `10.0.9` confirmation and exact Undo (`982`). **Design history**
+  adds the offline multi-track Schematic/PCB/Setup Visual Design Time Machine,
+  synchronized Before/After camera, atomic reversible Restore, and offline HTML
+  export (`918`). All seven remaining PR-triggered GitHub workflows now cancel
+  superseded PR runs automatically while keeping `main`, scheduled, and manual
+  runs intact.
 
 - **StudyPC Exclusive Slot 5 promotions (`847`, `321`, `984`, `402`).**
   Under Step M1/M2 ordinary-page isolation (`0.98%` `kit-dev-coldfire-xilinx_5213`
