@@ -8,6 +8,7 @@
 #include "board_shapes.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -1840,7 +1841,12 @@ std::string card::invoke(const fs::path& scratch, std::vector<fs::path> args) {
     const auto tool = resolve_kicad_cli(args.front().string());
     if (tool.empty()) throw std::runtime_error("Missing local tool");
     args.front() = tool;
-    auto result = run_kicad_process(tool, args, scratch, "card", std::chrono::seconds(180), {});
+    static std::atomic<std::uint64_t> next_tag{0};
+    const auto tag = "card-" + std::to_string(++next_tag);
+    auto result = run_kicad_process(tool, args, scratch, tag, std::chrono::seconds(180), {});
+    std::error_code ignored;
+    fs::remove(scratch / (tag + ".stdout"), ignored);
+    fs::remove(scratch / (tag + ".stderr"), ignored);
     // KiCad can exit with code zero if it cannot read the schematic.
     if (result.code != 0 || !result.err.empty()) throw std::runtime_error("Incomplete local check");
     return std::move(result.out);
