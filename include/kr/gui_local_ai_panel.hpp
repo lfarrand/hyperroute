@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/ai_copilot_controller.hpp"
+#include "kr/ai_datasheet_rag_bboxes.hpp"
 #include "kr/ai_kv_offload_manager.hpp"
 #include "kr/ai_kv_quant_planner.hpp"
 #include "kr/ai_moe_offload_planner.hpp"
@@ -70,6 +71,9 @@ public:
     void pins(const GuiPcb&, Vec2 origin);
     bool wants_board() const;
     void drop(std::filesystem::path path);
+    std::shared_ptr<const datasheet_rag::Index> datasheet_index() const;
+    bool open_citation(const datasheet_rag::CitationAnchor&);
+    const datasheet_rag::CitationAnchor* citation_preview() const;
 
     // Same revision-bound actions as the visible cards.
     void invalidate_board();

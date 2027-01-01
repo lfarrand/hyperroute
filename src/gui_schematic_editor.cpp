@@ -309,6 +309,7 @@ void GuiSchematicEditor::index_objects() {
                 o.value = property(n, "Value");
                 o.footprint = property(n, "Footprint");
                 o.datasheet = property(n, "Datasheet");
+                o.mpn = property(n, "MPN");
                 o.mirror = field(n, "mirror");
             } else if (k == "label" || k == "global_label" || k == "hierarchical_label") {
                 o.kind = Kind::Label;
@@ -569,6 +570,12 @@ const Object* GuiSchematicEditor::hit(Point p, double radius) const {
         }
     }
     return result;
+}
+
+std::string GuiSchematicEditor::datasheet_part() const {
+    const auto* symbol = selected();
+    if (!symbol || symbol->kind != Kind::Symbol) return {};
+    return symbol->mpn.empty() ? symbol->value : symbol->mpn;
 }
 
 const Object* GuiSchematicEditor::selected() const {

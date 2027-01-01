@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_bom_datasheet_indexer.hpp"
+#include "kr/ai_datasheet_rag_bboxes.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -129,7 +130,7 @@ void audit(const Component& part, const Extraction& pdf, Match& match) {
     for (const auto& pin : pdf.pins) pins.insert(pin.number);
     if (!pins.empty() && part.observed_pin_count && *part.observed_pin_count != pins.size())
         match.findings.push_back({"pin_count_mismatch", file, pdf.pins.front().page, {},
-                                  double(*part.observed_pin_count), double(pins.size())});
+                                  double(*part.observed_pin_count), double(pins.size()), pdf.pins.front().y_pt});
     const std::set<std::string> rails(part.connected_rails.begin(), part.connected_rails.end());
     for (const auto& rail : rails) {
         const auto it = part.rail_voltages_v.find(rail);
@@ -145,9 +146,9 @@ void audit(const Component& part, const Extraction& pdf, Match& match) {
             const double scale = limit.unit == "mV" ? 0.001 : limit.unit == "kV" ? 1000 : 1;
             const auto v = it->second;
             if (limit.min && v < *limit.min * scale)
-                match.findings.push_back({code, file, limit.page, rail, v, *limit.min * scale});
+                match.findings.push_back({code, file, limit.page, rail, v, *limit.min * scale, limit.y_pt});
             else if (limit.max && v > *limit.max * scale)
-                match.findings.push_back({code, file, limit.page, rail, v, *limit.max * scale});
+                match.findings.push_back({code, file, limit.page, rail, v, *limit.max * scale, limit.y_pt});
         };
         for (const auto& row : pdf.absolute_maximum_ratings) compare(row, "absolute_maximum_violation");
         for (const auto& row : pdf.operating_conditions) compare(row, "outside_operating_range");
@@ -203,7 +204,7 @@ bool local_path(const fs::path& path) {
 }
 
 Index index(const fs::path& root, std::span<const Component> parts,
-            const OcrPageCallback& ocr, Limits limits) {
+            const OcrPageCallback& ocr, Limits limits, bool require_boxes) {
     Files files;
     // Check the native spelling before generic path conversion can collapse
     // leading separators. Component strings never become filesystem paths.
@@ -230,7 +231,21 @@ Index index(const fs::path& root, std::span<const Component> parts,
                                        {}, 0, {}, {}, {}});
     }
     for (const auto& [name, indices] : groups) {
-        const auto pdf = extract_file(files.at(name).path, limits, ocr);
+        auto pdf = extract_file(files.at(name).path, limits, ocr);
+        // The interactive audit can only publish rows the viewer can locate.
+        // Preserve the page-only API for callers with baseline-only OCR.
+        std::map<std::pair<std::size_t, double>, std::string> rows;
+        if (require_boxes && pdf.status == Status::Ok) {
+            auto located = datasheet_rag::from_extraction(files.at(name).path, pdf);
+            for (auto& row : located.chunks)
+                rows.emplace(std::pair{row.citation.page, row.baseline}, std::move(row.citation.excerpt));
+            auto missing = [&](const Location& loc) { return !rows.contains({loc.page, loc.y_pt}); };
+            std::erase_if(pdf.pins, missing);
+            std::erase_if(pdf.absolute_maximum_ratings, missing);
+            std::erase_if(pdf.operating_conditions, missing);
+            std::erase_if(pdf.application_notes, missing);
+            if (pdf.theta_ja_c_per_w && missing(*pdf.theta_ja_c_per_w)) pdf.theta_ja_c_per_w.reset();
+        }
         std::set<std::string> emitted;
         for (auto i : indices) {
             auto& match = out.components[i];
@@ -256,7 +271,22 @@ Index index(const fs::path& root, std::span<const Component> parts,
                 issue("no_cited_facts");
                 continue;
             }
-            if (emitted.insert(match.mpn).second) out.records.push_back(record(pdf, name, match.mpn));
+            if (!emitted.insert(match.mpn).second) continue;
+            auto& sheet = out.records.emplace_back(record(pdf, name, match.mpn));
+            if (require_boxes) {
+                auto cite = [&](Fact& fact, const Location& loc) {
+                    fact.text = rows.at({loc.page, loc.y_pt});
+                    fact.section += " y=" + decimal(loc.y_pt);
+                };
+                auto table = [&](auto& facts, const auto& locations) {
+                    for (std::size_t n = 0; n < facts.size(); ++n) cite(facts[n], locations[n]);
+                };
+                table(sheet.pin_table, pdf.pins);
+                table(sheet.abs_max_ratings, pdf.absolute_maximum_ratings);
+                table(sheet.recommended_operating, pdf.operating_conditions);
+                table(sheet.notes, pdf.application_notes);
+                if (sheet.thermal_theta_ja) cite(*sheet.thermal_theta_ja, *pdf.theta_ja_c_per_w);
+            }
         }
     }
     return out;

@@ -52,12 +52,19 @@
 #include <wrl/client.h>
 #include <shellapi.h>
 #else
+#if defined(__APPLE__) && defined(__BLOCKS__)
+#ifndef GL_SILENCE_DEPRECATION
+#define GL_SILENCE_DEPRECATION
+#endif
+#include <CoreGraphics/CoreGraphics.h>
+#endif
 #include <GLFW/glfw3.h>
 #endif
 
 namespace kr {
 namespace fs = std::filesystem;
 namespace cp = ai_copilot;
+namespace rag = datasheet_rag;
 namespace af = ai_autofix_studio;
 namespace packs = local_ai_manager;
 namespace proof = ai_provenance;
@@ -96,6 +103,52 @@ string join(const auto& names) {
 
 cp::Point mm(Vec2 p) { return {p.x / 1000, p.y / 1000}; }
 ImVec2 xy(Vec2 p) { return {static_cast<float>(p.x), static_cast<float>(p.y)}; }
+
+#if defined(__APPLE__) && defined(__BLOCKS__)
+// Draw the verified bytes, without reopening a path or following annotations.
+struct PdfImage {
+    GLuint texture = 0;
+    int width = 0, height = 0;
+    ~PdfImage() {
+        if (texture && glfwGetCurrentContext()) glDeleteTextures(1, &texture);
+    }
+    bool draw(const rag::VerifiedPage& source, const rag::Zoom& zoom, ImVec2 start, ImVec2 end) {
+        const int w = static_cast<int>(end.x - start.x), h = static_cast<int>(end.y - start.y);
+        if (w != width || h != height) {
+            width = w;
+            height = h;
+            const auto& bytes = source.pdf_bytes;
+            auto provider = CGDataProviderCreateWithData(nullptr, bytes.data(), bytes.size(), nullptr);
+            auto doc = CGPDFDocumentCreateWithProvider(provider);
+            CGDataProviderRelease(provider);
+            if (!doc) return false;
+            auto pdf = CGPDFDocumentGetPage(doc, source.page);
+            std::vector<unsigned char> pixels(static_cast<std::size_t>(w) * h * 4, 255);
+            auto rgb = CGColorSpaceCreateDeviceRGB();
+            auto context = CGBitmapContextCreate(pixels.data(), w, h, 8, w * 4, rgb, kCGImageAlphaPremultipliedLast);
+            CGColorSpaceRelease(rgb);
+            if (context && pdf) {
+                CGContextTranslateCTM(context, -zoom.left * zoom.scale, h - zoom.top * zoom.scale);
+                CGContextScaleCTM(context, zoom.scale, zoom.scale);
+                CGContextDrawPDFPage(context, pdf);
+            }
+            if (context) CGContextRelease(context);
+            CGPDFDocumentRelease(doc);
+            if (!context || !pdf || !ImGui::GetIO().BackendRendererUserData || !glfwGetCurrentContext()) return false;
+            GLint previous = 0;
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+            if (!texture) glGenTextures(1, &texture);
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
+        }
+        if (texture) ImGui::GetWindowDrawList()->AddImage(texture, start, end);
+        return texture != 0;
+    }
+};
+#endif
 
 struct Review {
     std::vector<af::Finding> rows;
@@ -443,12 +496,36 @@ struct GuiLocalAiPanel::State {
     ai_memory::Result coverage;
     std::unique_ptr<ai_memory::ProjectMemoryStore> memory;
     std::future<pdf_datasheet::Extraction> extraction;
-    std::map<cp::Page, ai_memory::Citation> pages;
-    std::optional<pdf_datasheet::Extraction> page;
-    int page_index = 0;
-    double page_y = 0;
-    bool open_page = false, scroll_page = false;
-    string pdf_ref, page_label, pdf_notice;
+    using Snapshot = std::shared_ptr<const rag::Index>;
+    struct Link {
+        rag::CitationAnchor anchor;
+        string ref;
+        Snapshot stored; // Only explicitly attached project copies have a pinned index.
+    };
+    std::map<cp::Page, Link> pages;
+    std::map<string, Snapshot> copies;
+    Snapshot stored_pdf(const string& hash);
+    rag::Sources sources;
+    std::mutex index_lock;
+    Snapshot incoming, library;
+    std::unique_ptr<rag::Watch> watcher;
+    void track(fs::path project, fs::path folder);
+    void show_library();
+    string search, part_filter, previous_search, previous_part;
+    std::vector<rag::Hit> results;
+    bool dirty_results = true;
+    struct Preview {
+        rag::Chunk row;
+        rag::VerifiedPage source;
+        Snapshot index;
+#if defined(__APPLE__) && defined(__BLOCKS__)
+        PdfImage image = {};
+#endif
+    };
+    std::optional<Preview> page;
+    bool open_page = false;
+    bool reveal(Snapshot, const rag::CitationAnchor&);
+    string pdf_ref, pdf_notice;
     double notice_until = 0;
     void show_pdf();
     std::uint64_t pdf_revision = 0;
@@ -661,6 +738,7 @@ void GuiLocalAiPanel::invalidate_board() {
     s.predictions.clear();
     s.memory.reset();
     s.pages.clear();
+    s.copies.clear();
     s.page.reset();
     s.pdf_notice.clear();
     s.review = {};
@@ -852,6 +930,22 @@ void GuiLocalAiPanel::State::start() {
         if (board->nets.contains(word)) focus.nets.insert(word);
     }
     pages.clear();
+    // Give each excerpt its own controller key, even on a shared PDF page.
+    if (library && sources.project_root == workspace) {
+        unsigned serial = 0;
+        for (const auto& ref : focus.refs) {
+            auto it = parts.parts.find(ref);
+            if (it == parts.parts.end() || !it->second.fitted || it->second.mpn.empty()) continue;
+            auto hits = rag::query(*library, {question, it->second.mpn, {}, 4});
+            if (hits.empty()) hits = rag::query(*library, {{}, it->second.mpn, {}, 4});
+            for (const auto& hit : hits) {
+                const auto& a = hit.chunk.citation;
+                const cp::Page key{"PDF-" + to_string(++serial), static_cast<unsigned>(a.page)};
+                focus.datasheets.emplace(key, ref + " " + it->second.mpn + " " + a.excerpt);
+                pages.emplace(key, Link{a, ref, {}});
+            }
+        }
+    }
     ai_memory::Result evidence;
     if (memory) {
         ai_memory::Query q;
@@ -863,7 +957,15 @@ void GuiLocalAiPanel::State::start() {
             const auto& ref = evidence.bindings.at(h.id).front();
             const auto& mpn = parts.parts.at(ref).mpn;
             const cp::Page key{mpn, static_cast<unsigned>(h.citation->page)};
-            if (focus.datasheets.try_emplace(key, h.snippet).second) pages.emplace(key, *h.citation);
+            if (pages.contains(key)) continue;
+            auto doc = stored_pdf(h.citation->source_sha256);
+            const auto row = std::ranges::find_if(doc->chunks, [&](const auto& r) {
+                return r.citation.page == key.second && r.citation.excerpt == h.fact_text &&
+                       r.citation.pdf_sha256 == h.citation->source_sha256;
+            });
+            if (row == doc->chunks.end()) continue;
+            focus.datasheets.emplace(key, h.snippet);
+            pages.emplace(key, Link{row->citation, ref, doc});
         }
     }
     replies.clear();
@@ -933,7 +1035,7 @@ void GuiLocalAiPanel::State::start() {
     turn = controller->begin_turn(focus, question, [&](cp::InferenceRequest request) {
         prefix_hit = stream && request.cached_kv != nullptr;
         worker = std::async(std::launch::async, [request, queue, stream, snapshot = board, focus, hash, evidence, root = workspace,
-                               board_parts = parts.parts, dimensions = trace, signal = engineering.selected_net, layers = stackup] {
+                               links = pages, library = library, board_parts = parts.parts, dimensions = trace, signal = engineering.selected_net, layers = stackup] {
             const auto publish = [&](string text, proof::Classification badge) {
                 if (*request.cancelled) return;
                 std::lock_guard guard(queue->lock);
@@ -1019,6 +1121,23 @@ void GuiLocalAiPanel::State::start() {
                             proof::classify_claim({"z0", hash, proof::Tier::VerifiedBySolver, reading, {}},
                                                   {hash, {&witness, 1}, {}, {}}));
                     }
+                    for (const auto& [key, link] : links) {
+                        if (*request.cancelled || link.stored || !request.context.packed_pages.contains(key)) continue;
+                        const auto& a = link.anchor;
+                        auto checked = rag::resolve(*library, a, 1024, 1024);
+                        if (!checked.error.empty()) {
+                            publish("Datasheet unavailable: " + checked.error, {proof::Tier::Unknown});
+                            continue;
+                        }
+                        const auto& mpn = board_parts.at(link.ref).mpn;
+                        proof::Citation source{a.pdf_sha256, mpn, "PDF row", static_cast<int>(a.page)};
+                        const proof::DatasheetWitness witness{a.excerpt, hash, source, checked.pdf_bytes};
+                        auto badge = proof::classify_claim({a.excerpt, hash, proof::Tier::CitedDatasheet, {}, source},
+                                                           {hash, {}, {&witness, 1}, {&mpn, 1}});
+                        if (badge.tier == proof::Tier::CitedDatasheet)
+                            publish("[datasheet:" + key.first + "#p" + to_string(a.page) + "] " + link.ref +
+                                    " " + a.excerpt, badge);
+                    }
                     for (const auto& h : evidence.hits) {
                         if (*request.cancelled || !h.citation || h.stale || !evidence.bindings.contains(h.id)) continue;
                         const auto& mpn = board_parts.at(evidence.bindings.at(h.id).front()).mpn;
@@ -1050,6 +1169,13 @@ void GuiLocalAiPanel::State::start() {
 }
 
 void GuiLocalAiPanel::State::poll() {
+    {
+        std::lock_guard guard(index_lock);
+        if (incoming) {
+            library = std::move(incoming);
+            dirty_results = true;
+        }
+    }
     std::erase_if(draining, [](auto& task) {
         return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
     });
@@ -1107,26 +1233,11 @@ bool GuiLocalAiPanel::follow(std::size_t index, const GuiDocument& doc, GuiPcb& 
     const auto& b = pcb.board();
     auto ref = cite.id;
     if (cite.target == cp::Target::DatasheetPage) {
-        ref.clear();
-        for (const auto& [id, refs] : s.coverage.bindings)
-            for (const auto& name : refs)
-                if (s.parts.parts.at(name).mpn == cite.id && (ref.empty() || s.selected.refs.contains(name))) ref = name;
         const auto entry = s.pages.find({cite.id, cite.page});
-        if (ref.empty() || entry == s.pages.end()) return false;
-        const auto& source = entry->second;
-        auto data = pdf_datasheet::extract_file(s.workspace / (source.source_sha256 + ".pdf"));
-        if (data.status != pdf_datasheet::Status::Ok || data.pdf_sha256 != source.source_sha256 ||
-            cite.page == 0 || cite.page > data.media_boxes.size()) return false;
-        const auto pos = source.section.rfind(" y=");
-        s.page_y = 0;
-        if (pos != string::npos) {
-            std::istringstream y(source.section.substr(pos + 3));
-            if (!(y >> s.page_y)) return false;
-        }
-        s.page_label = cite.id + "  /  " + source.section.substr(0, pos);
-        s.page_index = source.page;
-        s.page = std::move(data);
-        s.open_page = s.scroll_page = true;
+        if (entry == s.pages.end()) return false;
+        const auto& link = entry->second;
+        if (!s.reveal(link.stored ? link.stored : s.library, link.anchor)) return false;
+        ref = link.ref;
     }
     BoardSearchHit next;
     auto& target = next.target;
@@ -1169,6 +1280,12 @@ void GuiLocalAiPanel::drop(fs::path path) {
 }
 
 void GuiLocalAiPanel::State::attach(const fs::path& file) {
+    if (!bom_datasheet::local_path(file)) throw std::runtime_error("Missing or unsafe local datasheet path.");
+    std::error_code ec;
+    if (fs::is_directory(file, ec)) {
+        track(sources.project_root, file);
+        return;
+    }
     if (!memory || selected.refs.size() != 1 || !parts.parts.contains(*selected.refs.begin()))
         throw std::runtime_error("Select one fitted IC on the local board, then attach its PDF.");
     if (pdf_revision) throw std::runtime_error("A datasheet is already being indexed.");
@@ -1207,11 +1324,11 @@ void GuiLocalAiPanel::State::finish_pdf() {
     sheet.manufacturer = data.manufacturer.value_or("Unspecified");
     sheet.page_count = static_cast<int>(data.media_boxes.size());
     std::map<std::pair<std::size_t, double>, string> rows;
-    for (const auto& span : data.spans) {
-        auto& row = rows[{span.page, span.y_pt}];
-        if (!row.empty()) row += ' ';
-        row += span.text;
-    }
+    auto located = rag::from_extraction(pending_pdf, data);
+    for (auto& row : located.chunks)
+        rows.emplace(std::pair{row.citation.page, row.baseline}, std::move(row.citation.excerpt));
+    if (rows.empty() || !located.diagnostics.empty())
+        throw std::runtime_error("PDF has missing text or unverified row coordinates. No binding made.");
     auto fact = [&](const pdf_datasheet::Location& loc, const string& section) {
         auto key = std::pair{loc.page, loc.y_pt};
         auto text = rows.at(key);
@@ -1295,7 +1412,7 @@ void GuiLocalAiPanel::index_project(const GuiDocument& doc, const GuiPcb& pcb) {
     s.scan_revision = s.revision;
     s.datasheets.reset();
     s.scanning = std::async(std::launch::async, [root = s.workspace, items = std::move(components)] {
-        return bom_datasheet::index(root, items);
+        return bom_datasheet::index(root, items, {}, {}, true);
     });
 }
 
@@ -1362,21 +1479,13 @@ void GuiLocalAiPanel::State::show_index() {
             try {
                 const auto record = std::ranges::find(datasheets->records, f.filename, &ai_memory::DatasheetSpec::filename);
                 if (record == datasheets->records.end()) throw std::runtime_error("No cited PDF.");
-                auto data = pdf_datasheet::extract_file(workspace / gui_path(f.filename));
-                if (data.status != pdf_datasheet::Status::Ok || data.pdf_sha256 != record->pdf_sha256 ||
-                    f.page > data.media_boxes.size()) throw std::runtime_error("PDF changed. Index the project again.");
-                page_index = static_cast<int>(f.page);
-                page_label = match.refdes + "  /  " + issue;
-                page_y = 0;
-                if (f.code == "pin_count_mismatch" && !data.pins.empty()) page_y = data.pins.front().y_pt;
-                else {
-                    const auto& limits = f.code == "absolute_maximum_violation" ?
-                        data.absolute_maximum_ratings : data.operating_conditions;
-                    for (const auto& limit : limits)
-                        if (limit.page == f.page && limit.parameter.starts_with(f.rail)) { page_y = limit.y_pt; break; }
-                }
-                page = std::move(data);
-                open_page = scroll_page = true;
+                auto doc = std::make_shared<rag::Index>(rag::read_pdf(workspace / gui_path(f.filename)));
+                const auto row = std::ranges::find_if(doc->chunks, [&](const auto& r) {
+                    return r.citation.pdf_sha256 == record->pdf_sha256 && r.citation.page == f.page &&
+                           r.baseline == f.baseline;
+                });
+                if (row == doc->chunks.end()) throw std::runtime_error("PDF missing or changed. Index the project again.");
+                reveal(doc, row->citation);
             } catch (const std::exception& e) { message = e.what(); }
         }
         ImGui::PopID();
@@ -1429,6 +1538,103 @@ void GuiLocalAiPanel::State::live_review(GuiDocument& doc) {
     if (placement.selected && placement.revision == revision) focus_board = true;
 }
 
+GuiLocalAiPanel::State::Snapshot GuiLocalAiPanel::State::stored_pdf(const string& hash) {
+    auto& index = copies[hash];
+    if (!index) index = std::make_shared<rag::Index>(rag::read_pdf(workspace / (hash + ".pdf")));
+    return index;
+}
+
+void GuiLocalAiPanel::State::track(fs::path project, fs::path folder) {
+    // Join before resetting the mailbox so no old project can publish into the next one.
+    watcher.reset();
+    incoming.reset();
+    library.reset();
+    page.reset();
+    results.clear();
+    search.clear();
+    sources = {std::move(folder), std::move(project), {}};
+    if (sources.project_root.empty() && sources.dropped_folder.empty()) return;
+    if (!registry.empty() && bom_datasheet::local_path(registry.parent_path())) {
+        std::error_code ec;
+        const auto dir = registry / "datasheet-cache";
+        fs::create_directory(registry, ec);
+        if (!ec && bom_datasheet::local_path(registry)) {
+            fs::create_directory(dir, ec);
+            if (!ec) sources.cache_directory = dir;
+        }
+    }
+    watcher = std::make_unique<rag::Watch>(sources, [this](Snapshot index) {
+        std::lock_guard guard(index_lock);
+        incoming = std::move(index);
+    });
+}
+
+std::shared_ptr<const rag::Index> GuiLocalAiPanel::datasheet_index() const { return state_->library; }
+const rag::CitationAnchor* GuiLocalAiPanel::citation_preview() const {
+    return state_->page ? &state_->page->row.citation : nullptr;
+}
+
+bool GuiLocalAiPanel::open_citation(const rag::CitationAnchor& anchor) {
+    return state_->reveal(state_->library, anchor);
+}
+
+bool GuiLocalAiPanel::State::reveal(Snapshot index, const rag::CitationAnchor& anchor) {
+    if (!index) {
+        message = "Datasheet index unavailable.";
+        return false;
+    }
+    auto checked = rag::resolve(*index, anchor, 1024, 1024);
+    if (!checked.error.empty()) {
+        message = "Cannot open datasheet: " + checked.error;
+        return false;
+    }
+    const auto row = std::ranges::find(index->chunks, anchor, &rag::Chunk::citation);
+    page.emplace(Preview{*row, std::move(checked), std::move(index)});
+    open_page = drawer = true;
+    return true;
+}
+
+void GuiLocalAiPanel::State::show_library() {
+    ImGui::SeparatorText("Offline datasheets");
+    ImGui::TextWrapped("Drop a folder here or add PDFs to the project datasheets/ folder.");
+    if (!watcher) return;
+    if (ImGui::Button("Refresh PDFs")) watcher->refresh();
+    if (!library) {
+        ImGui::TextUnformatted("Reading local PDFs...");
+        return;
+    }
+    ImGui::Text("%zu rows, %zu parsed, %zu cached", library->chunks.size(), library->parsed, library->cache_hits);
+    for (const auto& d : library->diagnostics) {
+        string reason = d.code;
+        std::replace(reason.begin(), reason.end(), '_', ' ');
+        if (d.page) reason += " (page " + to_string(d.page) + ")";
+        ImGui::TextWrapped("%s: %s", gui_path_text(d.path).c_str(), reason.c_str());
+    }
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##PDFSearch", "Search pins, ratings or layout...", &search);
+    if (!part_filter.empty()) ImGui::TextWrapped("Part: %s", part_filter.c_str());
+    if (dirty_results || search != previous_search || part_filter != previous_part) {
+        previous_search = search;
+        previous_part = part_filter;
+        dirty_results = false;
+        results = rag::query(*library, {search, part_filter});
+    }
+    if (results.empty() && (!search.empty() || !part_filter.empty()))
+        ImGui::TextUnformatted("No matching cited rows.");
+    ImGui::PushID("PDF results");
+    int id = 0;
+    for (const auto& hit : results) {
+        ImGui::PushID(++id);
+        const auto& a = hit.chunk.citation;
+        ImGui::TextWrapped("%s", a.excerpt.c_str());
+        if (ImGui::Button(("Verify page " + to_string(a.page)).c_str())) reveal(library, a);
+        ImGui::SameLine();
+        ImGui::TextWrapped("%s", gui_path_text(a.pdf_path.filename()).c_str());
+        ImGui::PopID();
+    }
+    ImGui::PopID();
+}
+
 void GuiLocalAiPanel::State::show_pdf() {
     if (!page) return;
     constexpr auto title = "PDF Page & Citation Preview";
@@ -1438,26 +1644,54 @@ void GuiLocalAiPanel::State::show_pdf() {
     bool visible_page = true;
     if (ImGui::BeginPopupModal(title, &visible_page, ImGuiWindowFlags_NoResize)) {
         if (!pdf_notice.empty() && ImGui::GetTime() < notice_until) ImGui::TextWrapped("%s", pdf_notice.c_str());
-        ImGui::SeparatorText(page_label.c_str());
-        ImGui::TextWrapped("SHA-256  %s", page->pdf_sha256.c_str());
-        ImGui::Text("Page %d of %d    /    y %.2f pt", page_index, static_cast<int>(page->media_boxes.size()), page_y);
-        ImGui::Separator();
-        ImGui::BeginChild("Page text", {0, -ImGui::GetFrameHeightWithSpacing()});
-        for (const auto& span : page->spans) {
-            if (span.page != static_cast<unsigned>(page_index)) continue;
-            const bool match = std::abs(span.y_pt - page_y) < .00001;
-            if (match) {
-                ImGui::SeparatorText("CITED ROW");
-                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_NavCursor));
+        const auto& a = page->row.citation;
+        ImGui::TextWrapped("%s", gui_path_text(a.pdf_path.filename()).c_str());
+        ImGui::TextWrapped("SHA-256  %s", a.pdf_sha256.c_str());
+        ImGui::Text("Page %zu    [%.3f, %.3f, %.3f, %.3f] pt", a.page, a.x0, a.y0, a.x1, a.y1);
+        const float width = std::floor(ImGui::GetContentRegionAvail().x);
+        const float height = std::floor(ImGui::GetContentRegionAvail().y * .65f);
+        if (auto zoom = rag::zoom_to(page->row, width, height)) {
+            const auto origin = ImGui::GetCursorScreenPos();
+            auto point = [&](double x, double y) {
+                return ImVec2(origin.x + static_cast<float>(x), origin.y + static_cast<float>(y));
+            };
+            auto* draw = ImGui::GetWindowDrawList();
+            const auto end = point(width, height);
+            draw->PushClipRect(origin, end, true);
+            draw->AddRectFilled(origin, end, IM_COL32_WHITE);
+            bool raster = false;
+#if defined(__APPLE__) && defined(__BLOCKS__)
+            raster = page->image.draw(page->source, *zoom, origin, end);
+#endif
+            if (!raster) {
+                // Portable viewer for the verified text layer. Preserve the PDF row boxes.
+                for (const auto& row : page->index->chunks) {
+                    const auto& line = row.citation;
+                    if (line.pdf_path != a.pdf_path || line.page != a.page) continue;
+                    auto [x, y, right, bottom] = zoom->project(line);
+                    if (bottom < 0 || y >= height || right < 0 || x >= width || line.excerpt.size() > 4096) continue;
+                    const float size = static_cast<float>(std::min(96., bottom - y));
+                    if (size < 1) continue;
+                    auto* font = ImGui::GetFont();
+                    const auto extent = font->CalcTextSizeA(size, FLT_MAX, 0, line.excerpt.c_str());
+                    const double factor = (right - x) / std::max(1.f, extent.x);
+                    const auto start = point(x, y);
+                    const auto first = draw->VtxBuffer.Size;
+                    draw->AddText(font, size, start, IM_COL32_BLACK, line.excerpt.c_str());
+                    for (int i = first; i < draw->VtxBuffer.Size; ++i) {
+                        auto& px = draw->VtxBuffer[i].pos.x;
+                        px = start.x + static_cast<float>((px - start.x) * factor);
+                    }
+                }
             }
-            ImGui::TextWrapped("%s", span.text.c_str());
-            if (match) {
-                ImGui::PopStyleColor();
-                if (std::exchange(scroll_page, false)) ImGui::SetScrollHereY(.4f);
-                ImGui::Separator();
-            }
+            const auto [x, y, right, bottom] = zoom->project(a);
+            draw->AddRectFilled(point(x, y), point(right, bottom), IM_COL32(255, 195, 25, 65));
+            draw->AddRect(point(x, y), point(right, bottom), IM_COL32(181, 93, 0, 255), 0, 0, 2);
+            draw->PopClipRect();
+            ImGui::Dummy({width, height});
+            ImGui::TextUnformatted(raster ? "PDF page" : "PDF text layer (graphics omitted)");
         }
-        ImGui::EndChild();
+        ImGui::TextWrapped("%s", a.excerpt.c_str());
         if (ImGui::Button("Close") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { visible_page = false; ImGui::CloseCurrentPopup(); }
         ImGui::EndPopup();
     } else visible_page = false;
@@ -2010,6 +2244,14 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
                 if (s.placement_progress.checked == s.placement_progress.budget) s.message += " · search budget reached";
             }
         }
+        const bool sheet = !board_visible && s.schematic && !s.schematic->path().empty();
+        const auto project = (sheet ? s.schematic->path() : doc.path()).parent_path();
+        if (s.sources.project_root != project) s.track(project, {});
+        s.part_filter = sheet ? s.schematic->datasheet_part() : string{};
+        if (!sheet && s.selected.refs.size() == 1) {
+            const auto part = s.parts.parts.find(*s.selected.refs.begin());
+            if (part != s.parts.parts.end()) s.part_filter = part->second.mpn;
+        }
         s.finish_index();
         s.poll();
         if (!s.dropped.empty()) s.attach(std::exchange(s.dropped, {}));
@@ -2105,7 +2347,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
                 if (links.size() > 1 && ImGui::GetItemRectMax().x + ImGui::CalcTextSize(label.c_str()).x + 3 * em <
                              ImGui::GetWindowPos().x + width) ImGui::SameLine();
                 ImGui::PushID(static_cast<int>(index));
-                if (ImGui::Button(label.c_str()) && !follow(index, doc, pcb, hit))
+                if (ImGui::Button(label.c_str()) && !follow(index, doc, pcb, hit) && cite.target != cp::Target::DatasheetPage)
                     s.message = "This citation is unavailable on the current board.";
                 if (ImGui::IsItemHovered()) {
                     if (cite.target == cp::Target::RefDes && s.board->components.contains(cite.id)) {
@@ -2117,7 +2359,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
                             if (part.nets.contains(cite.id)) refs.insert(ref);
                         ImGui::SetTooltip("%s · %s", cite.id.c_str(), join(refs).c_str());
                     } else if (auto page = s.pages.find({cite.id, cite.page}); page != s.pages.end())
-                        ImGui::SetTooltip("%s · page %u\n%s", cite.id.c_str(), cite.page, page->second.section.c_str());
+                        ImGui::SetTooltip("%s · page %u\n%s", cite.id.c_str(), cite.page, page->second.anchor.excerpt.c_str());
                 }
                 ImGui::PopID();
             }
@@ -2131,6 +2373,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("Scan project-root PDFs and the datasheets/ folder for matching part numbers.");
         s.show_index();
+        s.show_library();
         s.show_pdf();
         if (s.board && s.revision == doc.revision()) {
             s.engineering.draw(doc, [&](const string& id, bool net) {
@@ -2210,7 +2453,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
             if (ImGui::Button("Discard")) s.repair.reset();
         }
         ImGui::SeparatorText("Attach evidence");
-        ImGui::TextWrapped("Drop a PDF for a selected IC. A local copy and cited excerpts stay in the project.");
+        ImGui::TextWrapped("Drop a folder to search local PDFs. Drop one PDF to attach a copy to the selected IC.");
         if (ImGui::Button("Attach Local Datasheet PDF...")) {
             string file;
             if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Local datasheet", "PDF (*.pdf)", {}, file))

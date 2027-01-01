@@ -81,6 +81,7 @@ struct Hit {
     bool stale;
     std::string recorded_sha256, active_sha256;
     std::optional<Citation> citation;
+    std::string fact_text = {}; // exact, unformatted source row for the viewer
     bool operator==(const Hit&) const = default;
 };
 
