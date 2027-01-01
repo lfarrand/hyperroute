@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/project_view_only.hpp"
 #include "kr/studio_gpu_path_tracer.hpp"
 #include "kr/gui_xray_view.hpp"
 #include "kr/placement_io.hpp"
@@ -308,6 +309,7 @@ Options:
   --width N              image width in pixels (1..4096, default 1024)
   --height N             image height (1..4096, default 700, maximum 8388608 pixels)
   --spp N                samples per pixel (1..256, default 32)
+  --view-only            permit only read-only inspection on standard output
   --inspect-hr FILE      verify an entire .hr file and print JSON counts
   --pcb-in FILE          optional native .hr or .kicad_pcb input for stackup copper-thickness reporting
                          and lossless zone/track/via write-back with --pcb-out
@@ -3879,6 +3881,10 @@ static int run_prompt(const std::vector<std::string>& args, std::ostream& out, s
     }
     const auto& edit = values["--prompt-edit"];
     const auto& dest = values["--prompt-out"];
+    if (dest.empty() && edit.empty() && inspect::locked("prompt-project")) {
+        err << "error: " << inspect::refusal << '\n';
+        return kExitUsage;
+    }
     std::vector<std::string> command{"-I", gui_path_text(script), "--prompt=" + values.at("--prompt"),
                                      "--router=" + router, "--out-dir=" +
                                      (dest.empty() ? (edit.empty() ? "prompt-project" : edit) : dest)};
@@ -3987,8 +3993,9 @@ static int run_studio(const std::vector<std::string>& args, std::ostream& out, s
     }
 }
 
-static int run_cli_args(const std::vector<std::string>& args, std::ostream& out, std::ostream& err,
+static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::ostream& err,
                         JobResult* job) {
+    std::erase(args, "--view-only");
     if (std::find(args.begin(), args.end(), "--studio-render") != args.end()) return run_studio(args, out, err);
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
     if (!args.empty() && (args.front() == "--prompt" || args.front() == "--prompt-out" ||
@@ -11556,8 +11563,17 @@ fs::path job_path(const std::string& path) {
     return std::u8string(path.begin(), path.end());
 }
 
+bool refuse_write(const std::vector<std::string>& args, std::ostream& err, const fs::path& result = {}) {
+    const bool requested = std::any_of(args.begin(), args.end(), [](const auto& a) { return a == "--view-only"; });
+    if (!requested && !inspect::locked(result) && !inspect::locked_arguments(args)) return false;
+    if (result.empty() && inspect::inspection_command(args)) return false;
+    err << "error: " << inspect::refusal << '\n';
+    return true;
+}
+
 int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err, JobResult& result) {
     const auto path = request.result_path ? job_path(*request.result_path) : fs::path{};
+    if (refuse_write(request.args, err, path)) return kExitUsage;
     // A fresh destination cannot replace a board, a prior result, or the
     // request itself. Check again after the CLI publishes its own outputs.
     if (request.result_path && fs::exists(path)) {
@@ -11584,6 +11600,7 @@ int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err,
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    if (refuse_write(args, err)) return kExitUsage;
     if (!args.empty() && args.front() == "worker") return worker::serve(args, out, err);
     const auto it = std::find_if(args.begin(), args.end(), [](const auto& a) { return a == "--job-file"; });
     if (it == args.end()) return run_cli_args(args, out, err, nullptr);

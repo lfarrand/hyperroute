@@ -11,8 +11,14 @@ struct GuiCamera {
     Vec2 size;
     Vec2 center;
     double scale = 1.0;
-    Vec2 screen(Vec2 world) const { return (world - center) * scale + size * 0.5; }
-    Vec2 world(Vec2 pixel) const { return (pixel - size * 0.5) * (1.0 / scale) + center; }
+    double theta_deg = 0;
+    Vec2 screen(Vec2 world) const;
+    Vec2 world(Vec2 pixel) const;
+    Vec2 rotated_size(Vec2 extent) const;
+    void reset_rotation() { theta_deg = 0; }
+    struct Line { Vec2 a, b; };
+    std::vector<Line> grid(double pitch) const;
+    double measure(Vec2 start, Vec2 end) const;
     bool contains(Vec2 p) const { return p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y; }
 };
 
@@ -42,6 +48,7 @@ public:
     void fit_at(Vec2 center);
     void zoom(Vec2 pixel, double delta);
     void pan(Vec2 pixels);
+    void rotate_to(double degrees);
     const GuiCamera& camera() const { return camera_; }
 
     const auto& draw_order() const { return order_; }

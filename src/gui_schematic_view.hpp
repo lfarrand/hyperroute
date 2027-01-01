@@ -28,7 +28,11 @@ struct GuiSchematicCoach {
 class GuiSchematicView {
 public:
     void render(const GuiThemeTokens& theme);
-    void set_board(const GuiDocument* board) { board_ = board; split_ = false; }
+    void set_board(const GuiDocument* board) {
+        board_ = board;
+        editor_.set_project(board ? board->path() : std::filesystem::path{});
+        split_ = false;
+    }
     bool dirty() const { return editor_.dirty(); }
     void request_close() { closing_ = true; }
     auto& editor() { return editor_; }

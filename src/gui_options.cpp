@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/project_view_only.hpp"
 #include "kr/gui_options.hpp"
 #include "gui_runner.hpp"
 
@@ -207,6 +208,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("export_kicad", "--export-kicad", "Export to KiCad", C::QuickStart, "Board conversion", T::FilePath)
             .out_path().filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
             .desc("Export a HyperRoute board from --pcb-in without routing."));
+    add(SpecBuilder("view_only", "--view-only", "View Only (CLI run)", C::QuickStart, "Board inspection", T::BoolFlag)
+            .desc("Permit only read-only inspection on standard output."));
     add(SpecBuilder("inspect_hr", "--inspect-hr", "Verify .hr", C::QuickStart, "Board conversion", T::FilePath)
             .filter("HyperRoute (*.hr)").hint("board.hr")
             .desc("Check all sections and report the board counts as JSON. Use alone."));
@@ -1651,6 +1654,13 @@ std::vector<GuiFilterMatch> gui_filter_options(const GuiOptionState& state,
 }
 
 std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) {
+    if (state.value("view_only").bool_val) {
+        if (!inspect::inspection_command(gui_build_cli_args(state)))
+            return {{GuiIssueSeverity::Error, "view_only", inspect::refusal}};
+        auto query = state;
+        query.set_bool("view_only", false);
+        return gui_validate_state(query);
+    }
     std::vector<GuiValidationIssue> issues;
     auto add_err = [&](std::string id, std::string msg) {
         issues.push_back({GuiIssueSeverity::Error, std::move(id), std::move(msg)});

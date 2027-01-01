@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/project_view_only.hpp"
 #include "kr/gui_document.hpp"
 #include "kr/gui_schematic_view.hpp"
 
@@ -210,6 +211,7 @@ void write_exclusive(Target& file) {
 // Stage each replacement on its destination volume. Keep all originals until
 // the last replacement and cancellation check succeed.
 void publish(std::span<Target> files, GuiDocument::LinkFile& link_file, const std::function<bool()>& cancel = {}) {
+    for (const auto& file : files) inspect::require_write(file.path);
     std::map<fs::path, fs::path> directories;
     const auto check_cancel = [&] {
         if (cancel && cancel()) throw std::runtime_error("File publication stopped.");
@@ -311,6 +313,10 @@ void detail::publish_files(std::span<const FileUpdate> files, const std::functio
     publish(updates, fs::create_hard_link, cancel);
 }
 
+bool GuiDocument::view_only() const { return inspect::locked(path_); }
+
+void GuiDocument::set_view_only(bool enabled) { inspect::set_project_lock(path_, enabled); }
+
 void GuiDocument::close() {
     if (dirty() || preview_) throw std::logic_error("Save or discard the current edits first.");
     path_.clear();
@@ -356,6 +362,7 @@ void GuiDocument::check_source() const {
 }
 
 void GuiDocument::stage(const GuiCommand& command) {
+    inspect::require_write(path_);
     if (command.base_revision != revision_) throw std::logic_error("The command uses an old revision.");
     if (preview_) throw std::logic_error("Accept or cancel the preview first.");
     check_source();
@@ -383,6 +390,7 @@ void GuiDocument::stage(const GuiCommand& command) {
 }
 
 void GuiDocument::apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision) {
+    inspect::require_write(path_);
     if (revision_ != base_revision || history_.empty()) throw std::logic_error("Reopen Fast Placement for this revision.");
     if (preview_) throw std::logic_error("Accept or cancel the preview first.");
     const auto& current = *history_[cursor_];
@@ -397,6 +405,7 @@ void GuiDocument::apply_placement(const KiCadPcb& pcb, std::uint64_t base_revisi
 }
 
 void GuiDocument::accept() {
+    inspect::require_write(path_);
     if (!preview_) throw std::logic_error("There is no preview.");
     check_source();
     history_.resize(cursor_ + 1);
@@ -406,6 +415,7 @@ void GuiDocument::accept() {
 }
 
 void GuiDocument::undo() {
+    inspect::require_write(path_);
     if (!can_undo()) throw std::logic_error("There is no command to undo.");
     cancel();
     --cursor_;
@@ -413,6 +423,7 @@ void GuiDocument::undo() {
 }
 
 void GuiDocument::redo() {
+    inspect::require_write(path_);
     if (!can_redo()) throw std::logic_error("There is no command to redo.");
     cancel();
     ++cursor_;
@@ -420,6 +431,7 @@ void GuiDocument::redo() {
 }
 
 void GuiDocument::save() {
+    inspect::require_write(path_);
     check_source();
     if (!dirty()) return;
     auto files = targets(path_, saved_.get(), *history_[cursor_]);
@@ -435,6 +447,8 @@ void GuiDocument::save() {
 }
 
 void GuiDocument::save_as(const fs::path& board) {
+    inspect::require_write(path_);
+    inspect::require_write(board);
     check_source();
     auto path = board_path(board);
     auto files = targets(path, nullptr, *history_[cursor_]);

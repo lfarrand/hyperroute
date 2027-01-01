@@ -11,6 +11,7 @@
 #include "kr/gui_options.hpp"
 
 namespace kr {
+struct GuiCamera;
 
 struct KiCadPcb;
 // Read-only geometry for the three preview modes. Routing still uses the original file.
@@ -201,6 +202,8 @@ struct GuiCamera2D {
     float center_x_mm = 0.0f;
     float center_y_mm = 0.0f;
     float px_per_mm = 6.0f;
+    double theta_deg = 0;
+    GuiCamera camera(float width, float height) const;
 
     void fit(const GuiQuickBoardScene& scene, float view_w, float view_h, float margin_frac = 0.08f);
     GuiVec2 world_to_screen(float wx_mm, float wy_mm, float origin_x, float origin_y,

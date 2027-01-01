@@ -339,20 +339,32 @@ class Server:
     full: bool = False
     writes: bool = False
     initialized: bool = False
+    view_only: bool = False
+
+    def locked(self):
+        root = self.root.resolve()
+        return self.view_only or any(os.path.lexists(folder / ".hr-view-only")
+                                     for folder in (root, *root.parents))
+
+    def require_write(self):
+        if self.locked():
+            raise Refusal("read_only_blocked", "View Only: The project is read-only.")
+        if not self.writes:
+            raise Refusal("read_only_blocked", "Restart with --allow-writes to publish project outputs.")
 
     def dispatch(self, name, args, folder, hashes):
         tool = CATALOG.get(name)
         if not tool:
             raise Refusal("unknown_tool", "Unknown tool name.")
-        if tool.writes and not self.writes:
-            raise Refusal("read_only_blocked", "Restart with --allow-writes to publish project outputs.")
+        if tool.writes:
+            self.require_write()
         validate(args, tool.schema)
         if name == "list_tool_groups":
             groups = {}
             for key, item in sorted(CATALOG.items()):
                 groups.setdefault(item.group, []).append(key)
             return dict(groups=groups, write_tools=sorted(k for k, v in CATALOG.items() if v.writes),
-                        read_only=not self.writes)
+                        read_only=not self.writes or self.locked())
         if name in ("invoke_tool", "describe_tool"):
             key = args["name"]
             if key not in CATALOG:
@@ -382,6 +394,7 @@ class Server:
             output.parent.mkdir()
         result = execute(name, args.copy(), folder, output)
         if tool.writes:
+            self.require_write()
             canonical(result).encode()  # Validate the report before publishing any artifacts.
             if snapshot(self.root) != hashes:
                 raise Refusal("stale_project", "The project changed during this call. Review the new inputs.")
@@ -523,10 +536,11 @@ def main(argv=None, stdin=None, stdout=None):
     access = parser.add_mutually_exclusive_group()
     access.add_argument("--read-only", action="store_true", help="Refuse all exports (default)")
     access.add_argument("--allow-writes", action="store_true", help="Permit new project outputs")
+    parser.add_argument("--view-only", action="store_true", help="Block writes even with --allow-writes")
     args = parser.parse_args(argv)
     if not args.project.is_dir():
         parser.error("--project must be a directory")
-    server = Server(args.project.resolve(), args.full_tool_list, args.allow_writes)
+    server = Server(args.project.resolve(), args.full_tool_list, args.allow_writes, view_only=args.view_only)
     out = stdout or sys.stdout.buffer
     for framed, raw in frames(stdin or sys.stdin.buffer):
         reply = server.respond(raw)

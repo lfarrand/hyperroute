@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/gui_document.hpp"
 #include "kr/rule_area_editor.hpp"
 #include "kr/placement_io.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
 #include <fstream>
@@ -53,6 +55,21 @@ LocalRuleArea box() {
 LocalRuleArea triangle() {
     return {"Corner", {{4000, 2000}, {11000, 5000}, {4000, 8000}}, {"F.Cu", "B.Cu"},
             {AreaObject::Track}, {"SIG"}, {500, 210, 350}, 1, {}};
+}
+
+TEST_CASE_METHOD(Project, "907 View Only permits rule inspection but stops publication", "[907][rule_area_editor]") {
+    std::ofstream(rules) << "(version 1)\n";
+    const auto original_rules = bytes(rules), original_project = bytes(project);
+    RuleAreaEditor editor(board);
+    editor.areas = {box(), triangle()};
+    GuiDocument doc;
+    doc.open(board);
+    doc.set_view_only(true);
+    CHECK(editor.inspect({5000, 5000}, "F.Cu", AreaObject::Track, "SIG").clearance.effective_um == 500);
+    CHECK_THROWS_WITH(editor.save(), "View Only: The project is read-only. No changes permitted.");
+    CHECK(bytes(board) == board_text);
+    CHECK(bytes(rules) == original_rules);
+    CHECK(bytes(project) == original_project);
 }
 
 TEST_CASE_METHOD(Project, "Local areas select each minimum at a trace boundary", "[rule_area_editor]") {

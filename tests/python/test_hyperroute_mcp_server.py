@@ -244,6 +244,32 @@ class HyperRouteMcpServerTests(unittest.TestCase):
                 self.assertIn(result["structuredContent"]["error"]["code"], {"invalid_path", "invalid_arguments"})
                 self.assertTrue(result["structuredContent"]["project_sha256"][BOARD])
 
+    def test_view_only_overrides_exports_and_tracks_project_mode(self):
+        project = self.project
+        server = mcp.Server(project, writes=True)
+        marker = project / ".hr-view-only"
+        marker.mkdir()
+
+        def files():
+            return {p.relative_to(project): p.read_bytes() for p in project.rglob("*") if p.is_file()}
+
+        original = files()
+        groups = server.call("list_tool_groups", {})["structuredContent"]
+        self.assertTrue(groups["read_only"])
+        self.assertTrue(groups["write_tools"])
+        for name in groups["write_tools"]:
+            for key, args in [(name, {}), ("invoke_tool", {"name": name})]:
+                failure = server.call(key, args)["structuredContent"]["error"]
+                self.assertEqual(failure["code"], "read_only_blocked")
+                self.assertIn("View Only", failure["message"])
+                self.assertEqual(files(), original)
+        self.assertEqual(server.call("read_pcb", {})["structuredContent"]["counts"]["footprints"], 1)
+        marker.rmdir()
+        self.assertFalse(server.call("list_tool_groups", {})["structuredContent"]["read_only"])
+        locked = wire(project, call("place"), "--allow-writes", "--view-only")
+        self.assertIn("View Only", json.loads(locked)["result"]["structuredContent"]["error"]["message"])
+        self.assertEqual(files(), original)
+
     def test_unknown_and_read_only(self):
         project = self.project
         server = mcp.Server(project)
@@ -471,6 +497,19 @@ class HyperRouteMcpServerTests(unittest.TestCase):
         self.assertIs(reply["result"]["structuredContent"]["read_only"], False)
         raw = wire(project, frame(args), "--allow-writes")
         self.assertEqual(json.loads(raw.split(b"\r\n\r\n")[1]), reply)
+
+    def test_view_only_before_publication(self):
+        def lock_during_export(name, args, folder, output):
+            output.write_bytes(b"candidate")
+            (self.project / ".hr-view-only").mkdir()
+            return {}
+
+        original = mcp.snapshot(self.project)
+        with mock.patch.object(mcp, "execute", lock_during_export):
+            reply = mcp.Server(self.project, writes=True).call("place", dict(output="new.kicad_pcb"))
+        self.assertIn("View Only", reply["structuredContent"]["error"]["message"])
+        self.assertFalse((self.project / "new.kicad_pcb").exists())
+        self.assertEqual(mcp.snapshot(self.project), original)
 
     def test_changed_inputs_block_publication(self):
         project = self.project

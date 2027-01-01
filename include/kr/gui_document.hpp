@@ -45,6 +45,8 @@ public:
     GuiDocument& operator=(const GuiDocument&) = delete;
 
     void close();
+    bool view_only() const;
+    void set_view_only(bool enabled);
     void open(const std::filesystem::path& board);
     const std::filesystem::path& path() const { return path_; }
     std::uint64_t revision() const { return revision_; }

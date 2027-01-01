@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/project_view_only.hpp"
 #include "gui_schematic_view.hpp"
 
 #include "gui_dialogs.hpp"
@@ -1017,10 +1018,12 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
             attempt([&] {
                 if (editor_.path().empty())
                     throw std::runtime_error("Save schematic first to apply sub-sheet file changes.");
+                editor_.require_write();
                 const auto updated = cmd->apply(editor_.document().files());
                 const auto root_dir = editor_.path().parent_path();
                 for (const auto& [rel, content] : updated) {
                     const auto dst = root_dir / std::filesystem::path(std::u8string(rel.begin(), rel.end()));
+                    inspect::require_write(dst);
                     if (dst.has_parent_path()) std::filesystem::create_directories(dst.parent_path());
                     std::ofstream out(dst, std::ios::binary | std::ios::trunc);
                     out.write(content.data(), static_cast<std::streamsize>(content.size()));

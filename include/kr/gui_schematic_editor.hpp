@@ -33,6 +33,8 @@ public:
         bool segment() const { return kind == Kind::Wire || kind == Kind::Bus; }
     };
     GuiSchematicEditor();
+    void set_project(const std::filesystem::path& file) { project_ = file; }
+    void require_write() const;
     void new_schematic();
     void open(const std::filesystem::path& path);
     void save();
@@ -90,6 +92,7 @@ private:
     std::optional<SchematicEditor> doc_;
     SchematicEditor::Files saved_;
     std::filesystem::path path_;
+    std::filesystem::path project_;
     std::string root_, part_ = "Device:R";
     schematic::Viewer viewer_;
     schematic::Sheet ghost_;

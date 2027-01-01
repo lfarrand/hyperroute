@@ -138,8 +138,9 @@ void GuiPcb::fit() {
     fit_ = true;
     camera_.center = bounds_.empty() ? Vec2{} : Vec2{(bounds_.x0 + bounds_.x1) * 0.5,
                                                       (bounds_.y0 + bounds_.y1) * 0.5};
-    camera_.scale = std::clamp(0.9 * std::min(camera_.size.x / std::max(1000.0, bounds_.x1 - bounds_.x0),
-                                              camera_.size.y / std::max(1000.0, bounds_.y1 - bounds_.y0)),
+    const auto span = camera_.rotated_size({bounds_.x1 - bounds_.x0, bounds_.y1 - bounds_.y0});
+    camera_.scale = std::clamp(0.9 * std::min(camera_.size.x / std::max(1000.0, span.x),
+                                              camera_.size.y / std::max(1000.0, span.y)),
                                1e-6, 4.0);
 }
 
@@ -149,10 +150,12 @@ void GuiPcb::fit_at(Vec2 center) {
     // Preserve the fit on both sides of an off-centre citation.
     const double half_width = std::max(center.x - bounds_.x0, bounds_.x1 - center.x);
     const double half_height = std::max(center.y - bounds_.y0, bounds_.y1 - center.y);
-    const double scale = .45 * std::min(camera_.size.x / std::max(500., half_width),
-                                        camera_.size.y / std::max(500., half_height));
+    const auto half = camera_.rotated_size({half_width, half_height});
+    const double scale = .45 * std::min(camera_.size.x / std::max(500., half.x),
+                                        camera_.size.y / std::max(500., half.y));
     camera_.scale = std::clamp(scale, 1e-6, camera_.scale);
-    pan((camera_.center - center) * camera_.scale);
+    fit_ = false;
+    camera_.center = center;
 }
 
 void GuiPcb::zoom(Vec2 pixel, double delta) {
@@ -165,7 +168,7 @@ void GuiPcb::zoom(Vec2 pixel, double delta) {
 
 void GuiPcb::pan(Vec2 pixels) {
     fit_ = false;
-    camera_.center = camera_.center - pixels * (1.0 / camera_.scale);
+    camera_.center = camera_.world(camera_.size * 0.5 - pixels);
 }
 
 const GuiPcbObject* GuiPcb::selected() const {

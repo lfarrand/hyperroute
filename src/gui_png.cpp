@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/project_view_only.hpp"
 #include "gui_png.hpp"
 
 #include <algorithm>
@@ -137,6 +138,10 @@ bool gui_write_png_rgba(const std::string& path,
 
     std::error_code ec;
     const fs::path p(path);
+    if (inspect::locked(p)) {
+        error = inspect::refusal;
+        return false;
+    }
     if (p.has_parent_path()) fs::create_directories(p.parent_path(), ec);
     std::ofstream out(p, std::ios::binary | std::ios::trunc);
     if (!out) {

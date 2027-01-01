@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/project_view_only.hpp"
 #include "kr/gui_schematic_editor.hpp"
 #include "kr/ai_schematic_copilot.hpp"
 #include "gui_runner.hpp"
@@ -116,7 +117,13 @@ const auto& builtins() {
 
 GuiSchematicEditor::GuiSchematicEditor() { new_schematic(); }
 
+void GuiSchematicEditor::require_write() const {
+    inspect::require_write(project_);
+    inspect::require_write(path_);
+}
+
 void GuiSchematicEditor::new_schematic() {
+    require_write();
     SchematicProjectSpec spec;
     spec.project_name = "Untitled";
     spec.root_sheet.file_name = "Untitled.kicad_sch";
@@ -152,6 +159,7 @@ void GuiSchematicEditor::open(const fs::path& path) {
     next.doc_.emplace(root, files, fs::exists(settings) ? read_sheet(settings) : "");
     next.saved_ = std::move(files);
     next.path_ = full;
+    next.project_ = project_;
     next.root_ = root;
     next.grid_ = grid_;
     next.imported_ = imported_;
@@ -160,11 +168,14 @@ void GuiSchematicEditor::open(const fs::path& path) {
 }
 
 void GuiSchematicEditor::save() {
+    require_write();
     if (path_.empty()) throw std::invalid_argument("Choose a schematic file first.");
     save_as(path_);
 }
 
 void GuiSchematicEditor::save_as(const fs::path& path) {
+    require_write();
+    inspect::require_write(path);
     if (pending_) throw std::logic_error("Sheet confirmation pending.");
     if (path.extension() != ".kicad_sch") throw std::invalid_argument("Save as a .kicad_sch file.");
     const auto full = fs::absolute(path).lexically_normal();
@@ -178,6 +189,7 @@ void GuiSchematicEditor::save_as(const fs::path& path) {
     std::vector<detail::FileUpdate> writes;
     for (const auto& [name, bytes] : files) {
         const auto target = name == root_ ? full : full.parent_path() / gui_path(name);
+        inspect::require_write(target);
         if (name != root_ && (target == full || (fs::exists(full) && fs::exists(target) &&
                                                 fs::equivalent(target, full))))
             throw std::invalid_argument("The root would overwrite a child sheet.");
@@ -728,6 +740,7 @@ void GuiSchematicEditor::erase() {
 }
 
 void GuiSchematicEditor::submit(Commands commands, std::string next_label) {
+    require_write();
     if (commands.empty()) return;
     if (pending_) throw std::logic_error("Sheet confirmation pending.");
     gesture_ = {file(), std::move(commands)};
@@ -736,6 +749,7 @@ void GuiSchematicEditor::submit(Commands commands, std::string next_label) {
 }
 
 bool GuiSchematicEditor::apply_coach(const SchematicIntent& intent, const SchematicPatchProposal& patch) {
+    require_write();
     if (pending_ || intent.root != root_ || patch.revision != doc_->revision() ||
         !apply_schematic_patch(*doc_, intent, patch)) return false;
     activate(Tool::Select);
@@ -752,6 +766,7 @@ void GuiSchematicEditor::confirm(bool accept) {
 }
 
 void GuiSchematicEditor::execute(Action action, const std::optional<SheetImpact>& impact, bool confirmed) {
+    require_write();
     if (!impact) return;
     if (pending_) throw std::logic_error("Sheet confirmation pending.");
     if (impact->instances.size() > 1 && !confirmed) {

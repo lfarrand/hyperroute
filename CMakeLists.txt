@@ -464,6 +464,7 @@ add_library(kr_core STATIC
   src/local_clearance.cpp
   src/multi_trace_gesture.cpp
   src/gui_pcb.cpp
+  src/viewport_rotation.cpp
   src/board_search.cpp
   src/gui_schematic.cpp
   src/gui_schematic_editor.cpp
@@ -641,6 +642,7 @@ add_library(kr_core STATIC
   src/thermal_transient_nl.cpp
   src/vibro_acoustic_piezo.cpp
   src/viewport_inspect_lock.cpp
+  src/project_view_only.cpp
   src/gui_options.cpp
   src/gui_hud_presets.cpp
   src/gui_quick_view.cpp
