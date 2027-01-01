@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**1 January 2027 · PR audit through [#518](https://github.com/lfarrand/hyperroute/pull/518).** The inventory contains 514 descriptions across all states. Item 1061 tracks consistent physical DRC evidence in result readers and the IPC editor. The current DRC failures still block #518. Item 830 stays open until the full CLI uses the selected backend and records fallbacks.
+**1 January 2027 · PR audit through [#518](https://github.com/lfarrand/hyperroute/pull/518).** The inventory contains 514 descriptions across all states. Item 1061 tracks consistent physical DRC evidence in result readers and the IPC editor. The current DRC failures still block #518. Item 830 stays open until the full CLI uses the selected backend and records fallbacks. Lee kept the CPU as the default. The M5 worker will test larger GPU workloads and reduce synchronisation overhead.
 
 **1 January 2027 · Items 1056 to 1060.** Track the four pending desktop changes and investigate reducing full EM solves from six to at most four for the same 96 geometries (item 1060). The 24× target is unverified.
 

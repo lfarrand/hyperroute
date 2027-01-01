@@ -32565,6 +32565,8 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 **Status:** open
 
+**Decision (Lee, 1 January 2027).** Keep item 830 optional. The CPU remains the default. The M5 worker will test larger GPU workloads and reduce synchronisation overhead. Review those results before considering a change to the default. Lee has not authorised activation.
+
 **Integration check (1 January 2027).** The M5 Max and M4 Pro evidence supplied for `578dc430b` and `5148e2c48` uses base `0a35b06fa`. Keep the default unchanged. Add an opt-in caller in the full CLI. Record which backend ran and count each fallback. Exercise real scoring and edits. Compare the full CLI with the CPU control in an interleaved run on the same Mac. A kernel test alone cannot close this item.
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #1).
