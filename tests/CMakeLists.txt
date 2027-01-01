@@ -497,6 +497,7 @@ add_executable(kr_tests
   test_phase_cs_layer_advisor.cpp
   test_phase_cu_pbr_post.cpp
   test_phase_cx_dfm_replay_tutorial.cpp
+  test_gui_tutorial_engine.cpp
   test_phase_cy_cx_timemachine_viewonly.cpp
   test_em3d_field_calc.cpp
   test_em3d_sbr.cpp

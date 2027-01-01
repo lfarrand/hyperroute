@@ -90,17 +90,47 @@ Check plugin(const std::function<Check()>& callback) {
 
 }  // namespace
 
+void GuiOnboardingWizard::open_tutorial(const Host& host, Track track) {
+    if (!visible() || step_ != Step::Project) return;
+    leave_tutorial();
+    try {
+        tutorial_.emplace(host.tutorial_workspace, track);
+        track_ = track;
+    } catch (const std::exception& e) {
+        project_error_ = e.what();
+    }
+}
+
+void GuiOnboardingWizard::run_lesson(GuiTutorialEngine::Action action, bool native) {
+    project_error_.clear();
+    try {
+        if (!tutorial_ || !tutorial_->apply(action, native))
+            project_error_ = "Check the project files. Try the indicated step again.";
+    } catch (const std::exception& e) {
+        project_error_ = e.what();
+    }
+}
+
+void GuiOnboardingWizard::leave_tutorial() {
+    track_.reset();
+    tutorial_.reset();
+    project_error_.clear();
+}
+
 void GuiOnboardingWizard::next() {
+    if (track_) return;
     if (visible()) step_ = step_ == Step::Tools ? Step::Project : Step::Agents;
 }
 
 void GuiOnboardingWizard::back() {
+    if (track_) return leave_tutorial();
     pending_config_.clear();
     mcp_status_ = {};
     if (visible()) step_ = step_ == Step::Agents ? Step::Project : Step::Tools;
 }
 
 void GuiOnboardingWizard::skip() {
+    if (track_) leave_tutorial();
     if (visible()) dismissed_ = true;
 }
 
@@ -109,9 +139,9 @@ void GuiOnboardingWizard::finish() {
 }
 
 void GuiOnboardingWizard::reopen_from_help() {
+    leave_tutorial();
     step_ = Step::Tools;
     completed_ = dismissed_ = probed_ = false;
-    project_error_.clear();
     checks_ = {};
     pending_config_.clear();
     mcp_status_ = {};
@@ -203,7 +233,8 @@ std::string GuiOnboardingWizard::save_state_json() const {
     return std::string("{\"schema_version\":1,\"completed\":") + (completed_ ? "true" : "false") +
            ",\"dismissed\":" + (dismissed_ ? "true" : "false") +
            ",\"last_step\":" + std::to_string(static_cast<int>(step_)) +
-           ",\"selected_project_path\":" + quote(project_) + "}";
+           ",\"selected_project_path\":" + quote(project_) +
+           (track_ ? (*track_ == Track::FirstBoard ? ",\"tutorial\":\"board\"" : ",\"tutorial\":\"spice\"") : "") + "}";
 }
 
 bool GuiOnboardingWizard::load_state_json(std::string_view json, std::string& error) {
@@ -225,8 +256,11 @@ bool GuiOnboardingWizard::load_state_json(std::string_view json, std::string& er
     const auto* skipped = field("dismissed", Kind::Bool);
     const auto* step = field("last_step", Kind::Number);
     const auto* path = field("selected_project_path", Kind::String);
-    if (doc.obj_val.size() != 5 || !version || !version->is_int || version->int_val != 1 ||
+    const auto* lesson = field("tutorial", Kind::String);
+    if (doc.obj_val.size() != (lesson ? 6u : 5u) || !version || !version->is_int || version->int_val != 1 ||
         !done || !skipped || !step || !step->is_int || step->int_val < 1 || step->int_val > 3 ||
+        (lesson && (step->int_val != 2 || skipped->bool_val ||
+                    (lesson->str_val != "board" && lesson->str_val != "spice"))) ||
         (done->bool_val && (skipped->bool_val || step->int_val != 3)) ||
         !path || (!path->str_val.empty() && !project_path(path->str_val))) {
         error = "Invalid onboarding fields or unsupported schema.";
@@ -237,6 +271,7 @@ bool GuiOnboardingWizard::load_state_json(std::string_view json, std::string& er
     dismissed_ = skipped->bool_val;
     step_ = static_cast<Step>(step->int_val);
     project_ = path->str_val;
+    if (lesson) track_ = lesson->str_val == "board" ? Track::FirstBoard : Track::Spice;
     return true;
 }
 
@@ -364,7 +399,102 @@ void tools_page(Wizard& w, const Wizard::Host& host, const GuiThemeTokens& t, Im
     ImGui::EndDisabled();
 }
 
+void practice_board(const GuiTutorialEngine& lesson, const GuiThemeTokens& t) {
+    const auto& board = lesson.board();
+    if (board.schematic.empty()) return;
+    const auto ink = ImGui::GetColorU32(color(t.text_primary));
+    const auto accent = ImGui::GetColorU32(color(t.accent_primary));
+    const auto origin = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float scale = std::min(width / 22, ImGui::GetFontSize());
+    auto* draw = ImGui::GetWindowDrawList();
+    auto point = [&](double x, double y) {
+        return ImVec2(origin.x + width / 2 + scale * static_cast<float>(x),
+                      origin.y + scale * static_cast<float>(5 + y));
+    };
+    if (!lesson.view().empty()) {
+        const auto& vertices = lesson.view();
+        // Each bit selects one axis of the fitted box. Join adjacent corners.
+        auto vertex = [&](std::size_t i) {
+            const auto [x, y] = vertices[i];
+            return point(x / 1e6 - 5, y / 1e6 - 52.5);
+        };
+        for (std::size_t i = 0; i < vertices.size(); ++i)
+            for (unsigned bit : {1u, 2u, 4u})
+                if (!(i & bit)) draw->AddLine(vertex(i), vertex(i | bit), ink, 1.5f);
+        draw->AddText(point(-9, -4.5), ink, "R1   0.5 mm");
+        draw->AddText(point(2, 4), ink, "C1   1.0 mm");
+    } else if (!board.pcb.entities.empty()) {
+        for (const auto& [id, part] : board.pcb.entities) {
+            const auto& r = part.box;
+            draw->AddRectFilled(point(r.x0 / 1e6 - 55, r.y0 / 1e6 - 50),
+                                point(r.x1 / 1e6 - 55, r.y1 / 1e6 - 50), part.net == "V" ? ink : accent);
+        }
+    } else {
+        draw->AddRect(point(-5.5, -1.5), point(-4.5, 1.5), ink, 0, 0, 2);
+        for (int side : {-1, 1}) {
+            draw->AddLine(point(4, .4 * side), point(6, .4 * side), ink, 2);
+            draw->AddLine(point(-5, 1.5 * side), point(-5, 3 * side), ink, 2);
+            draw->AddLine(point(5, .4 * side), point(5, 3 * side), ink, 2);
+            if (!board.wires.empty()) draw->AddLine(point(-5, 3 * side), point(5, 3 * side), accent, 2);
+        }
+    }
+    ImGui::Dummy({width, scale * 11});
+}
+
+void waveforms(const GuiTutorialEngine& lesson) {
+    using tutorial::Probe;
+    if (lesson.completed() > 1) ImGui::TextUnformatted(lesson.native() ? "Native SPICE" : "ngspice");
+    for (auto probe : {Probe::AC, Probe::Transient}) {
+        const auto& wave = lesson.spice().samples(probe);
+        if (wave.empty()) continue;
+        const bool ac = probe == Probe::AC;
+        const auto value = tutorial::crossing(probe, wave);
+        if (ac) ImGui::Text("OUT at -3 dB    %.2f Hz", value);
+        else ImGui::Text("OUT at 63.2%%    %.3f us", value * 1e6);
+        // Plot samples in axis order. Use the real time or frequency in the probe.
+        auto samples = wave.data();
+        ImGui::PlotLines(ac ? "##AC" : "##Transient", [](void* data, int i) {
+            return static_cast<float>((*static_cast<const tutorial::Sample**>(data))[i].value);
+        }, &samples, static_cast<int>(wave.size()), 0, nullptr, 0, 1,
+        {ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 4});
+        if (ImGui::IsItemHovered()) {
+            const float fraction = (ImGui::GetMousePos().x - ImGui::GetItemRectMin().x) / ImGui::GetItemRectSize().x;
+            const auto& sample = wave[static_cast<std::size_t>(std::clamp(fraction, 0.f, 1.f) * static_cast<float>(wave.size() - 1))];
+            ImGui::SetTooltip("%.4g %s    %.5f V", ac ? sample.axis : sample.axis * 1e6, ac ? "Hz" : "us", sample.value);
+        }
+    }
+}
+
+void tutorial_page(Wizard& w, const GuiThemeTokens& t, ImFont* bold) {
+    const auto& session = *w.tutorial();
+    const bool board = session.track() == Wizard::Track::FirstBoard;
+    label(board ? "Build Your First Board" : "Offline SPICE Quick-Start", bold);
+    if (session.stale()) note("The saved files changed. Repeat the first unverified step.", t.status_warn_fg);
+    if (const auto* lesson = session.lesson()) {
+        ImGui::Text("%d / %d    %s", static_cast<int>(session.completed()) + 1, board ? 9 : 3, session.prompt().data());
+        note(lesson->instruction, t.text_secondary);
+        if (ImGui::Button(lesson->button)) w.run_lesson(lesson->action);
+        if (lesson->action == GuiTutorialEngine::Action::Ac && ImGui::Button("Use native SPICE"))
+            w.run_lesson(lesson->action, true);
+    } else {
+        note(board ? "All nine checks passed. Open copper.svg to see the export."
+                   : "Both probes passed the 0.1% limit.", t.status_ok_fg);
+    }
+    if (!w.project_error().empty()) note(w.project_error(), t.status_warn_fg);
+    if (board) practice_board(session, t);
+    else waveforms(session);
+    const auto path = session.directory().u8string();
+    note(std::string(path.begin(), path.end()), t.text_secondary);
+}
+
 bool project_page(Wizard& w, const Wizard::Host& host, const GuiThemeTokens& t, ImFont* bold) {
+    if (!host.tutorial_workspace.empty()) {
+        label("Offline tutorials", bold);
+        if (ImGui::Button("Build Your First Board")) w.open_tutorial(host, Wizard::Track::FirstBoard);
+        if (ImGui::Button("Offline SPICE Quick-Start")) w.open_tutorial(host, Wizard::Track::Spice);
+        ImGui::Separator();
+    }
     using Entry = Wizard::Entry;
     const auto option = [&](Entry entry, const char* action, const char* detail) {
         const float width = 12 * ImGui::GetFontSize();
@@ -441,6 +571,7 @@ void draw_onboarding_wizard(Wizard& w, const Wizard::Host& host, const GuiThemeT
                             ImFont* title, ImFont* bold) {
     using Step = Wizard::Step;
     if (!w.visible()) return;
+    if (w.tutorial_track() && !w.tutorial()) w.open_tutorial(host, *w.tutorial_track());
     w.probe(host);
     constexpr const char* popup = "HyperRoute setup###kr_onboarding";
     if (!ImGui::IsPopupOpen(popup)) ImGui::OpenPopup(popup);
@@ -477,7 +608,8 @@ void draw_onboarding_wizard(Wizard& w, const Wizard::Host& host, const GuiThemeT
         const int index = static_cast<int>(step) - 1;
         const bool last = step == Step::Agents;
         const bool narrow = width < 28 * em;
-        const char* primary = !last ? "Next" : narrow ? "Finish" : "Open workspace";
+        const bool learning = w.tutorial() != nullptr;
+        const char* primary = learning ? "Return to setup" : !last ? "Next" : narrow ? "Finish" : "Open workspace";
         const float full = ImGui::GetContentRegionAvail().x;
         ImGui::TextColored(color(t.accent_subtle_fg), "HYPERROUTE    /    STEP %d OF 3", index + 1);
         const auto p = ImGui::GetCursorScreenPos();
@@ -493,18 +625,19 @@ void draw_onboarding_wizard(Wizard& w, const Wizard::Host& host, const GuiThemeT
         constexpr const char* intro[] = {"Checks run on this device. Nothing is downloaded.",
                                          "Choose a starting point now or continue without a project.",
                                          "Both connections are optional. Your files stay on this device."};
-        label(headings[index], title);
-        if (height > 25 * em) note(intro[index], t.text_secondary);
+        label(learning ? "Practice project" : headings[index], title);
+        if (!learning && height > 25 * em) note(intro[index], t.text_secondary);
         ImGui::Spacing();
         const float body = ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeight() - 2 * gap;
         bool focus_primary = false;
-        ImGui::PushID(index);
+        ImGui::PushID(learning ? 3 + static_cast<int>(w.tutorial()->completed()) : index);
         if (ImGui::BeginChild("content", {0, std::max(em, body)},
                               ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened)) {
             // Navigation can remove the focused control, as can opening a recent file.
             focus_primary = ImGui::IsWindowAppearing();
             if (step == Step::Tools) tools_page(w, host, t, bold);
-            if (step == Step::Project && project_page(w, host, t, bold)) focus_primary = true;
+            if (learning) tutorial_page(w, t, bold);
+            else if (step == Step::Project && project_page(w, host, t, bold)) focus_primary = true;
             if (last) agents_page(w, host, t, bold);
         }
         ImGui::EndChild();
@@ -515,7 +648,7 @@ void draw_onboarding_wizard(Wizard& w, const Wizard::Host& host, const GuiThemeT
         const float button = ImGui::CalcTextSize(primary).x + 3 * em;
         const float back = ImGui::CalcTextSize("Back").x + 2 * em;
         const float right = full + ImGui::GetStyle().WindowPadding.x;
-        if (step != Step::Tools) {
+        if (step != Step::Tools && !learning) {
             ImGui::SetCursorPosX(right - button - gap - back);
             if (ImGui::Button("Back")) w.back();
             ImGui::SameLine();
@@ -527,7 +660,8 @@ void draw_onboarding_wizard(Wizard& w, const Wizard::Host& host, const GuiThemeT
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, color(t.accent_primary_active));
         if (focus_primary) ImGui::SetKeyboardFocusHere();
         if (ImGui::Button(primary, {button, 0})) {
-            if (last) w.finish();
+            if (learning) w.leave_tutorial();
+            else if (last) w.finish();
             else w.next();
         }
         ImGui::SetItemDefaultFocus();

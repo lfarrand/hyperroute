@@ -3,6 +3,7 @@
 #include "kr/milestone_tutorial_engine.hpp"
 #include "kr/external_spice_adapter.hpp"
 #include "kr/input_sha256.hpp"
+#include "kr/spice_sim.hpp"
 
 #include <algorithm>
 #include <array>
@@ -262,6 +263,23 @@ double crossing(Probe probe, const std::vector<Sample> &wave) {
 const std::vector<Sample> &Spice::samples(Probe p) const {
     return p == Probe::AC ? ac_ : transient_;
 }
+double Spice::measure_native(Probe p) {
+    auto &trace = p == Probe::AC ? ac_ : transient_;
+    trace.clear();
+    if (deck != rc_netlist()) throw std::invalid_argument("Expected the tutorial circuit.");
+    // Use the same three element cards. The native solver accepts one analysis per run.
+    const auto first = deck.find('\n') + 1;
+    auto cards = deck.substr(first, deck.find(".control") - first);
+    cards += p == Probe::AC ? ".ac dec 250 10 100k\n" : ".tran 0.05u 600u\n";
+    const auto result = simulate_spice(cards + ".probe out\n.end\n");
+    std::vector<Sample> wave;
+    for (std::size_t i = 0; i < result.axis.size(); ++i)
+        wave.push_back({result.axis[i], std::abs(result.probes.at(0).samples.at(i))});
+    const double value = crossing(p, wave);
+    trace = std::move(wave);
+    return value;
+}
+
 double Spice::measure(Probe p) {
     auto &trace = p == Probe::AC ? ac_ : transient_;
     trace.clear();

@@ -3835,6 +3835,7 @@ void GuiApp::render_onboarding_wizard() {
     GuiOnboardingWizard::Host host;
     const auto resources = gui_application_dir() / "setup";
     const auto workspace = gui_path(prefs_path_).parent_path() / "projects";
+    host.tutorial_workspace = workspace / "tutorials";
     host.recent_projects = prefs_.recent_inputs;
     if (probe_deadline_ == 0) {
         kicad_probe_.start("kicad-cli", {"version"});
@@ -3900,9 +3901,14 @@ void GuiApp::render_onboarding_wizard() {
         onboarding_wizard_.probe(host);
         onboarding_wizard_.probe_versions(host);
     }
+    const auto previous = onboarding_wizard_.tutorial_track();
     draw_onboarding_wizard(onboarding_wizard_, host, tokens_, fonts_.title, fonts_.bold);
     if ((!onboarding_wizard_.visible() || onboarding_wizard_.step() != GuiOnboardingWizard::Step::Agents)
             && mcp_probe_.is_running()) mcp_probe_.stop();
+    if (onboarding_wizard_.visible() && previous != onboarding_wizard_.tutorial_track()) {
+        prefs_.onboarding = onboarding_wizard_.save_state_json();
+        save_prefs_if_enabled();
+    }
     if (!onboarding_wizard_.visible()) {
         if (kicad_probe_.is_running()) kicad_probe_.stop();
         if (ngspice_probe_.is_running()) ngspice_probe_.stop();

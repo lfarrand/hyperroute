@@ -3,6 +3,8 @@
 This tutorial shows how to route three small boards with HyperRoute and check each result in KiCad 10.0.9.
 It covers the full workflow: open the board, check the rules, select a net or a region, route, see the difference, run DRC, and undo.
 
+For guided practice in the desktop app, see [Offline practice projects](USER_GUIDE.md#offline-practice-projects).
+
 ## Before you start
 
 Install HyperRoute and KiCad 10.0.9. See [USER_GUIDE.md](USER_GUIDE.md#install) for build and plugin setup.

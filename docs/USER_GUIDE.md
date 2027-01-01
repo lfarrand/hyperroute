@@ -14,6 +14,45 @@ For a first run with three example projects, follow the [first-run tutorial](TUT
 For command examples and report interpretation, see the [CLI User Guide](CLI_USER_GUIDE.md)
 or its [printable PDF edition](CLI_USER_GUIDE.pdf).
 
+## Offline practice projects
+
+Open **Setup Wizard...** and go to **Your Project**. Select a tutorial.
+Each button makes the specified edit or runs a check. The next task appears
+only after the check passes. Use **Return to setup** to change tutorials.
+If you close the app during a tutorial, the wizard opens that tutorial again.
+
+**Build Your First Board** uses a fixed practice circuit. Put R1 and C1 on
+the sheet. Connect the two pairs of pins. Run the electrical rules check
+(ERC). Update the PCB, route both nets, and fill the ground area. Run the
+design rules check (DRC). Inspect the two component heights in the 3D view.
+Export the copper to `copper.svg`. The app reads the export back and checks
+all its bytes.
+
+The practice ERC checks pin connections and drivers. The practice DRC checks
+connections and 0.2 mm clearance for rectangular copper on one layer.
+The component boxes show nominal heights. The SVG is a reference image.
+Use KiCad for full ERC, DRC and production checks on `first.kicad_sch` and
+`first.kicad_pcb`.
+
+**Offline SPICE Quick-Start** uses a separate low-pass filter with a 1 kOhm
+series resistor and a 100 nF capacitor to ground. Load the circuit. Select
+**Probe AC cutoff** to use local ngspice on PATH, or **Use native SPICE** to
+use the built-in solver. Select **Probe transient**. Move the pointer over
+a trace to read a sample. The expected cutoff is 1591.55 Hz at half power
+(approximately -3 dB). The expected time constant is 100 us at 63.2% of
+the final voltage. Each result must be within 0.1%. Only the supplied
+circuit can run. The app saves `rc.cir`, `ac.csv` and `transient.csv`.
+
+The wizard shows the practice folder. The two folders are
+`projects/tutorials/first-board` and `projects/tutorials/spice` beside
+the preferences file. Keep them on a local disk. The wizard keeps your
+open design separate. It replaces practice files when you repeat an edit.
+Save personal changes elsewhere. Each folder has its own `progress.json`.
+On return, the wizard checks the folder, the files and the step hashes.
+It runs saved probes again. If a file changes or a check fails, repeat the
+first unverified step. A copy in a different folder cannot use the saved
+progress. The tutorials require no account, download or network connection.
+
 ## Windows x64 runtime prerequisite
 
 Prebuilt Windows x86-64 release archives (`hyperroute.exe`, manual plugin, and KiCad PCM package)
