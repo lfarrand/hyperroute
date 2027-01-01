@@ -552,6 +552,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("ai_guide_alpha", "--ai-guide-alpha", "AI Guidance Blend Weight", C::RoutingSearch, "Repair, Recovery & Cleanup", T::Double)
             .adv().def_dbl(0.35, 0.0, 1.0)
             .desc("Set the --ai-guide blend weight in 0..1 (default 0.35 when --ai-guide is enabled)."));
+    add(SpecBuilder("diagnose_opens", "--diagnose-opens", "Diagnose Open Connections", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Test copper removal on copies. Report verified repairs and their depth upper bounds."));
     add(SpecBuilder("explain_unrouted", "--explain-unrouted", "Explain Unrouted Pads", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Report blockers, congestion, and minimal UNSAT cores for every pad left unrouted."));
 

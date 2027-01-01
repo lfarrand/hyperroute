@@ -349,6 +349,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `ai_routability` | Item 627. [Local pre-route estimates](#local-pre-route-estimates) from `include/kr/ai_routability.hpp` and `src/ai_routability.cpp`. Only an explicit caller trains or queries the models. |
 | `ai_routing_guidance` | Item 774. [Routing guidance and ghost moves](#routing-guidance-and-ghost-moves) in `include/kr/ai_routing_guidance.hpp` and `src/ai_routing_guidance.cpp` rank nets, weight cells and preview legal changes to a placed board. |
 | `floorplan_svg` | Read-only preview of the input board (`src/floorplan_svg.cpp`). The placement loop and the preview use the same current, part power and region calculations. The renderer joins parts by input index and converts Y-up fences to Y-down board coordinates. |
+| `diagnose_opens` | `include/kr/diagnose_opens.hpp` and `src/diagnose_opens.cpp` test removal and repair on copies of the final board. See [Open connection diagnostics](#open-connection-diagnostics). |
 | `unrouted_explain` | `include/kr/unrouted_explain.hpp` and `src/unrouted_explain.cpp` build scoped unroutability explanations from bounded window models (plan item 130) and bare-board obstacle attributions (plan item 229). For each open connection, the report gives the minimal UNSAT core nets, the contended cells, tracks, and vias with layer and micrometre coordinates, the window bounds, and the candidate counts per net. When no window core exists, the report gives an explicit reason. Bounded cores state `no solution among K candidates in this window`. The report states `no path` only after an obstacle-only bare-board proof. For each bare-board proof, `explain_bare_board_obstacles()` in `src/router_repair.cpp` finds an inclusion-minimal set of static objects or rules whose removal opens a bare-board path and classifies each object as `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` or `layer_limit`. |
 | `unrouted_explain_pool` | `src/unrouted_explain_pool.cpp` runs pad searches with private worker marks and merges the results in net order. `include/kr/unrouted_explain_pool.hpp` describes batches of equal search windows. |
 | `region_infer` | Deterministic functional-region & net classification, hierarchical/hypergraph clustering, and placement weight/constraint synthesis (`include/kr/region_infer.hpp`, `src/region_infer.cpp`; plan item 47, PR 1 of 2): self-contained netlist/hierarchy model plus read-only `KiCadPcb` adapter, rail-aligned net-role classification (`power_rail`, `ground_rail`, `switching_node`, `clock_or_high_speed`, `analog_or_rf`, `control_or_enable`, `digital_signal`), 4-tier cascade (floorplan hints → KiCad `(group ...)` → multi-sheet hierarchy → deterministic Louvain modularity clustering with decoupling-cap and pull-resistor attachment), smooth evidence-based `RegionKind` inference (`power`, `digital`, `analog_rf`, `mixed`, `other` with Decision 36 `other_parts` accounting), `PlacementRuleSet` synthesis (`keep_away`, signal-flow `adjacency`, cohesion/thermal/escape/switching-loop weights), and locale-independent JSON reporting. Item 335 keeps the type of each pair when a floorplan distance takes priority. After placement, `place_route_loop` records the four settings and the minimum gap between courtyard boxes in `PlacerSpacingReport`. |
@@ -13763,3 +13764,42 @@ count for replay and runs the same serial checks for each count.
   24 marks per side. It shows pad and via centres and the chords of tracks,
   arcs and board graphics with two endpoints. It omits fills, text and
   absolute coordinates. Do not permit an excerpt for restricted geometry.
+
+## Open connection diagnostics
+
+The CLI runs `--diagnose-opens` after it writes the session. The GUI uses the same flag.
+Each trial starts from the same copper. It keeps the original board and route intact.
+The engine uses the pad groups from `include/kr/copper_connected.hpp`.
+It pairs each separate group with the nearest pad pair on the largest group.
+It excludes pads outside the board. It reports one entry per missing connection.
+A missing pair, a locked target or routed arcs give an inconclusive result.
+
+The six controls test the current copper, locked nets, tracks or vias near either pad,
+all nearby copper, distant copper and all other named copper, in that order.
+Each removal affects a whole net. The distance limit is twice the larger of
+the grid pitch and the track width. The engine measures distance from the
+pad centres and from the line between them. Pads and unowned obstacles stay in place.
+A path after removal alone gives no permission to change copper.
+
+The search uses the two pad centres and 12 grid steps on each side of each coordinate.
+It tries straight horizontal and vertical steps and full through vias on signal layers.
+It checks each step with the static clearance checker. It treats installed routes as fixed
+copper during each search. This can require more clearance than the main router.
+`fixed_enclosure_on_grid` applies only to the bare grid when the search cannot reach its rim.
+A search that reaches the rim without a path gives no enclosure proof.
+The limits are 32 searches and 20,000 node expansions per open. An exhausted search gives
+`inconclusive`. The search does not prove a minimum depth or global feasibility.
+
+Repair trials move only complete, unlocked, two-pad routed nets on the search boundary.
+They keep all existing wires and vias. A chain protects the new path while it moves a second
+blocker. Joint trials also try other insertion orders. The engine tries one lift before two.
+It rejects a witness unless `replay_open` verifies the full board with `verify_routes`.
+It checks the selected pads and each restored net with `copper_connected`.
+The count of separate target groups must decrease by exactly one.
+
+To replay a witness, use the original board, route and options. Use the two zero-based
+`pad_indices` as the endpoints. Append the first path to its net. Replace the routed copper
+of each subsequent net with its path. Each `wires_um` row gives the layer index, width and
+successive X and Y coordinates. Each `vias_um` row gives the padstack index, X and Y.
+The number of replacements gives `first_successful_depth_upper_bound`.
+Each witness applies to the original route only. Do not combine witnesses.

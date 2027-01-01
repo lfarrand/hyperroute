@@ -21,7 +21,8 @@ namespace kr {
 // is the check that a net reported complete is really one piece of copper. With `existing`, the
 // board's existing copper that the session keeps counts too (incremental routing:
 // RouteResult::fixed_wire_removed and its kept parts).
-inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int ni, bool existing = false) {
+inline bool copper_pad_groups(const kr::Board& b, const kr::RouteResult& r, int ni, bool existing,
+                              std::vector<int>* groups) {
     struct Item {
         kr::LayerSpan span;  // {-1, -1}: every layer
         kr::Shape shape;
@@ -100,6 +101,12 @@ inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int n
             }
             if (connected) up[find(static_cast<int>(i))] = find(static_cast<int>(j));
         }
+    // Give a pad without copper its own group. Group numbers are local to this net.
+    if (groups) {
+        *groups = first_shape;
+        for (std::size_t k = 0; k < groups->size(); ++k)
+            (*groups)[k] = first_shape[k] < 0 ? -1 - static_cast<int>(k) : find(first_shape[k]);
+    }
     int root = -1;
     for (std::size_t i = 0; i < items.size(); ++i) {
         if (items[i].pad < 0) continue;
@@ -108,6 +115,10 @@ inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int n
         if (f != root) return false;
     }
     return true;
+}
+
+inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int ni, bool existing = false) {
+    return copper_pad_groups(b, r, ni, existing, nullptr);
 }
 
 }  // namespace kr

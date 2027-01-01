@@ -116,6 +116,7 @@
 #include "kr/sexpr.hpp"
 #include "kr/swap_contract.hpp"
 #include "kr/swap_change_record.hpp"
+#include "kr/diagnose_opens.hpp"
 #include "kr/unrouted_explain.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
@@ -683,6 +684,7 @@ Options:
                          (display only, never added to the session or board)
   --ai-guide             blend short-net order with local fanout demand and report ai_guidance
   --ai-guide-alpha N     blend weight in 0..1 (default 0.35 with --ai-guide, otherwise off)
+  --diagnose-opens       test copper removal on copies and report verified repair depth upper bounds
   --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
                          window minimal UNSAT core or stated reason, and the stage that lost it
                          (stderr and --report; changes no routes)
@@ -4589,6 +4591,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     std::optional<ReuseVariant> reuse_variant;
     std::string preroute_file, box_spec;
     std::string record_wave_file, replay_wave_file;
+    bool diagnose = false;
     std::string preview_net;
     std::string conflict_replay_file;
     std::optional<grid_router::AiRouteTrace> route_trace;
@@ -6179,6 +6182,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
                 err << "error: --ai-guide-alpha must be between 0 and 1\n";
                 return kExitUsage;
             }
+            continue;
+        }
+        if (a == "--diagnose-opens") {
+            diagnose = true;
             continue;
         }
         if (a == "--explain-unrouted") {
@@ -11851,6 +11858,11 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
                 for (const auto& why : res.nets[i].issues) err << "  " << board.nets[i].name << ": " << why << "\n";
         if (opt.explain_unrouted) err << explain_text(board, res);
     }
+    std::string open_reports;
+    if (diagnose) {
+        open_reports = open_reports_json(board, diagnose_opens(board, res, opt), json_str);
+        if (report.empty()) err << "diagnose_opens: " << open_reports << "\n";
+    }
     if (opt.verbose) err << profile_text(res, opt.count_cost_first, opt.count_target_failures);
     if (opt.profile_searches > 0) err << searches_text(res);
     const bool tier_failed = rule_checks.failed() ||
@@ -12138,6 +12150,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             }
             r << (cg.entries.empty() ? "" : "\n  ") << "]}";
         }
+        if (diagnose) r << ",\n  \"diagnose_opens\": " << open_reports;
         if (!preview_net.empty())
             r << ",\n  \"conflict_preview\": " << conflict_preview_json(board, res, opt, preview_net);
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";

@@ -795,6 +795,15 @@ hyperroute --input board.dsn --initial-session best.ses --output resumed.ses --r
    the DSN's net-owned wiring. Copper absent from a partial session can disappear.
    Keep a copy of the original.
 
+Add `--diagnose-opens` to test repairs on copies of the final board.
+Compare each entry in `diagnose_opens` with the same net in `unrouted_details`.
+A probe with outcome `path` found a path after copper removal.
+Only a `verified` witness restores all displaced nets and closes exactly one gap.
+Its depth is an upper bound on the number of nets to move.
+The search tries at most two lifts, 32 searches and 20,000 expansions per open.
+An `inconclusive` result gives no proof that the connection cannot be made.
+The router never writes these trial paths to the session.
+
 To see a possible path for an open connection on `DATA`, add
 `--preview-conflicts DATA --report route.json` to a routing command. The
 `conflict_preview` object gives the two pins, path vertices, conflict count and
@@ -1739,6 +1748,7 @@ The terminal reads the last complete progress line in each file.
 | `--focus-mm` | N | Focus Distance in mm (0..1000000, default 0). |
 | `--spp` | N | Samples per pixel, 1–256. Defaults to 32. |
 | `--ai-guide-alpha` | N | Set a finite weight in [0, 1]. Defaults to 0.35 with `--ai-guide`. Without the flag the effective weight is zero. Zero bypasses ordering and telemetry. |
+| `--diagnose-opens` | off | Test each open connection on a copy. Read the probes and verified repair paths in `diagnose_opens` in the JSON report or on stderr without `--report`. The first successful depth is an upper bound. The session does not change. |
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there, the bounded window minimal UNSAT core or stated reason (`scoped_core`), and the stage that lost it, on stderr and in the `--report` JSON without changing any route. Bounded window cores state `no solution among K candidates in this window`; `no path` appears only after an obstacle-only bare-board proof. Each blocker also has the number of its own vertices the path would put in conflict (`reverse_cells`). |
 | `--gpu-escape-macros` | off | Give the first search pass BGA escape paths and preferred signal layers. Keep the escape planner on. Build with `-DKR_GPU_ESCAPE_MACROS=ON` for HIP on a discrete `gfx1201` GPU. The CPU checks each score and selects each path. Without HIP or a compatible GPU, the CPU calculates all scores. The JSON report gives the device, fallback reason and batch counts. |
 | `--escape-planner`, `--no-escape-planner` | on | Before routing, give each pin of a fine-pitch part (pins too close for a track to pass between them) a reserved stub and via, alternately outward and inward, kept only where a connection uses it. Default on (Step C9, plan item 15); `--no-escape-planner` turns it off. |

@@ -312,6 +312,7 @@ add_library(kr_core STATIC
   src/audit_report.cpp
   src/verification_scorecard.cpp
   src/conflict_sat.cpp
+  src/diagnose_opens.cpp
   src/unrouted_explain.cpp
   src/unrouted_explain_pool.cpp
   src/region_infer.cpp
