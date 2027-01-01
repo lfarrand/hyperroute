@@ -63,11 +63,11 @@ def raw_new_violations(routed_raw, unrouted_raw):
     """Return raw routed violation dicts not matched by UUID multiplicity in unrouted_raw."""
     rem = {}
     for x in unrouted_raw:
-        s = kr.violation_signature(x)
+        s = kr.uuid_violation_signature(x)
         rem[s] = rem.get(s, 0) + 1
     out = []
     for x in routed_raw:
-        s = kr.violation_signature(x)
+        s = kr.uuid_violation_signature(x)
         if rem.get(s, 0) > 0:
             rem[s] -= 1
         else:
@@ -137,7 +137,7 @@ def violation_record(v):
         "type": v.get("type", ""),
         "severity": v.get("severity", ""),
         "description": v.get("description", ""),
-        "uuid_signature": kr.violation_signature(v),
+        "uuid_signature": kr.uuid_violation_signature(v),
         "metrics": metrics,
         "items": items,
     }
