@@ -19,7 +19,7 @@ namespace fs = std::filesystem;
 
 GuiSnapshot base() {
     auto design = std::make_shared<GuiDesign>();
-    std::ifstream in("lan-887.kicad_pcb", std::ios::binary);
+    std::ifstream in(fs::path(KR_SOURCE_DIR) / "tests/fixtures/lan-887.kicad_pcb", std::ios::binary);
     design->board.assign(std::istreambuf_iterator<char>(in), {});
     REQUIRE(!design->board.empty());
     return {1, design};
@@ -79,7 +79,7 @@ TEST_CASE("Co-routing starts offline and refuses public endpoints", "[lan887][of
     CHECK(host.view().board == initial.design->board);
 }
 
-TEST_CASE("Only a current seat token can change the common board", "[lan887]") {
+TEST_CASE("Only a current seat token can change the common board", "[lan887][live_view]") {
     const auto initial = base();
     std::atomic<int> seconds = 0;
     Host host(initial, 1, [&] { return Clock::time_point{} + std::chrono::seconds(seconds.load()); });
@@ -115,12 +115,13 @@ TEST_CASE("Only a current seat token can change the common board", "[lan887]") {
     REQUIRE(a.submit(0, run(0)));
     seconds = 30;
     CHECK_THROWS(a.sync());
+    CHECK_THROWS(host.invite("a", 1h));
     CHECK_THROWS(a.undo(1, 1));
     CHECK(host.view().seats.empty());
     CHECK(host.view().revision() == 1);
 }
 
-TEST_CASE("Three live seats replay identical copper and pours in each order", "[lan887]") {
+TEST_CASE("Three live seats replay identical copper and pours in each order", "[lan887][live_view]") {
     const auto initial = base();
     std::string reference;
     for (int pass = 0; pass < 3; ++pass) {
@@ -157,7 +158,38 @@ TEST_CASE("Three live seats replay identical copper and pours in each order", "[
     }
 }
 
-TEST_CASE("One simultaneous request wins and the other seat must review the result", "[lan887]") {
+TEST_CASE("Three simultaneous engineers retry only disjoint stale paths", "[lan887][live_view]") {
+    const auto initial = base();
+    Host host(initial);
+    const auto port = host.listen();
+    std::vector<std::unique_ptr<Peer>> peers;
+    for (int i = 0; i < 3; ++i) {
+        peers.push_back(std::make_unique<Peer>(initial, host.invite(run(i).net, 1h), port));
+        REQUIRE(peers.back()->acquire(net(i), 60s));
+    }
+    std::vector<std::future<bool>> jobs;
+    for (int i = 0; i < 3; ++i) {
+        jobs.push_back(std::async(std::launch::async, [&, i] {
+            auto& peer = *peers[i];
+            for (int attempt = 0; attempt < 3; ++attempt) {
+                const auto before = peer.view().revision();
+                if (peer.submit(before, run(i))) return true;
+                if (peer.view().revision() == before) return false;
+            }
+            return false;
+        }));
+    }
+    for (auto& job : jobs) REQUIRE(job.get());
+    const auto final = host.view();
+    REQUIRE(final.revision() == 3);
+    for (auto& peer : peers) {
+        peer->sync();
+        CHECK(peer->view().board == final.board);
+        CHECK(peer->view().sha256 == final.sha256);
+    }
+}
+
+TEST_CASE("One simultaneous request wins and the other seat must review the result", "[lan887][live_view]") {
     const auto initial = base();
     Host host(initial);
     auto port = host.listen();
@@ -180,7 +212,7 @@ TEST_CASE("One simultaneous request wins and the other seat must review the resu
     CHECK(host.view().revision() == 1);
 }
 
-TEST_CASE("Undo preserves other nets and refuses a dependent run", "[lan887]") {
+TEST_CASE("Undo preserves other nets and refuses a dependent run", "[lan887][live_view]") {
     const auto initial = base();
     Host host(initial);
     const auto port = host.listen();

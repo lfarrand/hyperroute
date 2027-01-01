@@ -1550,6 +1550,83 @@ TEST_CASE_METHOD(Workspace, "Draw, reject and apply a bus in the 2D view", "[gui
     CHECK(view.board().raw_text == after);
     std::filesystem::remove_all(dir);
 }
+
+#ifdef KR_HAS_CONCURRENT_LAN
+TEST_CASE_METHOD(Workspace, "Host, lock, route and undo on the live canvas", "[gui_workspace][lan887]") {
+    frame();
+    click(60, 110);
+    tap("##SidebarScroll", "##BoardFile");
+    io.AddInputCharactersUTF8("lan-887.kicad_pcb");
+    frame();
+    tap("##SidebarScroll", "Open");
+    const auto& view = app.pcb();
+    const auto original = view.board().raw_text;
+    REQUIRE(!original.empty());
+    tap("##Board2D", "LAN");
+    auto* panel = find_pane("Co-routing");
+    ImGui::SetWindowPos(panel, {5, 440});
+    frame();
+    tap("Co-routing", "Host");
+    tap("Co-routing", "Engineer");
+    io.AddInputCharactersUTF8("Peer");
+    frame();
+    tap("Co-routing", "Create token");
+    tap("Co-routing", "Net");
+    io.AddInputCharactersUTF8("S0");
+    frame();
+    tap("Co-routing", "Lock for 60 s");
+    tap("##Board2D", "Route");
+    auto select = [&](kr::Vec2 p) {
+        const auto canvas = find_pane("##Board2D")->WorkRect;
+        const auto xy = view.camera().screen(p);
+        click(canvas.Min.x + float(xy.x), canvas.Max.y + float(xy.y - view.camera().size.y));
+    };
+    select({3000, 3000});
+    select({18000, 3000});
+    REQUIRE(view.board().segments.size() == 1);
+    CHECK(view.board().zones.at(0).filled_polygons.size() == 2);
+    tap("Co-routing", "Undo my route");
+    CHECK(view.board().raw_text == original);
+    tap("Co-routing", "Release");
+    tap("Co-routing", "Leave");
+    CHECK(view.board().raw_text == original);
+}
+
+TEST_CASE_METHOD(Workspace, "Join a live host and replay its routes in the GUI", "[gui_workspace][lan887]") {
+    using namespace std::chrono_literals;
+    kr::GuiDocument source;
+    source.open("lan-887.kicad_pcb");
+    kr::lan::Host host(source.snapshot());
+    const auto port = host.listen();
+    kr::lan::Peer remote(source.snapshot(), host.invite("a", 1h), port);
+    REQUIRE(remote.acquire({"S0", {}, {}}, 1min));
+    REQUIRE(remote.submit(0, {"S0", "F.Cu", {{3000000, 3000000}, {18000000, 3000000}}}));
+    std::string token;
+    for (auto byte : host.invite("b", 1h)) {
+        constexpr char digits[] = "0123456789abcdef";
+        token += digits[byte >> 4];
+        token += digits[byte & 15];
+    }
+    frame();
+    click(60, 110);
+    tap("##SidebarScroll", "##BoardFile");
+    io.AddInputCharactersUTF8("lan-887.kicad_pcb");
+    frame();
+    tap("##SidebarScroll", "Open");
+    tap("##Board2D", "LAN");
+    tap("Co-routing", "Port");
+    io.AddInputCharactersUTF8(std::to_string(port).c_str());
+    frame();
+    tap("Co-routing", "Token");
+    io.AddInputCharactersUTF8(token.c_str());
+    frame();
+    tap("Co-routing", "Join");
+    CHECK(app.pcb().board().raw_text == host.view().board);
+    REQUIRE(remote.undo(1, 1));
+    for (int i = 0; i < 15; ++i) frame();
+    CHECK(app.pcb().board().raw_text == host.view().board);
+}
+#endif
 }  // namespace
 
 TEST_CASE_METHOD(Workspace, "Studio dock shows only the latest revision and cancels a still", "[873][gui_workspace]") {

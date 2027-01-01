@@ -28,6 +28,9 @@
 #include "kr/gui_interactive_router.hpp"
 #include "kr/scribble_trunk_router.hpp"
 #include <future>
+#ifdef KR_HAS_CONCURRENT_LAN
+#include "kr/lan_corouting.hpp"
+#endif
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_fast_placement_panel.hpp"
 #include "kr/gui_local_ai_panel.hpp"
@@ -213,6 +216,17 @@ private:
     void inspector_fields();
     void select_canvas_object(bool extend);
     void sync_tool_layer();
+#ifdef KR_HAS_CONCURRENT_LAN
+    void render_lan();
+    void publish_route(const KiCadEditSet& edit);
+    std::unique_ptr<lan::Host> lan_host_;
+    std::unique_ptr<lan::Peer> lan_peer_;
+    std::string lan_address_ = "127.0.0.1", lan_name_, lan_token_, lan_net_, lan_part_, lan_error_;
+    int lan_port_ = 0, lan_undo_ = 1, lan_corners_[4] = {};
+    bool lan_panel_ = false, lan_paused_ = false, lan_area_ = false;
+    double lan_next_ = 0;
+    lan::Point lan_cursor_;
+#endif
     bool sync_quick_document(const std::string& path);
     bool opening_quick_board_ = false;
     GuiLocalAiPanel local_ai_;

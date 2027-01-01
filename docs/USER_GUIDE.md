@@ -1231,6 +1231,44 @@ connect every selected net, it makes no edit. Check for an unused
 branch, an equal distance to two branch ends, a blocked via or an
 opening that is too small. Move the stroke or increase the width.
 
+### Route with other engineers on a local network
+
+Use the **LAN** button above the 2D board. The button is available on
+Windows and on builds with OpenSSL Crypto. The session is off at startup.
+It does not use a cloud service, a relay, DNS or automatic discovery.
+
+1. Give each engineer a local copy of the same board, project and rule files.
+   Keep the initial copies for a new connection. Open the board at each seat.
+2. Select **LAN**. For a test on one computer, keep `127.0.0.1`.
+   For a trusted LAN, enter the host interface address in `10.0.0.0/8`,
+   `172.16.0.0/12` or `192.168.0.0/16`. Select **Host**. Read the port.
+3. Enter a different **Engineer** name for each guest. Select **Create token**.
+   Give that engineer the address, port and private token through a secure
+   channel. Keep each token secret. It permits access for eight hours.
+4. At each guest seat, enter the host IPv4 address, port and token. Select
+   **Join**. Check the cursor labels and the locks in **LAN on**.
+5. Enter a **Net** or select **Lock an area**. Enter the left, top, right
+   and bottom coordinates in whole mm. An area includes all copper layers.
+   A net and an area together give access to either one. Use **Part** to
+   protect the pads of a reference. Select **Lock for 60 s**. Select it
+   again to replace or renew the lock. Select **Release** when you finish.
+6. Close the panel to see the board. Use **Route** to add a path on one
+   layer. The host checks each path and fills the copper zones. The canvas
+   requests updates every 200 ms while it is open. If another edit arrives
+   first, review the new board and submit your path again.
+7. To reverse a path, keep or renew its lock. Enter its log number in
+   **Revision** and select **Undo my route**. You can undo only your own
+   paths. First undo any later path on the same net. Other nets stay in place.
+8. After a connection failure, select **Retry**. Check the log before you
+   repeat a request. To join again from a new window, use the initial files
+   and the same valid token. Save the board at the host before you select
+   **Leave**. When the host leaves, the listener stops and the log is lost.
+
+The session holds up to 16 seats and 256 changes, including undo. Each
+path has up to 64 points. Use a new path that connects the net. The host
+refuses removal of existing tracks, pushes, arcs and pair edits. Keep
+local property and placement edits for a separate session. Run KiCad DRC
+on the saved board before you use it for manufacture.
 ### Check copper during a route
 
 Select **Route** on a board with a copper zone. Move the pointer from a

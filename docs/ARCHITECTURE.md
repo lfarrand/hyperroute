@@ -9933,6 +9933,42 @@ update only. `tests/fixtures/interactive-878.kicad_pcb` supplies the
 base board for the canvas, file, Undo, Redo and KiCad DRC tests. The DRC
 test checks two and four layers before and after a KiCad refill.
 
+**LAN co-routing (item 887).** `include/kr/lan_corouting.hpp` and
+`src/lan_corouting.cpp` add a host and a peer to the optional
+`kr_concurrent_lan` library. The CLI does not link this library.
+`src/gui_app.cpp` and `src/gui_app.hpp` use the local board canvas.
+Only **Host** starts a listener. **Join** starts a client. Both use
+`src/lan_exchange.hpp` and the encrypted channel in
+`src/concurrent_lan_session.cpp`. Each request uses a fresh connection.
+The client sends an opaque HMAC-SHA-256 identifier. The host selects
+the secret for that seat and checks its expiry again after authentication.
+Both ends use fresh challenges and HMAC-SHA-256 to derive separate
+AES-256-GCM keys for the two directions. The host gets the actor name
+from the invitation. The request cannot specify the actor.
+
+The host uses one writer. A request includes the index and hash of the
+last log entry that the peer checked. The initial hash covers the board,
+project and rule files. A different history stops replay. The host checks
+the revision and the lease before it adds or removes a path. A net lock
+covers one named net. An area lock covers the full width of the track
+on all layers. A part lock protects its pads. A second seat cannot write
+through any of these locks. Expiry uses the host monotonic clock.
+
+Each replica sorts the active paths by net, layer and points. It uses the
+initial board, the widths from the canvas rules and one persistent item 878
+tile cache. The pour writer cancels equal numbers of opposite edges at
+rounded tile ends. It keeps each remaining edge to close the polygon.
+The canvas verifier checks the file coordinates, clearance and connections.
+The host records the actor, revision, path or undo target and SHA-256 of
+the complete board with its fills. Peers replay missing entries and check
+each hash before they install the result. The last undo restores the
+initial bytes. A stale request gets the new entries without a commit.
+The desktop checks the local document revision before it applies a board.
+
+`tests/test_lan_corouting.cpp` and `tests/test_gui_workspace.cpp` use
+`tests/fixtures/lan-887.kicad_pcb`. The offline job traces the disabled
+case for IP socket creation. Only the live tests can use loopback.
+
 `include/kr/loop_removal.hpp` and `src/loop_removal.cpp` find the old path
 between the two new ends on the same net and layer. Each old track or
 arc is one edge. Internal nodes must have degree two. A second path,

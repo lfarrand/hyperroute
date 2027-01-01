@@ -1545,7 +1545,14 @@ void GuiApp::sync_document_view(bool reset) {
     route_request_.corners.clear();
     route_status_.clear();
     trunk_ = {};
-    if (reset) routing_ = trunk_mode_ = false;
+    if (reset) {
+        routing_ = trunk_mode_ = false;
+#ifdef KR_HAS_CONCURRENT_LAN
+        lan_peer_.reset();
+        lan_host_.reset();
+        lan_token_.clear();
+#endif
+    }
     board_hit_.reset();
     const auto snapshot = document_.snapshot();
     rule_preview_.reset();
@@ -1641,6 +1648,9 @@ void GuiApp::render_document() {
             document_action([&] { document_.set_view_only(locked); });
         ImGui::EndDisabled();
         if (locked) ImGui::TextWrapped("%s", inspect::refusal);
+#ifdef KR_HAS_CONCURRENT_LAN
+        ImGui::BeginDisabled(bool(lan_peer_));
+#endif
         history_panel_.controls(document_, schematic_.dirty(), [&](const auto& run) {
             const auto rev = document_.revision();
             document_action(run);
@@ -1649,6 +1659,9 @@ void GuiApp::render_document() {
                 !editor.dirty() && !editor.path().empty() && editor.path().parent_path() == document_.path().parent_path())
                 document_action([&] { editor.open(editor.path()); });
         });
+#ifdef KR_HAS_CONCURRENT_LAN
+        ImGui::EndDisabled();
+#endif
         ImGui::BeginDisabled(staged);
         const auto before_drops = document_.revision();
         ghost_.teardrop_dialog();
@@ -1884,6 +1897,167 @@ void GuiApp::render_layers(float width, float height) {
     }
 }
 
+#ifdef KR_HAS_CONCURRENT_LAN
+namespace {
+std::string token_text(const lan::Secret& key) {
+    constexpr char digits[] = "0123456789abcdef";
+    std::string text;
+    for (auto byte : key) {
+        text += digits[byte >> 4];
+        text += digits[byte & 15];
+    }
+    return text;
+}
+
+lan::Secret parse_token(const std::string& text) {
+    lan::Secret key{};
+    if (text.size() != key.size() * 2) throw std::invalid_argument("Enter the 64 token digits.");
+    auto digit = [](char c) {
+        const auto n = std::string_view("0123456789abcdef").find(c);
+        if (n == std::string_view::npos) throw std::invalid_argument("Check the token digits.");
+        return n;
+    };
+    for (std::size_t i = 0; i < key.size(); ++i)
+        key[i] = static_cast<unsigned char>(digit(text[2 * i]) * 16 + digit(text[2 * i + 1]));
+    return key;
+}
+
+lan::Point cursor_nm(Vec2 p) { return {std::llround(p.x * 1000), std::llround(p.y * 1000)}; }
+}  // namespace
+
+void GuiApp::render_lan() {
+    using namespace std::chrono_literals;
+    if (ImGui::Button(lan_peer_ ? "LAN on" : "LAN")) lan_panel_ = true;
+    auto apply = [&] {
+        if (lan_peer_->apply(document_)) sync_document_view(false);
+    };
+    if (lan_peer_ && ImGui::GetTime() >= lan_next_ && !lan_paused_) {
+        try {
+            lan_peer_->sync(lan_cursor_, route_ ? route_->start().net : lan_net_);
+            apply();
+            lan_next_ = ImGui::GetTime() + 0.2;
+        } catch (const std::exception& error) {
+            lan_error_ = error.what();
+            lan_paused_ = lan_panel_ = true;
+        }
+    }
+    if (!lan_panel_) return;
+    ImGui::SetNextWindowSize(ImVec2(430, 420), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Co-routing", &lan_panel_, ImGuiWindowFlags_NoSavedSettings)) {
+        try {
+            if (!lan_peer_) {
+                ImGui::TextWrapped("Open the same board and rules at each seat. Use a trusted local network.");
+                ImGui::InputText("IPv4", &lan_address_);
+                ImGui::InputInt("Port", &lan_port_);
+                ImGui::InputText("Token", &lan_token_, ImGuiInputTextFlags_Password);
+                ImGui::BeginDisabled(document_.path().empty() || document_.preview());
+                const bool host = ImGui::Button("Host");
+                ImGui::SameLine();
+                const bool join = ImGui::Button("Join");
+                ImGui::EndDisabled();
+                if (host || join) {
+                    auto initial = document_.snapshot();
+                    std::unique_ptr<lan::Host> server;
+                    lan::Secret key;
+                    if (host) {
+                        server = std::make_unique<lan::Host>(initial);
+                        lan_port_ = server->listen(lan_address_);
+                        key = server->invite("Host", 8h);
+                    } else {
+                        if (lan_port_ < 1 || lan_port_ > 65535) throw std::invalid_argument("Check the port.");
+                        key = parse_token(lan_token_);
+                    }
+                    auto peer = std::make_unique<lan::Peer>(initial, key, static_cast<std::uint16_t>(lan_port_), lan_address_);
+                    peer->sync();
+                    lan_peer_ = std::move(peer);
+                    lan_host_ = std::move(server);
+                    lan_token_.clear();
+                    lan_error_.clear();
+                    lan_paused_ = false;
+                    route_pair_ = route_request_.arc = false;
+                    route_mode_ = 0;
+                    sync_document_view(false);
+                    apply();
+                }
+            } else {
+                ImGui::Text("%s  Port %d", lan_address_.c_str(), lan_port_);
+                if (lan_host_) {
+                    ImGui::InputText("Engineer", &lan_name_);
+                    if (ImGui::Button("Create token")) lan_token_ = token_text(lan_host_->invite(lan_name_, 8h));
+                    if (!lan_token_.empty())
+                        ImGui::InputText("Private token", &lan_token_, ImGuiInputTextFlags_ReadOnly);
+                }
+                if (lan_paused_ && ImGui::Button("Retry")) lan_paused_ = false;
+                ImGui::InputText("Net", &lan_net_);
+                ImGui::InputText("Part", &lan_part_);
+                ImGui::Checkbox("Lock an area", &lan_area_);
+                if (lan_area_) ImGui::InputInt4("Corners (mm)", lan_corners_);
+                ImGui::BeginDisabled(lan_paused_);
+                const bool lock = ImGui::Button("Lock for 60 s");
+                ImGui::SameLine();
+                const bool release = ImGui::Button("Release");
+                ImGui::InputInt("Revision", &lan_undo_);
+                const bool undo = ImGui::Button("Undo my route");
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                const bool leave = ImGui::Button("Leave");
+                const auto& view = lan_peer_->view();
+                for (const auto& [actor, seat] : view.seats)
+                    ImGui::TextWrapped("%s  %s  |  Lock %s %s %s", actor.c_str(), seat.selection.c_str(),
+                                       seat.lease.net.c_str(), seat.lease.component.c_str(), seat.lease.region ? "Area" : "");
+                if (lock) {
+                    lan::Lease lease{lan_net_, lan_part_, {}};
+                    if (lan_area_) {
+                        auto corner = [&](int i) -> lan::Point {
+                            return {lan_corners_[i] * 1000000LL, lan_corners_[i + 1] * 1000000LL};
+                        };
+                        lease.region = {corner(0), corner(2)};
+                    }
+                    lan_error_ = lan_peer_->acquire(lease, 60s) ? "" : "The lock is not available.";
+                }
+                if (release) lan_peer_->release();
+                if (undo) {
+                    lan_error_ = lan_undo_ > 0 && lan_peer_->undo(view.revision(), lan_undo_)
+                        ? "" : "Check the owner, lock and revision.";
+                }
+                if (lock || release || undo) apply();
+                for (const auto& e : view.log)
+                    ImGui::Text("%d  %s  %s", int(e.revision), e.actor.c_str(), e.undo ? "Undo" : e.route.net.c_str());
+                if (leave) {
+                    lan_peer_.reset();
+                    lan_host_.reset();
+                    lan_token_.clear();
+                    lan_error_.clear();
+                    lan_panel_ = false;
+                    route_.reset();
+                    route_request_.corners.clear();
+                }
+            }
+        } catch (const std::exception& error) {
+            lan_error_ = error.what();
+        }
+        if (!lan_error_.empty()) ImGui::TextWrapped("%s", lan_error_.c_str());
+    }
+    ImGui::End();
+}
+
+void GuiApp::publish_route(const KiCadEditSet& edit) {
+    if (lan_paused_ || edit.add_segments.empty() || !edit.remove_top_level_indices.empty() || !edit.add_arcs.empty())
+        throw std::invalid_argument("Use a new path. Keep all existing tracks.");
+    const auto& first = edit.add_segments.front();
+    lan::Route proposal{first.net_name, first.layer, {cursor_nm(first.start_um)}};
+    for (const auto& s : edit.add_segments) proposal.path.push_back(cursor_nm(s.end_um));
+    // A local document change must stop the request before it reaches the host.
+    if (lan_peer_->apply(document_)) throw std::logic_error("Start the route again.");
+    const bool accepted = lan_peer_->submit(lan_peer_->view().revision(), proposal);
+    lan_peer_->apply(document_);
+    if (!accepted) {
+        lan_error_ = "The host refused the route. Check the lock, revision and clearance.";
+        lan_panel_ = true;
+    }
+}
+#endif
+
 void GuiApp::render_canvas(float width, float height) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.canvas_bg));
     ImGui::BeginChild("##Board2D", ImVec2(width, height), ImGuiChildFlags_Borders,
@@ -1894,6 +2068,10 @@ void GuiApp::render_canvas(float width, float height) {
     if (ImGui::Button("Fit")) pcb_.fit();
     const double degrees = angle_control(pcb_.camera().theta_deg);
     if (degrees != pcb_.camera().theta_deg) pcb_.rotate_to(degrees);
+#ifdef KR_HAS_CONCURRENT_LAN
+    ImGui::SameLine();
+    render_lan();
+#endif
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
     ImGui::BeginDisabled(document_.path().empty() || document_.preview());
@@ -1937,6 +2115,9 @@ void GuiApp::render_canvas(float width, float height) {
     if (tdr_.view || tdr_.worker.valid() || !tdr_.overlay_error.empty()) tdr_.toolbar();
     else ImGui::TextDisabled("0 resets angle  /  Shift + drag measures");
     if (routing_) {
+#ifdef KR_HAS_CONCURRENT_LAN
+        ImGui::BeginDisabled(bool(lan_peer_));
+#endif
         ImGui::SetNextItemWidth(150 * ui_scale());
         ImGui::Combo("##RouteMode", &route_mode_, "Walkaround\0Hug and Push\0Push and Shove\0");
         route_request_.mode = static_cast<PnsMode>(route_mode_);
@@ -1948,6 +2129,9 @@ void GuiApp::render_canvas(float width, float height) {
         ImGui::SameLine();
         if (ImGui::Checkbox("Arc", &route_request_.arc) && route_request_.arc) route_pair_ = false;
         ImGui::EndDisabled();
+#ifdef KR_HAS_CONCURRENT_LAN
+        ImGui::EndDisabled();
+#endif
         ImGui::SameLine();
         ImGui::TextUnformatted(route_status_.empty() ? "Select a pad, via or track end. Esc cancels." : route_status_.c_str());
     } else if (trunk_mode_) {
@@ -2209,6 +2393,17 @@ void GuiApp::render_canvas(float width, float height) {
                 capsule(Shape::capsule(s.start_um, s.end_um, s.width_um / 2),
                         to_imu32(tokens_.accent_secondary_fg, 0.6f));
         }
+#ifdef KR_HAS_CONCURRENT_LAN
+        if (lan_peer_) {
+            if (ImGui::IsItemHovered()) lan_cursor_ = cursor_nm(pcb_.camera().world(pixel));
+            for (const auto& [actor, seat] : lan_peer_->view().seats) {
+                auto marker = point({seat.cursor.x / 1000., seat.cursor.y / 1000.});
+                draw->AddCircle(marker, 5, to_imu32(tokens_.accent_secondary_fg), 0, 2);
+                marker.x += 7;
+                draw->AddText(marker, to_imu32(tokens_.accent_secondary_fg), actor.c_str());
+            }
+        }
+#endif
         if (routing_ && pcb_.active() < pcb_.layers().size()) {
             const auto& layer = pcb_.layers()[pcb_.active()];
             const auto cursor = pcb_.camera().world(pixel);
@@ -2256,7 +2451,12 @@ void GuiApp::render_canvas(float width, float height) {
                             for (const auto& a : edit.add_arcs)
                                 for (const auto& s : a.chords()) paint(s);
                             if (route_click && anchor)
-                                document_action([&] { route_->commit(document_); });
+                                document_action([&] {
+#ifdef KR_HAS_CONCURRENT_LAN
+                                    if (lan_peer_) return publish_route(edit);
+#endif
+                                    route_->commit(document_);
+                                });
                             else if (route_click && !route_request_.arc && !route_pair_)
                                 route_request_.corners.push_back(cursor);
                         }
