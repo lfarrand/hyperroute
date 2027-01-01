@@ -20,7 +20,9 @@ kr::MaterialProperty scalar(const char* unit, double v) {
     return {unit, {}, {}, {v}};
 }
 kr::MultiphysicsMaterial coupon(double e = 1.2e9, double nu = .2, double alpha = 0) {
-    return {"cured", "Analytical coupon", "AGPL-3.0-or-later",
+    return {"cured",
+            "Analytical coupon",
+            "AGPL-3.0-or-later",
             {{"E", scalar("Pa", e)}, {"nu", scalar("1", nu)}, {"CTE", scalar("1/K", alpha)}}};
 }
 Material law(const kr::MultiphysicsMaterial& a, Symmetry symmetry = Symmetry::isotropic) {
@@ -94,6 +96,8 @@ TEST_CASE("942 integrates measured expansion across the glass transition", "[pac
     auto q = run(m).history.front().samples.front();
     CHECK(q.stress[0] == Approx(1.5));
     CHECK(q.stress[2] == Approx(11.25));
+    CHECK(run(patch(law(a), 26.85, 76.85)).history.front().samples.front().stress[2] == Approx(-3.375));
+    CHECK(run(patch(law(a), 76.85, 126.85)).history.front().samples.front().stress[2] == Approx(-18));
     p["CTE_z"] = scalar("1/K", 50e-6);
     m = patch(law(a), 26.85, 126.85);
     m.stages[0].nodal_c.assign(m.mesh.points.size(), 126.85);
@@ -118,8 +122,8 @@ TEST_CASE("942 rejects incomplete data before it returns any stage", "[package94
     m.stages.front().activation_c.reset();
     refused(m, "missing activation");
     m = patch(law(a));
-    m.materials[0].record = std::make_shared<kr::MaterialSelection>(
-        kr::MaterialSelection{a, {{}, {}, "plated", true}});
+    m.materials[0].record =
+        std::make_shared<kr::MaterialSelection>(kr::MaterialSelection{a, {{}, {}, "plated", true}});
     refused(m, "process_form_mismatch");
     a.properties.erase("nu");
     refused(patch(law(a)), "property_absent");
@@ -190,8 +194,8 @@ TEST_CASE("942 verifies both shear and proportional relaxation after two WLF hol
         hold.hold_s = .1;
         m.stages.insert(m.stages.end(), 2, hold);
         auto r = run(m);
-        double expected = (mode == Relaxation::shear ? 5 : 12) *
-                          (.5 + .3 * std::exp(-1.) + .2 * std::exp(-.25));
+        double expected =
+            (mode == Relaxation::shear ? 5 : 12) * (.5 + .3 * std::exp(-1.) + .2 * std::exp(-.25));
         double measured = r.history.back().samples.front().stress[mode == Relaxation::shear ? 3 : 0];
         CHECK(error(measured, expected) < .001);
         CHECK_THROWS_AS(probe(m, r.history.front(), 0, {1, 0, 0, 0}), std::invalid_argument);
@@ -310,12 +314,12 @@ TEST_CASE("942 compares simultaneous activation with the Item 671 laminate", "[p
 TEST_CASE("942 retains the bent core at bond time and releases the fixture", "[package942]") {
     auto build = [](bool reverse) {
         size_t bottom = reverse ? 1 : 0, top = 1 - bottom;
-        auto mesh = stack(20, {{.25, 2, bottom}, {.125, 1, bottom}, {1, 0}, {.125, 1, top},
-                               {.25, 2, top}}, 40, 2);
+        auto mesh = stack(
+            20, {{.25, 2, bottom}, {.125, 1, bottom}, {1, 0}, {.125, 1, top}, {.25, 2, top}}, 40, 2);
         elevate(mesh);
-        auto strip = free_strip(mesh, {law(coupon(70e9, 0, 4e-6)), law(coupon(5e9, 0, 25e-6)),
-                                      law(coupon(110e9, 0, 17e-6))},
-                                {cool(150, 80), cool(80, 80), cool(80, 20), cool(20, 20)});
+        auto strip = free_strip(
+            mesh, {law(coupon(70e9, 0, 4e-6)), law(coupon(5e9, 0, 25e-6)), law(coupon(110e9, 0, 17e-6))},
+            {cool(150, 80), cool(80, 80), cool(80, 20), cool(20, 20)});
         auto& m = strip.model;
         // Use the same glass midplane for both fixtures and both readings.
         auto node = [&](double x) {
@@ -378,8 +382,9 @@ TEST_CASE("942 reproduces the complete stage fields with one and four workers", 
     a.properties["Prony.g.1"] = scalar("1", .3);
     a.properties["Prony.tau.1"] = scalar("s", 2);
     auto mesh = stack(8, {{1, 0}, {.125, 1}, {.25, 2}, {.125, 3, 1}}, 8, 1);
-    auto strip = free_strip(mesh, {law(coupon(70e9, .2, 4e-6)), law(a), law(coupon(110e9, .3, 17e-6)),
-                                   law(coupon(60e9, .2, 10e-6))},
+    auto strip = free_strip(mesh,
+                            {law(coupon(70e9, .2, 4e-6)), law(a), law(coupon(110e9, .3, 17e-6)),
+                             law(coupon(60e9, .2, 10e-6))},
                             {cool(150, 100), cool(100, 20)});
     strip.model.stages.back().hold_s = 2;
     auto expected = bytes(run(strip.model));
@@ -392,8 +397,10 @@ TEST_CASE("942 reproduces the complete stage fields with one and four workers", 
 TEST_CASE("942 solves bump and die strips with a finite joint", "[package942]") {
     for (auto make : {bump, die_underfill}) {
         auto mesh = make(8, 4, {1, 0}, {.125, 1}, {.5, 2}, 16, 2);
-        auto strip = free_strip(mesh, {law(coupon(20e9, .2, 17e-6)), law(coupon(5e9, .25, 25e-6)),
-                                      law(coupon(130e9, .25, 3e-6))}, {cool(150, 25)});
+        auto strip = free_strip(
+            mesh,
+            {law(coupon(20e9, .2, 17e-6)), law(coupon(5e9, .25, 25e-6)), law(coupon(130e9, .25, 3e-6))},
+            {cool(150, 25)});
         auto s = run(strip.model).history.front();
         CHECK(std::abs(bow(s, strip.left, strip.middle, strip.right)) > .001);
         CHECK(residual(s) < 1e-9);
@@ -419,4 +426,52 @@ TEST_CASE("942 compares square arrays with circular cells at the same pitch stra
             CHECK(error(solid.axial_mpa, axis.axial_mpa) < .05);
             CHECK(error(solid.protrusion_mm, axis.protrusion_mm) < .05);
         }
+}
+
+TEST_CASE("942 checks the element map at the corners and in the interior", "[package942]") {
+    auto mesh = stack(2, {{1, 0}}, 2, 1);
+    elevate(mesh);
+    auto m = free_strip(mesh, {law(coupon())}, {cool()}).model;
+    m.mesh.points[m.mesh.cells.front().nodes[3]] = {.1, 0, 0};
+    refused(m, "folded");
+    CHECK_FALSE(ring(m, {}, .1, 1, .1));
+}
+
+TEST_CASE("942 integrates each measured cure plane before mixing the strains", "[package942]") {
+    auto a = coupon(1e9, 0);
+    a.properties["CTE"] = {"1/K", {300, 400}, {}, {1. / 300, 1. / 400, .001, .001}, 0, true, {0, 1}};
+    auto mat = law(a);
+    refused(patch(mat, 26.85, 126.85), "missing_cure");
+    mat.record = kr::select_material(a, {{}, {}, "cured", false, .5});
+    auto s = run(patch(mat, 26.85, 126.85)).history.front();
+    CHECK(s.samples.front().stress[0] == Approx(-500 * (std::log(4. / 3) + .1)));
+}
+
+TEST_CASE("942 scales the stored branch strain with the current modulus", "[package942]") {
+    auto a = coupon();
+    a.properties["E"] = {"Pa", {293.15, 303.15}, {}, {1.2e9, 2.4e9}};
+    a.properties["Prony.g.1"] = scalar("1", .3);
+    a.properties["Prony.tau.1"] = scalar("s", 2);
+    auto m = patch(law(a));
+    for (auto& bc : m.stages.front().fixed)
+        if (!bc.axis)
+            bc.value = .01 * m.mesh.points[bc.node][1];
+    m.stages.front().hold_s = 2;
+    auto hot = m.stages.front();
+    hot.temperature_c = 30;
+    m.stages.push_back(hot);
+    auto s = run(m).history.back();
+    CHECK(s.samples.front().stress[3] == Approx(10 * (.7 + .3 * std::exp(-2.))));
+}
+
+TEST_CASE("942 returns the same first material error for all worker counts", "[package942]") {
+    auto a = coupon(), b = coupon();
+    a.properties.erase("E");
+    b.properties["nu"].unit = "Pa";
+    auto m = free_strip(stack(2, {{1, 0}, {1, 1}, {1, 2}, {1, 3}}, 2, 1),
+                        {law(coupon()), law(a), law(b), law(coupon())}, {cool()})
+                 .model;
+    refused(m, "property_absent");
+    CHECK(solve(m, 2).unassessed == solve(m, 1).unassessed);
+    CHECK(solve(m, 4).unassessed == solve(m, 1).unassessed);
 }

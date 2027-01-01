@@ -3,10 +3,12 @@
 #include "kr/package_micromech_fem.hpp"
 #include "kr/multiphysics_materials.hpp"
 #include <algorithm>
-#include <future>
 #include <cmath>
-#include <map>
+#include <exception>
+#include <future>
+#include <iterator>
 #include <limits>
+#include <map>
 #include <numbers>
 #include <numeric>
 #include <stdexcept>
@@ -85,7 +87,8 @@ constexpr int edge[][2] = {{0, 1}, {1, 2}, {2, 0}, {0, 3}, {1, 3}, {2, 3}};
 Vec cross(Vec a, Vec b) {
     return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
 }
-Shape shape(const Mesh& mesh, const Element& e, std::array<double, 4> l, double weight) {
+Shape shape(const Mesh& mesh, const Element& e, std::array<double, 4> l, double weight,
+            int* orientation = nullptr) {
     Shape q;
     int d = mesh.dim(), corners = d + 1;
     require(e.nodes.size() == size_t(corners) || e.nodes.size() == size_t(d == 2 ? 6 : 10),
@@ -120,6 +123,13 @@ Shape shape(const Mesh& mesh, const Element& e, std::array<double, 4> l, double 
     Vec cof[] = {cross(jac[1], jac[2]), cross(jac[2], jac[0]), cross(jac[0], jac[1])};
     double det = std::inner_product(jac[0].begin(), jac[0].end(), cof[0].begin(), 0.);
     require(std::isfinite(det) && std::abs(det) > 0, "degenerate simplex");
+    if (orientation) {
+        int sign = det < 0 ? -1 : 1;
+        require(!*orientation || *orientation == sign, "folded simplex");
+        *orientation = sign;
+    }
+    if (!weight)
+        return q; // Only check the Jacobian at a corner. A corner can lie on the axis.
     for (int i = 0; i < q.count; i++) {
         Vec g = q.grad[i];
         for (int j = 0; j < d; j++) {
@@ -139,10 +149,17 @@ std::vector<Shape> quadrature(const Mesh& mesh, const Element& e) {
     int d = mesh.dim();
     double b = d == 2 ? 1. / 6 : (5 - std::sqrt(5.)) / 20;
     std::vector<Shape> result;
+    int orientation = 0;
+    if (e.nodes.size() > size_t(d + 1))
+        for (int i = 0; i <= d; ++i) {
+            std::array<double, 4> corner{};
+            corner[i] = 1;
+            shape(mesh, e, corner, 0, &orientation);
+        }
     for (int i = 0; i <= d; i++) {
         std::array<double, 4> l{b, b, b, d == 2 ? 0 : b};
         l[i] = 1 - d * b;
-        result.push_back(shape(mesh, e, l, d == 2 ? 1. / 6 : 1. / 24));
+        result.push_back(shape(mesh, e, l, d == 2 ? 1. / 6 : 1. / 24, &orientation));
     }
     return result;
 }
@@ -204,6 +221,21 @@ double expansion(const MaterialSelection& record, const std::string& key, double
     auto value = [&](double t) { return record.require(key, "1/K", t); };
     double a = value(start), result = 0;
     const auto& p = record.material.properties.at(key);
+    // Item 940 mixes the cure planes linearly after log interpolation.
+    // Integrate the two powers separately before taking that mean.
+    if (p.log_log && !p.cure_fraction.empty()) {
+        // The strict lookup above checks the cure coordinate and its limits.
+        double f = record.context.cure_fraction.value();
+        auto hi = std::lower_bound(p.cure_fraction.begin(), p.cure_fraction.end(), f);
+        if (*hi != f) {
+            double lo = *std::prev(hi);
+            auto plane = record;
+            plane.context.cure_fraction = lo;
+            double low = expansion(plane, key, start, end);
+            plane.context.cure_fraction = *hi;
+            return std::lerp(low, expansion(plane, key, start, end), (f - lo) / (*hi - lo));
+        }
+    }
     auto interval = [&](double t) {
         double b = value(t);
         if (p.log_log && t > start) {
@@ -316,12 +348,18 @@ LayerTable prepare(const Model& m, size_t step, unsigned workers) {
     if (table.empty())
         return table;
     size_t jobs = std::min<size_t>(workers, table.size());
+    std::vector<std::exception_ptr> errors(table.size());
     auto fill = [&](size_t first) {
         size_t index = 0;
         for (auto& [key, p] : table)
-            if (index++ % jobs == first)
-                p = properties(m.materials[key.first], *m.stages[key.second].activation_c,
-                               s.uniform_c());
+            if (index++ % jobs == first) {
+                try {
+                    p = properties(m.materials[key.first], *m.stages[key.second].activation_c,
+                                   s.uniform_c());
+                } catch (const std::invalid_argument&) {
+                    errors[index - 1] = std::current_exception();
+                }
+            }
     };
     std::vector<std::future<void>> tasks;
     for (size_t i = 1; i < jobs; ++i)
@@ -329,32 +367,36 @@ LayerTable prepare(const Model& m, size_t step, unsigned workers) {
     fill(0);
     for (auto& task : tasks)
         task.get();
+    // Report the first bad material in key order for every worker count.
+    for (const auto& error : errors)
+        if (error)
+            std::rethrow_exception(error);
     return table;
 }
 
 void check_material(const Material& a) {
-        inverse(a.stiffness);
-        for (int i = 0; i < 3; i++)
-            require(std::isfinite(a.alpha[i]) && std::isfinite(a.above[i]), "invalid expansion");
-        require(!a.tg_c || std::isfinite(*a.tg_c), "invalid glass transition");
-        double total = 0;
-        for (auto [f, t] : a.prony) {
-            require(f > 0 && t > 0 && std::isfinite(t), "invalid Prony series");
-            total += f;
-        }
-        require(total < 1, "invalid equilibrium modulus");
-        if (a.shift)
-            require(total && std::isfinite(a.shift->c1) && a.shift->c1 > 0 && a.shift->c2 > 0 && std::isfinite(a.shift->c2) &&
-                        std::isfinite(a.shift->reference_c), "invalid WLF data");
-        if (total && a.relaxation == Relaxation::shear) {
-            const auto& c = a.stiffness;
-            for (int i = 0; i < 6; i++)
-                for (int j = 0; j < 6; j++) {
-                    double expected =
-                        i < 3 && j < 3 ? c[0][1] + 2 * (i == j) * c[3][3] : (i == j) * c[3][3];
-                    require(std::abs(c[i][j] - expected) < 1e-10 * c[0][0], "Prony requires isotropy");
-                }
-        }
+    inverse(a.stiffness);
+    for (int i = 0; i < 3; i++)
+        require(std::isfinite(a.alpha[i]) && std::isfinite(a.above[i]), "invalid expansion");
+    require(!a.tg_c || std::isfinite(*a.tg_c), "invalid glass transition");
+    double total = 0;
+    for (auto [f, t] : a.prony) {
+        require(f > 0 && t > 0 && std::isfinite(t), "invalid Prony series");
+        total += f;
+    }
+    require(total < 1, "invalid equilibrium modulus");
+    if (a.shift)
+        require(total && std::isfinite(a.shift->c1) && a.shift->c1 > 0 && a.shift->c2 > 0 &&
+                    std::isfinite(a.shift->c2) && std::isfinite(a.shift->reference_c),
+                "invalid WLF data");
+    if (total && a.relaxation == Relaxation::shear) {
+        const auto& c = a.stiffness;
+        for (int i = 0; i < 6; i++)
+            for (int j = 0; j < 6; j++) {
+                double expected = i < 3 && j < 3 ? c[0][1] + 2 * (i == j) * c[3][3] : (i == j) * c[3][3];
+                require(std::abs(c[i][j] - expected) < 1e-10 * c[0][0], "Prony requires isotropy");
+            }
+    }
 }
 
 struct Memory {
@@ -537,8 +579,8 @@ void validate(const Model& m) {
             require(std::isfinite(x) && x > -273.15, "invalid temperature field");
         for (double x : s.swelling)
             require(std::isfinite(x), "invalid swelling field");
-        require(std::isfinite(s.uniform_c()) && s.uniform_c() > -273.15 && std::isfinite(s.hold_s) && s.hold_s >= 0 &&
-                    (s.nodal_c.empty() || s.nodal_c.size() == n) &&
+        require(std::isfinite(s.uniform_c()) && s.uniform_c() > -273.15 && std::isfinite(s.hold_s) &&
+                    s.hold_s >= 0 && (s.nodal_c.empty() || s.nodal_c.size() == n) &&
                     (s.swelling.empty() || s.swelling.size() == count),
                 "invalid stage data");
     }
@@ -605,7 +647,7 @@ Report solve(const Model& m, unsigned workers) try {
                 if (e.birth > step)
                     continue;
                 const auto& mat = stage.nodal_c.empty() ? table.at({e.material, e.birth}).material
-                                                       : m.materials[e.material];
+                                                        : m.materials[e.material];
                 std::array<size_t, 30> dof{};
                 int count = 0;
                 for (auto node : e.nodes) {
@@ -840,19 +882,21 @@ Strip free_strip(Mesh mesh, std::vector<Material> materials, std::vector<Stage> 
     for (auto& s : stages)
         if (s.fixed.empty())
             s.fixed = {{left, 0, 0}, {left, 1, 0}, {right, 1, 0}};
-    return {{std::move(mesh), std::move(materials), std::move(stages), {}, {}}, left, mid->second, right};
+    return {
+        {std::move(mesh), std::move(materials), std::move(stages), {}, {}}, left, mid->second, right};
 }
 Model via(double bore, double metal, double outer, double height, int nr, int nz, int sectors,
           Material cu, Material host, double t0, double t, ViaOptions options) {
     bool square = sectors && options.pitch_strain.has_value();
     bool pad = options.pad_thickness != 0 || options.pad_radius != 0;
     require(bore >= 0 && metal > bore && outer > metal && height > 0 && nr > 0 && nz > 0 &&
-                std::isfinite(outer) && std::isfinite(height) &&
-                (sectors == 0 || sectors >= 3) && double(nr) * nz * (square ? sectors : 1) < 200000,
+                std::isfinite(outer) && std::isfinite(height) && (sectors == 0 || sectors >= 3) &&
+                double(nr) * nz * (square ? sectors : 1) < 200000,
             "invalid via");
     require(!options.pitch_strain || std::isfinite(*options.pitch_strain), "invalid array");
     require(!pad || (options.pad_thickness > 0 && std::isfinite(options.pad_thickness) &&
-                     options.pad_radius > metal && options.pad_radius < outer && nr >= 2), "invalid pad");
+                     options.pad_radius > metal && options.pad_radius < outer && nr >= 2),
+            "invalid pad");
     Model m;
     auto& mesh = m.mesh;
     mesh.mode = sectors ? Mode::solid : Mode::axisymmetric;
@@ -901,7 +945,8 @@ Model via(double bore, double metal, double outer, double height, int nr, int nz
                     if (sectors && (!k || k == slices))
                         stage.fixed.push_back({node, 1, 0});
                     if (options.pitch_strain && i == 2 * nr)
-                        stage.fixed.push_back({node, 0, *options.pitch_strain * (k == slices ? edge : outer)});
+                        stage.fixed.push_back(
+                            {node, 0, *options.pitch_strain * (k == slices ? edge : outer)});
                 }
                 if (!i || !j || (sectors && !k))
                     continue;
@@ -943,7 +988,8 @@ std::optional<Ring> ring(const Model& m, const State& state, double lo, double h
             for (auto i : e.nodes)
                 top = std::max(top, m.mesh.points.at(i)[axis]);
     double weight = 0, sr = 0, sh = 0, sz = 0;
-    if (!(offset > 0 && lo > 0 && hi > lo) || state.displacement.size() != m.mesh.points.size())
+    if (!(offset > 0 && lo > 0 && hi > lo && std::isfinite(hi)) ||
+        state.displacement.size() != m.mesh.points.size())
         return {};
     for (auto& q : state.samples) {
         auto p = q.position;
@@ -961,14 +1007,17 @@ std::optional<Ring> ring(const Model& m, const State& state, double lo, double h
     if (!(weight > 0))
         return {};
     // Average the displacement of each rim. Group equal radii within roundoff.
-    struct Rim { double height = 0, displacement = 0; int count = 0; };
+    struct Rim {
+        double height = 0, displacement = 0;
+        int count = 0;
+    };
     std::map<double, Rim> rim;
     for (size_t i = 0; i < m.mesh.points.size(); i++) {
         auto p = m.mesh.points[i];
         double r = solid ? std::hypot(p[0], p[1]) : p[0];
         auto it = rim.lower_bound(r * (1 - 1e-12));
         auto& entry = it != rim.end() && it->first <= r * (1 + 1e-12) ? it->second : rim[r];
-        if (p[axis] > entry.height)
+        if (!entry.count || p[axis] > entry.height)
             entry = {p[axis], 0, 0};
         if (p[axis] == entry.height) {
             entry.displacement += state.displacement[i][axis];
@@ -978,7 +1027,8 @@ std::optional<Ring> ring(const Model& m, const State& state, double lo, double h
     if (rim.size() < 2)
         return {};
     auto average = [](auto entry) { return entry.displacement / entry.count; };
-    return Ring{sr / weight, sh / weight, average(rim.begin()->second) - average(rim.rbegin()->second), sz / weight};
+    return Ring{sr / weight, sh / weight, average(rim.begin()->second) - average(rim.rbegin()->second),
+                sz / weight};
 }
 double bow(const State& s, size_t l, size_t mid, size_t r) {
     return s.displacement.at(mid)[1] - .5 * (s.displacement.at(l)[1] + s.displacement.at(r)[1]);

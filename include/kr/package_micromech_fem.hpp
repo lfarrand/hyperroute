@@ -9,7 +9,9 @@
 #include <string>
 #include <vector>
 
-namespace kr { struct MaterialSelection; }
+namespace kr {
+struct MaterialSelection;
+}
 
 // Small strain screens in mm, N, MPa, seconds and degrees C. No cure kinetics
 // or fatigue-life inference. Directions in r-z are radial, axial, hoop.
@@ -42,7 +44,7 @@ struct Material {
     Vec alpha{}; // per K
     std::optional<double> tg_c;
     Vec above{};
-    std::vector<Branch> prony; // deviatoric Maxwell branches of isotropic material
+    std::vector<Branch> prony; // Maxwell branches
     std::optional<Wlf> shift;
     // A record replaces all direct constants. Use Pa for E and Cij.
     std::shared_ptr<const MaterialSelection> record{};
@@ -88,12 +90,12 @@ struct Balance {
 };
 struct State {
     std::vector<Vec> displacement, reaction; // global axes
-    Balance balance;
     std::vector<Sample> samples;             // integration points
+    Balance balance{};
 };
 struct Report {
-    static constexpr const char* scope =
-        "Small strain screen only. No chemical cure kinetics, fracture prediction or fatigue-life certification.";
+    static constexpr const char* scope = "Small strain screen only. No chemical cure kinetics, fracture "
+                                         "prediction or fatigue-life certification.";
     std::string unassessed;
     std::vector<State> history;
 };
@@ -132,7 +134,8 @@ struct ViaOptions {
 // Concentric plated hole (bore > 0) or filled TSV. A nonzero sector count
 // generates one cyclic 3D sector by default. Material 0 metal, 1 host, bottom on rollers.
 Model via(double bore, double metal_radius, double outer, double height, int radial, int axial,
-          int sectors, Material metal, Material host, double bond_c, double end_c, ViaOptions options = {});
+          int sectors, Material metal, Material host, double bond_c, double end_c,
+          ViaOptions options = {});
 struct Ring {
     double radial_mpa, hoop_mpa, protrusion_mm, axial_mpa;
 };
