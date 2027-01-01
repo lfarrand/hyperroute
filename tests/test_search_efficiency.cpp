@@ -82,7 +82,20 @@ struct SearchEfficiencyTest {
         }
         std::vector<int> path;
         bool found;
-        if (layout == Boxed || layout == Edge) {
+        if (layout == Edge) {
+            GridRouter::TreeScanState tree;
+            tree.box.add(Vec2{static_cast<double>(tx), static_cast<double>(y)});
+            found = r.route_connection(cx, 0, {start}, {goal}, path, &tree);
+            if (o.crowded_source) {
+                REQUIRE(tree.density_synced == 1);
+                REQUIRE(tree.blocked_samples > 0);
+                const auto samples = tree.blocked_samples;
+                std::vector<int> again;
+                REQUIRE(r.route_connection(cx, 0, {start}, {goal}, again, &tree));
+                CHECK(again == path);
+                CHECK(tree.blocked_samples == samples);
+            }
+        } else if (layout == Boxed) {
             found = r.route_connection(cx, 0, {start}, {goal}, path, nullptr);
         } else {
             GridRouter::set_flag(cx, cx.marked_goals, goal, GridRouter::kFlagGoal);
@@ -125,7 +138,7 @@ TEST_CASE("Strict A* starts inside a closed target box", "[search_efficiency]") 
     REQUIRE(Probe::run(Probe::Edge, RouterOptions{}).found);
     const auto edge = Probe::run(Probe::Edge, o);
     REQUIRE(edge.found);
-    CHECK(edge.profile.crowded_source_reversals == 1);
+    CHECK(edge.profile.crowded_source_reversals == 2);
 }
 
 TEST_CASE("Two fronts stop only at a closed wall", "[search_efficiency]") {
