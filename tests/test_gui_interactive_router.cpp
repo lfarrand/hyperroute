@@ -420,7 +420,7 @@ TEST_CASE_METHOD(Files, "An invalid stroke cannot commit an earlier trunk", "[tr
 
 TEST_CASE_METHOD(Files, "Unpack and weave two pin banks in one document edit", "[trunk][sketch890]") {
     const int count = GENERATE(16, 32);
-    krtest::SketchFixture f(count);
+    krtest::SketchFixture f(count, true);
     // Change layer twice on the upper branch. Keep both via rows
     // outside the opening between the two fences.
     const double y = 27000. - count * 250;

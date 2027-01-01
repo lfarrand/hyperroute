@@ -51,14 +51,14 @@ struct TrunkFixture {
     }
 };
 
-// The two ball columns have a stagger of 1 mm. The contacts on the
+// The two ball columns can align or have a stagger of 1 mm. The contacts on the
 // connectors have a pitch of 0.9 mm. The two middle nets cross.
 struct SketchFixture {
     std::string text;
     std::vector<kr::RouteAnchor> starts;
     std::vector<kr::CanvasTrunk> trunks;
 
-    explicit SketchFixture(int count) {
+    explicit SketchFixture(int count, bool aligned = false) {
         const int half = count / 2;
         const double offset = half * 205.0015;
         trunks = {{-1, "F.Cu", {{35000, 30000}, {70000, 30000}}, 22000000},
@@ -89,7 +89,8 @@ struct SketchFixture {
             const int row = i == half - 1 ? half : i == half ? half - 1 : i;
             const auto name = "D" + std::to_string(i + 1);
             out << "(net " << i + 1 << " \"" << name << "\")\n";
-            starts.push_back({name, {3000. + 1000 * (row % 2), 30000. + (row - half + 0.5) * 1000}});
+            const double y = aligned ? (2 * (row / 2) - half + 1.) : (row - half + 0.5);
+            starts.push_back({name, {3000. + 1000 * (row % 2), 30000. + y * 1000}});
         }
         for (int bank = 0; bank < 3; ++bank) {
             out << "(footprint \"Bank\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"J" << bank

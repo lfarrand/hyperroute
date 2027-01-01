@@ -53,10 +53,12 @@ bool audit_leg(const Board& board, const RouteResult& current, const SketchPlan&
         layout.features.push_back({{x, y}, r, 0, 1, cuts::Kind::Hole});
         stations.insert(std::clamp(x, -half, half));
     };
-    for (const auto& v : board.fixed_vias)
+    for (const auto& v : board.fixed_vias) {
+        if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) return false;
         if (via_touches_layer(effective_via_span(board, v), trunk.layer) &&
             std::find(nets.begin(), nets.end(), v.net) == nets.end())
-            disk(v.pos, board.vias.at(v.padstack).diameter / 2, rules.spacing_nm);
+            disk(v.pos, board.vias[v.padstack].diameter / 2, rules.spacing_nm);
+    }
     for (const auto& route : current.nets)
         for (const auto& v : route.vias)
             if (via_touches_layer(board, board.vias.at(v.padstack), trunk.layer))
