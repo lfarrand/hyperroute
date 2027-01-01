@@ -25,6 +25,9 @@ struct Center {
 // One ordered, connected path per selection. Split at width, stackup,
 // current and layer changes. Use one vertical span per adjacent layer pair.
 // Planar coordinates are Cartesian. An arc is a directed circular sweep.
+struct ReferenceGap {
+    double lo, hi, alternate_height_um; // fractions of this span only
+};
 struct Span {
     Point from, to;
     std::optional<Center> arc = {};
@@ -35,6 +38,7 @@ struct Span {
     double gap_um = 150;                       // differential edge gap
     double current_a = 0;                      // signed along path
     std::optional<double> solved_drop_mv = {}; // full span, overrides I*R
+    std::vector<ReferenceGap> gaps{};
 };
 
 struct XY {
@@ -76,6 +80,7 @@ struct Values {
     bool operator==(const Values&) const = default;
 };
 using Rgb = std::array<std::uint8_t, 3>;
+Rgb ramp_color(Palette palette, double fraction);
 struct Vertex {
     Cursor cursor;
     Values values;

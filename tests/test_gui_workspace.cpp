@@ -535,6 +535,84 @@ TEST_CASE_METHOD(Workspace, "802 TDR plot selects a calibrated echo and clears f
     CHECK_FALSE(context->NavIdIsAlive);
 }
 
+TEST_CASE_METHOD(Workspace, "885 PCB and TDR select the same copper and focus its EM box", "[885][gui_workspace]") {
+    krtest::TdrFiles files;
+    REQUIRE(app.open_quick_board(files.board.string()));
+    app.state().set_string("tdr_net", files.request.string());
+    app.state().set_string("xsignals", files.paths.string());
+    frame();
+    click(60, 110);
+    tap("##Inspector", "TDR");
+    tap("##Inspector", "Load TDR");
+    tap("##Board2D", "SI/PI");
+    const auto& tdr = app.tdr();
+    if (tdr.worker.valid()) tdr.worker.wait();
+    frame();
+    INFO(tdr.overlay_error);
+    REQUIRE(tdr.si.map.revision());
+    const auto canvas = find_pane("##Board2D")->WorkRect.Max;
+    const auto size = app.pcb().camera().size;
+    const auto pos = app.pcb().camera().screen({15000,5000});
+    click(canvas.x + static_cast<float>(pos.x - size.x), canvas.y + static_cast<float>(pos.y - size.y));
+    REQUIRE(tdr.si.focus);
+    CHECK(tdr.si.focus->point.object_uuid == "track");
+    CHECK(std::abs(tdr.si.focus->point.x_mm - 15) < .1);
+    CHECK(tdr.si.map.strokes()[tdr.si.focus->stroke].gap());
+    CHECK(tdr.cursor > 100);
+    CHECK(std::abs(tdr.si.camera.target_x_mm - tdr.si.focus->point.x_mm) < .001);
+    CHECK(tdr.si.camera.target_y_mm == 5);
+    const auto em = find_pane("##Board3D")->WorkRect.GetCenter();
+    click(em.x, em.y);
+    const auto plot = item("##Inspector", "##TDRPlot");
+    click(plot.Min.x + plot.GetWidth() * .25f, plot.GetCenter().y);
+    REQUIRE(tdr.si.focus);
+    CHECK(std::abs(tdr.si.focus->point.x_mm - 10.14) < .22);
+    CHECK(tdr.si.focus->echo_ps == tdr.view->profile.samples.at(tdr.cursor).time_ps);
+    tap("##Board2D", "Model");
+    frame();
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_Escape, false);
+    frame();
+    tap("##Board2D", "SI/PI");
+    CHECK_FALSE(tdr.si.focus);
+}
+
+TEST_CASE_METHOD(Workspace, "885 stale workers cannot publish geometry across edits", "[885][gui_workspace]") {
+    krtest::TdrFiles files;
+    REQUIRE(app.open_quick_board(files.board.string()));
+    kr::GuiTdr tdr;
+    auto sync = [&](unsigned revision) {
+        tdr.sync(app.pcb(), revision, files.request.string(), files.paths.string());
+    };
+    sync(1);
+    tdr.si.enabled = true;
+    tdr.view = kr::inspect_tdr(app.pcb().board(), files.request, files.paths);
+    sync(1);
+    REQUIRE(tdr.worker.valid());
+    tdr.worker.wait();
+    sync(2);
+    REQUIRE_FALSE(tdr.si.map.revision());
+    REQUIRE_FALSE(tdr.view);
+    REQUIRE(tdr.worker.valid());
+    tdr.worker.wait();
+    sync(3);
+    REQUIRE_FALSE(tdr.si.map.revision());
+    REQUIRE(tdr.worker.valid());
+    tdr.worker.wait();
+    sync(3);
+    REQUIRE(tdr.si.map.revision());
+    CHECK(tdr.si.map.revision()->board == 3);
+    std::ofstream(files.request) << "{}";
+    sync(4);
+    REQUIRE_FALSE(tdr.si.map.revision());
+    REQUIRE(tdr.worker.valid());
+    tdr.worker.wait();
+    sync(4);
+    CHECK_FALSE(tdr.si.map.revision());
+    CHECK_FALSE(tdr.overlay_error.empty());
+}
+
 TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the pointer", "[gui_workspace][item416]") {
     app.set_theme_mode(GENERATE(kr::GuiThemeMode::Dark, kr::GuiThemeMode::Light));
     frame();

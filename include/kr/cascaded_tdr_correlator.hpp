@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
+#include <array>
 #include <complex>
 #include <filesystem>
 #include <optional>
@@ -71,11 +72,20 @@ TdrProfile profile_tdr(const XSignalMeasurement&, const TdrRoute&, TdrEdge,
                        std::optional<TdrCapture> capture = {});
 std::optional<TdrLocation> locate_echo(const TdrRoute&, double echo_ps, double rise_ps);
 // The CLI and the native inspector use the same read-only snapshot.
+// Keep the unsplit copper and the electrical time axis for in-memory probes.
+// A slot is a fractional interval along this directed trace.
+struct TdrTrace {
+    TdrPoint from, to;
+    double width_um, pair_gap_um, begin_ps, end_ps;
+    std::optional<std::array<double, 2>> slot{};
+};
 struct TdrInspector {
     std::string name;
     bool differential;
     double reference_ohm, velocity_uncertainty_fraction, plane_offset_ps;
     TdrProfile profile;
+    std::vector<TdrTrace> traces{};
+    std::vector<std::string> signal_nets{};
 };
 TdrInspector inspect_tdr(const KiCadPcb&, const std::filesystem::path& request,
                          const std::filesystem::path& xsignals = {});

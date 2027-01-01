@@ -414,6 +414,7 @@ add_executable(kr_tests
   test_phase_cv_p0_copper_dfx.cpp
   test_phase_cv_p0_timing.cpp
   test_phase_cv_p1p2_si_console_dock.cpp
+  test_si_pi_canvas_overlay.cpp
   test_phase_cw_final_rom_msri_reqif.cpp
   test_phase_cw_p1_pdn_swizzle_multiboard.cpp
   test_phase_cx_git_kicad11.cpp

@@ -414,6 +414,16 @@ void render_quick_3d_pane(GuiQuickViewState& qstate,
 
     const auto draw_items = gui_build_3d_scene_items(qstate.scene, qstate.filter, qstate.cam3d,
                                                      cv_x, cv_y, cv_w, cv_h);
+    gui_draw_3d_items(dl, draw_items);
+    dl->PopClipRect();
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+}
+
+}  // namespace
+
+void gui_draw_3d_items(ImDrawList* dl, const std::vector<GuiQuick3DDrawItem>& draw_items) {
     std::vector<ImVec2> scratch;
     for (const auto& item : draw_items) {
         if (item.kind == GuiQuick3DDrawItem::Kind::Poly) {
@@ -440,14 +450,7 @@ void render_quick_3d_pane(GuiQuickViewState& qstate,
             }
         }
     }
-
-    dl->PopClipRect();
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
 }
-
-}  // namespace
 
 void gui_render_quick_start_body(
     GuiQuickViewState& qstate,
