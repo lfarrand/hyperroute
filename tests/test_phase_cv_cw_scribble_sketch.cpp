@@ -11,7 +11,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "kr/bus_router.hpp"
 #include "route_checks.hpp"
+#include "trunk_fixture.hpp"
 
 namespace {
 using namespace kr;
@@ -465,13 +467,17 @@ TEST_CASE("A via fence reduces the exact capacity of a child by one lane", "[tru
         const double y = 20000. + i * 700;
         p.pins.push_back({pair(b, {3000, y}, {63000, y}), 1});
     }
-    // The opening on each side is 300 um. One nm of translation
-    // leaves too little space for a second 200 um track at the limit.
+    // The free intervals are 400 and 200 um. Move the via one nm
+    // to remove the second lane. The corridor width stays the same.
     b.fixed_vias.push_back({-1, 0, {37641, 20100}});
     auto exact = TopologicalSketchRouter(b).preview(p);
     REQUIRE(exact.cuts.size() == 2);
     CHECK(exact.cuts[0].capacity == 5);
     CHECK(exact.cuts[1].capacity == 2);
+    INFO(exact.error);
+    REQUIRE(exact.legal());
+    CHECK(exact.min_obstacle_gap_nm == 200000);
+    check(b, exact.routes);
     b.fixed_vias[0].pos.y += 0.001;
     TopologicalSketchRouter router(b);
     auto failed = router.preview(p);
@@ -512,5 +518,49 @@ TEST_CASE("Place two via rows on the layer waypoints of one branch", "[trunk][sk
     }
     b.keepouts.push_back({Keepout::Kind::Via, 1, Shape::circle({35000, 19300}, 1000)});
     CHECK_FALSE(TopologicalSketchRouter(b).preview(p).legal());
+}
+
+TEST_CASE("Untangle unequal ball and connector pitches before the fork", "[trunk][sketch890]") {
+    for (int count : {16, 32}) {
+        CAPTURE(count);
+        const krtest::SketchFixture f(count);
+        const auto model = make_native_board_for_routing(read_kicad_input(f.text, "sketch.kicad_pcb"));
+        const auto& b = model.board;
+        SketchPlan plan;
+        plan.rules.spacing_nm = 210000;
+        plan.rules.edge_nm = 510000;
+        plan.rules.bridge_layer = 1;
+        for (const auto& t : f.trunks) {
+            auto path = t.guide;
+            for (auto& q : path) q.y = -q.y;
+            plan.trunks.push_back({t.parent, 0, path, {t.width_nm}});
+        }
+        BusPlan bus;
+        auto& group = bus.clusters.emplace_back();
+        for (const auto& start : f.starts) {
+            const int n = b.net_index(start.net);
+            const auto& pads = b.nets.at(n).pads;
+            REQUIRE(pads.size() == 2);
+            const auto sink = b.pads.at(pads.back()).pos;
+            plan.pins.push_back({{n, b.pads.at(pads.front()).pos, sink}, sink.y > -30000 ? 1u : 2u});
+            group.members.emplace_back().net_id = n;
+        }
+        const auto out = TopologicalSketchRouter(b).preview(plan);
+        INFO(out.error);
+        REQUIRE(out.legal());
+        CHECK(out.inversions == 1);
+        REQUIRE(out.cuts.size() == 3);
+        for (const auto& c : out.cuts) {
+            CHECK(c.capacity >= static_cast<std::int64_t>(c.lanes));
+            CHECK(c.lanes == std::size_t(c.trunk ? count / 2 : count));
+        }
+        CHECK(out.cuts.front().capacity < plan.trunks.front().widths_nm.front() / 410000);
+        CHECK(out.routes.connections_routed == count);
+        CHECK(count_routed_bus_same_layer_crossings(b, out.routes, bus) == 0);
+        CHECK(out.min_lane_gap_nm.value() >= plan.rules.spacing_nm);
+        CHECK(out.min_obstacle_gap_nm.value() >= plan.rules.spacing_nm);
+        for (const auto& member : group.members)
+            CHECK(krtest::copper_connected(b, out.routes, member.net_id, true));
+    }
 }
 }  // namespace

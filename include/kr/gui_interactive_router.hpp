@@ -51,17 +51,31 @@ private:
     std::optional<KiCadEditSet> draft_;
 };
 
+// Draw the root first. Start each child near the end of its parent.
+// A width of zero lets the router use all available space.
+struct CanvasTrunk {
+    int parent;
+    std::string layer;
+    std::vector<Vec2> guide;
+    std::int64_t width_nm = 0;
+};
+
 // Use KiCad coordinates in um. Select one source contact per net.
 // The last stroke point selects the nearest target contact on each net.
 class GuiTrunkRouter {
 public:
     void preview(const GuiSnapshot& source, const std::string& layer,
                  const std::vector<RouteAnchor>& starts, const std::vector<Vec2>& stroke, int threads = 1);
+    void preview_sketch(const GuiSnapshot& source, const std::vector<RouteAnchor>& starts,
+                        const std::vector<CanvasTrunk>& trunks, int threads = 1);
+    const std::vector<KiCadVia>& ghost_vias() const { return command_.edits.add_vias; }
     const std::vector<KiCadSegment>& ghost() const { return command_.edits.add_segments; }
     void reject() { *this = {}; }
     void commit(GuiDocument& document);
 
 private:
+    void prepare(const GuiSnapshot&, const std::vector<RouteAnchor>&, const std::vector<CanvasTrunk>&,
+                 int threads, bool sketch);
     GuiCommand command_;
     std::shared_ptr<const GuiDesign> source_;
     std::string verified_;

@@ -293,7 +293,7 @@ Lane make_lane(const SketchPin& p, const SketchPlan& plan, const TrunkPreview& o
             const auto& tail = lane.back().guide;
             const auto neighbor = tail[tail.size() - 2];
             const bool left = cross(last - neighbor, path.front() - last) > 0;
-            const double delay = pitch * (1 + (left ? order.size() - 1 - rank : rank));
+            const double delay = 0.5 * pitch * (1 + (left ? order.size() - 1 - rank : rank));
             lane.push_back({fan(last, neighbor, path.front(), delay), layer, layer, 0, nullptr});
         } else
             connect(path.front(), trunk.layer);
@@ -312,7 +312,8 @@ Lane make_lane(const SketchPin& p, const SketchPlan& plan, const TrunkPreview& o
 
 struct State {
     Vec2 p;
-    int layer, shift;
+    int layer;
+    double shift;
     Nm cost = std::numeric_limits<Nm>::max();
     std::size_t previous = 0;
 };
@@ -334,7 +335,7 @@ void append(NetRoute& r, int layer, double width, Vec2 a, Vec2 b) {
 // leaving the nominal lane is paid at every station, so separated lanes
 // gather again as soon as the obstacle ends. Limit transitions to adjacent
 // samples and check the entire swept segment, including between stations.
-bool weave(const Scene& scene, int net, const Section& s, int other, NetRoute& route) {
+bool weave(const Scene& scene, int net, const Section& s, int other, NetRoute& route, bool hug = false) {
     const double pitch = scene.width + scene.spacing;
     std::vector<Row> rows{{{s.guide.front(), s.from, 0, 0, 0}}};
     for (std::size_t i = 1; i < s.guide.size(); ++i) {
@@ -346,16 +347,47 @@ bool weave(const Scene& scene, int net, const Section& s, int other, NetRoute& r
             return true;
         }
         Vec2 axis = normal(delta);
+        // A narrow opening can fall between two half-pitch samples.
+        // On retry, add the two tangents of each round obstacle. Keep
+        // them for one pitch beyond the obstacle so the lane can turn.
+        struct Tangent {
+            double along, across, radius;
+        };
+        std::vector<Tangent> tangents;
+        if (hug) {
+            for (const auto& o : scene.items) {
+                if (o.arc || o.shape.kind != Shape::Kind::Circle || o.kind == Kind::ViaKeepout ||
+                    (o.layer >= 0 && o.layer != s.from) || o.net == net) continue;
+                const double radius = o.shape.r + o.gap + scene.width / 2;
+                const auto v = o.shape.a - start;
+                const double along = dot(v, delta) / length, across = dot(v, axis);
+                if (along >= -radius && along <= length + radius && std::abs(across) <= 10 * pitch + radius)
+                    tangents.push_back({along, across, radius});
+            }
+        }
         int count = static_cast<int>(std::clamp(std::ceil(length / pitch), 4., 512.));
+        std::vector<double> shifts;
+        shifts.reserve(41);
         for (int k = 1; k <= count; ++k) {
             const bool last = k == count && i + 1 == s.guide.size();
             double reach = s.reach(i - 1, pitch);
             if (k == count && i + 1 < s.guide.size()) reach = std::min(reach, s.reach(i, pitch));
             Row next;
             const auto& prev = rows.back();
-            for (int shift = -20; shift <= 20; ++shift) {
+            shifts.clear();
+            for (int step = -20; step <= 20; ++step) shifts.push_back(step);
+            if (hug && !last) {
+                for (const auto& t : tangents)
+                    if (std::abs(length * k / count - t.along) <= t.radius + pitch)
+                        for (double side : {-1., 1.})
+                            shifts.push_back((t.across + side * t.radius) * 2 / pitch);
+                std::sort(shifts.begin(), shifts.end());
+                shifts.erase(std::unique(shifts.begin(), shifts.end()), shifts.end());
+            }
+            for (double shift : shifts) {
                 const double displacement = shift * pitch / 2;
-                if ((last && shift) || std::abs(s.offset + displacement) > reach + 1e-8) continue;
+                if ((last && shift != 0) || std::abs(shift) > 20 || std::abs(s.offset + displacement) > reach + 1e-8)
+                    continue;
                 Vec2 p = snap(start + delta * (double(k) / count) + axis * displacement);
                 for (int layer : {s.from, other}) {
                     if (layer < 0 || (last && layer != s.to)) continue;
@@ -402,6 +434,7 @@ bool follow(const Scene& scene, int net, const Section& s, int bridge, NetRoute&
     for (std::size_t i = 1; i < s.guide.size(); ++i) {
         if (!scene.clear(net, s.from, s.guide[i - 1], s.guide[i], scene.width / 2)) {
             if (weave(scene, net, s, -1, r)) return true;
+            if (s.trunk && weave(scene, net, s, -1, r, true)) return true;
             return !s.trunk && bridge >= 0 && bridge != s.from && weave(scene, net, s, bridge, r);
         }
     }

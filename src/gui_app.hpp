@@ -259,6 +259,9 @@ private:
     bool trunk_mode_ = false;
     struct TrunkTool {
         GuiTrunkRouter router;
+        bool sketch = false;
+        double width_mm = 0;
+        std::vector<CanvasTrunk> trunks;
         std::vector<RouteAnchor> starts;
         std::vector<Vec2> stroke;
         std::string layer, error;

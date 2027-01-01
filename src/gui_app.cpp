@@ -1953,10 +1953,38 @@ void GuiApp::render_canvas(float width, float height) {
     } else if (trunk_mode_) {
         const bool visible = pcb_.active() < pcb_.layers().size() && pcb_.visible(pcb_.active());
         if (!visible || trunk_.layer != pcb_.layers()[pcb_.active()]) {
-            trunk_ = {};
+            if (!trunk_.sketch || trunk_.trunks.empty() || !visible) trunk_ = {};
             if (visible) trunk_.layer = pcb_.layers()[pcb_.active()];
         }
         ImGui::Text("%d nets", int(trunk_.starts.size()));
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!trunk_.router.ghost().empty());
+        if (ImGui::Checkbox("Sketch", &trunk_.sketch)) {
+            trunk_.trunks.clear();
+            trunk_.error.clear();
+        }
+        ImGui::EndDisabled();
+        if (trunk_.sketch && trunk_.router.ghost().empty()) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(75 * ui_scale());
+            ImGui::InputDouble("Width (mm)", &trunk_.width_mm, 0, 0, "%.3f");
+        }
+        if (trunk_.sketch && !trunk_.trunks.empty() && trunk_.router.ghost().empty()) {
+            ImGui::SameLine();
+            if (ImGui::Button("Preview sketch")) {
+                try {
+                    trunk_.error.clear();
+                    trunk_.router.preview_sketch(document_.snapshot(), trunk_.starts, trunk_.trunks);
+                } catch (const std::exception& e) {
+                    trunk_.error = e.what();
+                }
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Remove last")) {
+                trunk_.trunks.pop_back();
+                trunk_.error.clear();
+            }
+        }
         if (!trunk_.router.ghost().empty()) {
             ImGui::SameLine();
             if (ImGui::Button("Apply trunk")) document_action([&] { trunk_.router.commit(document_); });
@@ -1967,6 +1995,7 @@ void GuiApp::render_canvas(float width, float height) {
         if (!visible) ImGui::TextUnformatted("Show a signal layer.");
         else if (!trunk_.error.empty()) ImGui::TextUnformatted(trunk_.error.c_str());
         else if (!trunk_.router.ghost().empty()) ImGui::TextUnformatted("Check the proposed tracks. Esc cancels.");
+        else if (trunk_.sketch) ImGui::TextUnformatted("Select sources. Draw the root, then branches. Leave space at each end.");
         else ImGui::TextUnformatted("Click source contacts. Drag to the target front. Esc clears.");
     }
     const auto origin = ImGui::GetCursorScreenPos();
@@ -2132,12 +2161,28 @@ void GuiApp::render_canvas(float width, float height) {
                 for (std::size_t i = 1; i < stroke.size(); ++i)
                     draw->AddLine(point(stroke[i - 1]), point(stroke[i]), color, 2);
                 if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-                    if (on_canvas && stroke.size() == 1) {
+                    if (on_canvas && stroke.size() == 1 && trunk_.trunks.empty()) {
                         if (auto hit = route_anchor(pcb_.board(), trunk_.layer, cursor, 10 / pcb_.camera().scale)) {
                             if (!std::erase_if(trunk_.starts, [&](const auto& a) { return a.net == hit->net; }))
                                 trunk_.starts.push_back(*hit);
                         }
-                    } else if (on_canvas) {
+                    } else if (on_canvas && stroke.size() > 1 && trunk_.sketch) {
+                        int parent = -1;
+                        double best = 0;
+                        for (int i = 0; i < static_cast<int>(trunk_.trunks.size()); ++i) {
+                            const double d = norm(stroke.front() - trunk_.trunks[i].guide.back());
+                            if (parent < 0 || d < best) {
+                                parent = i;
+                                best = d;
+                            }
+                        }
+                        if (parent >= 0 && best * pcb_.camera().scale < 5)
+                            stroke.front() = trunk_.trunks[parent].guide.back();
+                        if (valid_length_um(trunk_.width_mm * 1000)) {
+                            const auto width_nm = std::llround(trunk_.width_mm * 1'000'000);
+                            trunk_.trunks.push_back({parent, trunk_.layer, stroke, width_nm});
+                        } else trunk_.error = "Enter a valid width in mm.";
+                    } else if (on_canvas && stroke.size() > 1) {
                         stroke.push_back(cursor);
                         try {
                             trunk_.router.preview(document_.snapshot(), trunk_.layer, trunk_.starts, stroke);
@@ -2149,6 +2194,17 @@ void GuiApp::render_canvas(float width, float height) {
                 }
             }
             for (const auto& a : trunk_.starts) draw->AddCircle(point(a.point), 5, color, 0, 2);
+            if (trunk_.router.ghost().empty()) {
+                for (const auto& t : trunk_.trunks) {
+                    for (std::size_t i = 1; i < t.guide.size(); ++i)
+                        draw->AddLine(point(t.guide[i - 1]), point(t.guide[i]), color, 2);
+                    draw->AddCircleFilled(point(t.guide.back()), 4, color);
+                    if (t.parent >= 0)
+                        draw->AddLine(point(trunk_.trunks[t.parent].guide.back()), point(t.guide.front()), color);
+                }
+            }
+            for (const auto& v : trunk_.router.ghost_vias())
+                draw->AddCircle(point(v.position_um), float(v.size_um * pcb_.camera().scale / 2), color, 0, 2);
             for (const auto& s : trunk_.router.ghost())
                 capsule(Shape::capsule(s.start_um, s.end_um, s.width_um / 2),
                         to_imu32(tokens_.accent_secondary_fg, 0.6f));

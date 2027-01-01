@@ -6,10 +6,11 @@
 #include "kr/copper_connected.hpp"
 #include "kr/interactive_gloss.hpp"
 #include "kr/loop_removal.hpp"
-#include "kr/scribble_trunk_router.hpp"
+#include "kr/topological_sketch_router.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <set>
 #include <stdexcept>
 
@@ -300,42 +301,92 @@ void GuiInteractiveRouter::commit(GuiDocument& document) {
 void GuiTrunkRouter::preview(const GuiSnapshot& source, const std::string& layer,
                              const std::vector<RouteAnchor>& starts, const std::vector<Vec2>& stroke,
                              int threads) {
+    prepare(source, starts, {{-1, layer, stroke}}, threads, false);
+}
+
+void GuiTrunkRouter::preview_sketch(const GuiSnapshot& source, const std::vector<RouteAnchor>& starts,
+                                    const std::vector<CanvasTrunk>& trunks, int threads) {
+    prepare(source, starts, trunks, threads, true);
+}
+
+void GuiTrunkRouter::prepare(const GuiSnapshot& source, const std::vector<RouteAnchor>& starts,
+                            const std::vector<CanvasTrunk>& trunks, int threads, bool sketch) {
     reject();
-    if (starts.size() < 2 || starts.size() > 64 || stroke.size() < 2)
+    if (starts.size() < 2 || starts.size() > 64 || trunks.empty())
         throw std::invalid_argument("Select 2 to 64 nets and draw a stroke.");
     auto model = load(*source.design);
     auto& b = model.board;
     const auto& pcb = model.pcb;
-    const int li = b.layer_index(layer);
-    if (li < 0 || b.layers[li].power) throw std::invalid_argument("Select a signal layer.");
     protect_planes(b);
     ScribbleStroke request;
-    request.layer = li;
-    for (auto p : stroke) request.guide.push_back(flip(snap(p)));
+    SketchPlan plan;
+    std::vector<bool> leaf(trunks.size(), true);
+    for (std::size_t i = 0; i < trunks.size(); ++i) {
+        const auto& t = trunks[i];
+        const int layer = b.layer_index(t.layer);
+        if (layer < 0 || b.layers[layer].power) throw std::invalid_argument("Select a signal layer.");
+        if (t.guide.size() < 2 || (i == 0 ? t.parent != -1 : t.parent < 0 || std::size_t(t.parent) >= i))
+            throw std::invalid_argument("Draw the root before its branches.");
+        if (i) leaf[t.parent] = false;
+        std::vector<Vec2> guide;
+        for (auto p : t.guide) guide.push_back(flip(snap(p)));
+        auto width = t.width_nm ? t.width_nm : std::numeric_limits<std::int32_t>::max();
+        if (sketch) guide = simplify_trunk(guide, request.simplify_um);
+        plan.trunks.push_back({t.parent, layer, std::move(guide), {width}});
+    }
+    request.layer = plan.trunks.front().layer;
     RouteResult before;
     before.nets.resize(b.nets.size());
     std::set<int> selected;
     for (const auto& start : starts) {
         const int n = b.net_index(start.net);
-        const auto from = route_anchor(pcb, layer, snap(start.point), 0.001, start.net);
+        const auto from = route_anchor(pcb, trunks.front().layer, snap(start.point), 0.001, start.net);
         if (n < 0 || !selected.insert(n).second || !from)
             throw std::invalid_argument("Select one source contact per net.");
-        const auto target = route_anchor(pcb, layer, stroke.back(), kMaxLengthUm, start.net);
-        if (!target || norm(target->point - from->point) < 0.001 || copper_connected(b, before, n, true))
+        // Use the nearest leaf on the same net. Never change a pad assignment.
+        std::size_t dest = 0;
+        std::optional<RouteAnchor> target;
+        double best = kMaxLengthUm;
+        bool tied = false;
+        for (std::size_t i = 0; i < trunks.size(); ++i) {
+            if (!leaf[i]) continue;
+            const auto end = trunks[i].guide.back();
+            auto hit = route_anchor(pcb, trunks[i].layer, end, best, start.net);
+            if (!hit || norm(hit->point - from->point) < 0.001) continue;
+            const auto distance = norm(hit->point - end);
+            tied = target && distance == best;
+            best = distance;
+            dest = i;
+            target = hit;
+        }
+        if (tied) throw std::invalid_argument("Move the two branch ends apart.");
+        if (!target || copper_connected(b, before, n, true))
             throw std::invalid_argument("Select open nets and end at the opposite front.");
-        request.pins.push_back({n, flip(from->point), flip(target->point), li, li});
+        request.pins.push_back({n, flip(from->point), flip(target->point), request.layer, plan.trunks[dest].layer});
+        plan.pins.push_back({request.pins.back(), dest});
     }
     auto options = model.options();
     options.threads = threads;
     set_trunk_rules(request, b, options);
-    const auto draft = ScribbleTrunkRouter(b).preview(request);
+    plan.rules = request.rules;
+    for (int i = 0; i < static_cast<int>(b.layers.size()); ++i)
+        if (i != request.layer && !b.layers[i].power) {
+            plan.rules.bridge_layer = i;
+            break;
+        }
+    request.guide = plan.trunks.front().guide;
+    TopologicalSketchRouter router(b);
+    const auto draft = sketch ? router.preview(plan) : router.preview(request);
     if (!draft.legal()) throw std::invalid_argument(draft.error);
 
     GuiCommand command;
     command.base_revision = source.revision;
-    for (int net : draft.lane_order.front())
+    for (int net : draft.lane_order.front()) {
         for (const auto& wire : draft.routes.nets[net].wires)
             append(command.edits, b, net, wire);
+        for (const auto& via : draft.routes.nets[net].vias)
+            command.edits.add_vias.push_back(make_kicad_via(b, net, via.padstack, via.pos, true, &pcb));
+    }
 
     // Check the file coordinates with the live project and custom rules.
     auto bytes = pcb.write_with_edits(command.edits);
@@ -348,11 +399,25 @@ void GuiTrunkRouter::preview(const GuiSnapshot& source, const std::string& layer
     for (std::size_t i = 0; i < added.size(); ++i) {
         const auto& s = copy.segments[pcb.segments.size() + i];
         const auto& expected = added[i];
-        if (s.layer != layer || s.net_name != expected.net_name || s.length_um() < kZeroGap ||
+        if (s.layer != expected.layer || s.net_name != expected.net_name || s.length_um() < kZeroGap ||
             norm(s.start_um - expected.start_um) > kZeroGap || norm(s.end_um - expected.end_um) > kZeroGap ||
             std::abs(s.width_um - expected.width_um) > kZeroGap)
             throw std::invalid_argument("The board writer changed a lane.");
-        trial.nets.at(b.net_index(s.net_name)).wires.push_back({li, s.width_um, {flip(s.start_um), flip(s.end_um)}});
+        trial.nets.at(b.net_index(s.net_name)).wires.push_back(
+            {b.layer_index(s.layer), s.width_um, {flip(s.start_um), flip(s.end_um)}});
+    }
+    const auto& vias = command.edits.add_vias;
+    if (copy.vias.size() != pcb.vias.size() + vias.size()) throw std::invalid_argument("The via count changed.");
+    for (std::size_t i = 0; i < vias.size(); ++i) {
+        const auto& v = copy.vias[pcb.vias.size() + i];
+        const auto& expected = vias[i];
+        if (v.net_name != expected.net_name || v.start_layer != expected.start_layer ||
+            v.end_layer != expected.end_layer || v.via_type != expected.via_type ||
+            norm(v.position_um - expected.position_um) > kZeroGap ||
+            std::abs(v.size_um - expected.size_um) > kZeroGap || std::abs(v.drill_um - expected.drill_um) > kZeroGap)
+            throw std::invalid_argument("The board writer changed a via.");
+        const int net = b.net_index(v.net_name);
+        trial.nets.at(net).vias.push_back({b.nets.at(net).via, flip(v.position_um)});
     }
     if (const auto errors = verify_routes(b, trial, options); !errors.empty())
         throw std::invalid_argument(errors.front().what);
