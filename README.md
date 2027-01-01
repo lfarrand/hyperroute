@@ -209,6 +209,11 @@ Select **Local board** to open a KiCad board in the 2D view. The layer panel and
 Quick Start and Local Board share the open board. Fast Placement changes stay in a preview until you select **Apply**.
 Use **Undo** or **Redo** to review edits and **Save board** to write them to disk.
 
+Select **Lasso** on a native 2D or 3D board or in the schematic editor. Drag a rectangle.
+Click a highlighted object for its explanation. Press **Tab** to cycle through overlapping targets
+and **Esc** to cancel or clear the inspection. Select **Thermal** in Local Board to check part heat.
+The C++ checks also work without a local vision pack.
+
 In Quick Start, open a KiCad board and select **X-Ray**. Click copper or search for a net or pair.
 Use **Show All** to clear the selection. Drag to pan, turn the wheel to zoom and double-click to fit.
 Ctrl and the wheel change the UI scale. **Compare** opens the routed output if it exists.

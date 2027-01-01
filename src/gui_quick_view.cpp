@@ -11,6 +11,7 @@
 #include <limits>
 #include <iomanip>
 #include "kr/dsn_reader.hpp"
+#include "kr/input_sha256.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/hr_format.hpp"
 #include <map>
@@ -161,6 +162,9 @@ void compute_camera_basis(const GuiCamera3D& cam, Vec3f& right, Vec3f& up, Vec3f
 Vec3f world_to_cam_space(const GuiCamera3D& cam, const Vec3f& right, const Vec3f& up,
                          const Vec3f& forward, const Vec3f& eye,
                          float wx_mm, float wy_mm, float wz_mm) {
+    if (cam.inspect_plane)
+        return {wx_mm - cam.target_x_mm, (cam.target_y_mm - wy_mm) * (cam.pitch_deg < 0 ? -1.f : 1.f),
+                cam.distance_mm};
     const Vec3f p{wx_mm - cam.target_x_mm, -(wy_mm - cam.target_y_mm), wz_mm - cam.target_z_mm};
     const Vec3f rel = v3_sub(p, eye);
     return {v3_dot(rel, right), v3_dot(rel, up), v3_dot(rel, forward)};
@@ -572,6 +576,7 @@ static bool load_preview(std::string_view kicad_pcb_text, const std::string& dis
 
         GuiQuickBoardScene loaded;
         loaded.file_name = display_name;
+        loaded.board_sha256 = input_sha256(pcb.raw_text);
         loaded.copper_layers = pcb.copper_layer_names();
         if (loaded.copper_layers.empty()) {
             loaded.copper_layers = {"F.Cu", "B.Cu"};

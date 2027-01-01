@@ -17,6 +17,7 @@
 #include "kr/local_ai_model_manager.hpp"
 
 namespace kr {
+namespace gui_ai { class VisualLasso; }
 
 // Only the desktop host can supply trust roots and a confined worker.
 // Neither project files nor a pack can authorize their own execution.
@@ -41,7 +42,6 @@ struct GuiLocalAiHost {
     local_ai_manager::Infer infer;
     std::filesystem::path worker_path, trusted_key;
     bool fixture_mode = false;
-    ai_vlm::VlmCritiqueCallback critique;
     std::function<std::vector<ai_coach::Prediction>(const ai_copilot::Board&)> predictions;
     std::function<ai_copilot::KvState(const ai_copilot::InferenceRequest&,
                        const std::function<void(std::string)>&)> stream;
@@ -76,7 +76,7 @@ public:
     void render(GuiDocument&, GuiPcb&, std::optional<BoardSearchHit>&, GuiThemeId,
                 float header_height, bool board_visible);
     void focus_after_resize(GuiPcb&);
-    bool canvas(GuiPcb&, Vec2 origin);
+    gui_ai::VisualLasso& lasso();
     void pins(const GuiPcb&, Vec2 origin);
     bool wants_board() const;
     void drop(std::filesystem::path path);

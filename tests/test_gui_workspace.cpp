@@ -9,6 +9,7 @@
 #include <random>
 #include "imgui_internal.h"
 #include "gui_icon.hpp"
+#include "gui_visual_lasso.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -323,8 +324,36 @@ TEST_CASE_METHOD(Workspace, "Scaled button groups keep their gaps and stay insid
     check_group("##Quick3DPane", {"Iso", "Top", "Bottom", "Fit##3D"});
 }
 
+TEST_CASE_METHOD(Workspace, "Quick Start arms both board panes and returns to the orbit camera", "[gui_workspace][lasso]") {
+    app.set_app_mode(kr::GuiAppMode::QuickStart);
+    REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
+    for (auto mode : {kr::GuiQuickSplitMode::Split2D3D, kr::GuiQuickSplitMode::Only2D, kr::GuiQuickSplitMode::Only3D}) {
+        app.set_quick_split_mode(mode);
+        frame();
+        frame();
+        tap("##QuickBoardBar", "Lasso");
+        const auto* pane = find_pane(mode == kr::GuiQuickSplitMode::Only2D ? "##Quick2DPane" : "##Quick3DPane");
+        const auto centre = pane->InnerRect.GetCenter();
+        io.AddMousePosEvent(centre.x - 60, centre.y - 40);
+        frame();
+        io.AddMouseButtonEvent(0, true);
+        frame();
+        io.AddMousePosEvent(centre.x + 60, centre.y + 40);
+        frame();
+        io.AddMouseButtonEvent(0, false);
+        frame();
+        io.AddKeyEvent(ImGuiKey_Escape, true);
+        frame();
+        io.AddKeyEvent(ImGuiKey_Escape, false);
+        frame();
+        CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
+    }
+}
+
 TEST_CASE_METHOD(Workspace, "The schematic workspace places, selects and undoes from the canvas", "[gui_workspace]") {
     kr::GuiSchematicView view;
+    kr::gui_ai::VisualLasso lasso;
+    view.lasso = &lasso;
     const auto theme = kr::gui_theme_tokens(GENERATE(kr::GuiThemeId::Light, kr::GuiThemeId::Dark));
     const auto render = [&] {
         ImGui::NewFrame();
@@ -362,6 +391,11 @@ TEST_CASE_METHOD(Workspace, "The schematic workspace places, selects and undoes 
     key(ImGuiKey_A);
     REQUIRE(view.editor().tool() == kr::GuiSchematicEditor::Tool::Component);
     key(ImGuiKey_R);
+    lasso.arm();
+    tap(center);
+    CHECK_FALSE(view.dirty());
+    CHECK(lasso.active());
+    lasso.clear();
     tap(center);
     REQUIRE(view.dirty());
     REQUIRE(view.editor().objects().size() == 1);

@@ -56,6 +56,7 @@ struct Tile {
 
 // Throws invalid_argument for a malformed viewport, empty intersection or
 // a tile exceeding 16 Mi pixels. Lasso coordinates are in board millimetres.
+Crop crop_bounds(const Viewport&, Box);
 Tile crop_roi(const Viewport& viewport, Box lasso_mm);
 
 enum class Claim { Observation, SwitchingLoop, ReturnPath, PeakTemperature, EmPeak, Clearance };
@@ -78,7 +79,7 @@ struct GroundTruth {
     std::span<const Witness> witnesses{};
 };
 
-enum class EntityKind { Component, Pad, Segment, Via, Silkscreen, Polarity, SplitPlane, ThermalCell };
+enum class EntityKind { Component, Pad, Segment, Via, Silkscreen, Polarity, SplitPlane, ThermalCell, Pin, Drawing, Pour };
 struct Entity {
     EntityKind kind;
     Shape shape_mm;  // full copper shape, or component placement point
@@ -88,7 +89,11 @@ struct Entity {
     double clearance_mm = 0;
     std::optional<double> temperature_c{};
     int net_index = -1;  // compare board identities, even for unnamed nets
+    std::optional<std::size_t> crossing_trace{};  // Host proof for one gap in a saved fill.
 };
+
+// Convert one trusted canvas object to the wire format. Its shape is in mm.
+bool scope_entity(Entity&, const Crop&);
 
 struct Manifest {
     // One row per visible shape. Non-token identifiers have a reversible

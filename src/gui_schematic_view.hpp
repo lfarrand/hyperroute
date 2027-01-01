@@ -10,7 +10,9 @@
 
 namespace kr {
 
-void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme);
+namespace gui_ai { class VisualLasso; }
+void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme,
+                      gui_ai::VisualLasso* lasso = nullptr, const GuiSchematicEditor* editor = nullptr);
 
 struct GuiSchematicCoach {
     SchematicIntent intent;
@@ -27,6 +29,7 @@ struct GuiSchematicCoach {
 
 class GuiSchematicView {
 public:
+    gui_ai::VisualLasso* lasso = nullptr;
     void render(const GuiThemeTokens& theme);
     void set_board(const GuiDocument* board) {
         board_ = board;

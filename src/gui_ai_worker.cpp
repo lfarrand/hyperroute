@@ -182,7 +182,52 @@ lm::SelfTestReport Worker::test() {
     return report;
 }
 
+bool is_projector(const std::string& path) {
+    const auto file = path.substr(path.find_last_of('/') + 1);
+    return file == "mmproj.gguf" || (file.starts_with("mmproj-") && file.ends_with(".gguf"));
+}
+
+VisionPack Worker::vision(const fs::path& executable, const fs::path& scratch) const {
+    if (!chat_ready() || !caps.mtmd || projector_path_.empty()) return {};
+    Request projector;
+    projector.op = Operation::load_vision;
+    projector.mmproj_path = projector_path_;
+    projector.expected_sha256 = projector_hash_;
+    return {executable, scratch, model_, projector};
+}
+
+ai_vlm::VisionStream VisionPack::open(const std::atomic_bool& cancel) const try {
+    if (cancel || executable.empty() || scratch.empty()) return {};
+    // Use a separate session. Loading a projector must never block the
+    // chat lock, replace the text cache or consume another stream's reply.
+    auto client = std::make_shared<NativeWorkerClient>(executable);
+    auto exchange = [&](Request request, Event expected) {
+        request.id = "setup";
+        client->send(request);
+        const auto until = std::chrono::steady_clock::now() + 120s;
+        while (!cancel && std::chrono::steady_clock::now() < until) {
+            const auto response = client->read(20ms);
+            if (!response) continue;
+            if (response->id != request.id || response->event != expected) break;
+            return *response;
+        }
+        throw std::runtime_error("Vision setup failed");
+    };
+    const auto caps = exchange({}, Event::capabilities);
+    if (!caps.sandbox_enforced || caps.fixture || !caps.mtmd || !caps.llamacpp) return {};
+    exchange(model, Event::loaded);
+    exchange(projector, Event::loaded);
+    return {"inspect", scratch, [client](const Request& r) { client->send(r); },
+            [client](auto timeout) { return client->read(timeout); }};
+} catch (const std::exception&) {
+    return {};
+}
+
 void Worker::installed_at(const fs::path& directory) {
+    if (!projector_.empty()) {
+        const auto path = (directory / projector_).u8string();
+        projector_path_.assign(path.begin(), path.end());
+    }
     if (payload_.empty()) return;
     const auto path = (directory / payload_).u8string();
     model_.pack_path.assign(path.begin(), path.end());
@@ -198,6 +243,11 @@ void Worker::load(const fs::path& directory, const lm::Manifest& pack,
         model_.n_cpu_moe = preset->cpu_expert_layers;
     }
     loaded_ = false;
+    payload_.clear();
+    projector_.clear();
+    projector_path_.clear();
+    projector_hash_.clear();
+    model_ = {};
     approved_ = !caps.fixture && pack.approved();
     qualified_ = false;
     model_.op = Operation::load_model;
@@ -208,11 +258,17 @@ void Worker::load(const fs::path& directory, const lm::Manifest& pack,
         if (score ? !caps.onnxruntime : !caps.llamacpp) throw std::runtime_error("Rebuild worker with the pack runtime");
         for (const auto& file : pack.files) {
             if (!file.path.ends_with(score ? ".onnx" : ".gguf")) continue;
-            if (!model_.pack_path.empty()) throw std::runtime_error("Ambiguous model payload");
+            if (!score && is_projector(file.path)) {
+                if (!projector_.empty()) throw std::runtime_error("Ambiguous projector payload");
+                projector_ = fs::path(std::u8string(file.path.begin(), file.path.end()));
+                projector_hash_ = file.sha256;
+                continue;
+            }
+            if (!payload_.empty()) throw std::runtime_error("Ambiguous model payload");
             payload_ = fs::path(std::u8string(file.path.begin(), file.path.end()));
-            installed_at(directory);
             model_.sha256 = file.sha256;
         }
+        installed_at(directory);
         if (model_.pack_path.empty()) throw std::runtime_error("No matching model payload");
         if (score) {
             model_.op = Operation::onnx_score;

@@ -3,6 +3,7 @@
 #include "kr/ai_native_worker_protocol.hpp"
 #include "kr/ai_copilot_controller.hpp"
 #include "kr/local_ai_model_manager.hpp"
+#include "kr/ai_visual_lasso.hpp"
 #include <mutex>
 #include "kr/ai_autopilot_setup.hpp"
 
@@ -20,6 +21,15 @@ std::string format_npu_summary(const ai_worker_proto::Response& caps);
 struct TrustedKeyStore {
     static local_ai_manager::VerifyEd25519 load(const std::filesystem::path&);
 };
+
+// Only the signed file list can select the projector and the model.
+struct VisionPack {
+    std::filesystem::path executable, scratch;
+    ai_worker_proto::Request model, projector;
+    ai_vlm::VisionStream open(const std::atomic_bool& cancel) const;
+};
+
+bool is_projector(const std::string& path);
 
 // One ordered NDJSON session per model. Never replace the current session until
 // the manager has verified the payload and committed the active pointer.
@@ -39,6 +49,7 @@ public:
     bool supports_kv_offload() const { return caps.fixture || caps.llamacpp; }
     bool has_warm_prefix() const { return !prefix_board_.empty(); }
     bool kv_evicted() const { return caps.kv_residency == "ram" || caps.kv_residency == "nvme"; }
+    VisionPack vision(const std::filesystem::path& executable, const std::filesystem::path& scratch) const;
     void installed_at(const std::filesystem::path&);
     void load(const std::filesystem::path&, const local_ai_manager::Manifest&,
               std::optional<ai_autopilot::Preset> preset = {});
@@ -64,7 +75,8 @@ private:
     ai_worker_proto::Response call(ai_worker_proto::Request, ai_worker_proto::Event,
                                     std::chrono::milliseconds);
     ai_worker_proto::Request model_;
-    std::filesystem::path payload_;
+    std::filesystem::path payload_, projector_;
+    std::string projector_hash_, projector_path_;
     std::string prefix_board_, prefix_text_;
     std::string late_cancel_;
     unsigned sequence_ = 0;

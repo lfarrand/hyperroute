@@ -777,6 +777,25 @@ rectangles. **Route Board** writes a session for DSN input and a routed copy for
 Quick Start keeps the selected routing scope and publishes successful output under an unused name.
 Choose **View Routed Board** to inspect it. DSN pads spanning layers use a visual bore when
 the file omits the drill diameter. Check the original board for manufacturing dimensions.
+**Inspect a region.** Open a native board in Quick Start or Local Board, or open the
+Schematic Editor. Select **Lasso**. In the 3D pane, the view changes to the board
+plane on the side that faces you. Drag a rectangle around the complete objects.
+Click a highlighted outline or its number to read the object names, positions and
+reason for the finding. With the pointer on the canvas, press **Tab** for the next
+group of overlapping objects. Press **Esc** to stop the check or clear the result.
+
+For a thermal check, select **Thermal** in Local Board and drag over the area.
+Set part power, for example with the **PowerDissipation** property. Refill copper
+zones first. The heat map uses the hottest visible layer at each cell. A highlight
+marks a peak at or above 85 C. If the solver has no result, read the status on
+the canvas. The copper checks remain available.
+
+The C++ checks use the selected objects. They check copper gaps, silkscreen and
+polarity marks on pads, gaps in adjacent GND fill, and output pins that drive
+the same net. Use KiCad DRC and ERC for the complete design. With a qualified
+local model and its matching mmproj file, the worker can select findings from
+these checks. If the status shows **C++ checks**, no vision result was used.
+
 At high zoom, scroll the board toolbar for more actions. Choose **All Options** for the following controls.
 
 1. **Choose a theme.** Switch between **Dark**, **Light**, and **Auto** (OS system theme) in the lower-left Appearance control. The GUI saves your theme preference and recent paths in your local OS user configuration directory (never inside the repository).

@@ -3,6 +3,7 @@
 #include "kr/gui_pcb.hpp"
 
 #include "board_shapes.hpp"
+#include "kr/input_sha256.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -20,6 +21,8 @@ void GuiPcb::load(const GuiSnapshot& snapshot, bool reset) {
     }
     board_ = read_kicad_pcb(snapshot.design->board, UnknownBoardToken::Preserve);
     revision_ = snapshot.revision;
+    design_ = snapshot.design;
+    hash_ = input_sha256(design_->board);
     selection_.reset();
     pending_.reset();
     objects_.clear();

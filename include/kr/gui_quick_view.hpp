@@ -108,6 +108,7 @@ struct GuiQuickBoardScene {
     bool loaded = false;
     std::string file_path;
     std::string file_name;
+    std::string board_sha256;
 
     double min_x_mm = 0.0;
     double max_x_mm = 0.0;
@@ -240,6 +241,7 @@ struct GuiCamera3D {
     float pitch_deg = 42.0f;
     float distance_mm = 160.0f;
     float fov_deg = 38.0f;
+    bool inspect_plane = false;  // Project every height onto the same board plane.
 
     // Fit camera distance to contain the full 3D board box within BOTH viewport width and height.
     void fit(const GuiQuickBoardScene& scene,

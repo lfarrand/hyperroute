@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/project_view_only.hpp"
 #include "gui_schematic_view.hpp"
+#include "gui_visual_lasso.hpp"
 
 #include "gui_dialogs.hpp"
 #include "gui_runner.hpp"
@@ -92,7 +93,7 @@ ImU32 tint(GuiCrossProbe::Color rgb, ImU32 base, const GuiCrossProbe& probe) {
     return base;
 }
 
-void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
+void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::VisualLasso* lasso) {
     const auto& pcb = probe.pcb();
     if (ImGui::BeginCombo("Layers", pcb.layers().empty() ? "None" : pcb.layers()[pcb.active()].c_str())) {
         for (std::size_t i = 0; i < pcb.layers().size(); ++i) {
@@ -114,7 +115,8 @@ void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
         ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
         (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
         probe.pan_board({io.MouseDelta.x, io.MouseDelta.y});
-    if (ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space)) probe.pick_board(pixel, io.KeyCtrl);
+    if ((!lasso || !lasso->owns(ai_vlm::ViewKind::Copper2D)) && ImGui::IsItemClicked() &&
+        !ImGui::IsKeyDown(ImGuiKey_Space)) probe.pick_board(pixel, io.KeyCtrl);
     auto& list = *ImGui::GetWindowDrawList();
     const ImVec2 br{tl.x + size.x, tl.y + size.y};
     list.PushClipRect(tl, br, true);
@@ -153,10 +155,13 @@ void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
         }
     }
     if (focus) list.AddCircle(*focus, 8, color(theme.focus_ring), 0, 2);
+    if (lasso) lasso->pcb(pcb, {tl.x, tl.y}, pcb.camera().size, pcb.camera().center * .001,
+                          pcb.camera().scale * 1000, ai_vlm::ViewKind::Copper2D);
     list.PopClipRect();
 }
 
-void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
+void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::VisualLasso* lasso,
+                 const GuiSchematicEditor* editor) {
     auto& viewer = probe.viewer();
     auto& sheet = viewer.current();
     const auto tl = ImGui::GetCursorScreenPos();
@@ -174,7 +179,7 @@ void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
         camera.zoom(cursor, std::pow(1.25, io.MouseWheel));
     if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(1) || ImGui::IsMouseDragging(2)))
         camera.center = camera.center - Point{io.MouseDelta.x, io.MouseDelta.y} * (1 / camera.scale);
-    if (ImGui::IsItemClicked()) {
+    if ((!lasso || !lasso->owns(ai_vlm::ViewKind::Schematic)) && ImGui::IsItemClicked()) {
         if (probe.pcb().layers().empty()) viewer.pick(cursor, 0.4 * ImGui::GetFontSize());
         else probe.pick_sheet(cursor, 0.4 * ImGui::GetFontSize(), io.KeyCtrl);
     }
@@ -209,12 +214,14 @@ void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
     if (sheet.strokes.empty() && sheet.texts.empty())
         list.AddText({tl.x + 12, tl.y + 12}, color(theme.text_secondary),
                      sheet.issues.empty() ? "This sheet is empty." : "No graphics to show. Check the sheet list.");
+    if (lasso && editor) lasso->schematic(*editor, sheet, {tl.x, tl.y}, {size.x, size.y});
     list.PopClipRect();
 }
 
 }  // namespace
 
-void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
+void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::VisualLasso* lasso,
+                 const GuiSchematicEditor* editor) {
     auto& viewer = probe.viewer();
     ImGui::BeginDisabled(viewer.current().path == viewer.sheets().front().path);
     if (ImGui::Button("Return to parent")) viewer.back();
@@ -288,12 +295,12 @@ void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
                                pin->number.c_str(), pin->name.c_str());
         else ImGui::TextWrapped("%s   |   Sheet pin %s", pin->reference.c_str(), pin->name.c_str());
     } else ImGui::TextDisabled("No pin selected");
-    canvas(probe, theme);
+    canvas(probe, theme, lasso, editor);
     ImGui::EndChild();
     if (linked) {
         ImGui::SameLine();
         ImGui::BeginChild("##PCB", {}, ImGuiChildFlags_Borders);
-        board_canvas(probe, theme);
+        board_canvas(probe, theme, lasso);
         ImGui::EndChild();
     }
 }
@@ -496,6 +503,11 @@ void GuiSchematicView::toolbar() {
     if (!split_) {
         place(button_width("Fit"));
         if (ImGui::Button("Fit")) e.sheet().camera.scale = 0;
+    }
+    if (lasso) {
+        place(button_width("Lasso"));
+        if (ImGui::Button("Lasso")) lasso->arm();
+        if (pressed(ImGuiKey_Escape)) lasso->clear();
     }
     place(button_width("Close"), true);
     if (ImGui::Button("Close")) {
@@ -883,7 +895,8 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     const auto p = camera.center + cursor * (1 / camera.scale);
     const auto tolerance = std::clamp(7 / camera.scale, 0.08, 1.25);
     if (hovered || drag_) snap_ = e.snap_target(p, tolerance);
-    if (hovered && e.tool() == Tool::Select && ImGui::IsMouseDoubleClicked(0) &&
+    if (lasso && lasso->owns(ai_vlm::ViewKind::Schematic)) drag_.reset();
+    else if (hovered && e.tool() == Tool::Select && ImGui::IsMouseDoubleClicked(0) &&
         subsheet_nav_.on_canvas_double_click(e, p, tolerance)) {
         drag_.reset();
     } else if (ImGui::IsItemClicked()) {
@@ -996,6 +1009,7 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
         schematic::draw_subsheet_hover(e, subsheet_nav_, center, p, tolerance);
     if (e.objects().empty() && sheet.strokes.empty() && e.tool() == Tool::Select)
         list.AddText({tl.x + 16, tl.y + 16}, color(theme.text_secondary), "Press A to add your first component");
+    if (lasso) lasso->schematic(e, sheet, {tl.x, tl.y}, {size.x, size.y});
     list.PopClipRect();
 }
 
@@ -1045,7 +1059,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         if (ImGui::SmallButton("Dismiss")) error_.clear();
     }
     ImGui::Separator();
-    if (split_) draw_cross_probe(probe_, theme);
+    if (split_) draw_cross_probe(probe_, theme, lasso, &editor_);
     else {
         const float em = ImGui::GetFontSize();
         const auto region = ImGui::GetContentRegionAvail();
