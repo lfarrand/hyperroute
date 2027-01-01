@@ -123,6 +123,57 @@ TEST_CASE_METHOD(Workspace, "Hygiene preview stays private without DRC ERC and S
     CHECK_FALSE(panel.undo(doc));
     CHECK_FALSE(panel.preview(doc, view, panel.findings()));
     const auto initial = doc.snapshot();
+    SECTION("The Watch Fix control opens the prepared private diff") {
+        auto* context = ImGui::CreateContext();
+        auto& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = {1440, 1250};
+        io.Fonts->AddFontDefault();
+        io.Fonts->Build();
+        panel.toggle();
+        std::optional<BoardSearchHit> selection;
+        const auto draw = [&] {
+            ImGui::NewFrame();
+            panel.render(doc, view, selection, GuiThemeId::Dark, 50, true);
+            ImGui::Render();
+        };
+        draw();
+        draw();
+        auto* drawer = ImGui::FindWindowByName("Local copilot");
+        REQUIRE(drawer);
+        ImGui::ActivateItemByID(drawer->GetID("###Watch"));
+        draw();
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!panel.hover(doc, 0) && std::chrono::steady_clock::now() < end)
+            std::this_thread::yield();
+        int id = 0;
+        ImGui::ActivateItemByID(ImHashStr("Fix", 0, ImHashData(&id, sizeof(id), drawer->ID)));
+        draw();
+        ImGui::DestroyContext(context);
+        CHECK(panel.status().find("preview only") != std::string::npos);
+        CHECK_FALSE(doc.dirty());
+        return;
+    }
+    SECTION("A hover preview expires on cursor move and on revision change") {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        const auto ready = [&] {
+            while (!panel.hover(doc, 0) && std::chrono::steady_clock::now() < end)
+                std::this_thread::yield();
+            REQUIRE(panel.hover(doc, 0));
+        };
+        ready();
+        CHECK_FALSE(panel.hover(doc, std::nullopt));
+        ready();
+        REQUIRE(panel.preview(doc, view, 0));
+        CHECK_FALSE(doc.dirty());
+        ready();
+        doc.open(path);
+        CHECK_FALSE(panel.hover(doc, 0));
+        CHECK_FALSE(panel.preview(doc, view, 0));
+        CHECK_FALSE(panel.apply(doc));
+        CHECK(doc.snapshot().design->board == initial.design->board);
+        return;
+    }
     bool ok = false;
     for (std::size_t i = 0; i < panel.findings() && !ok; ++i) ok = panel.preview(doc, view, i);
     INFO(panel.status());
@@ -3438,5 +3489,70 @@ TEST_CASE_METHOD(GhostWindow, "Right-click keeps the selected board marker and c
     CHECK(review.snapshot().sha256() == after);
     REQUIRE(review.undo());
     CHECK(review.snapshot() == base);
+}
+
+TEST_CASE_METHOD(Workspace, "The live turn card keeps completed net checks on Stop", "[920][gui_local_ai_panel]") {
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    GuiLocalAiHost host;
+    host.worker_path = gui_path(KR_NATIVE_WORKER);
+    host.fixture_mode = true;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs");
+    Frame frame;
+    frame.hit.emplace();
+    auto& hit = *frame.hit;
+    hit.revision_id = hit.target.revision_id = doc.revision();
+    hit.target.kind = BoardObjectKind::Pin;
+    hit.target.primary_index = hit.target.secondary_index = 0;
+    panel.sync(doc, view, hit);
+    panel.toggle();
+    const auto wait = [&](auto ready) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (!ready() && panel.transcript()->state() == ai_copilot::TurnState::Streaming &&
+               std::chrono::steady_clock::now() < end) {
+            panel.poll();
+            std::this_thread::yield();
+        }
+        INFO(panel.status());
+        REQUIRE(ready());
+    };
+    const auto complete = [&] { return panel.transcript()->state() == ai_copilot::TurnState::Finished; };
+    panel.ask("Check selected net");
+    wait([&] { return panel.tools().size() == 2 && panel.tools().back().complete; });
+    REQUIRE(panel.tools().front().tool == "query_net_topology");
+    CHECK(panel.tools().back().tool == "measure_pad_distance");
+    CHECK(panel.tools().front().arguments.starts_with("VIN"));
+    panel.stop();
+    REQUIRE(panel.transcript()->state() == ai_copilot::TurnState::Cancelled);
+    CHECK(panel.transcript()->buffer().find("pad centres") != std::string::npos);
+    CHECK(panel.transcript()->buffer().find("board_sha256") == std::string::npos);
+    REQUIRE(panel.transcript()->citations().size() == 6);
+    std::optional<BoardSearchHit> target;
+    CHECK(panel.follow(0, doc, view, target));
+    CHECK(panel.follow(1, doc, view, target));
+    frame.render(panel, doc, view);
+    REQUIRE(panel.regenerate());
+    wait(complete);
+    CHECK(panel.transcript()->buffer().find(input_sha256(power_board)) != std::string::npos);
+    panel.ask("inspect_pad_fanout");
+    wait(complete);
+    REQUIRE(panel.tools().size() == 1);
+    CHECK(panel.tools().front().complete);
+    panel.ask("Check selected net");
+    panel.invalidate_board();
+    CHECK_FALSE(panel.transcript());
+    CHECK(panel.tools().empty());
+    doc.open(path);
+    view.load(doc.snapshot(), true);
+    panel.sync(doc, view);
+    panel.ask("GND");
+    wait(complete);
+    CHECK(panel.transcript()->buffer() == "{\"board_sha256\":\"" + input_sha256(power_board) + "\"}");
+    CHECK_FALSE(doc.dirty());
+    CHECK(doc.snapshot().design->board == power_board);
 }
 } // namespace

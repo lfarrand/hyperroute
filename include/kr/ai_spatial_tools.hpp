@@ -4,6 +4,7 @@
 
 #include "kr/board.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -19,6 +20,7 @@ namespace kr::ai_spatial {
 struct Snapshot {
     const Board& board;
     std::string board_sha256;
+    const std::atomic_bool* cancelled = nullptr;
 };
 
 // Union of the copper bounds on all layers. A pad can have no copper.

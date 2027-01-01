@@ -4,6 +4,7 @@
 #include "kr/ai_native_worker_protocol.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/native_board_model.hpp"
 #include "kr/spice_sim.hpp"
 #include "strict_json.hpp"
 
@@ -191,7 +192,7 @@ struct Snapshot {
         return DrcCopy{edits.size() - 1};
     }
 
-    void bind() {
+    void bind(std::stop_token stop) {
         host.lookup = [this](Datasheet k) -> std::optional<SheetCell> {
             const SheetCell* match = nullptr;
             for (const auto& c : cells) {
@@ -202,9 +203,10 @@ struct Snapshot {
             if (!match) return {};
             return *match;
         };
-        host.ngspice = [this](Board, NgspiceProbe probe) -> std::optional<ai_reasoning::SpiceResult> {
+        host.ngspice = [this, stop](Board, NgspiceProbe probe) -> std::optional<ai_reasoning::SpiceResult> {
             SpiceOptions opts;
             opts.engine = "ngspice";
+            opts.stop = stop;
             // The plot API needs two slots. The generated .op has one sample.
             opts.max_points = std::max<size_t>(2, probe.max_steps);
             try {
@@ -240,14 +242,17 @@ struct Snapshot {
 }  // namespace
 
 EngineeringAnswer run_engineering(const ai_worker_proto::Request& request,
-                                  const EngineeringToolOrchestrator::Decode& decode) {
+                                  const EngineeringToolOrchestrator::Decode& decode,
+                                  const ObserveTool& observe, std::stop_token stop) {
     Json value;
     string error;
     check(detail::StrictJsonParser(request.snapshot).parse(value, error));
     Object root{value};
     Snapshot snapshot;
-    if (root.has("dsn")) {
-        snapshot.board = read_dsn(root.text("dsn"));
+    if (root.has("dsn") || root.has("kicad_pcb")) {
+        if (root.has("dsn")) snapshot.board = read_dsn(root.text("dsn"));
+        else snapshot.board = make_native_board_for_routing(
+            read_kicad_input(root.text("kicad_pcb"), "selection.kicad_pcb"), {}, {}).board;
         const auto& b = snapshot.board;
         check(b.warnings.empty() && b.pins_not_found.empty() && b.pads.size() <= 16384);
     }
@@ -278,7 +283,7 @@ EngineeringAnswer run_engineering(const ai_worker_proto::Request& request,
         o.finish();
     }
     root.finish();
-    snapshot.bind();
-    return EngineeringToolOrchestrator::run(q, snapshot.host, decode);
+    snapshot.bind(stop);
+    return EngineeringToolOrchestrator::run(q, snapshot.host, decode, observe, stop);
 }
 }  // namespace kr::ai

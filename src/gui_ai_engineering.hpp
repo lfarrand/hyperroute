@@ -72,14 +72,15 @@ struct Engineering {
     std::uint64_t revision = 0;
     void reset(const GuiSnapshot&, const KiCadPcb&);
     static int action_for(std::string_view);
-    void run(int action);
-    void measure(int action);
+    static const char* name(int action);
+    void run(int action, const std::atomic_bool* cancel = nullptr);
+    void measure(int action, const std::atomic_bool* cancel);
     void describe(int action);
     void red_team();
     void unblock(const GuiSnapshot&);
     void preview_insert();
     bool stage_insert();
     void draw(GuiDocument&, GuiGhostReview*, const std::function<void(const std::string&, bool)>& jump,
-              const std::function<void()>& live_review = {});
+              const std::function<void()>& live_review = {}, const std::function<void(int)>& submit = {});
 };
 }

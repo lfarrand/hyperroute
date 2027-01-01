@@ -214,6 +214,18 @@ void memory_reading(Response& out, ggml_backend_dev_t gpu) {
 }
 #endif
 
+// Serialize each publication with Stop. An in-flight device call can finish
+// after the terminal event. It can no longer publish a token or a tool result.
+struct Publication {
+    std::mutex mutex;
+    int sequence = 0;
+    bool numbered = false, closed = false;
+    void begin(const Request& r) {
+        sequence = 0;
+        numbered = r.stream_events;
+        closed = false;
+    }
+};
 struct Stream {
     Response done;
     const std::atomic<bool>& cancel;
@@ -222,10 +234,20 @@ struct Stream {
     ggml_backend_dev_t gpu = nullptr;
 #endif
     std::stop_token stop = {};
+    Publication* numbered = nullptr;
+    void publish(Response& part) {
+        part.id = done.id;
+        if (!numbered) return emit(part);
+        std::lock_guard lock(numbered->mutex);
+        if (cancel || numbered->closed) return;
+        part.sequence = numbered->sequence + 1;
+        emit(part);
+        numbered->sequence = part.sequence;
+    }
     void token(std::string text) {
         Response part;
         part.id = done.id;
-        part.event = Event::token;
+        part.event = numbered ? Event::token_delta : Event::token;
         part.generated_tokens = done.generated_tokens + 1;
 #ifdef KR_HAS_LLAMACPP
         memory_reading(part, gpu);
@@ -234,7 +256,7 @@ struct Stream {
         if (capture) {
             (void)encode(part); // Same UTF-8 validation as the wire.
             capture->append(part.token);
-        } else emit(part);
+        } else publish(part);
         ++done.generated_tokens;
     }
 };
@@ -1449,7 +1471,8 @@ struct Model {
                 }
             } else {
                 reference.push_back(pending);
-                if (llama_vocab_is_eog(vocab, pending)) break;
+                // The standalone target is authoritative. Publish it as soon as it is ready.
+                if (stream.numbered ? !emit_id(pending) : llama_vocab_is_eog(vocab, pending)) break;
             }
         }
         if (trial && !reference.empty() && !stream.cancel) {
@@ -1477,13 +1500,13 @@ struct Model {
                     if (!kr::ai_stream::greedy_match(done, disabled, token, reference[offset])) return false;
                     ++offset;
                     pending = token;
-                    return emit_id(token);
+                    return stream.numbered ? !llama_vocab_is_eog(vocab, token) : emit_id(token);
                 });
                 if (disabled) {
                     // No rejected row reaches the stream. Drop both suffixes.
                     clear(index);
                     done.prewarmed = false;
-                    while (!stream.cancel && offset < reference.size() && emit_id(reference[offset])) ++offset;
+                    while (!stream.numbered && !stream.cancel && offset < reference.size() && emit_id(reference[offset])) ++offset;
                     break;
                 }
                 pos += static_cast<int>(offset - before);
@@ -2159,7 +2182,28 @@ struct Engine {
             run(turn, capture);
             stream.done.generated_tokens += capture.done.generated_tokens;
             return generated;
-        });
+        }, [&](kr::ai::ToolStage stage, std::string_view args, const kr::ai::EngineeringEvidence& row) {
+            if (!stream.numbered) return;
+            using enum kr::ai::ToolStage;
+            Response part;
+            part.event = stage == Start ? Event::tool_start :
+                         stage == Progress ? Event::tool_progress : Event::tool_complete;
+            part.snapshot_sha256 = r.board_sha256;
+            part.tool = row.tool;
+            part.arguments = "{" + std::string(args) + "}";
+            part.phase = row.tool == "run_drc_copy" && stage == Progress ? "computing_ghost_diff" :
+                         row.tool == "extract_datasheet_table" ? "reading_datasheet" :
+                         row.tool == "run_ngspice_probe" ? "running_spice" :
+                         row.tool == "run_drc_copy" || row.tool == "check_clearance" ? "checking_drc" :
+                         "checking_board";
+            if (stage == Complete) {
+                kr::ai::EngineeringAnswer result;
+                result.abstained = false;
+                result.evidence.push_back(row);
+                part.engineering_answer = result.json();
+            }
+            stream.publish(part);
+        }, stream.stop);
         if (stream.cancel) return;
         require(answer.abstained || step == r.replay.size(), "extra_replay_frames");
         auto report = answer.json();
@@ -2210,15 +2254,20 @@ struct Engine {
 
 class Session {
     Engine engine;
-    std::mutex state;
+    Publication publication;
     std::string active, warming_board;
     std::optional<Request> waiting;
     std::atomic<bool> cancel{false};
     std::stop_source interrupt;
     std::thread thread;
 
-    void infer(const Request& r) {
-        Stream stream{reply(r, Event::done), cancel, nullptr, interrupt.get_token()};
+    void infer(Request request) {
+        while (auto next = run(request)) request = std::move(*next);
+    }
+
+    std::optional<Request> run(const Request& r) {
+        Stream stream{reply(r, Event::done), cancel, nullptr, interrupt.get_token(),
+                      r.stream_events ? &publication : nullptr};
         auto start = std::chrono::steady_clock::now();
         try {
             engine.run(r, stream);
@@ -2229,7 +2278,7 @@ class Session {
             stream.done.event = Event::error;
             stream.done.error = "inference_failed";
         }
-        std::unique_lock lock(state);
+        std::unique_lock lock(publication.mutex);
         auto& done = stream.done;
         if (r.op == Operation::prewarm_board && (cancel || done.event == Event::error)) {
             try {
@@ -2242,32 +2291,47 @@ class Session {
             done.prewarmed = false;
         }
         double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        if (seconds > 0 && r.op != Operation::engineering) done.tokens_per_sec = done.generated_tokens / seconds;
+        // Keep wall time out of the numbered replay.
+        if (seconds > 0 && !r.stream_events && r.op != Operation::engineering)
+            done.tokens_per_sec = done.generated_tokens / seconds;
         if (done.speculative_draft_tokens)
             done.speculative_acceptance_rate = static_cast<double>(done.speculative_accepted_tokens) /
                                                done.speculative_draft_tokens;
         warming_board.clear();
         done.cancelled = cancel;
+        if (r.stream_events) {
+            done.sequence = publication.sequence + 1;
+            if (done.cancelled) done.event = Event::cancelled;
+        }
         if (done.cancelled) done.engineering_answer.clear();
         done.kv_cache_hit = done.reused_tokens > 0;
         active.clear();
-        emit(done);
-        if (waiting) {
-            if (done.cancelled || done.event == Event::error) {
-                cancel_waiting();
-            } else {
-                auto question = std::move(*waiting);
-                waiting.reset();
-                active = question.id;
-                lock.unlock();
-                infer(question); // Only a text question can wait, never another prewarm.
-            }
+        if (!publication.closed) emit(done);
+        if (!waiting) return {};
+        if (!publication.closed && (done.cancelled || done.event == Event::error)) {
+            cancel_waiting();
+            return {};
         }
+        auto next = std::exchange(waiting, std::nullopt);
+        begin(*next);
+        return next;
+    }
+
+    void begin(const Request& r) {
+        interrupt = std::stop_source{};
+        cancel = false;
+        publication.begin(r);
+        active = r.id;
+        if (r.op == Operation::prewarm_board) warming_board = r.board_sha256;
     }
 
     void cancel_waiting() {
         auto out = reply(*waiting, Event::done);
         out.cancelled = true;
+        if (waiting->stream_events) {
+            out.event = Event::cancelled;
+            out.sequence = 1;
+        }
         waiting.reset();
         emit(out);
     }
@@ -2275,8 +2339,12 @@ class Session {
   public:
     Session(bool fixture, bool sandbox) : engine(fixture, sandbox) {}
     void stop() {
-        cancel = true;
-        interrupt.request_stop();
+        {
+            std::lock_guard lock(publication.mutex);
+            if (waiting) cancel_waiting();
+            cancel = true;
+            interrupt.request_stop();
+        }
         if (thread.joinable()) thread.join();
     }
     ~Session() { stop(); }
@@ -2287,19 +2355,36 @@ class Session {
             emit(reply(r, Event::shutdown));
             return false;
         }
-        std::unique_lock lock(state);
+        std::unique_lock lock(publication.mutex);
         if (r.op == Operation::cancel) {
             if (waiting && r.id == waiting->id) {
                 cancel_waiting();
                 return true;
             }
-            require(active == r.id, "not_active");
+            require(active == r.id && !publication.closed, "not_active");
             cancel = true;
             interrupt.request_stop();
-            return true; // Single terminal done event for the cancelled request.
+            if (publication.numbered) {
+                publication.closed = true;
+                auto out = reply(r, Event::cancelled);
+                out.cancelled = true;
+                out.sequence = ++publication.sequence;
+                emit(out);
+            }
+            return true;
         }
         const bool inference = r.op == Operation::engineering || r.op == Operation::infer_stream ||
                                r.op == Operation::infer_vision || r.op == Operation::prewarm_board;
+        if (publication.closed && !active.empty()) {
+            if (inference) {
+                require(!waiting && active != r.id, "busy");
+                waiting = r;
+                return true;
+            }
+            lock.unlock();
+            thread.join();
+            lock.lock();
+        }
         if (!warming_board.empty() && inference) {
             // Keep reading cancellation requests while a matching question waits.
             if (r.op == Operation::infer_stream && warming_board == r.board_sha256) {
@@ -2317,11 +2402,8 @@ class Session {
         require(active.empty(), "busy");
         if (thread.joinable()) thread.join();
         if (inference) {
-            interrupt = std::stop_source{};
-            cancel = false;
+            begin(r);
             thread = std::thread(&Session::infer, this, r);
-            if (r.op == Operation::prewarm_board) warming_board = r.board_sha256;
-            active = r.id;
         } else {
             emit(engine.handle(r));
         }
@@ -2382,6 +2464,7 @@ int main(int argc, char** argv) {
         } catch (const Failure& f) {
             auto out = reply(r, Event::error);
             out.error = f.code;
+            if (r.stream_events) out.sequence = 1;
             emit(out);
         } catch (const std::exception&) {
             auto out = reply(r, Event::error);

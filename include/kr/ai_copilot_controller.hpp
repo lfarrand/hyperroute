@@ -136,7 +136,8 @@ public:
     // Optional separate JSON output channel. No edits are inferred from prose.
     // Operations have op, target and either value_mm, x_mm/y_mm or text.
     bool finish_turn(TurnId, std::string_view patch_json = {}, KvState prefix_kv = {});
-    bool cancel_turn(TurnId);
+    // Keep only results that the host verified for this turn.
+    bool cancel_turn(TurnId, std::string_view verified = {});
     TurnState state() const { return state_; }
     const Context& context() const { return context_; }
     const std::string& buffer() const { return buffer_; }

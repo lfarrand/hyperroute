@@ -281,9 +281,18 @@ TurnId Controller::begin_turn(Selection selection, std::string question, const E
     return id_;
 }
 
-bool Controller::cancel_turn(TurnId id) {
+bool Controller::cancel_turn(TurnId id, std::string_view verified) {
     if (id != id_ || state_ != TurnState::Streaming) return false;
-    reset_turn();
+    if (verified.empty()) reset_turn();
+    else {
+        cancelled_->store(true);
+        cancelled_.reset();
+        buffer_.clear();
+        citations_.clear();
+        tag_start_ = std::string::npos;
+        subscript_depth_ = 0;
+        push_stream_chunk(id, verified);
+    }
     state_ = TurnState::Cancelled;
     return true;
 }

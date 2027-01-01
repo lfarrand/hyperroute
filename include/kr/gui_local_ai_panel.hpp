@@ -50,6 +50,12 @@ struct GuiLocalAiHost {
                        const std::function<void(std::string)>&)> stream;
 };
 
+struct GuiToolPill {
+    std::string tool, arguments, phase;
+    std::uint64_t start_ms = 0, elapsed_ms = 0;
+    bool complete = false;
+};
+
 class GuiSchematicEditor;
 class GuiGhostReview;
 class GuiLocalAiPanel {
@@ -99,8 +105,10 @@ public:
     bool widen(const GuiPcb&, std::size_t segment, double width_mm);
     void set_schematic(const GuiSchematicEditor&);
     const ai_copilot::Controller* transcript() const;
+    const std::vector<GuiToolPill>& tools() const;
     bool follow(std::size_t citation, const GuiDocument&, GuiPcb&, std::optional<BoardSearchHit>&);
     std::size_t findings() const;
+    bool hover(const GuiDocument&, std::optional<std::size_t> row);
     bool preview(GuiDocument&, const GuiPcb&, std::size_t row);
     bool apply(GuiDocument&);
     bool undo(GuiDocument&);

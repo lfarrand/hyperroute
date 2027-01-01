@@ -51,6 +51,8 @@ private:
     TurnCard card_;
     std::uint64_t turn_ = 0, sequence_ = 0;
     std::string draining_;
+    int wire_sequence_ = 0;
+    bool numbered_ = false;
     std::optional<ai_worker_proto::Request> waiting_;
     void append(std::string frame);
 };
@@ -69,11 +71,15 @@ public:
     using Patch = ai_copilot::CopilotPatchCard;
     using Compute = std::function<Patch(const Snapshot&, std::string_view, std::stop_token)>;
     using Commit = std::function<bool(std::uint64_t, const Patch&)>;
-    explicit Hover(Compute);
+    explicit Hover(Compute = {});
+    // A read-only preview cannot supply an edit to apply().
+    using Preview = std::function<std::string(std::stop_token)>;
+    std::string take_preview(const Snapshot&, std::uint64_t revision, std::string_view hazard);
     ~Hover();
-    bool select(const Snapshot&, std::uint64_t revision, std::string hazard, Admission);
+    bool select(const Snapshot&, std::uint64_t revision, std::string hazard, Admission, Preview = {});
     void leave();
     void edited(std::uint64_t revision);
+    bool busy() const;
     bool wait_ready(std::chrono::milliseconds timeout) const;
     bool apply(const Snapshot& live, std::uint64_t revision, std::string_view hazard, const Commit&);
 

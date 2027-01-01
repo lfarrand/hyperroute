@@ -5421,7 +5421,7 @@ std::vector<int> compute_net_pad_connectivity(
     const NetRepairIndex& net_idx,
     const KiCadPcb& pcb,
     const std::vector<bool>& seg_active,
-    const std::vector<bool>& via_active) {
+    const std::vector<bool>& via_active, std::stop_token stop) {
     const std::size_t n_pads = net_idx.pads.size();
     const std::size_t n_zones = net_idx.zones.size();
     if (n_pads + n_zones < 2) return {};
@@ -5429,11 +5429,13 @@ std::vector<int> compute_net_pad_connectivity(
     std::vector<std::size_t> segs;
     segs.reserve(net_idx.seg_indices.size());
     for (std::size_t i : net_idx.seg_indices) {
+        if (stop.stop_requested()) return {};
         if (seg_active[i]) segs.push_back(i);
     }
     std::vector<std::size_t> vias;
     vias.reserve(net_idx.via_indices.size());
     for (std::size_t i : net_idx.via_indices) {
+        if (stop.stop_requested()) return {};
         if (via_active[i]) vias.push_back(i);
     }
 
@@ -5449,6 +5451,7 @@ std::vector<int> compute_net_pad_connectivity(
 
     // Width-aware segment-segment contacts on same layer (copper capsules).
     for (std::size_t a = 0; a < n_segs; ++a) {
+        if (stop.stop_requested()) return {};
         const auto& sa = pcb.segments[segs[a]];
         for (std::size_t b = a + 1; b < n_segs; ++b) {
             const auto& sb = pcb.segments[segs[b]];
@@ -5461,6 +5464,7 @@ std::vector<int> compute_net_pad_connectivity(
     }
     // Width-aware pad contacts with segments, vias, zones.
     for (std::size_t pi = 0; pi < n_pads; ++pi) {
+        if (stop.stop_requested()) return {};
         const Shape& psh = net_idx.pad_shapes[pi];
         for (std::size_t a = 0; a < n_segs; ++a) {
             const auto& sa = pcb.segments[segs[a]];
@@ -5488,6 +5492,7 @@ std::vector<int> compute_net_pad_connectivity(
     }
     // Width-aware via-to-via contacts on shared copper layers (e.g. stacked blind vias).
     for (std::size_t va = 0; va < n_vias; ++va) {
+        if (stop.stop_requested()) return {};
         const auto& via_a = pcb.vias[vias[va]];
         for (std::size_t vb = va + 1; vb < n_vias; ++vb) {
             const auto& via_b = pcb.vias[vias[vb]];
@@ -5505,6 +5510,7 @@ std::vector<int> compute_net_pad_connectivity(
     }
     // Width-aware via contacts with segments & zones.
     for (std::size_t vi = 0; vi < n_vias; ++vi) {
+        if (stop.stop_requested()) return {};
         const auto& v = pcb.vias[vias[vi]];
         for (std::size_t a = 0; a < n_segs; ++a) {
             const auto& sa = pcb.segments[segs[a]];
@@ -5523,6 +5529,7 @@ std::vector<int> compute_net_pad_connectivity(
     }
     // Width-aware segment contacts with zones.
     for (std::size_t a = 0; a < n_segs; ++a) {
+        if (stop.stop_requested()) return {};
         const auto& sa = pcb.segments[segs[a]];
         for (std::size_t zi = 0; zi < n_zones; ++zi) {
             if (sa.layer == net_idx.zones[zi]->layer &&
@@ -5534,6 +5541,7 @@ std::vector<int> compute_net_pad_connectivity(
     }
     // Same-layer touching/overlapping filled zone polygons on the same net.
     for (std::size_t za = 0; za < n_zones; ++za) {
+        if (stop.stop_requested()) return {};
         for (std::size_t zb = za + 1; zb < n_zones; ++zb) {
             if (net_idx.zones[za]->layer != net_idx.zones[zb]->layer) continue;
             if (net_idx.zone_bboxes[za].x1 + kContactTol < net_idx.zone_bboxes[zb].x0 ||
@@ -5606,6 +5614,11 @@ bool board_has_unfilled_netted_zones(const KiCadPcb& pcb) {
 
 HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
                                                const HygieneRepairOptions& options) {
+    return apply_safe_hygiene_repairs(pcb, options, {});
+}
+
+HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb, const HygieneRepairOptions& options,
+                                               std::stop_token stop) {
     HygieneRepairResult result;
     auto refuse = [&](std::string reason) {
         result.refused = true;
@@ -5663,15 +5676,16 @@ HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
     std::vector<bool> via_active(pcb.vias.size(), true);
     std::map<std::string, std::vector<int>> baseline_conn;
     for (const auto& [net_name, ni] : net_index) {
+        if (stop.stop_requested()) return refuse("Stopped");
         if (ni.pads.size() + ni.zones.size() >= 2) {
-            baseline_conn[net_name] = compute_net_pad_connectivity(ni, pcb, seg_active, via_active);
+            baseline_conn[net_name] = compute_net_pad_connectivity(ni, pcb, seg_active, via_active, stop);
         }
     }
 
     auto net_connectivity_preserved = [&](const std::string& net_name) -> bool {
         auto bit = baseline_conn.find(net_name);
         if (bit == baseline_conn.end()) return true;
-        return compute_net_pad_connectivity(net_index.at(net_name), pcb, seg_active, via_active) == bit->second;
+        return compute_net_pad_connectivity(net_index.at(net_name), pcb, seg_active, via_active, stop) == bit->second;
     };
 
     auto endpoint_is_free = [&](std::size_t seg_idx, Vec2 pt) -> bool {
@@ -5778,6 +5792,7 @@ HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
         progress = false;
         if (options.prune_orphan_stubs) {
             for (std::size_t i = 0; i < pcb.segments.size(); ++i) {
+                if (stop.stop_requested()) return refuse("Stopped");
                 if (!seg_active[i] || seg_rejected[i]) continue;
                 const auto& seg = pcb.segments[i];
                 if (!endpoint_is_free(i, seg.start_um) && !endpoint_is_free(i, seg.end_um)) continue;
@@ -5800,6 +5815,7 @@ HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
         }
         if (options.prune_dangling_vias) {
             for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+                if (stop.stop_requested()) return refuse("Stopped");
                 if (!via_active[vi] || via_rejected[vi]) continue;
                 if (via_connected_layer_count(vi) > 1) continue;
                 if (options.respect_locked && pcb.vias[vi].locked) {
@@ -5837,12 +5853,14 @@ HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
 
     result.connectivity_preserved = true;
     for (const auto& [net_name, base_sig] : baseline_conn) {
-        if (compute_net_pad_connectivity(net_index.at(net_name), pcb, seg_active, via_active) != base_sig) {
+        if (stop.stop_requested()) return refuse("Stopped");
+        if (compute_net_pad_connectivity(net_index.at(net_name), pcb, seg_active, via_active, stop) != base_sig) {
             result.connectivity_preserved = false;
             break;
         }
     }
 
+    if (stop.stop_requested()) return refuse("Stopped");
     if (!pcb.raw_text.empty()) {
         result.repaired_pcb_text = result.edits.empty() ? pcb.raw_text : pcb.write_with_edits(result.edits);
     }

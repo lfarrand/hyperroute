@@ -18,7 +18,8 @@ inline constexpr std::size_t max_line = 1 << 20;
 
 enum class Operation { probe_capabilities, load_model, infer_stream, cancel, onnx_score, self_test, shutdown,
                        prewarm_board, load_vision, infer_vision, evict_kv, restore_kv, engineering, yield_kv };
-enum class Event { capabilities, loaded, token, done, score, self_test, shutdown, error };
+enum class Event { capabilities, loaded, token, done, score, self_test, shutdown, error,
+                   token_delta, tool_start, tool_progress, tool_complete, cancelled };
 
 struct NamedTensor {
     std::string name;
@@ -34,6 +35,7 @@ struct Request {
     int context_size = 4096, kv_slots = 1;
     std::string board_sha256, prompt, grammar;
     int max_tokens = 256;
+    bool stream_events = false; // Use numbered deltas and one terminal event.
     // Only the host supplies the snapshot and optional replay frames.
     std::string snapshot;
     int max_steps = 6;
@@ -92,6 +94,8 @@ struct Response {
     Event event = Event::error;
     std::string id, error, token, backend, locality;
     std::string engineering_answer, snapshot_sha256;
+    int sequence = 0;
+    std::string tool, phase, arguments;
     bool sandbox_enforced = false, fixture = false, llamacpp = false, onnxruntime = false;
     std::vector<std::string> devices;
     bool chat_user = false, model_loaded = false;

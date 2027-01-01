@@ -13,6 +13,7 @@
 #include <optional>
 #include <queue>
 #include <set>
+#include <stdexcept>
 #include <tuple>
 #include <utility>
 
@@ -22,6 +23,10 @@ using detail::plot_json_string;
 using std::string;
 using std::vector;
 constexpr double inf = std::numeric_limits<double>::infinity();
+
+void check_cancel(const std::atomic_bool* flag) {
+    if (flag && *flag) throw std::runtime_error("Board check stopped");
+}
 
 string number(double v) {
     if (!std::isfinite(v)) return "null";
@@ -121,12 +126,13 @@ class Copper {
     }
 
 public:
-    Copper(const Board& b, int net) {
+    Copper(const Board& b, int net, const std::atomic_bool* cancel = nullptr) {
         const auto segs = tracks(b, net);
         vector<vector<int>> cuts(segs.size());
         for (const auto& p : b.pads)
             if (p.net == net) pins[&p] = node(p.pos);
         for (const auto& via : b.fixed_vias) {
+            check_cancel(cancel);
             if (via.net != net || !valid(via.padstack, b.vias)) continue;
             const int hub = node(via.pos, true);
             const auto span = effective_via_span(b, via);
@@ -153,6 +159,7 @@ public:
             }
         }
         for (std::size_t i = 0; i < segs.size(); ++i) {
+            check_cancel(cancel);
             const auto& s = segs[i];
             auto& ids = cuts[i];
             ids.push_back(node(s.a));
@@ -226,8 +233,9 @@ public:
     }
 };
 
-Path leg(const Board& b, int net, const string& from, const string& to) {
-    Copper graph(b, net);
+Path leg(const Snapshot& snapshot, int net, const string& from, const string& to) {
+    const auto& b = snapshot.board;
+    Copper graph(b, net, snapshot.cancelled);
     Path best;
     for (const auto& a : b.pads)
         if (a.net == net && a.ref == from)
@@ -266,14 +274,14 @@ string measure_switching_loop_area(const Snapshot& snapshot, const PowerStage& s
     const auto& high = stage.switcher;
     const auto& low = stage.low_switch.empty() ? high : stage.low_switch;
     if (vin < 0 || sw < 0 || gnd < 0 || vin == sw || sw == gnd || vin == gnd || high == stage.input_cap ||
-        low == stage.input_cap || high == stage.inductor || leg(b, sw, high, stage.inductor).points.empty())
+        low == stage.input_cap || high == stage.inductor || leg(snapshot, sw, high, stage.inductor).points.empty())
         return report.missing("missing power stage or SW branch");
 
     vector<Vec2> ring;
     vector<std::pair<double, string>> offenders;
     double width = 0;
     auto append = [&](int net, const string& from, const string& to) {
-        auto path = leg(b, net, from, to);
+        auto path = leg(snapshot, net, from, to);
         if (path.points.size() < 2) return false;
         if (path.width > 0 && (width == 0 || path.width < width)) width = path.width;
         for (std::size_t i = 1; i < path.points.size(); ++i) {
@@ -485,6 +493,7 @@ string find_return_path_splits(const Snapshot& snapshot, const Reference& r) {
     vector<string> rows;
     bool found = false;
     for (const auto& s : tracks(b, net)) {
+        check_cancel(snapshot.cancelled);
         const auto d = s.b - s.a;
         if (s.layer != r.signal_layer || norm(d) == 0) continue;
         found = true;
@@ -593,6 +602,7 @@ string inspect_pad_fanout(const Snapshot& snapshot, const Fanout& f) {
     vector<const Pad*> power, ground;
     std::map<string, vector<const Pad*>> caps;
     for (const auto& p : b.pads) {
+        check_cancel(snapshot.cancelled);
         if (p.ref != f.refdes) {
             if (is_capacitor_reference(p.ref)) caps[p.ref].push_back(&p);
             continue;
@@ -613,7 +623,7 @@ string inspect_pad_fanout(const Snapshot& snapshot, const Fanout& f) {
     std::map<const Pad*, std::map<const Pad*, Path>> paths;
     auto path = [&](const Pad& start, const Pad& end) -> const Path& {
         auto [it, added] = paths[&start].try_emplace(&end);
-        if (added) it->second = graphs.try_emplace(start.net, b, start.net).first->second.between(start, end);
+        if (added) it->second = graphs.try_emplace(start.net, b, start.net, snapshot.cancelled).first->second.between(start, end);
         return it->second;
     };
     for (const auto* p : power)
@@ -625,6 +635,7 @@ string inspect_pad_fanout(const Snapshot& snapshot, const Fanout& f) {
             int vias = 0;
             string ref;
             for (const auto& [id, terminals] : caps) {
+                check_cancel(snapshot.cancelled);
                 if (terminals.size() != 2) continue;
                 auto a = terminals[0], z = terminals[1];
                 if (a->net == g->net) std::swap(a, z);
@@ -738,6 +749,7 @@ string explain_unrouted_bottleneck(const Snapshot& snapshot, const Connection& c
     // Use the physical copper edges, not the separation of the centre lines.
     for (std::size_t i = 0; i < nearby.size(); ++i)
         for (std::size_t j = 0; j < i; ++j) {
+            check_cancel(snapshot.cancelled);
             const auto& left = nearby[i]->shape;
             const auto& right = nearby[j]->shape;
             for (auto l : axes(left))
@@ -816,6 +828,7 @@ string extract_subcircuit_spice_slice(const Snapshot& snapshot, const Slice& que
     auto frontier = selected;
     bool truncated = false;
     for (int hop = 0; hop < query.hops; ++hop) {
+        check_cancel(snapshot.cancelled);
         std::set<string> next;
         for (const auto& ref : frontier)
             for (auto* pin : parts.at(ref)) {

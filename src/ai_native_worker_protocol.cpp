@@ -46,7 +46,8 @@ using Kind = Value::Kind;
 constexpr std::array ops{"probe_capabilities", "load_model", "infer_stream", "cancel",
                          "onnx_score",         "self_test",  "shutdown", "prewarm_board",
                          "load_vision", "infer_vision", "evict_kv", "restore_kv", "engineering", "yield_kv"};
-constexpr std::array events{"capabilities", "loaded", "token", "done", "score", "self_test", "shutdown", "error"};
+constexpr std::array events{"capabilities", "loaded", "token", "done", "score", "self_test", "shutdown", "error",
+                            "token_delta", "tool_start", "tool_progress", "tool_complete", "cancelled"};
 
 void check(bool ok) {
     if (!ok) throw std::invalid_argument("Invalid native worker frame");
@@ -332,6 +333,7 @@ std::string encode(const Request& r) {
         out += ",\"pack_path\":" + quote(r.pack_path) + ",\"sha256\":" + quote(r.sha256);
     if (r.gpu_budget_bytes && (r.op == Operation::load_model || r.op == Operation::prewarm_board))
         out += ",\"gpu_budget_bytes\":" + std::to_string(*r.gpu_budget_bytes);
+    if (r.stream_events) out += ",\"stream_events\":true";
     if (r.strict_fp32) out += ",\"strict_fp32\":true";
     if (r.op == Operation::onnx_score && r.int8_qdq) out += ",\"int8_qdq\":true";
     if (r.op == Operation::engineering) {
@@ -425,6 +427,8 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
     if (op == "onnx_score") r.int8_qdq = f.optional_flag("int8_qdq");
     if (unknown_operation) *unknown_operation = std::find(ops.begin(), ops.end(), op) == ops.end();
     r.op = lookup<Operation>(ops, op);
+    r.stream_events = f.optional_flag("stream_events");
+    check(!r.stream_events || r.op == Operation::infer_stream || r.op == Operation::engineering);
     r.id = f.str("id", "");
     if (f.root.obj_val.contains("gpu_budget_bytes")) r.gpu_budget_bytes = f.bytes("gpu_budget_bytes");
     if (f.root.obj_val.contains("request_id")) {
@@ -443,7 +447,7 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
         for (const auto& field : f.root.obj_val) {
             const auto& name = field.first;
             check(name == "protocol_version" || name == "op" || name == "id" || name == "request_id" ||
-                  name == "snapshot" || name == "prompt" || name == "max_steps" || name == "replay");
+                  name == "stream_events" || name == "snapshot" || name == "prompt" || name == "max_steps" || name == "replay");
         }
         check(!r.id.empty() && !r.prompt.empty() && r.prompt.size() <= 16384 && !r.snapshot.empty());
         r.board_sha256 = input_sha256(r.snapshot);
@@ -558,6 +562,7 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
 
 std::string encode(const Response& r) {
     auto out = start(r.id) + ",\"event\":" + quote(events.at(static_cast<std::size_t>(r.event)));
+    if (r.sequence) out += ",\"sequence\":" + std::to_string(r.sequence);
     if (r.event == Event::capabilities || r.event == Event::self_test) {
         out += ",\"sandbox_enforced\":";
         out += boolean(r.sandbox_enforced);
@@ -619,6 +624,15 @@ std::string encode(const Response& r) {
         out += ",\"missing_input_refused\":";
         out += boolean(r.missing_input_refused);
         break;
+    case Event::tool_start:
+    case Event::tool_progress:
+    case Event::tool_complete:
+        out += ",\"tool\":" + quote(r.tool) + ",\"phase\":" + quote(r.phase) +
+               ",\"arguments\":" + quote(r.arguments) + ",\"snapshot_sha256\":" + quote(r.snapshot_sha256);
+        if (r.event == Event::tool_complete)
+            out += ",\"engineering_answer\":" + quote(r.engineering_answer);
+        break;
+    case Event::cancelled:
     case Event::done:
         if (!r.engineering_answer.empty())
             out += ",\"engineering_answer\":" + quote(r.engineering_answer) +
@@ -643,6 +657,7 @@ std::string encode(const Response& r) {
         out += ",\"reused_tokens\":" + std::to_string(r.reused_tokens) +
                ",\"generated_tokens\":" + std::to_string(r.generated_tokens);
         break;
+    case Event::token_delta:
     case Event::token:
         out += ",\"token\":" + quote(r.token) + ",\"generated_tokens\":" + std::to_string(r.generated_tokens);
         break;
@@ -673,6 +688,8 @@ Response decode_response(std::string_view line) {
     Frame f(line);
     Response r;
     r.event = lookup<Event>(events, f.str("event"));
+    if (f.root.obj_val.contains("sequence")) r.sequence = f.integer("sequence", 1, 1000000);
+    check(r.event < Event::token_delta || r.sequence > 0);
     r.id = f.str("id");
     check(r.id.size() <= 128);
     if (r.event == Event::capabilities || r.event == Event::self_test) {
@@ -721,6 +738,23 @@ Response decode_response(std::string_view line) {
         r.grounded_json = f.flag("grounded_json");
         r.missing_input_refused = f.flag("missing_input_refused");
         break;
+    case Event::tool_start:
+    case Event::tool_progress:
+    case Event::tool_complete:
+        r.tool = f.str("tool");
+        r.phase = f.str("phase");
+        r.arguments = f.str("arguments");
+        r.snapshot_sha256 = f.str("snapshot_sha256");
+        check(!r.tool.empty() && r.tool.size() <= 64 && r.arguments.size() <= 512 &&
+              (r.phase == "reading_datasheet" || r.phase == "running_spice" ||
+               r.phase == "checking_drc" || r.phase == "computing_ghost_diff" || r.phase == "checking_board") &&
+              r.snapshot_sha256.size() == 64 && r.snapshot_sha256.find_first_not_of("0123456789abcdef") == std::string::npos);
+        if (r.event == Event::tool_complete) {
+            r.engineering_answer = f.str("engineering_answer");
+            check(!r.engineering_answer.empty());
+        } else check(!f.root.obj_val.contains("engineering_answer"));
+        break;
+    case Event::cancelled:
     case Event::done:
         if (f.root.obj_val.contains("engineering_answer")) {
             r.engineering_answer = f.str("engineering_answer");
@@ -730,6 +764,7 @@ Response decode_response(std::string_view line) {
         }
         r.kv_cache_hit = f.flag("kv_cache_hit");
         r.cancelled = f.flag("cancelled");
+        check(!r.sequence || r.cancelled == (r.event == Event::cancelled));
         r.reused_tokens = f.integer("reused_tokens", 0, 131072);
         r.generated_tokens = f.integer("generated_tokens", 0, 32768);
         check(r.kv_cache_hit == (r.reused_tokens > 0));
@@ -750,6 +785,7 @@ Response decode_response(std::string_view line) {
               r.speculative_accepted_tokens <= r.speculative_draft_tokens &&
               r.speculative_acceptance_rate <= 1);
         break;
+    case Event::token_delta:
     case Event::token:
         r.token = f.str("token");
         r.generated_tokens = f.integer("generated_tokens", 0, 32768, 0);

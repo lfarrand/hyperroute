@@ -1420,3 +1420,192 @@ TEST_CASE("Engineering replay gives identical bytes with one or four callers", "
     for (auto& job : jobs) CHECK(job.get() == baseline);
 }
 }  // namespace
+
+namespace {
+TEST_CASE("Numbered engineering events carry only verified rows", "[920][native-worker]") {
+    for (bool fixture : {true, false}) {
+        NativeWorkerClient worker(KR_NATIVE_WORKER, fixture);
+        const auto caps = exchange_one(worker, request(Operation::probe_capabilities));
+        REQUIRE(caps.sandbox_enforced);
+        REQUIRE(caps.fixture == fixture);
+        auto q = request(Operation::engineering);
+        q.stream_events = true;
+        q.prompt = "Check the pads, sheet and copper.";
+        q.snapshot = selection(distance_grant + "," + sheet_grant +
+            R"(,{"tool":"run_drc_copy","from":0,"to":2,"layer":0,"width_um":250})",
+            ",\"cells\":[" + cell + "]");
+        q.replay = {distance_frame, sheet_frame, R"({"tool":"run_drc_copy","args":{"edit":0}})",
+                    R"({"final":{"cite":[1,2,3]}})"};
+        worker.send(q);
+        int seq = 0;
+        for (const auto* phase : {"checking_board", "reading_datasheet", "checking_drc"}) {
+            std::string tool, args;
+            for (auto event : {Event::tool_start, Event::tool_progress, Event::tool_complete}) {
+                const auto r = receive(worker);
+                REQUIRE(r.event == event);
+                CHECK(r.id == q.id);
+                CHECK(r.sequence == ++seq);
+                const bool ghost = event == Event::tool_progress && r.tool == "run_drc_copy";
+                CHECK(r.phase == (ghost ? "computing_ghost_diff" : phase));
+                CHECK(r.snapshot_sha256 == kr::input_sha256(q.snapshot));
+                if (event == Event::tool_start) { tool = r.tool; args = r.arguments; }
+                CHECK(r.tool == tool);
+                CHECK(r.arguments == args);
+                CHECK_FALSE(args.empty());
+                if (event == Event::tool_complete) {
+                    Json row;
+                    std::string error;
+                    REQUIRE(kr::detail::StrictJsonParser(r.engineering_answer).parse(row, error));
+                    const auto& evidence = row.obj_val.at("evidence").arr_val;
+                    REQUIRE(evidence.size() == 1);
+                    CHECK(evidence.front().obj_val.at("tool").str_val == tool);
+                    CHECK_FALSE(evidence.front().obj_val.at("targets").arr_val.empty());
+                } else CHECK(r.engineering_answer.empty());
+            }
+        }
+        const auto done = receive(worker);
+        REQUIRE(done.sequence == ++seq);
+        CHECK(answer(done, q.snapshot).obj_val.at("evidence").arr_val.size() == 3);
+        q.snapshot = "{}";
+        const auto bad = exchange_one(worker, q);
+        REQUIRE(bad.event == Event::error);
+        REQUIRE(bad.sequence == 1);
+        REQUIRE(worker.shutdown());
+    }
+}
+
+TEST_CASE("Stream framing rejects invalid sequence and premature evidence", "[920][native-worker]") {
+    Response r;
+    r.event = Event::token_delta;
+    CHECK_THROWS(decode_response(encode(r)));
+    r.sequence = -1;
+    CHECK_THROWS(decode_response(encode(r)));
+    r.event = Event::tool_progress;
+    r.sequence = 3;
+    r.tool = "run_ngspice_probe";
+    r.arguments = "{}";
+    r.phase = "running_spice";
+    r.snapshot_sha256 = kr::input_sha256("{}");
+    auto line = encode(r);
+    REQUIRE(decode_response(line).phase == r.phase);
+    line.pop_back();
+    CHECK_THROWS(decode_response(line));
+    CHECK_THROWS(decode_response(line + R"(,"engineering_answer":"unverified"})"));
+    r.phase = "unknown";
+    CHECK_THROWS(decode_response(encode(r)));
+}
+
+void cancel_decode(NativeWorkerClient& worker, bool fixture) {
+    auto q = prompt();
+    q.id = "old";
+    q.stream_events = true;
+    q.max_tokens = fixture ? 32768 : 128;
+    q.prompt = "List 20 ways to test a PCB.";
+    if (fixture) q.grammar = "root ::= \"" + std::string(32768, 'x') + "\"";
+    worker.send(q);
+    auto first = receive(worker);
+    REQUIRE(first.event == Event::token_delta);
+    REQUIRE(first.sequence == 1);
+    REQUIRE_FALSE(first.token.empty());
+    auto stop = request(Operation::cancel);
+    stop.id = q.id;
+    const auto start = std::chrono::steady_clock::now();
+    worker.send(stop);
+    int sequence = 1;
+    for (;;) {
+        const auto r = receive(worker);
+        REQUIRE(r.id == q.id);
+        REQUIRE(r.sequence == ++sequence);
+        if (r.event == Event::token_delta) continue;
+        REQUIRE(r.event == Event::cancelled);
+        REQUIRE(r.cancelled);
+        break;
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    CAPTURE(std::chrono::duration<double, std::milli>(elapsed).count());
+    if (!fixture) REQUIRE(elapsed < 50ms);
+    q.board_sha256 = kr::input_sha256("new board");
+    q.id = "new";
+    q.grammar = "root ::= \"OK\"";
+    q.max_tokens = 8;
+    worker.send(q);
+    std::string text;
+    sequence = 0;
+    for (;;) {
+        const auto r = receive(worker);
+        REQUIRE(r.id == q.id);
+        REQUIRE(r.sequence == ++sequence);
+        if (r.event == Event::done) break;
+        REQUIRE(r.event == Event::token_delta);
+        text += r.token;
+    }
+    CHECK(text == "OK");
+    REQUIRE(worker.shutdown());
+}
+
+TEST_CASE("Cancel drops the old stream before a board switch", "[920][native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    load.context_size = 65536;
+    REQUIRE(exchange_one(worker, load).event == Event::loaded);
+    cancel_decode(worker, true);
+}
+
+TEST_CASE("Cancel a live Vulkan decode and reuse the worker", "[.live920]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, false, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = test_setting("KR_SLOT_TARGET");
+    if (load.pack_path.empty()) SKIP("Set KR_SLOT_TARGET to run the live check.");
+    const auto caps = exchange_one(worker, request(Operation::probe_capabilities));
+    REQUIRE(caps.sandbox_enforced);
+    REQUIRE_FALSE(caps.fixture);
+    load.backend = "vulkan";
+    load.context_size = 1024;
+    load.sha256 = test_setting("KR_SLOT_TARGET_SHA256");
+    load.draft_model_path = test_setting("KR_SLOT_DRAFT");
+    load.draft_sha256 = test_setting("KR_SLOT_DRAFT_SHA256");
+    worker.send(load);
+    auto loaded = worker.read(10min);
+    REQUIRE(loaded);
+    INFO(loaded->error);
+    REQUIRE(loaded->event == Event::loaded);
+    REQUIRE(loaded->backend == "vulkan");
+    cancel_decode(worker, false);
+}
+}  // namespace
+
+namespace {
+TEST_CASE("Stop during a circuit probe preserves the prior verified measurement", "[920][native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    auto q = request(Operation::engineering);
+    q.stream_events = true;
+    q.prompt = "Measure, then probe.";
+    q.snapshot = selection(distance_grant + "," + probe_grant);
+    q.replay = {distance_frame, probe_frame, R"({"final":{"cite":[1,2]}})"};
+    worker.send(q);
+    REQUIRE(receive(worker).event == Event::tool_start);
+    REQUIRE(receive(worker).event == Event::tool_progress);
+    const auto verified = receive(worker);
+    REQUIRE(verified.event == Event::tool_complete);
+    REQUIRE(verified.engineering_answer.find("[U3.pin4]") != std::string::npos);
+    const auto start = receive(worker);
+    REQUIRE(start.event == Event::tool_start);
+    REQUIRE(start.phase == "running_spice");
+    worker.send(request(Operation::cancel));
+    auto r = receive(worker);
+    if (r.event == Event::tool_progress) r = receive(worker);
+    // A missing solver can refuse the call before Stop reaches the worker.
+    if (r.event == Event::tool_complete) r = receive(worker);
+    if (r.event == Event::done) {
+        CHECK(receive(worker).error == "not_active");
+    } else {
+        REQUIRE(r.event == Event::cancelled);
+        CHECK(r.engineering_answer.empty());
+    }
+    auto next = request(Operation::probe_capabilities);
+    next.id = "next";
+    CHECK(exchange_one(worker, next).sandbox_enforced);
+    CHECK(worker.shutdown());
+}
+}  // namespace

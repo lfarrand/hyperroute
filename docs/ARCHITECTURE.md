@@ -11501,6 +11501,44 @@ A direct Windows launch outside this confinement, a failed sandbox
 or diagnostic `--sandbox=off` reports false and prevents real model loads.
 The sandbox restricts network access. It does not validate model provenance.
 
+### Local AI streams and private previews (item 920)
+
+The desktop sets `stream_events` to true on `infer_stream` and `engineering`.
+The default is false for older clients. The transport in
+`src/ai_native_worker_protocol.cpp` uses one UTF-8 JSON object per line.
+The limit is 1 MiB per line. Each request has a different ID. The first
+`sequence` is 1. Each subsequent event increments it by one. A stream ends
+with exactly one `done`, `cancelled` or `error` event. A text request sends
+`token_delta` events. The target supplies the text. The decoder holds bytes
+until it has a complete UTF-8 character. It never sends draft model guesses.
+
+The host grants each engineering call. The worker sends `tool_start`,
+`tool_progress` and, after verification, `tool_complete`. The events give
+the tool name, its numeric or enumerated arguments and the snapshot digest.
+The phase is `checking_board`, `reading_datasheet`, `checking_drc`,
+`computing_ghost_diff` or `running_spice`. Only a verified completion contains
+a result with citation targets. The model's control frames stay private.
+A failed check can end with an abstention. The GUI measures elapsed time
+locally. Timing data does not control the sequence or the solver.
+
+`src/gui_ai_worker.cpp` reads on a job thread and checks the ID, sequence,
+tool order and digest. On a transport failure it closes the pipes and reaps
+the worker. Reload the pack to start a new session. Stop closes the stream
+under the publication lock. The device can finish an active call, but it
+cannot publish more output. One subsequent request can wait for that call.
+`src/spice_sim.cpp` stops and reaps a cancelled ngspice probe.
+`src/gui_local_ai_panel.cpp` gives each turn a separate queue. It retains
+verified rows and resolved links on Stop. It discards the queue on a board
+change. The selected-net check grants only topology and pad distance.
+
+`src/ai_stream_speculative.cpp` keeps one running preview, one replaceable
+request and one result. The desktop passes an immutable board copy of at
+most 8 MiB. It checks the Item 819 background budget and pauses for foreground
+work. The preview uses the CPU only. `src/board_audit.cpp` checks connectivity
+and the panel checks the DFM findings again. Only the diff text can leave
+this path. A pointer change, a new revision or a different digest invalidates
+the result. The preview cannot write copper.
+
 ### Engineering questions (item 812)
 
 Use `NativeWorkerClient::send_engineering` for a verified answer. The host
@@ -11511,7 +11549,7 @@ open a target. Invalidate the selection when the board, rules, BOM or source
 pages change.
 
 `src/ai_engineering_rpc.cpp` reads the snapshot in the sandbox. It accepts
-a JSON object with `grants` and optional `dsn` text, `links`, `cells`,
+a JSON object with `grants` and optional `dsn` or `kicad_pcb` text, `links`, `cells`,
 `requires_datasheet` and `requires_3d_em`. The host sets the two flags for
 required evidence even when the question uses different words. A DSN must
 parse without warnings or unresolved pins. The limit is 16384 pads. Use

@@ -443,3 +443,21 @@ TEST_CASE("Budget includes final decode, excludes repeats and never exceeds twel
     refused(Orchestrator::run(q, h, first));
 }
 }  // namespace
+
+TEST_CASE("Stop between tool steps keeps only verified evidence", "[920][ai-orchestrator]") {
+    const auto board = fixture();
+    EngineeringHost host{board};
+    std::stop_source stop;
+    std::vector<std::string> saved;
+    int starts = 0;
+    const auto result = Orchestrator::run({"check", {{Distance{{0, 1}}}, {Topology{{0, 1}}}}}, host, first,
+        [&](ToolStage stage, std::string_view, const EngineeringEvidence& row) {
+            if (stage == ToolStage::Start) ++starts;
+            if (stage == ToolStage::Complete) saved = row.citations;
+            if (stage == ToolStage::Progress && starts == 2) stop.request_stop();
+        }, stop.get_token());
+    CHECK(starts == 2);
+    CHECK(result.abstained);
+    REQUIRE(saved.size() == 2);
+    CHECK(saved.front() == "[U3.pin4]");
+}

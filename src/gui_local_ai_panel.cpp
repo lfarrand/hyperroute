@@ -7,6 +7,9 @@
 #include "gui_dialogs.hpp"
 #include "gui_ai_worker.hpp"
 #include "gui_visual_lasso.hpp"
+#include "aperture_check.hpp"
+#include "kr/ai_gpu_arbiter.hpp"
+#include "kr/ai_stream_speculative.hpp"
 #include "kr/ai_flm_npu_provider.hpp"
 #include "kr/ai_fastpath_prefix_delta.hpp"
 #include "gui_ai_engineering.hpp"
@@ -208,73 +211,68 @@ Review audit(const KiCadPcb& board, const string& hash) {
     return out;
 }
 
-// The document owns the only live history. The bridge retains a private design
-// and may exchange it only at the exact revision captured by the preview.
-struct Repair {
-    GuiDocument& doc;
+// Run all checks on the immutable revision. Return only a description of the edits.
+string ghost_diff(const KiCadPcb& board, const string& base, HygieneKind kind, const af::Finding& finding,
+                  std::stop_token stop = {}, string* repaired = nullptr) {
     GuiCommand command;
-    string base, candidate, summary;
-    std::unique_ptr<af::AutoFix> fix;
-
-    Repair(GuiDocument& d, const KiCadPcb& board, const string& hash, const Review& review, std::size_t i)
-        : doc(d), base(hash) {
-        const auto kind = review.kinds.at(i);
-        if (kind != HygieneKind::OrphanStub && kind != HygieneKind::DanglingVia)
-            throw std::runtime_error("Manual review required. There is no verified repair for this rule.");
-        const auto result = apply_safe_hygiene_repairs(board, {kind == HygieneKind::OrphanStub,
-                                                              kind == HygieneKind::DanglingVia});
-        if (result.refused || !result.connectivity_preserved || result.edits.empty())
-            throw std::runtime_error(result.refusal_reason.empty() ? "No safe connectivity-preserving repair." :
-                                     result.refusal_reason);
-        command.base_revision = doc.revision();
-        command.edits = result.edits;
-        candidate = input_sha256(result.repaired_pcb_text);
-        af::Request request;
-        request.board_sha256 = base;
-        request.target = review.rows.at(i);
-        request.active = {af::Discipline::DFM};
-        request.max_attempts = 1;
-        std::ostringstream details;
-        details << "Board-wide cleanup of unlocked copper";
-        const auto describe = [&](std::size_t index, const string& name, const string& net, Vec2 point) {
-            request.scope.insert("record-" + to_string(index));
-            details << "\nRemove " << name << " #" << index << " on " << net << " at "
-                    << point.x / 1000 << ", " << point.y / 1000 << " mm";
-        };
-        for (auto index : result.removed_segment_indices) {
-            const auto& seg = board.segments.at(index);
-            describe(seg.top_level_index, "stub", seg.net_name, seg.start_um);
-        }
-        for (auto index : result.removed_via_indices) {
-            const auto& via = board.vias.at(index);
-            describe(via.top_level_index, "via", via.net_name, via.position_um);
-        }
-        summary = details.str();
-        af::Callbacks cb;
-        cb.propose = [this](const af::Request& r, const af::Attempt*) {
-            return af::Patch{base, summary, r.scope};
-        };
-        cb.apply = [this](const af::Patch&) {
-            const auto source = read_kicad_pcb(doc.snapshot().design->board);
-            af::Preview p{base, input_sha256(source.write_with_edits(command.edits)), {}};
-            for (auto index : command.edits.remove_top_level_indices) p.touched.insert("record-" + to_string(index));
-            return p;
-        };
-        cb.verify = [this](const string& sha, af::Discipline discipline) {
-            auto source = read_kicad_pcb(doc.snapshot().design->board);
-            if (sha == candidate) source = read_kicad_pcb(source.write_with_edits(command.edits));
-            if (input_sha256(source.raw_text) != sha) return af::Verification{};
-            if (discipline != af::Discipline::DFM) return af::Verification{};
-            return af::Verification{sha, audit(source, sha).rows, true};
-        };
-        cb.rollback = [this](const string&) { command.edits = {}; return base; };
-        // The host can inspect the DFM diff but has no verified write path.
-        cb.exchange = [](const string&, const string&) { return false; };
-        fix = std::make_unique<af::AutoFix>(std::move(request), std::move(cb));
-        if (fix->audit().status != af::Status::ReadyForHumanApproval)
-            throw std::runtime_error("Preview refused. " + af::diff_summary(fix->audit()));
+    if (kind != HygieneKind::OrphanStub && kind != HygieneKind::DanglingVia)
+        throw std::runtime_error("Manual review required. There is no verified repair for this rule.");
+    const auto result = apply_safe_hygiene_repairs(board,
+        {kind == HygieneKind::OrphanStub, kind == HygieneKind::DanglingVia}, stop);
+    if (result.refused || !result.connectivity_preserved || result.edits.empty())
+        throw std::runtime_error(result.refusal_reason.empty() ? "No safe connectivity-preserving repair." :
+                                 result.refusal_reason);
+    if (stop.stop_requested()) return {};
+    command.edits = result.edits;
+    const auto candidate = input_sha256(result.repaired_pcb_text);
+    af::Request request;
+    request.board_sha256 = base;
+    request.target = finding;
+    request.active = {af::Discipline::DFM};
+    request.max_attempts = 1;
+    std::ostringstream details;
+    details << "Board-wide cleanup of unlocked copper";
+    const auto describe = [&](std::size_t index, const string& name, const string& net, Vec2 point) {
+        request.scope.insert("record-" + to_string(index));
+        details << "\nRemove " << name << " #" << index << " on " << net << " at "
+                << point.x / 1000 << ", " << point.y / 1000 << " mm";
+    };
+    for (auto index : result.removed_segment_indices) {
+        const auto& seg = board.segments.at(index);
+        describe(seg.top_level_index, "stub", seg.net_name, seg.start_um);
     }
-};
+    for (auto index : result.removed_via_indices) {
+        const auto& via = board.vias.at(index);
+        describe(via.top_level_index, "via", via.net_name, via.position_um);
+    }
+    const auto summary = details.str();
+    af::Callbacks cb;
+    cb.propose = [&](const af::Request& r, const af::Attempt*) {
+        return af::Patch{base, summary, r.scope};
+    };
+    cb.apply = [&](const af::Patch&) {
+        const auto& source = board;
+        af::Preview p{base, input_sha256(source.write_with_edits(command.edits)), {}};
+        for (auto index : command.edits.remove_top_level_indices) p.touched.insert("record-" + to_string(index));
+        return p;
+    };
+    cb.verify = [&](const string& sha, af::Discipline discipline) {
+        if (stop.stop_requested()) return af::Verification{};
+        auto source = board;
+        if (sha == candidate) source = read_kicad_pcb(source.write_with_edits(command.edits));
+        if (input_sha256(source.raw_text) != sha) return af::Verification{};
+        if (discipline != af::Discipline::DFM) return af::Verification{};
+        return af::Verification{sha, audit(source, sha).rows, true};
+    };
+    cb.rollback = [&](const string&) { command.edits = {}; return base; };
+    // The host can inspect the DFM diff but has no verified write path.
+    cb.exchange = [](const string&, const string&) { return false; };
+    af::AutoFix fix(std::move(request), std::move(cb));
+    if (fix.audit().status != af::Status::ReadyForHumanApproval)
+        throw std::runtime_error("Preview refused. " + af::diff_summary(fix.audit()));
+    if (repaired) *repaired = board.write_with_edits(command.edits);
+    return summary;
+}
 
 struct Reply {
     string text;
@@ -284,6 +282,7 @@ struct Reply {
 struct Mailbox {
     std::mutex lock;
     std::deque<Reply> pending;
+    std::vector<GuiToolPill> pills;
     bool done = false, reused = false;
     string tool_name, tool_detail, tool_result;
     bool tool_verified = false;
@@ -557,6 +556,9 @@ struct GuiLocalAiPanel::State {
     }
     std::vector<std::future<void>> draining;
     std::vector<Reply> replies;
+    std::size_t draft_offset = string::npos;
+    std::vector<GuiToolPill> pills;
+    void collect(Mailbox&, bool stopping = false);
     std::uint64_t revision = 0;
     string gates;
     Review review;
@@ -565,7 +567,16 @@ struct GuiLocalAiPanel::State {
     ai_coach::Snapshot visible;
     std::vector<ai_coach::Prediction> predictions;
     std::optional<GuiCamera> last_view;
-    std::unique_ptr<Repair> repair;
+    std::shared_ptr<const GuiDesign> design;
+    ai_stream::Hover hover_ghost;
+    std::optional<std::size_t> hovered;
+    string repair;
+    bool open_when_ready = false;
+    void leave() {
+        open_when_ready = false;
+        hover_ghost.leave();
+        hovered.reset();
+    }
     std::unique_ptr<ai_house_style::Learner> learner;
     ai_memory::BoardSnapshot parts;
     ai_memory::Result coverage;
@@ -615,9 +626,17 @@ struct GuiLocalAiPanel::State {
     void finish_pdf();
     void dismiss(const string& key);
     void stop() {
-        if (controller && controller->cancel_turn(turn)) {
-            step = "Stopped";
-            if (active || host.fixture_mode) replies.clear();
+        if (controller && mail) {
+            std::lock_guard guard(mail->lock);
+            collect(*mail, true);
+            std::erase_if(pills, [](const auto& row) { return !row.complete; });
+            std::erase_if(replies, [](const auto& row) {
+                const auto tier = row.provenance.tier;
+                return tier != proof::Tier::VerifiedBySolver && tier != proof::Tier::CitedDatasheet;
+            });
+            string verified;
+            for (const auto& row : replies) verified += row.text;
+            if (controller->cancel_turn(turn, verified)) step = "Stopped";
         }
         if (mail && worker.valid()) draining.push_back(std::move(worker));
         mail.reset();
@@ -811,6 +830,7 @@ bool GuiLocalAiPanel::wants_board() const {
 }
 string GuiLocalAiPanel::status() const { return state_->message; }
 std::size_t GuiLocalAiPanel::findings() const { return state_->review.rows.size(); }
+const std::vector<GuiToolPill>& GuiLocalAiPanel::tools() const { return state_->pills; }
 const cp::Controller* GuiLocalAiPanel::transcript() const { return state_->controller.get(); }
 
 void GuiLocalAiPanel::State::select(const GuiPcb& view, const std::optional<BoardSearchHit>& hit) {
@@ -912,7 +932,9 @@ void GuiLocalAiPanel::invalidate_board() {
     s.watch.discard_pending = s.watch.task.valid();
     s.watch.report = {};
     s.placement = {};
-    s.repair.reset();
+    s.leave();
+    s.design.reset();
+    s.repair.clear();
     s.prefix_hit = false;
     s.rules.reset();
     s.board.reset();
@@ -921,6 +943,7 @@ void GuiLocalAiPanel::invalidate_board() {
     s.map_failed = false;
     s.map_layer = 0;
     s.replies.clear();
+    s.pills.clear();
     s.asked.clear();
     s.step.clear();
     s.explanation.clear();
@@ -1032,6 +1055,7 @@ void GuiLocalAiPanel::sync(GuiDocument& doc, const GuiPcb& pcb, const std::optio
     s.memory = std::move(memory);
     s.controller = std::make_unique<cp::Controller>(board);
     s.revision = snapshot.revision;
+    s.design = design;
     s.board = board;
     try {
         s.rules = std::make_unique<GuiRuleLens>(snapshot, b, board, gui_path_text(doc.path().stem()));
@@ -1060,22 +1084,54 @@ void GuiLocalAiPanel::State::dismiss(const string& key) {
     *memory = std::move(next);
 }
 
+bool GuiLocalAiPanel::hover(const GuiDocument& doc, std::optional<std::size_t> row) {
+    auto& s = *state_;
+    const auto limit = ai_gpu::shared_device().admission(ai_gpu::Workload::AiBackgroundPrewarm);
+    if (!row || !s.board || s.owner != &doc || doc.revision() != s.revision || doc.path() != s.watched ||
+        doc.preview() || *row >= findings() || limit.paused || s.design->board.size() > (8U << 20)) {
+        s.leave();
+        return false;
+    }
+    if (row != s.hovered) {
+        s.leave();
+        const auto kind = s.review.kinds[*row];
+        if (kind != HygieneKind::OrphanStub && kind != HygieneKind::DanglingVia) return false;
+        const auto& f = s.review.rows[*row];
+        if (!s.hover_ghost.select(*s.board, s.revision, f.finding_id,
+                {true, limit.gpu_budget_bytes, 0, s.design->board.size()},
+                [design = s.design, base = s.board->board_sha256, kind, f](std::stop_token stop) {
+                    const auto board = read_kicad_pcb(design->board, UnknownBoardToken::Preserve);
+                    if (stop.stop_requested() || input_sha256(board.raw_text) != base) return string{};
+                    return ghost_diff(board, base, kind, f, stop);
+                })) return false;
+        s.hovered = row;
+    }
+    return s.hover_ghost.wait_ready(std::chrono::milliseconds(0));
+}
+
 bool GuiLocalAiPanel::preview(GuiDocument& doc, const GuiPcb& pcb, std::size_t row) {
     auto& s = *state_;
     if (!s.board || s.owner != &doc || doc.path() != s.watched || doc.preview() || doc.revision() != s.revision ||
-        pcb.revision() != s.revision || row >= findings() ||
-        input_sha256(pcb.board().raw_text) != s.board->board_sha256) {
+        pcb.revision() != s.revision || row >= findings() || pcb.board().raw_text != s.design->board) {
         s.message = "Stale or unavailable board. Refresh before preview.";
         return false;
     }
-    s.repair.reset();
+    s.repair.clear();
     try {
-        s.repair = std::make_unique<Repair>(doc, pcb.board(), s.board->board_sha256, s.review, row);
+        const auto& finding = s.review.rows[row];
         if (s.ghost) {
-            s.ghost->request(GhostDomain::Copper, pcb.board().write_with_edits(s.repair->command.edits));
+            string repaired;
+            s.repair = ghost_diff(pcb.board(), s.board->board_sha256, s.review.kinds[row], finding, {}, &repaired);
+            s.leave();
+            s.ghost->request(GhostDomain::Copper, std::move(repaired));
             s.message = s.ghost->message();
             return true;
         }
+        if (s.hovered == row) {
+            s.repair = s.hover_ghost.take_preview(*s.board, s.revision, finding.finding_id);
+            if (s.repair.empty()) return false;
+        } else s.repair = ghost_diff(pcb.board(), s.board->board_sha256, s.review.kinds[row], finding);
+        s.leave();
         s.message = "Board-wide preview only. DFM and connectivity checked. DRC, ERC and SI unavailable.";
         return true;
     } catch (const std::exception& e) { s.message = e.what(); return false; }
@@ -1084,7 +1140,7 @@ bool GuiLocalAiPanel::preview(GuiDocument& doc, const GuiPcb& pcb, std::size_t r
 bool GuiLocalAiPanel::apply(GuiDocument& doc) {
     auto& s = *state_;
     if (s.ghost && s.owner == &doc) return s.ghost->accept();
-    if (!s.repair || &doc != &s.repair->doc || doc.path() != s.watched || doc.revision() != s.revision)
+    if (s.repair.empty() || &doc != s.owner || doc.path() != s.watched || doc.revision() != s.revision)
         s.message = "Stale or unavailable board.";
     else
         s.message = "Preview only. DRC, ERC and SI checks are unavailable.";
@@ -1094,13 +1150,33 @@ bool GuiLocalAiPanel::apply(GuiDocument& doc) {
 bool GuiLocalAiPanel::undo(GuiDocument& doc) {
     auto& s = *state_;
     if (s.ghost && s.owner == &doc) return s.ghost->undo();
-    if (!s.repair || &doc != &s.repair->doc || !s.repair->fix->undo()) {
-        s.message = "Undo refused. The board has changed.";
-        return false;
-    }
-    s.repair.reset();
-    s.message = "Restored the previous board.";
-    return true;
+    s.message = "This preview did not change the board.";
+    return false;
+}
+
+namespace {
+// Check the two granted measurements against the same board copy before display.
+string checked_net_row(const ai_worker_proto::Response& event, const Board& board,
+                       const auto& pads, const string& net) {
+    detail::JsonValue report;
+    string error;
+    if (!detail::StrictJsonParser(event.engineering_answer).parse(report, error))
+        throw std::runtime_error("Invalid board result");
+    const auto& row = report.obj_val.at("evidence").arr_val.at(0).obj_val;
+    const auto& a = board.pads.at(pads.front());
+    const auto& b = board.pads.at(pads.back());
+    const bool topology = event.tool == "query_net_topology";
+    const auto& metric = row.at("numbers").obj_val.at(topology ? "hops" : "euclidean").obj_val;
+    const auto expected = topology ? 1. : norm(a.pos - b.pos) / 1000;
+    const auto& targets = row.at("targets").arr_val;
+    if (row.at("tool").str_val != event.tool || (!topology && event.tool != "measure_pad_distance") ||
+        metric.at("value").num_val != expected || metric.at("unit").str_val != (topology ? "1" : "mm") ||
+        targets.size() != 2 || targets.front().obj_val.at("ref").str_val != a.ref ||
+        targets.back().obj_val.at("ref").str_val != b.ref)
+        throw std::runtime_error("The board check does not match this selection.");
+    return "[net:" + net + "] [ref:" + a.ref + "] to [ref:" + b.ref + "] " +
+           (topology ? "one logical hop" : to_string(expected) + " mm between pad centres") + "\n";
+}
 }
 
 void GuiLocalAiPanel::State::start() {
@@ -1108,6 +1184,8 @@ void GuiLocalAiPanel::State::start() {
     using namespace ai_reasoning;
     const auto hash = board->board_sha256;
     auto focus = selected;
+    pills.clear();
+    draft_offset = string::npos;
     const auto direct = ai_fastpath::query(board_index, question);
     if (direct.route == ai_fastpath::Route::Direct) {
         asked = std::exchange(question, {});
@@ -1181,7 +1259,65 @@ void GuiLocalAiPanel::State::start() {
     auto stream = active ? host.stream : decltype(host.stream){};
     const bool chat = native && ((active && native->chat_ready()) || host.fixture_mode);
     const int requested_tool = gui_ai::Engineering::action_for(question);
-    if (chat || requested_tool >= 0) {
+    if (question == "Check selected net") {
+        if (!native) throw std::runtime_error("Local worker unavailable.");
+        stream = [client = native, queue, net = engineering.selected_net, revision = design,
+                  chat](const cp::InferenceRequest& request, const auto& emit) {
+            const auto& bytes = revision->board;
+            if (bytes.size() > ai_worker_proto::max_line) throw std::runtime_error("Board exceeds the worker frame limit.");
+            const auto model = make_native_board_for_routing(read_kicad_input(bytes, "selection.kicad_pcb"));
+            const auto index = model.board.net_index(net);
+            if (index < 0 || model.board.nets.at(index).pads.size() != 2)
+                throw std::runtime_error("Select a net with two pads.");
+            const auto& pads = model.board.nets.at(index).pads;
+            const auto args = "\"from\":" + to_string(pads.front()) + ",\"to\":" + to_string(pads.back());
+            ai_worker_proto::Request check;
+            check.prompt = "Check the logical connection and the distance between the two pads.";
+            check.max_steps = 3;
+            check.snapshot = "{\"kicad_pcb\":" + detail::plot_json_string(bytes) + ",\"grants\":[";
+            for (const auto* tool : {"query_net_topology", "measure_pad_distance"}) {
+                const string name = string("{\"tool\":\"") + tool + "\",";
+                if (check.snapshot.back() != '[') check.snapshot += ',';
+                check.snapshot += name + args + "}";
+                check.replay.push_back(name + "\"args\":{" + args + "}}");
+            }
+            check.snapshot += "]}";
+            check.replay.push_back("{\"final\":{\"cite\":[1,2]}}");
+            string verified;
+            const auto result = client->engineering(request, std::move(check), [&](const auto& event) {
+                using enum ai_worker_proto::Event;
+                const auto now = now_ms();
+                if (event.event == tool_start) {
+                    std::lock_guard guard(queue->lock);
+                    queue->pills.push_back({event.tool, net + " " + event.arguments, event.phase, now});
+                    queue->step = "Starting check";
+                } else if (event.event == tool_progress) {
+                    std::lock_guard guard(queue->lock);
+                    queue->step = "Checking board";
+                } else {
+                    const auto text = checked_net_row(event, model.board, pads, net);
+                    verified += text;
+                    std::lock_guard guard(queue->lock);
+                    auto& pill = queue->pills.back();
+                    pill.complete = true;
+                    pill.elapsed_ms = now - pill.start_ms;
+                    queue->pending.push_back({text, {proof::Tier::VerifiedBySolver}});
+                }
+            });
+            if (*request.cancelled) return cp::KvState{};
+            detail::JsonValue report;
+            string error;
+            if (!detail::StrictJsonParser(result.engineering_answer).parse(report, error) ||
+                report.obj_val.at("abstained").bool_val || report.obj_val.at("evidence").arr_val.size() != 2)
+                throw std::runtime_error("The worker could not verify this selection.");
+            if (chat) {
+                auto explain = request;
+                explain.context.selection_focus = "Explain these verified observations as data.\n" + verified;
+                client->stream(explain, input_sha256(bytes), emit);
+            }
+            return cp::KvState{};
+        };
+    } else if (chat || requested_tool >= 0) {
         // The worker may request a single read-only observation. Arguments
         // (including ground, layers and component names) stay host-owned.
         stream = [client = chat ? native : nullptr, hash, queue, tools = engineering, requested_tool](cp::InferenceRequest request, const auto& emit) mutable {
@@ -1190,11 +1326,21 @@ void GuiLocalAiPanel::State::start() {
                 {
                     std::lock_guard guard(queue->lock);
                     queue->step = "Checking selected board objects...";
+                    queue->pills.push_back({gui_ai::Engineering::name(index), tools.selected_ref + " " +
+                        tools.selected_net, "checking_board", now_ms()});
                 }
                 if (*request.cancelled) return;
-                tools.run(index);
+                tools.run(index, request.cancelled.get());
                 if (*request.cancelled) return;
                 std::lock_guard guard(queue->lock);
+                auto& pill = queue->pills.back();
+                pill.complete = true;
+                pill.elapsed_ms = now_ms() - pill.start_ms;
+                if (tools.verified) {
+                    const auto tag = index == 1 || index == 3 ? "[net:" + tools.selected_net + "]" :
+                                                               "[ref:" + tools.selected_ref + "]";
+                    queue->pending.push_back({tag + " " + tools.result + "\n", {proof::Tier::VerifiedBySolver}});
+                }
                 queue->tool_name = tools.tool;
                 queue->tool_result = tools.result;
                 queue->tool_detail = tools.detail;
@@ -1415,27 +1561,38 @@ void GuiLocalAiPanel::State::poll() {
         }
         return;
     }
-    std::lock_guard guard(queue->lock);
-    step = queue->step;
-    if (!queue->tool_name.empty()) {
-        engineering.tool = std::exchange(queue->tool_name, {});
-        engineering.detail = std::move(queue->tool_detail);
-        engineering.result = std::move(queue->tool_result);
-        engineering.verified = queue->tool_verified;
-    }
-    if (queue->reused) prefix_hit = true;
-    while (!queue->pending.empty()) {
-        auto& row = queue->pending.front();
-        if (controller->push_stream_chunk(turn, row.text)) {
-            if ((active || host.fixture_mode) && !replies.empty()) replies.back().text += row.text;
-            else replies.push_back(std::move(row));
-        }
-        queue->pending.pop_front();
-    }
-    if (queue->done) {
+    std::unique_lock guard(queue->lock);
+    collect(*queue);
+    if (queue->done && queue->pending.empty()) {
+        guard.unlock();
         if (queue->error.empty() && controller->finish_turn(turn, {}, queue->prefix)) step = "Complete";
         else { stop(); message = queue->error; }
         mail.reset();
+    }
+}
+
+void GuiLocalAiPanel::State::collect(Mailbox& box, bool stopping) {
+    pills = box.pills;
+    step = box.step;
+    if (!box.tool_name.empty()) {
+        engineering.tool = std::exchange(box.tool_name, {});
+        engineering.detail = std::move(box.tool_detail);
+        engineering.result = std::move(box.tool_result);
+        engineering.verified = box.tool_verified;
+    }
+    if (box.reused) prefix_hit = true;
+    while (!box.pending.empty()) {
+        auto& row = box.pending.front();
+        const bool draft = row.provenance.tier == proof::Tier::UnverifiedEstimate;
+        if (draft && draft_offset == string::npos) draft_offset = controller->buffer().size();
+        if ((!stopping || !draft) && controller->push_stream_chunk(turn, row.text)) {
+            if (!replies.empty() && row.provenance.tier == proof::Tier::UnverifiedEstimate &&
+                replies.back().provenance.tier == row.provenance.tier) replies.back().text += row.text;
+            else replies.push_back(std::move(row));
+        }
+        box.pending.pop_front();
+        // Display each verified observation before the next part of the draft.
+        if (!stopping && !draft && !pills.empty()) break;
     }
 }
 
@@ -1445,7 +1602,7 @@ bool GuiLocalAiPanel::follow(std::size_t index, const GuiDocument& doc, GuiPcb& 
         doc.preview() || doc.revision() != s.revision || index >= s.controller->citations().size() ||
         input_sha256(pcb.board().raw_text) != s.board->board_sha256) return false;
     const auto& cite = s.controller->citations()[index];
-    if (cite.status != cp::CitationStatus::Resolved) return false;
+    if (cite.status != cp::CitationStatus::Resolved || cite.offset >= s.draft_offset) return false;
     const auto& b = pcb.board();
     auto ref = cite.id;
     if (cite.target == cp::Target::DatasheetPage) {
@@ -2634,6 +2791,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         }
         s.finish_pdf();
     } catch (const std::exception& e) { s.message = e.what(); }
+    if (s.hovered && (!s.drawer || s.setup)) s.leave();
     if (!s.drawer && !s.setup) {
         if (s.board && doc.revision() == s.revision) s.watch.overlay(now_ms(), header_height);
         return;
@@ -2666,6 +2824,20 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         try { s.show_setup(); }
         catch (const std::exception& e) { s.pack_message = e.what(); ImGui::TextWrapped("Setup is unavailable."); }
     } else {
+        std::optional<std::size_t> hovered;
+        const auto fix = [&](std::size_t row, bool over) {
+            const bool clicked = ImGui::Button("Fix");
+            if (!clicked && !over && !ImGui::IsItemHovered() && !ImGui::IsItemFocused()) return;
+            hovered = row;
+            const bool ready = hover(doc, row);
+            if (clicked && s.hovered) s.open_when_ready = true;
+            if (ready && s.open_when_ready) {
+                s.focus_board = true;
+                preview(doc, pcb, row);
+            } else if (ready) ImGui::SetTooltip("Open verified Ghost Diff");
+            else if (s.hovered && s.hover_ghost.busy()) ImGui::SetTooltip("Checking Ghost Diff...");
+            else ImGui::SetTooltip("No safe preview available");
+        };
         const auto names = join(s.selected.refs) + (s.selected.nets.empty() ? "" : "  " + join(s.selected.nets));
         ImGui::TextWrapped("Selected: %s", names.empty() ? "No selection" : names.c_str());
         if (!s.facts.empty()) ImGui::TextWrapped("%s", s.facts.c_str());
@@ -2688,6 +2860,16 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         if (s.board) {
             if (ImGui::GetItemRectMax().x + 7 * em < ImGui::GetWindowPos().x + width) ImGui::SameLine();
             s.watch.draw(now_ms());
+            if (s.watch.expanded) {
+                for (std::size_t i = 0; i < s.review.rows.size(); ++i) {
+                    if (s.review.kinds[i] != HygieneKind::OrphanStub && s.review.kinds[i] != HygieneKind::DanglingVia)
+                        continue;
+                    ImGui::PushID(static_cast<int>(i));
+                    ImGui::TextWrapped("%s", s.review.rows[i].message.c_str());
+                    fix(i, ImGui::IsItemHovered());
+                    ImGui::PopID();
+                }
+            }
         }
         if (s.board) s.show_map();
         ImGui::SeparatorText("Ask about the board");
@@ -2721,17 +2903,31 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
             else ImGui::TextWrapped("Graphics memory reading unavailable");
         }
         if (!s.message.empty()) ImGui::TextWrapped("%s", s.message.c_str());
+        if (s.native && !s.mail && !s.engineering.selected_net.empty() && ImGui::Button("Check selected net"))
+            ask("Check selected net");
+        for (const auto& pill : s.pills) {
+            const auto ms = pill.complete ? pill.elapsed_ms : now_ms() - pill.start_ms;
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * .5f);
+            const string label = string(pill.complete ? "Complete" : "Running") + " · " + to_string(ms) + " ms";
+            ImGui::PushID(pill.tool.c_str());
+            ImGui::SmallButton(label.c_str());
+            ImGui::PopID();
+            ImGui::PopStyleVar();
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s · %s", pill.tool.c_str(), pill.arguments.c_str());
+        }
         if (!s.replies.empty()) {
             ImGui::TextWrapped("%s", s.asked.c_str());
             for (const auto& reply : s.replies) {
-                ImGui::TextUnformatted(reply.provenance.badge().label.data());
+                ImGui::TextUnformatted(s.mail && reply.provenance.tier == proof::Tier::UnverifiedEstimate ?
+                                       "Draft - unverified" : reply.provenance.badge().label.data());
                 ImGui::TextWrapped("%s", reply.text.c_str());
             }
             std::set<string> links;
             const auto& citations = s.controller->citations();
             for (std::size_t index = 0; index < citations.size(); ++index) {
                 const auto& cite = citations[index];
-                if (cite.status != cp::CitationStatus::Resolved || doc.preview()) continue;
+                if (cite.status != cp::CitationStatus::Resolved || cite.offset >= s.draft_offset || doc.preview()) continue;
                 const auto label = s.controller->buffer().substr(cite.offset, cite.length);
                 if (!links.insert(label).second) continue;
                 if (links.size() > 1 && ImGui::GetItemRectMax().x + ImGui::CalcTextSize(label.c_str()).x + 3 * em <
@@ -2810,6 +3006,9 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
                 hit = std::move(next);
             }, [&] {
                 try { s.live_review(doc); } catch (const std::exception& e) { s.message = e.what(); }
+            }, [&](int index) {
+                if (s.mail) s.stop();
+                ask(gui_ai::Engineering::name(index));
             });
         }
         ImGui::SeparatorText("Pre-flight coach");
@@ -2835,13 +3034,11 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
             ImGui::TextWrapped("%d   %s  ·  %s", ++n,
                 hint.provenance == ai_coach::Provenance::VERIFIED_RULE_FINDING ? "VERIFIED RULE" : "TIER 2 HINT",
                 it->message.c_str());
+            const bool over = ImGui::IsItemHovered();
             if (ImGui::Button("? Explain"))
                 s.explanation = ai_coach::explain(s.board->board_sha256, s.review.hints[i]).explanation;
             if (width > 25 * em) ImGui::SameLine();
-            if (ImGui::Button("Preview board-wide cleanup")) {
-                s.focus_board = true;
-                preview(doc, pcb, i);
-            }
+            fix(i, over);
             if (width > 25 * em) ImGui::SameLine();
             if (ImGui::Button("Dismiss")) {
                 try { s.dismiss(hint.hint_key); }
@@ -2850,11 +3047,12 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
             ImGui::PopID();
         }
         if (!s.explanation.empty()) ImGui::TextWrapped("%s", s.explanation.c_str());
-        if (s.repair) {
-            ImGui::SeparatorText("Preview");
-            ImGui::TextWrapped("%s", s.repair->summary.c_str());
+        if (!hovered && s.hovered) s.leave();
+        if (!s.repair.empty()) {
+            ImGui::SeparatorText("Ghost Diff");
+            ImGui::TextWrapped("%s", s.repair.c_str());
             if (!s.ghost) ImGui::TextWrapped("Preview only. DRC, ERC and SI unavailable.");
-            if (ImGui::Button("Discard")) s.repair.reset();
+            if (ImGui::Button("Discard")) s.repair.clear();
         }
         if (s.memory && s.board && !doc.preview() && doc.revision() == s.revision) {
             if (!s.digitizer) s.digitizer = std::make_unique<gui_ai::DigitizerEditor>();

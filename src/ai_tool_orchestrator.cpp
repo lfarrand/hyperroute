@@ -370,7 +370,8 @@ void verify(const Row& row) {
 // even if the sampler is faulty. No permissive JSON parser, duplicate keys,
 // ignored suffixes or opportunity to cite a previous turn.
 void drive(const EngineeringQuestion& q, const EngineeringHost& host,
-           const EngineeringToolOrchestrator::Decode& decode, EngineeringAnswer& out) {
+           const EngineeringToolOrchestrator::Decode& decode, EngineeringAnswer& out,
+           const ObserveTool& observe, std::stop_token stop) {
     prerequisites(q, host);
     require(decode && !q.grants.empty() && q.grants.size() <= 64 && q.text.size() <= 16384);
     std::vector<Frame> frames;
@@ -387,7 +388,7 @@ void drive(const EngineeringQuestion& q, const EngineeringHost& host,
     std::vector<Row> records;
     string prompt = "Choose one listed JSON frame. Cite the verified results when complete.\nQuestion: " +
                     plot_json_string(q.text) + "\n";
-    while (out.steps < budget && required < budget - out.steps) {
+    while (!stop.stop_requested() && out.steps < budget && required < budget - out.steps) {
         string grammar = "root ::= ";
         string options;
         auto allow = [&](const string& json) {
@@ -424,9 +425,16 @@ void drive(const EngineeringQuestion& q, const EngineeringHost& host,
         used[i] = true;
         if (grant.required) --required;
         Row row{i, frames[i].name, {}, {}};
+        if (stop.stop_requested()) return;
+        if (observe) observe(ToolStage::Start, frames[i].args, row);
+        if (stop.stop_requested()) return;
+        if (observe) observe(ToolStage::Progress, frames[i].args, row);
+        if (stop.stop_requested()) return;
         std::visit([&](auto arg) { execute(host, arg, row); }, grant.call);
+        if (stop.stop_requested()) return;
         verify(row);
         require(verified_targets(row, host, grant.call));
+        if (observe && !stop.stop_requested()) observe(ToolStage::Complete, frames[i].args, row);
         // Never feed arbitrary net names, component values, comments, sheet
         // cells or adapter text back to the decoder. Only host IDs and numbers.
         prompt += "Verified " + to_string(records.size() + 1) + " " + answer + " <numbers>";
@@ -446,10 +454,10 @@ EngineeringAnswer EngineeringToolOrchestrator::measure_distance(const Board& boa
 }
 
 EngineeringAnswer EngineeringToolOrchestrator::run(const EngineeringQuestion& q, const EngineeringHost& host,
-                                                    const Decode& decode) {
+                                                    const Decode& decode, const ObserveTool& observe, std::stop_token stop) {
     EngineeringAnswer out;
     try {
-        drive(q, host, decode, out);
+        drive(q, host, decode, out, observe, stop);
     } catch (const Missing& m) {
         out.missing_evidence = m.key;
         out.explanation = m.message;

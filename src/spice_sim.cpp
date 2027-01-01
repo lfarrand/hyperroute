@@ -7,6 +7,8 @@
 #include "sparse_lu_accelerate.hpp"
 #include "scheduler.hpp"
 #include <chrono>
+#include <csignal>
+#include <thread>
 
 #include "kr/board_input.hpp"
 #include "kr/dsn_reader.hpp"
@@ -1277,13 +1279,13 @@ void read_plot(std::istream& raw, const Circuit& c, SpiceResult& result, const s
             "Incomplete ngspice sweep\n" + log);
 }
 
-void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
+void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats, std::stop_token stop = {}) {
     Workspace temp;
     std::vector<std::size_t> probes;
     if (c.mode != "sp" && c.mode != "noise" && c.mode != "pz")
         for (const auto& name : c.probes) probes.push_back(c.nodes.at(name));
     const bool sparse = c.mode == "noise" || c.optional_analysis();
-    const bool ok = detail::run_compiled_ngspice(temp.dir, ng_deck(c), sparse, probes);
+    const bool ok = detail::run_compiled_ngspice(temp.dir, ng_deck(c), sparse, probes, stop);
     const auto log = read_file((temp.dir/"log").string());
     const auto version = log.find("ngspice-");
     const auto diagnostic = lower(log);
@@ -1313,8 +1315,8 @@ void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
 
 // Exercise only the requested analysis on a separate, known circuit. The
 // presence of an ngspice executable does not imply support for all three.
-void ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
-    if (!c.optional_analysis()) return run_ngspice(c, result, stats);
+void ngspice(const Circuit& c, SpiceResult& result, Stats& stats, std::stop_token stop) {
+    if (!c.optional_analysis()) return run_ngspice(c, result, stats, stop);
     const char* check = c.mode == "sp" ?
         "R1 a b 50\n.port 1 a 0 50\n.port 2 b 0 50\n.sp lin 3 1k 2k Hz" :
         c.mode == "pz" ?
@@ -1330,9 +1332,9 @@ void ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
     stats.version = "unknown";
     stats.solver = "sparse";
     try {
-        run_ngspice(test, trial, stats);
+        run_ngspice(test, trial, stats, stop);
         stats.status = "failed";
-        run_ngspice(c, result, stats);
+        run_ngspice(c, result, stats, stop);
         stats.status = "converged";
     } catch (const std::exception& e) {
         result.passed = false;
@@ -1483,8 +1485,8 @@ SpiceResult solve_samples(const Circuit& circuit, const SpiceOptions& options, S
         stats.solver = "xyce";
         stats.external = report.metadata;
         stats.convergence = report.convergence;
-    } else if (isolated) run_ngspice(circuit, result, stats);
-    else ngspice(circuit, result, stats);
+    } else if (isolated) run_ngspice(circuit, result, stats, options.stop);
+    else ngspice(circuit, result, stats, options.stop);
     stats.accepted = result.axis.size();
     return result;
 }

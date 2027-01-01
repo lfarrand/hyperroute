@@ -1184,6 +1184,12 @@ endif()
 kr_coverage(hyperroute-asset)
 add_library(kr_ai_native STATIC src/ai_native_worker_protocol.cpp)
 target_link_libraries(kr_ai_native PUBLIC kr_worker_io)
+# Use the same rounding rules for stream metrics and the worker.
+if(NOT MSVC)
+  target_compile_options(kr_ai_native PRIVATE -ffp-contract=off)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  target_compile_options(kr_ai_native PRIVATE /clang:-ffp-contract=off)
+endif()
 add_executable(hyperroute-ai-worker
   src/ai_native_worker_main.cpp
   src/ai_engineering_rpc.cpp

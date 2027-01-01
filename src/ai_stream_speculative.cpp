@@ -30,6 +30,8 @@ std::string Stream::start(Request request) {
     card_.id = request.id;
     card_.state = TurnState::Streaming;
     sequence_ = 0;
+    wire_sequence_ = 0;
+    numbered_ = request.stream_events;
     if (draining_.empty())
         send_(request);
     else
@@ -46,7 +48,8 @@ void Stream::append(std::string frame) {
 }
 
 bool Stream::receive(const Response& response) {
-    const bool terminal = response.event == Event::done || response.event == Event::error;
+    const bool terminal = response.event == Event::done || response.event == Event::error ||
+                          response.event == Event::cancelled;
     if (!draining_.empty() && response.id == draining_) {
         // Wait for the worker's terminal frame before issuing another infer.
         // Tokens already in the pipe must never reach either card.
@@ -60,9 +63,13 @@ bool Stream::receive(const Response& response) {
         return false;
     }
     if (waiting_ || response.id != card_.id || card_.state != TurnState::Streaming ||
-        (!terminal && response.event != Event::token))
+        (!terminal && response.event != (numbered_ ? Event::token_delta : Event::token)) ||
+        (numbered_ && response.sequence != wire_sequence_ + 1))
         return false;
-    append(encode(response));
+    auto entry = response;
+    entry.sequence = 0; // Local progress and wire events share the card sequence.
+    append(encode(entry));
+    ++wire_sequence_;
     if (terminal)
         card_.state = response.cancelled ? TurnState::Cancelled : TurnState::Finished;
     else
@@ -88,7 +95,7 @@ bool Stream::cancel(std::string_view id) {
     if (card_.state != TurnState::Streaming || id != card_.id) return false;
     Response done;
     done.id = card_.id;
-    done.event = Event::done;
+    done.event = numbered_ ? Event::cancelled : Event::done;
     done.cancelled = true;
     append(encode(done));
     card_.state = TurnState::Cancelled;
@@ -108,6 +115,7 @@ struct Hover::State {
         Snapshot board;
         std::string hazard;
         std::stop_token stop;
+        Preview preview;
     };
     Compute compute;
     std::mutex mutex;
@@ -115,6 +123,7 @@ struct Hover::State {
     std::stop_source current;
     std::optional<Job> pending;
     std::optional<Patch> result;
+    std::string diff, digest;
     std::uint64_t revision = 0;
     std::string hazard;
     bool busy = false;
@@ -128,17 +137,22 @@ struct Hover::State {
                   pending.reset();
                   lock.unlock();
                   std::optional<Patch> patch;
+                  std::string diff;
                   try {
-                      auto candidate = compute(job.board, job.hazard, job.stop);
-                      if (candidate.board_sha256 == job.board.board_sha256 && candidate.verifier_passed &&
-                          !candidate.operations.empty())
-                          patch = std::move(candidate);
+                      if (job.preview) diff = job.preview(job.stop);
+                      else {
+                          auto candidate = compute(job.board, job.hazard, job.stop);
+                          if (candidate.board_sha256 == job.board.board_sha256 && candidate.verifier_passed &&
+                              !candidate.operations.empty())
+                              patch = std::move(candidate);
+                      }
                   } catch (...) {
                       // A speculative failure is a cache miss. Keep the worker reusable.
                   }
                   lock.lock();
                   if (!job.stop.stop_requested()) {
                       result = std::move(patch);
+                      this->diff = std::move(diff);
                       busy = false;
                       changed.notify_all();
                   }
@@ -155,6 +169,7 @@ void Hover::leave() {
     std::lock_guard lock(s.mutex);
     s.pending.reset();
     s.result.reset();
+    s.diff.clear();
     s.busy = false;
     s.changed.notify_all();
 }
@@ -163,7 +178,7 @@ void Hover::edited(std::uint64_t revision) {
     if (state_->revision != revision) leave();
 }
 
-bool Hover::select(const Snapshot& board, std::uint64_t revision, std::string hazard, Admission a) {
+bool Hover::select(const Snapshot& board, std::uint64_t revision, std::string hazard, Admission a, Preview preview) {
     leave();
     if (!a.gpu_available || !a.required_bytes || a.reserve_bytes > a.free_bytes ||
         a.required_bytes > a.free_bytes - a.reserve_bytes || board.board_sha256.empty() || hazard.empty() ||
@@ -174,16 +189,31 @@ bool Hover::select(const Snapshot& board, std::uint64_t revision, std::string ha
     s.revision = revision;
     s.hazard = hazard;
     s.current = std::stop_source{};
-    s.pending.emplace(board, std::move(hazard), s.current.get_token());
+    s.digest = board.board_sha256;
+    s.pending.emplace(preview ? Snapshot{} : board, std::move(hazard), s.current.get_token(), std::move(preview));
     s.busy = true;
     s.changed.notify_all();
     return true;
 }
 
+bool Hover::busy() const {
+    std::lock_guard lock(state_->mutex);
+    return state_->busy;
+}
+
 bool Hover::wait_ready(std::chrono::milliseconds timeout) const {
     auto& s = *state_;
     std::unique_lock lock(s.mutex);
-    return s.changed.wait_for(lock, timeout, [&] { return !s.busy; }) && s.result.has_value();
+    if (timeout.count() > 0) s.changed.wait_for(lock, timeout, [&] { return !s.busy; });
+    return !s.busy && (s.result || !s.diff.empty());
+}
+
+std::string Hover::take_preview(const Snapshot& live, std::uint64_t revision, std::string_view hazard) {
+    auto& s = *state_;
+    std::lock_guard lock(s.mutex);
+    if (revision != s.revision || hazard != s.hazard || live.board_sha256 != s.digest ||
+        !live.findings.contains(s.hazard)) return {};
+    return std::exchange(s.diff, {});
 }
 
 bool Hover::apply(const Snapshot& live, std::uint64_t revision, std::string_view hazard, const Commit& commit) {

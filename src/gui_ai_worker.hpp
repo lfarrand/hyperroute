@@ -41,6 +41,7 @@ struct VisionPack {
 
 bool is_projector(const std::string& path);
 
+using EventSink = std::function<void(const ai_worker_proto::Response&)>;
 // One ordered NDJSON session per model. Never replace the current session until
 // the manager has verified the payload and committed the active pointer.
 class Worker {
@@ -71,6 +72,8 @@ public:
     ai_worker_proto::Response restore_kv();
     bool stream(const ai_copilot::InferenceRequest&, const std::string& board_hash,
                 const std::function<void(std::string)>&);
+    ai_worker_proto::Response engineering(const ai_copilot::InferenceRequest&, ai_worker_proto::Request,
+                                           const EventSink&);
     ai_worker_proto::Response caps;
 private:
     void clear_prefix();
@@ -82,9 +85,9 @@ private:
     std::atomic_bool qualified_{false}, failed_{false}, warm_{false};
     bool loaded_ = false, approved_ = false;
     ai_worker_proto::Response drain(const ai_worker_proto::Request&, const ai_copilot::InferenceRequest&,
-                                    const std::function<void(std::string)>&);
+                                    const EventSink&);
     ai_worker_proto::Response receive(ai_worker_proto::Request, const ai_copilot::InferenceRequest&,
-                                      const std::function<void(std::string)>&);
+                                      const EventSink&);
     ai_worker_proto::Response call(ai_worker_proto::Request, ai_worker_proto::Event,
                                     std::chrono::milliseconds);
     ai_worker_proto::Request model_;

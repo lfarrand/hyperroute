@@ -596,3 +596,36 @@ TEST_CASE("Watch sheds load immediately while adaptation waits for a durable che
     CHECK(g.adaptation() == Adaptation::Running);
 }
 }  // namespace
+
+TEST_CASE("A numbered worker stream rejects gaps and duplicate completions", "[da][920]") {
+    Stream stream([](const Request&) {});
+    auto q = question();
+    q.stream_events = true;
+    const auto id = stream.start(q);
+    Response delta;
+    delta.id = id;
+    delta.event = Event::token_delta;
+    delta.token = "data";
+    delta.sequence = 2;
+    CHECK_FALSE(stream.receive(delta));
+    delta.sequence = 1;
+    CHECK(stream.receive(delta));
+    CHECK_FALSE(stream.receive(delta));
+    auto end = reply(id, Event::done);
+    end.sequence = 2;
+    CHECK(stream.receive(end));
+    CHECK_FALSE(stream.receive(end));
+    CHECK(stream.card().text == "data");
+    std::istringstream wire(stream.card().ndjson);
+    std::string line;
+    REQUIRE(std::getline(wire, line));
+    CHECK(decode_response(line).sequence == 1);
+    const auto second = stream.start(q);
+    REQUIRE(stream.cancel(second));
+    end.id = second;
+    end.event = Event::cancelled;
+    end.cancelled = true;
+    end.sequence = 1;
+    CHECK_FALSE(stream.receive(end));
+    CHECK(stream.start(q) != second);
+}

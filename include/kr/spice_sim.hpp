@@ -8,6 +8,7 @@
 #include <optional>
 #include <set>
 #include <span>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,6 +25,7 @@ struct SpiceOptions {
     std::string ibis;  // Local file bytes. The deck supplies the pin map.
     std::size_t max_points = 200000;
     std::string tune;  // ref,series,min,max,metric,node,target
+    std::stop_token stop{}; // Cancel a local ngspice probe.
 };
 
 enum class SpiceEdge { rise, fall, any };

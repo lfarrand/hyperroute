@@ -92,12 +92,16 @@ int Engineering::action_for(std::string_view name) {
     return -1;
 }
 
-void Engineering::run(int action) {
+const char* Engineering::name(int action) {
+    if (action < 0 || action >= static_cast<int>(std::size(tools))) throw std::invalid_argument("Invalid board tool");
+    return tools[action];
+}
+
+void Engineering::run(int action, const std::atomic_bool* cancel) {
     verified = false;
     result.clear();
     detail.clear();
-    if (action < 0 || action >= static_cast<int>(std::size(tools))) throw std::invalid_argument("Invalid board tool");
-    tool = tools[action];
+    tool = name(action);
     if (action == 0 || action == 2 || action == 4) {
         if (selected_ref.empty() || stage.switcher != selected_ref)
             throw std::runtime_error("Select one component for this measurement.");
@@ -114,7 +118,7 @@ void Engineering::run(int action) {
     ai_reasoning::ToolFixture adapter;
     adapter.spatial = [&](std::string_view name) {
         if (name != tool) throw std::invalid_argument("Unexpected tool");
-        measure(action);
+        measure(action, cancel);
         ai_reasoning::Facts facts;
         facts.fields["report"] = detail;
         return facts;
@@ -125,11 +129,13 @@ void Engineering::run(int action) {
     describe(action);
 }
 
-void Engineering::measure(int action) {
+void Engineering::measure(int action, const std::atomic_bool* cancel) {
+    if (cancel && *cancel) throw std::runtime_error("Stopped");
     const auto model = make_native_board_for_routing(read_kicad_input(design.board, "copilot.kicad_pcb"),
         project ? parse_kicad_project_rules(*project) : KiCadDesignRules{}, rules.value_or(""));
+    if (cancel && *cancel) throw std::runtime_error("Stopped");
     const auto& board = model.board;
-    const ai_spatial::Snapshot snapshot{board, input_sha256(design.board)};
+    const ai_spatial::Snapshot snapshot{board, input_sha256(design.board), cancel};
     if ((action == 1 || action == 3) &&
         static_cast<std::size_t>(reference.signal_layer) >= board.layers.size())
         throw std::runtime_error("Signal layer is absent from the selected board.");
@@ -802,7 +808,7 @@ fs::path write_review(const DesignReviewInput& input, const fs::path& folder) {
 }
 
 void Engineering::draw(GuiDocument& doc, GuiGhostReview* ghost, const std::function<void(const string&, bool)>& jump,
-                       const std::function<void()>& live_review) {
+                       const std::function<void()>& live_review, const std::function<void(int)>& submit) {
     auto action = [&](const char* label, auto fn) {
         if (ImGui::Button(label)) {
             note.clear();
@@ -831,14 +837,15 @@ void Engineering::draw(GuiDocument& doc, GuiGhostReview* ghost, const std::funct
         if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <
             ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 3 * ImGui::GetFontSize()) ImGui::SameLine();
     };
-    action("Check Switching Loop", [&] { run(0); });
+    const auto check = [&](int index) { if (submit) submit(index); else run(index); };
+    action("Check Switching Loop", [&] { check(0); });
     next("Check Return Splits");
-    action("Check Return Splits", [&] { run(1); });
-    action("Inspect Fanout", [&] { run(2); });
+    action("Check Return Splits", [&] { check(1); });
+    action("Inspect Fanout", [&] { check(2); });
     next("Explain Bottleneck");
-    action("Explain Bottleneck", [&] { run(3); });
+    action("Explain Bottleneck", [&] { check(3); });
     next("SPICE Slice");
-    action("SPICE Slice", [&] { run(4); });
+    action("SPICE Slice", [&] { check(4); });
     if (!result.empty()) {
         ImGui::TextWrapped("%s  /  %s", verified ? "VERIFIED BY SOLVER" : "REVIEW REQUIRED", tool.c_str());
         if (tool == tools[4]) {

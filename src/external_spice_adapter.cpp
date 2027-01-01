@@ -121,7 +121,9 @@ struct Handle {
     }
 };
 
-Result launch(const fs::path& program, const fs::path& dir, bool ng, const Options& options) {
+Result launch(const fs::path& program, const fs::path& dir, bool ng, const Options& options,
+              std::stop_token stop = {}) {
+    if (stop.stop_requested()) return {125, false, false};
     const std::string error = "Cannot isolate the SPICE process";
     SIZE_T bytes{};
     InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
@@ -188,7 +190,29 @@ Result launch(const fs::path& program, const fs::path& dir, bool ng, const Optio
         TerminateProcess(process.value, 126);
         throw std::runtime_error("Cannot contain SPICE process");
     }
-    const DWORD waited = WaitForSingleObject(process.value, static_cast<DWORD>(options.timeout.count()));
+    const auto deadline = std::chrono::steady_clock::now() + options.timeout;
+    DWORD waited = WAIT_TIMEOUT;
+    if (stop.stop_possible()) {
+        for (;;) {
+            if (stop.stop_requested()) {
+                check(TerminateJobObject(job.value, 125) &&
+                          WaitForSingleObject(process.value, INFINITE) == WAIT_OBJECT_0,
+                      "Cannot stop cancelled job");
+                return {125, false, false};
+            }
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= deadline) {
+                waited = WAIT_TIMEOUT;
+                break;
+            }
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+            const DWORD slice = static_cast<DWORD>(std::min<long long>(std::max<long long>(left, 1), 5));
+            waited = WaitForSingleObject(process.value, slice);
+            if (waited != WAIT_TIMEOUT) break;
+        }
+    } else {
+        waited = WaitForSingleObject(process.value, static_cast<DWORD>(options.timeout.count()));
+    }
     if (waited == WAIT_TIMEOUT) {
         check(TerminateJobObject(job.value, 124) && WaitForSingleObject(process.value, INFINITE) == WAIT_OBJECT_0,
               "Cannot stop timed out job");
@@ -245,7 +269,9 @@ fs::path simulator(bool ng) {
     return program;
 }
 
-Result launch(const fs::path& program, const fs::path& dir, bool ng, const Options& options) {
+Result launch(const fs::path& program, const fs::path& dir, bool ng, const Options& options,
+              std::stop_token stop = {}) {
+    if (stop.stop_requested()) return {125, false, false};
     Words args{program.string()};
     if (ng) args.insert(args.end(), {"-n", "-b", "-o", "log", "-r", "raw", "deck"});
     else args.insert(args.end(), {"-l", "run.log", "deck.cir"});
@@ -311,14 +337,15 @@ Result launch(const fs::path& program, const fs::path& dir, bool ng, const Optio
         missed = missing ? missed + 1 : 0;
         missing = missed > 1;
 #endif
+        const bool cancelled = stop.stop_requested();
         const bool expired = std::chrono::steady_clock::now() >= deadline;
-        if (expired || exceeded || missing) {
+        if (cancelled || expired || exceeded || missing) {
             kill(-pid, SIGKILL);
             kill(pid, SIGKILL);
             while (waitpid(pid, &status, 0) < 0)
                 check(errno == EINTR, "Cannot reap SPICE child");
             check(!missing, "Cannot monitor SPICE memory");
-            return {124, expired, exceeded};
+            return {cancelled ? 125 : 124, !cancelled && expired, !cancelled && exceeded};
         }
         std::this_thread::sleep_for(2ms);
     }
@@ -543,7 +570,9 @@ ExternalSpiceReport run_xyce(const ExternalSpiceDeck& d, SpiceResult& result) {
 }
 
 bool run_compiled_ngspice(const fs::path& directory, std::string_view cards,
-                          bool sparse, const std::vector<std::size_t>& probes) {
+                          bool sparse, const std::vector<std::size_t>& probes,
+                          std::stop_token stop) {
+    if (stop.stop_requested()) return false;
     auto deck = spice_sandbox::sanitize(cards, {});
     std::string header = sparse ? ".option sparse" : ".option klu";
     header += " reltol=1e-6 abstol=1e-12 vntol=1e-9 method=gear maxord=1 temp=27 filetype=ascii\n"
@@ -556,7 +585,7 @@ bool run_compiled_ngspice(const fs::path& directory, std::string_view cards,
     check(header.size() <= spice_sandbox::input_limit - deck.size(), "SPICE deck too large");
     deck.insert(deck.find('\n') + 1, header);
     write_deck(directory/"deck", deck);
-    return launch(simulator(true), directory, true, {}).success();
+    return launch(simulator(true), directory, true, {}, stop).success();
 }
 
 bool run_isolated_ngspice(const fs::path& directory) {

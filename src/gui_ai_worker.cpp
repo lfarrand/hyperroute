@@ -2,6 +2,7 @@
 #include "gui_ai_worker.hpp"
 #include "kr/ai_flm_npu_provider.hpp"
 #include "kr/ai_gpu_arbiter.hpp"
+#include "kr/input_sha256.hpp"
 
 #include <algorithm>
 #include <array>
@@ -488,17 +489,29 @@ bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::stri
         req.prompt = prefix + "\n" + req.prompt;
     }
     if (*request.cancelled) return false;
-    const auto done = receive(req, request, emit);
+    req.stream_events = true;
+    const auto done = receive(req, request, [&](const Response& delta) { emit(delta.token); });
     if (!done.prewarmed || done.cancelled || *request.cancelled) clear_prefix();
     return done.kv_cache_hit;
 }
 
-Response Worker::receive(Request req, const ai_copilot::InferenceRequest& request,
-                         const std::function<void(std::string)>& emit) {
+Response Worker::engineering(const ai_copilot::InferenceRequest& request, Request req, const EventSink& emit) {
+    std::lock_guard guard(session_);
+    if (*request.cancelled || !client_) throw std::runtime_error("Board check stopped");
+    req.op = Operation::engineering;
+    req.stream_events = true;
+    req.board_sha256 = input_sha256(req.snapshot);
+    if (req.replay.empty()) clear_prefix();
+    return receive(std::move(req), request, emit);
+}
+
+Response Worker::receive(Request req, const ai_copilot::InferenceRequest& request, const EventSink& emit) {
     req.id = std::to_string(++sequence_);
+    // Reject an oversized snapshot before the first write. Keep the session usable.
+    const auto frame = encode(req);
     Response out;
     try {
-        client_->send(req);
+        client_->send_line(frame);
         out = drain(req, request, emit);
     } catch (...) {
         clear_prefix();
@@ -514,7 +527,10 @@ Response Worker::receive(Request req, const ai_copilot::InferenceRequest& reques
 }
 
 Response Worker::drain(const Request& req, const ai_copilot::InferenceRequest& request,
-                       const std::function<void(std::string)>& emit) {
+                       const EventSink& emit) {
+    int sequence = 0;
+    std::optional<Response> tool;
+    bool running = false;
     bool cancelling = false;
     int events = 0;
     auto deadline = std::chrono::steady_clock::now() + 90s;
@@ -527,24 +543,46 @@ Response Worker::drain(const Request& req, const ai_copilot::InferenceRequest& r
             cancelling = true;
             deadline = std::chrono::steady_clock::now() + 2s;
         }
-        auto out = read(req.op == Operation::prewarm_board ? 1ms : 20ms);
+        auto out = read(1ms);
         if (!out) continue;
         if (cancelling && !out->cancelled && (out->event == Event::done || out->event == Event::error))
             late_cancel_ = req.id;
-        if (out->id != req.id) throw std::runtime_error("Worker stream ID mismatch");
-        if (out->event == Event::done || out->event == Event::error) return *out;
-        if (out->event != Event::token || !emit) throw std::runtime_error("Unexpected worker event");
+        if (out->id != req.id || (req.stream_events && out->sequence != ++sequence))
+            throw std::runtime_error("Worker stream ID or sequence mismatch");
+        if (out->event == Event::cancelled && !cancelling)
+            throw std::runtime_error("Unexpected cancellation");
+        if (out->event == Event::error || out->event == Event::cancelled) return *out;
+        if (out->event == Event::done) {
+            if (req.op == Operation::engineering && out->snapshot_sha256 != req.board_sha256)
+                throw std::runtime_error("Wrong engineering snapshot");
+            return *out;
+        }
+        if (req.op == Operation::engineering) {
+            if (out->snapshot_sha256 != req.board_sha256) throw std::runtime_error("Stale tool output");
+            if (!tool && out->event == Event::tool_start) {
+                tool = *out;
+                running = false;
+            } else if (tool && out->tool == tool->tool &&
+                       (out->phase == tool->phase || (out->tool == "run_drc_copy" && !running &&
+                        out->phase == "computing_ghost_diff")) &&
+                       out->arguments == tool->arguments &&
+                       out->event == (running ? Event::tool_complete : Event::tool_progress)) {
+                if (running) tool.reset();
+                running = true;
+            } else throw std::runtime_error("Invalid tool sequence");
+        } else if (out->event != Event::token_delta || req.op != Operation::infer_stream)
+            throw std::runtime_error("Unexpected worker event");
         if (cancelling || *request.cancelled) continue;
-        const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
-        ++events;
-        {
+        if (out->event == Event::token_delta) {
+            const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
+            ++events;
             std::lock_guard lock(metrics_);
             if (events == 1) gauges_.first_token_ms = elapsed * 1000;
             if (elapsed > 0) gauges_.tokens_per_second = std::max(events, out->generated_tokens) / elapsed;
             gauges_.vram_bytes = out->vram_used_bytes;
             gauges_.vram_total_bytes = out->vram_total_bytes;
         }
-        emit(out->token);
+        if (emit) emit(*out);
     }
     throw std::runtime_error("Worker stream timed out. Reload the local pack.");
 }

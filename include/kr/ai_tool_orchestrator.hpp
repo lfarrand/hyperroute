@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -113,6 +114,9 @@ struct EngineeringAnswer {
     std::string json() const;
 };
 
+enum class ToolStage { Start, Progress, Complete };
+using ObserveTool = std::function<void(ToolStage, std::string_view arguments, const EngineeringEvidence&)>;
+
 class EngineeringToolOrchestrator {
 public:
     // Decode exactly one frame with the supplied root grammar, temperature zero.
@@ -121,11 +125,13 @@ public:
     using Decode = std::function<std::string(std::string_view prompt, std::string_view gbnf)>;
     // Use the same checks for a direct request from the local planner.
     static EngineeringAnswer measure_distance(const Board&, Distance);
-    static EngineeringAnswer run(const EngineeringQuestion&, const EngineeringHost&, const Decode&);
+    static EngineeringAnswer run(const EngineeringQuestion&, const EngineeringHost&, const Decode&,
+                                 const ObserveTool& = {}, std::stop_token = {});
 };
 
 // Worker only. Parse the host snapshot before calling the decoder.
 EngineeringAnswer run_engineering(const ai_worker_proto::Request&,
-                                  const EngineeringToolOrchestrator::Decode&);
+                                  const EngineeringToolOrchestrator::Decode&,
+                                  const ObserveTool& = {}, std::stop_token = {});
 
 }  // namespace kr::ai

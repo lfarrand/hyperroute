@@ -953,6 +953,26 @@ the schematic coach.
    Select **Undo** before another edit to restore the original bytes. Save separately.
    Run KiCad checks on the saved project before release.
 
+### Check a net and stop a reply
+
+Select a pad on a net with two pads. In **Local AI**, select **Check selected
+net**. The local worker checks the logical connection and the distance between
+pad centres. The snapshot and request must fit in one 1 MiB JSON line. A
+logical connection does not prove that copper joins the pads.
+
+Each tool shows its name, arguments, state and elapsed time. Select a verified
+reference or net to locate it on the board. Read generated text as an
+unverified estimate. Click **Stop** or press **Esc** to discard the draft.
+Completed verified results and their links stay on the card. A board change
+clears the card. If the worker connection fails, reload the local pack.
+
+Expand **Watch** or use **Pre-flight coach**. Move the pointer to a dangling
+via or orphan stub warning. When the check is ready, select **Fix** to open
+the **Ghost Diff**. The preview can include other unlocked items of the same
+type. It checks connectivity and DFM on a private copy. It does not change
+the board or certify DRC, ERC or SI. Move away to cancel the calculation.
+The limit is 8 MiB per board. Foreground work can pause this check.
+
 ### Review evidence in the KiCad IPC copilot
 
 In the KiCad 10 PCB Editor, open **HyperRoute: Open Copilot** from the plugin

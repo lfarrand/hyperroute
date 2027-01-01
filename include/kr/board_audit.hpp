@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <optional>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -538,6 +539,7 @@ struct HygieneRepairResult {
 // Safe, deterministic opt-in hygiene cleanup guarded by pad-to-pad connectivity preservation.
 HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb& pcb,
                                                const HygieneRepairOptions& options = {});
+HygieneRepairResult apply_safe_hygiene_repairs(const KiCadPcb&, const HygieneRepairOptions&, std::stop_token);
 
 // ---------------------------------------------------------------------------
 // 4. Step-Level Improvement Gate & Single Designer Verdict Engine
