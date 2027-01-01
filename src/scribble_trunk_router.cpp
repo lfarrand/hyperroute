@@ -30,8 +30,10 @@ Vec2 normal(Vec2 v) {
     return Vec2{-v.y, v.x} * (1 / norm(v));
 }
 
+}  // namespace
+
 // Iterative Douglas-Peucker, breaking equal deviations in input order.
-Path simplify(const Path& points, double tolerance) {
+Path simplify_trunk(const Path& points, double tolerance) {
     if (points.size() < 2) return {};
     std::vector<std::pair<std::size_t, std::size_t>> pending{{0, points.size() - 1}};
     Path out{points.front()};
@@ -57,6 +59,7 @@ Path simplify(const Path& points, double tolerance) {
     return out;
 }
 
+namespace {
 // Work in half nanometres to retain the radii of odd-width tracks. The
 // minimum of two disjoint line segments is attained at an endpoint.
 bool below(Vec2 a, Vec2 b, Vec2 c, Vec2 d, double radius) {
@@ -196,10 +199,10 @@ struct Packing {
 // the nearest feasible translation to one nm. On a second attempt,
 // reserve both outside lanes against all fixed obstacles.
 Packing contour(const Board& board, const SketchTrunk& t, std::size_t count, const TrunkRules& rules,
-                const Scene* obstacles) {
+                const Scene* obstacles, double via_pitch) {
     const double pitch = (rules.width_nm + rules.spacing_nm) / 1000.;
     const double width = *std::min_element(t.widths_nm.begin(), t.widths_nm.end()) / 1000.;
-    const double step = std::min(pitch + 0.003, width / count);
+    const double step = std::min(std::max(pitch, via_pitch) + 0.003, width / count);
     const double outer = (count - 1) * step / 2;
     const double edge = (rules.edge_nm + rules.width_nm / 2.) / 1000.;
     auto fits = [&](Nm bias) {
@@ -267,7 +270,7 @@ Lane make_lane(const SketchPin& p, const SketchPlan& plan, const TrunkPreview& o
         path.push_back(pad);
         return path;
     };
-    double lead = 0;
+    double exit_lead = 0;
     for (auto i = ancestors.rbegin(); i != ancestors.rend(); ++i) {
         const auto& trunk = plan.trunks[*i];
         const auto& order = out.lane_order[*i];
@@ -276,11 +279,22 @@ Lane make_lane(const SketchPin& p, const SketchPlan& plan, const TrunkPreview& o
         double offset = (rank - (order.size() - 1) * 0.5) * step + bias;
         auto path = offset_path(trunk.guide, offset);
         if (path.empty()) return {};
-        lead = pitch * (1 + std::min(rank, order.size() - 1 - rank)) * (out.inversions ? 3 : 1);
+        // Start with the outer lane on the side of the target. A bank
+        // can lie entirely to one side of the branch centre line.
+        const auto axis = path.back() - path[path.size() - 2];
+        const bool positive = cross(axis, p.pin.sink - path.back()) > 0;
+        exit_lead = pitch * (1 + (positive ? order.size() - 1 - rank : rank));
+        const double lead = pitch * (1 + std::min(rank, order.size() - 1 - rank)) * (out.inversions ? 3 : 1);
         if (i == ancestors.rbegin() && norm(last - path.front()) > 0 && layer == trunk.layer) {
             Path entry = fan(path.front(), path[1], last, lead);
             std::reverse(entry.begin(), entry.end());
             lane.push_back({std::move(entry), layer, layer, 0, nullptr});
+        } else if (!lane.empty() && layer == trunk.layer && norm(last - path.front()) > 0) {
+            const auto& tail = lane.back().guide;
+            const auto neighbor = tail[tail.size() - 2];
+            const bool left = cross(last - neighbor, path.front() - last) > 0;
+            const double delay = pitch * (1 + (left ? order.size() - 1 - rank : rank));
+            lane.push_back({fan(last, neighbor, path.front(), delay), layer, layer, 0, nullptr});
         } else
             connect(path.front(), trunk.layer);
         last = path.back();
@@ -290,7 +304,7 @@ Lane make_lane(const SketchPin& p, const SketchPlan& plan, const TrunkPreview& o
     Vec2 sink = snap(p.pin.sink);
     const auto& tail = lane.back().guide;
     if (norm(sink - last) > 0 && p.pin.sink_layer == layer)
-        lane.push_back({fan(last, tail[tail.size() - 2], sink, lead), layer, layer, 0, nullptr});
+        lane.push_back({fan(last, tail[tail.size() - 2], sink, exit_lead), layer, layer, 0, nullptr});
     else
         connect(sink, p.pin.sink_layer);
     return lane;
@@ -462,10 +476,25 @@ void route_lanes(const Board& board, const RouteResult& current, const SketchPla
     Scene scene(board, opt, width);
     const auto fixed = scene.items.size();
     for (std::size_t i = 0; i < current.nets.size(); ++i) scene.add(static_cast<int>(i), current.nets[i]);
+    // At a common waypoint, reserve room for the lands on both layers.
+    // Across an open junction the search can stagger the drills instead.
+    std::vector<double> via_pitch(plan.trunks.size());
+    for (std::size_t i = 1; i < plan.trunks.size(); ++i) {
+        const auto& child = plan.trunks[i];
+        const auto& parent = plan.trunks[child.parent];
+        if (child.layer == parent.layer || norm(child.guide.front() - parent.guide.back()) > kZeroGap) continue;
+        for (int net : out.lane_order[i]) {
+            const int id = board.nets[net].via;
+            if (id < 0 || static_cast<std::size_t>(id) >= board.vias.size()) continue;
+            const double step = board.vias[id].diameter + opt.min_clearance_um;
+            via_pitch[i] = std::max(via_pitch[i], step);
+            via_pitch[child.parent] = std::max(via_pitch[child.parent], step);
+        }
+    }
     std::vector<Packing> packing;
     for (std::size_t i = 0; i < plan.trunks.size(); ++i)
         packing.push_back(contour(board, plan.trunks[i], out.lane_order[i].size(), rules,
-                                  reserve_edges ? &scene : nullptr));
+                                  reserve_edges ? &scene : nullptr, via_pitch[i]));
     std::vector<Lane> lanes(order.size());
     auto workers = std::min<std::size_t>({rules.threads, lanes.size(), 32});
     auto build = [&](std::size_t start) {
@@ -534,7 +563,7 @@ void detail::route_sketch(const Board& board, const RouteResult& current, const 
     route_lanes(board, current, plan, out, false);
     // An inner lane can block a detour at a cutout. Retry the complete
     // trunk before we reject it. Keep the order and all clearance rules.
-    if (!out.legal() && plan.trunks.size() == 1 && plan.pins.size() > 1) {
+    if (!out.legal() && plan.pins.size() > 1) {
         out.error.clear();
         route_lanes(board, current, plan, out, true);
     }
@@ -573,7 +602,7 @@ TrunkPreview ScribbleTrunkRouter::preview(const ScribbleStroke& s) {
         return preview(plan);
     auto width = s.corridor_nm;
     if (!width) width = std::numeric_limits<std::int32_t>::max();
-    Path guide = simplify(s.guide, s.simplify_um);
+    Path guide = simplify_trunk(s.guide, s.simplify_um);
     // If the cursor started on the pads there is no separate gather
     // line. Make room inside the terminal legs, keeping the first bend.
     if (guide.size() >= 2 && s.pins.size() > 1) {

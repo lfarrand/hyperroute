@@ -47,6 +47,9 @@ void set_trunk_rules(ScribbleStroke& stroke, const Board& board, const RouterOpt
 struct TrunkCut {
     std::size_t trunk, segment, lanes;
     std::int64_t available_nm, required_nm, deficit_nm;
+    // Maximum lane count at the tightest partition. The width deficit
+    // above measures only the specified corridor.
+    std::int64_t capacity = 0;
 };
 
 struct TrunkPreview {

@@ -31,6 +31,9 @@ struct SketchPlan {
 // Also accepts a single freehand stroke through the same transaction API.
 using TopologicalSketchRouter = ScribbleTrunkRouter;
 
+// Remove small cursor errors before the router offsets the lanes.
+std::vector<Vec2> simplify_trunk(const std::vector<Vec2>& points, double tolerance_um);
+
 namespace detail {
 // Internal handoff after all topology and planar cut checks succeed.
 void route_sketch(const Board&, const RouteResult&, const SketchPlan&, TrunkPreview&);
