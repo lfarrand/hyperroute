@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_subcircuit_synth.hpp"
 
+#include "kr/capacitor_eol_aging.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -112,6 +114,11 @@ struct Evidence {
         bool ceramic = c.kind.value == Dielectric::ClassII, aluminium = c.kind.value == Dielectric::Aluminium;
         check(c.bias_loss, name + ".bias_loss", ceramic, true);
         check(c.loss_per_decade, name + ".loss_per_decade", ceramic, true);
+        check(c.test_v_rms, name + ".test_v_rms", ceramic);
+        check(c.rated_hours, name + ".rated_hours", aluminium);
+        check(c.rated_c, name + ".rated_c", aluminium);
+        check(c.thermal_k_per_w, name + ".thermal_k_per_w", aluminium);
+        check(c.heating_interval_c, name + ".heating_interval_c", aluminium);
         check(c.end_loss, name + ".end_loss", aluminium, true);
         check(c.esr_multiplier, name + ".esr_multiplier", aluminium);
         check(c.life_years, name + ".life_years", aluminium);
@@ -120,7 +127,7 @@ struct Evidence {
         require(val(c.temperature_loss) < 1, name + " temperature_loss");
         if (ceramic) {
             require(val(c.bias_loss) < 1, name + " bias_loss");
-            require(val(c.loss_per_decade) * log10(years * 365.25) < 1, name + " aging loss");
+            require(val(c.test_v_rms) < 1, name + " requires a small-signal test below 1 V RMS");
         }
         if (aluminium) {
             require(years <= val(c.life_years), name + " life_years at " + location(c.life_years.source));
@@ -187,6 +194,7 @@ Sources validate(const Datasheet& d, const Target& t) {
     e.check(d.f_sw, "f_SW", buck(t));
     e.check(d.dropout_v, "dropout", ldo, true);
     e.check(d.gbw_hz, "GBW", filter(t));
+    e.check(d.slew_v_per_s, "slew rate", filter(t));
     e.check(d.theta_ja, "theta_JA", !filter(t));
     e.check(d.tj_max, "T_j_max", !filter(t));
     e.check(d.buck_loss_w, "buck_loss_w", buck(t));
@@ -265,8 +273,11 @@ struct Effective {
 Effective derate(const Capacitor& c, unsigned years, bool aged) {
     Effective a{1 - val(c.temperature_loss), val(c.esr_ohm)};
     if (c.kind.value == Dielectric::ClassII) {
-        a.fraction *= 1 - val(c.bias_loss);
-        if (aged) a.fraction *= 1 - val(c.loss_per_decade) * log10(years * 365.25);
+        const CeramicCurve curve{1 - val(c.bias_loss), a.fraction, 100 * val(c.loss_per_decade),
+                                 val(c.test_v_rms)};
+        const auto fraction = aged_mlcc_f(1, curve, aged ? years * 8760.0 : 48.0);
+        require(fraction.has_value(), "Invalid MLCC aging at " + location(c.loss_per_decade.source));
+        a.fraction = *fraction;
     } else if (c.kind.value == Dielectric::Aluminium && aged) {
         a.fraction *= 1 - val(c.end_loss);
         a.esr *= val(c.esr_multiplier);
@@ -398,6 +409,20 @@ string deck(const Datasheet& d, const Target& t, const Design& s, Run& run) {
                 run.violations.push_back("ESR " + number(run.esr_ohm) + " above " +
                                          location(d.esr_max.source));
         }
+        if (aged && d.output.kind.value == Dielectric::Aluminium) {
+            // Use the end-of-life ESR and the full qualified RMS current per can.
+            const auto& c = d.output;
+            const double interval = val(c.heating_interval_c);
+            const auto heat = interval == 5 ? RippleHeating::HalvePer5C
+                            : interval == 10 ? RippleHeating::HalvePer10C : RippleHeating::Unknown;
+            const auto life = seal_life({val(c.rated_hours), val(c.rated_c), t.ambient_c,
+                                         val(c.ripple_rms_a), out.esr, val(c.thermal_k_per_w),
+                                         heat, val(c.life_years), {}});
+            if (!life || life->outside_validity || life->years < t.years ||
+                t.ambient_c + life->rise_c > val(c.rated_c))
+                run.violations.push_back("Check seal life, ripple heating and ambient at " +
+                                         location(c.life_years.source));
+        }
         double factor = *d.internal_compensation.value ? 1 : small.fraction;
         o << "Vref ref 0 " << val(d.v_fb) << "\nEerror err test ref fb 1\n"
           << "Gea 0 comp err 0 " << val(d.error_gm_s) << "\nRdc comp 0 1e10\n"
@@ -481,7 +506,9 @@ void batch(const Options& options, const Run& run, const fs::path& path) {
     require(log.good(), "missing ngspice log");
     string line;
     while (getline(log, line)) {
-        for (const char* token : {"Error", "ERROR", "failed", "aborted", "singular matrix",
+        for (char& c : line)
+            if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        for (const char* token : {"error:", "error ", "failed", "aborted", "singular matrix",
                                   "timestep too small", "no convergence"})
             if (line.find(token) != string::npos) throw runtime_error("ngspice: " + line);
     }
@@ -581,6 +608,7 @@ void transient(Metrics& m, const fs::path& file, const Datasheet& d, const Targe
     for (auto p : rows) {
         double h = p.x - prev.x;
         require(h <= 1.01 * dt, "gap in transient");
+        if (filter(t) && h > 0) m.slew_v_per_s = max(m.slew_v_per_s, abs((p.y - prev.y) / h));
         if (p.x >= w) {
             m.overshoot_mv = max(m.overshoot_mv, (p.y - target) * 1000);
             reached |= p.y >= target;
@@ -638,7 +666,7 @@ void gate(Run& run, const Datasheet& d, const Target& t) {
         else if (!(minimum ? x >= threshold : x <= threshold))
             run.violations.push_back(name + " " + number(x) + (minimum ? " < " : " > ") + number(threshold));
     };
-    check("phase margin deg", m.phase_margin_deg, t.phase_margin_deg, true);
+    check("phase margin deg", m.phase_margin_deg, max(55.0, t.phase_margin_deg), true);
     check("gain margin dB", m.gain_margin_db, t.gain_margin_db, true);
     if (!positive(m.peak_a) || !nonnegative(m.rms_a) || m.rms_a > m.peak_a || !isfinite(m.minimum_a))
         run.violations.emplace_back("invalid current measurements");
@@ -652,6 +680,7 @@ void gate(Run& run, const Datasheet& d, const Target& t) {
     check("supply headroom", high, t.vin);
     check("R voltage", high, val(d.resistor.voltage_v));
     if (filter(t)) {
+        check("slew V/s", m.slew_v_per_s, val(d.slew_v_per_s));
         check("cutoff relative error", abs(m.cutoff_hz / t.cutoff_hz - 1), t.cutoff_tolerance);
         check("passband gain relative error", abs(m.gain / t.gain - 1), t.gain_tolerance);
         check("Q relative error", abs(m.q / t.q - 1), t.q_tolerance);
@@ -680,20 +709,22 @@ string net(const Pin& p, const Target& t) {
     return p.role;
 }
 
-void populate(Result& result, const Datasheet& d, const Target& t, const Sources& evidence) {
+void populate(Result& result, const Datasheet& d, const Target& t, const Sources& evidence, size_t corner) {
     const Design& s = result.design;
     const auto& history = result.history;
-    double peak = s.peak_a, rms = s.rms_a, high = filter(t) ? t.gain * t.step_v : t.vout;
-    double overshoot = 0;
-    for (size_t i = history.size() - 2; i < history.size(); ++i) {
-        const auto& m = *history[i].simulation.measured;
-        peak = max(peak, m.peak_a);
-        rms = max(rms, m.rms_a);
-        overshoot = max(overshoot, m.overshoot_mv / 1000);
-    }
-    high += overshoot;
+    const auto& m = *history[history.size() - 2 + corner].simulation.measured;
+    const double peak = max(s.peak_a, m.peak_a), rms = max(s.rms_a, m.rms_a);
+    const double high = (filter(t) ? t.gain * t.step_v : t.vout) + m.overshoot_mv / 1000;
+    size_t index = 0;
     auto add = [&](string ref, string value, const Cited<string>& package, const Spec& rating, double load,
                    vector<Pin> pins, Placement position) {
+        require(nonnegative(load) && load <= 1, "overloaded " + ref);
+        if (corner == 1) {
+            auto& part = result.bom.at(index++);
+            part.corner_margin[1] = 1 - load;
+            part.derated_margin = min(part.derated_margin, 1 - load);
+            return;
+        }
         position.refdes = ref;
         result.cluster.push_back(position);
         // Keep unrelated component PDFs out of each BOM entry. The family
@@ -712,7 +743,8 @@ void populate(Result& result, const Datasheet& d, const Target& t, const Sources
                 return evidence.ic;
             }
         };
-        Component c{ref, value, *package.value, val(rating), 1 - load, selected().sources, std::move(pins)};
+        Component c{ref, value, *package.value, val(rating), 1 - load, selected().sources,
+                    {1 - load, 0}, std::move(pins)};
         if (ref.front() != 'U') {
             for (const auto* spec :
                  {&d.f_sw, &d.v_fb, &d.gbw_hz, &d.iout_max, &d.current_pole_hz, &d.error_gm_s, &d.power_gm_s})
@@ -902,16 +934,19 @@ string schematic(const vector<Component>& bom, const Datasheet& d, const Target&
         }
         if (define) libs << "))\n";
     }
+    // A root sheet has no parent to drive hierarchical labels. Give the
+    // external nets a design prefix so different rails can share a project.
+    const string prefix = "HR_" + root.substr(0, 8) + "_";
     int port = 0;
     for (string name : {"VIN", "GND", "VOUT", "SIGNAL"}) {
         if (name == "SIGNAL" && !filter(t)) continue;
         double y = 12.7 + 5.08 * port++;
-        body << "(hierarchical_label " << quote(name) << " (shape " << (name == "VOUT" ? "output" : "input")
-             << ") (at 25.4 " << y << " 180) (effects " << font << " (justify right)) (uuid " << uuid()
+        body << "(global_label " << quote(prefix + name) << " (shape " << (name == "VOUT" ? "output" : "input")
+             << ") (at 50.8 " << y << " 180) (effects " << font << " (justify right)) (uuid " << uuid()
              << "))\n"
-             << "(wire (pts (xy 25.4 " << y << ") (xy 35.56 " << y
+             << "(wire (pts (xy 50.8 " << y << ") (xy 60.96 " << y
              << ")) (stroke (width 0) (type default)) (uuid " << uuid() << "))\n";
-        label(name, 35.56, y, false);
+        label(name, 60.96, y, false);
     }
     return "(kicad_sch (version 20250901) (generator \"HyperRoute\") (uuid " + root +
            ") (paper \"A3\")\n(lib_symbols\n" + libs.str() + ")\n" + body.str() +
@@ -919,8 +954,8 @@ string schematic(const vector<Component>& bom, const Datasheet& d, const Target&
 }
 
 void emit(Result& result, const Datasheet& d, const Target& t, const Sources& evidence) {
-    populate(result, d, t, evidence);
-    result.schematic = schematic(result.bom, d, t);
+    populate(result, d, t, evidence, 0);
+    populate(result, d, t, evidence, 1);
 }
 
 } // namespace
@@ -943,11 +978,15 @@ Result synthesize(const Datasheet& d, const Target& t, const Options& options) {
                     run.simulation.failure = ex.what();
                 }
                 gate(run, d, t);
+                if (!run.simulation.measured || !run.simulation.failure.empty())
+                    throw runtime_error((corner == Corner::Day1 ? "Day-1: " : "Year-N: ") + run.violations.back());
                 for (const auto& issue : run.violations)
                     result.reasons.push_back((corner == Corner::Day1 ? "Day-1: " : "Year-N: ") + issue);
             }
             if (result.reasons.empty()) {
                 emit(result, d, t, evidence);
+                require(!options.execute, "Test measurements cannot release a sheet. Run ngspice.");
+                result.schematic = schematic(result.bom, d, t);
                 result.status = Status::Verified;
                 break;
             }

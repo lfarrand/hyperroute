@@ -11113,6 +11113,87 @@ proposal before assigning it to a project. No project or built-in catalog is
 changed. `tests/python/test_datasheet_extractor.py` generates multi-page PDFs
 and checks the evidence and native outputs offline.
 
+## Verify a subcircuit from a local PDF (item 823)
+
+Use `synthesize_pdf(PdfJob)` in `include/kr/ai_subcircuit_synth.hpp`.
+Set `ic` to a local PDF. Set `target` to the required rail or low-pass response,
+load step, limits and service life. Use SI units except for the fields marked
+mV, degrees, dB or years. Set `passives` if a second PDF contains the passive
+component limits. Otherwise put those limits in the IC PDF. Set `destination`
+to a new local directory or leave it empty for an in-memory result. The call
+does not change the board. The Item 812 host can set `EngineeringHost::ngspice`
+to `bind_pdf_probe(circuit_id, job)`. The probe accepts only that circuit ID.
+It reserves four analyses per attempt for a rail and six for a filter.
+It returns the measured values for both corners and cannot write a bundle.
+
+`src/ai_subcircuit_pdf.cpp` reads only the selected files through
+`scan_selected` in `src/ai_datasheet_rag_bboxes.cpp`. Each field keeps the
+source text, file SHA-256, one-based page and rectangle in PDF points from
+the lower left. The reader checks the files again before it releases the
+result. A missing row has no citation. The diagnostic names the missing
+field and the files that were checked.
+
+Use a text PDF with one field per line. Use a space between the name, value
+and unit. Names and units are case sensitive. The tests in
+`tests/test_phase_cp_subcircuit_synth.cpp` give complete examples.
+Scans, unresolved text, duplicate fields and ambiguous columns stop the check.
+The reader accepts the following rows.
+
+- Give `MPN`, `Footprint` and `Topology` one identifier each. Use
+  `SynchronousBuck`, `Buck` (external diode), `LDO` or `SallenKeyLowPass`.
+  Give each pin as `Pin 1 VIN` or use the native pin table. Supply VIN and
+  GND, FB and SW for a buck, FB and OUT for an LDO, or IN+, IN- and OUT for a
+  filter. Add COMP for external compensation. Other pin functions need review.
+- Supply `V_IN_min`, `V_IN_max`, `V_IN_abs_max`, `V_OUT_abs_max` in V and
+  `I_OUT_max`, `I_OUT_abs_max` in A. In an Absolute Maximum Ratings table,
+  use VIN, VOUT, IOUT and TJ with an optional minimum before the maximum.
+  In Recommended Operating Conditions or Electrical Characteristics, use
+  VIN, IOUT, VFB and FSW with minimum, typical, maximum and unit columns.
+  The reader uses typical VFB and FSW. A dash cannot supply a required number.
+- For a rail give `V_FB` (V), `theta_JA` (C/W), `T_j_max` (C), `Error_gm`
+  and `Power_gm` (S), `Current_pole` (Hz) and `Compensation` (internal or
+  external). Internal compensation needs `Rc` (ohm), `Cc` and `Chf` (F).
+  A buck needs `f_SW` (Hz) and `Buck_loss` (W). An LDO needs `Dropout` (V),
+  `ESR_min` and `ESR_max` (ohm). A filter needs `GBW` (Hz) and `Slew` (V/s
+  or V/us).
+- Use the prefixes `R.`, `L.`, `ceramic.` and `Cout.` for the required
+  families. Give each family a `footprint`, `voltage` (V), `minimum` and
+  `maximum` (ohm, H or F). Give `R.power` (W), `L.Isat` and `L.Irms` (A).
+  An external diode needs `D.part`, `D.footprint`, `D.reverse` (V),
+  `D.forward` (A) and `D.drop` (V). SI prefixes p, n, u, m, k and M apply
+  to simple electrical units.
+- For each capacitor family give `kind` (Stable, ClassII or Aluminium),
+  `ESR` (ohm), `ripple_rms` (A) and `temperature_loss` (%). ClassII also
+  needs `bias_loss` (% at the operating voltage), `aging` (%/dec) and
+  `test_rms` (V, below 1 V). Aluminium needs `end_loss` (%),
+  `esr_multiplier` (x), `seal_life` (yr, at most 15), `rated_hours` (h),
+  `rated_temperature` (C), `thermal` (K/W) and `heating_interval` (5 or 10 C).
+
+`src/ai_subcircuit_synth.cpp` selects E96 resistors and E24 capacitors and
+inductors. A family must cover the selected values at the specified stress.
+Item 799 uses 48 hours for Day 1 and 8760 hours per year. The seal check
+uses full rated ripple and aged ESR at 60 to 95 C ambient. The output bank
+uses the full cited endurance loss at Year N. The solver uses a current-mode
+averaged rail model with a switched inductor stimulus for a buck, or a
+single-pole amplifier for a Sallen-Key filter. These models do not qualify
+silicon, package parasitics, component tolerances or board layout.
+
+The POSIX runner requires local ngspice. It tests up to 12 designs.
+Both corners must pass the load or signal step, ripple, voltage, current,
+gain and phase limits. The phase floor is 55 degrees. The AC sweep covers
+0.01 Hz to 10 GHz. Without a phase crossing the reported gain margin is
+a lower bound. A failed simulation stops the run. A test executor cannot
+release output. A refusal returns reasons and no bundle.
+
+On success use `subcircuit.kicad_sch`, `placement.csv` and `bom.html`.
+Connect the global labels with the same `HR_<design>_` prefix in the parent.
+Change the prefix for independent copies of the same design. The placement
+offsets are in mm from U1. Check clearances for the actual footprints.
+The BOM links use PDF page and view rectangle parameters. A viewer that
+ignores the rectangle can use the printed coordinates. Run the hidden
+`[subcircuit]` tests with ngspice and `kicad-cli` available to check the
+live simulations and ERC.
+
 ## Synthesize a KiCad schematic from a board spec (item 643)
 
 Run `python3 tools/prompt_schematic.py --spec spec.json --out-dir out` with a dedicated

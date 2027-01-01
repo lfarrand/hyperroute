@@ -599,4 +599,18 @@ VerifiedPage resolve(const Index& index, const CitationAnchor& a, double width, 
     return {std::move(*bytes), a.page, crop, {}};
 }
 
+Index scan_selected(const std::vector<fs::path>& paths) {
+    Index out;
+    for (const auto& path : paths) {
+        const auto bytes = read_file(path);
+        if (!bytes) {
+            out.diagnostics.push_back({path, "missing_or_unreadable_pdf"});
+            continue;
+        }
+        ++out.parsed;
+        parse(out, fs::absolute(path).lexically_normal(), *bytes);
+    }
+    return out;
+}
+
 } // namespace kr::datasheet_rag

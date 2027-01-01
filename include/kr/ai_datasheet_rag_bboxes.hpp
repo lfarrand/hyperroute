@@ -105,4 +105,7 @@ struct VerifiedPage {
 // Require an exact hit in the current snapshot and recheck the source SHA-256.
 VerifiedPage resolve(const Index&, const CitationAnchor&, double width, double height, double dpi_scale = 1);
 
+// Read only the specified local PDFs. Do not scan adjacent folders.
+Index scan_selected(const std::vector<std::filesystem::path>& paths);
+
 } // namespace kr::datasheet_rag
