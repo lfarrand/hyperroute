@@ -40,6 +40,7 @@ public:
     GuiGhostReview* review = nullptr;
     bool review_visible = false;
     void set_matrix(GuiMatrixPanel* matrix) { matrix_ = matrix; }
+    void open() { visible_ = focus_ = true; }
     void set_board(const GuiDocument* board) {
         board_ = board;
         editor_.set_project(board ? board->path() : std::filesystem::path{});
@@ -77,6 +78,8 @@ private:
 
     GuiMatrixPanel* matrix_ = nullptr;
     bool visible_ = false;
+    bool focus_ = false;
+    int drawn_frame_ = -1;
     GuiSchematicEditor editor_;
     DailyEdits daily_;
     MeasurementFields geometry_;

@@ -17,7 +17,7 @@ using namespace kr;
 using dru_author::Names;
 namespace fs = std::filesystem;
 std::string sample_board() {
-    std::ifstream file(fs::path(KR_SOURCE_DIR) / "tests/fixtures/rule-lens.kicad_pcb");
+    std::ifstream file(fs::path(KR_SOURCE_DIR) / "tests/fixtures/rule-lens.kicad_pcb", std::ios::binary);
     REQUIRE(file.good());
     return {std::istreambuf_iterator<char>(file), {}};
 }
@@ -38,9 +38,9 @@ struct Fixture {
     GuiPcb pcb;
 
     void open(std::string bytes, std::string rules) {
-        std::ofstream(path) << bytes;
-        std::ofstream(root / "bus.kicad_pro") << "{}";
-        std::ofstream(deck) << rules;
+        std::ofstream(path, std::ios::binary) << bytes;
+        std::ofstream(root / "bus.kicad_pro", std::ios::binary) << "{}";
+        std::ofstream(deck, std::ios::binary) << rules;
         doc.open(path);
         pcb.load(doc.snapshot(), true);
         pcb.resize({800, 600});
@@ -322,14 +322,14 @@ TEST_CASE_METHOD(Fixture, "The matrix exports a KiCad track width constraint", "
     }
     if (const auto *dir = std::getenv("KR_MATRIX_DRC_DIR")) {
         const fs::path target(dir);
-        REQUIRE(std::ofstream(target / "bus.kicad_pcb") << sample_board());
-        REQUIRE(std::ofstream(target / "bus.kicad_pro") << "{}");
-        REQUIRE(std::ofstream(target / "bus.kicad_dru") << m.deck());
+        REQUIRE(std::ofstream(target / "bus.kicad_pcb", std::ios::binary) << sample_board());
+        REQUIRE(std::ofstream(target / "bus.kicad_pro", std::ios::binary) << "{}");
+        REQUIRE(std::ofstream(target / "bus.kicad_dru", std::ios::binary) << m.deck());
     }
 }
 
 TEST_CASE("A matrix reads pair lengths on an old board without UUIDs", "[matrix]") {
-    std::ifstream file(fs::path(KR_SOURCE_DIR) / "tests/fixtures/arc-pair.kicad_pcb");
+    std::ifstream file(fs::path(KR_SOURCE_DIR) / "tests/fixtures/arc-pair.kicad_pcb", std::ios::binary);
     auto design = std::make_shared<GuiDesign>();
     design->board.assign(std::istreambuf_iterator<char>(file), {});
     auto m = GuiConstraintMatrix::load({0, design});

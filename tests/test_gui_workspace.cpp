@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
 #include "tdr_fixture.hpp"
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
@@ -87,7 +88,15 @@ struct Workspace {
         return ImGui::WindowRectRelToAbs(window, window->NavRectRel[ImGuiNavLayer_Main]);
     }
     void tap(const char* pane, const char* label) {
-        const auto pos = item(pane, label).GetCenter();
+        auto rect = item(pane, label);
+        if (auto* window = find_pane(pane); window->ScrollMax.y > 0 &&
+            (rect.Min.y < window->InnerClipRect.Min.y || rect.Max.y > window->InnerClipRect.Max.y)) {
+            const float target = window->Scroll.y + rect.GetCenter().y - window->InnerClipRect.GetCenter().y;
+            window->Scroll.y = std::clamp(target, 0.0f, window->ScrollMax.y);
+            frame();
+            rect = item(pane, label);
+        }
+        const auto pos = rect.GetCenter();
         click(pos.x, pos.y);
     }
     void front_layer() {

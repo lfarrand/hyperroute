@@ -1018,9 +1018,13 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
     constexpr auto title = "Schematic Editor";
     if (ImGui::Button("Schematic Editor") || closing_) {
         visible_ = true;
-        ImGui::SetNextWindowFocus();
+        focus_ = true;
     }
     if (!visible_) return;
+    const int frame = ImGui::GetFrameCount();
+    if (drawn_frame_ == frame) return;
+    drawn_frame_ = frame;
+    if (std::exchange(focus_, false)) ImGui::SetNextWindowFocus();
     const auto* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_FirstUseEver, {0.5f, 0.5f});
     ImGui::SetNextWindowSize({viewport->WorkSize.x * 0.98f, viewport->WorkSize.y * 0.96f}, ImGuiCond_FirstUseEver);

@@ -2538,7 +2538,7 @@ TEST_CASE_METHOD(Workspace, "The schematic modal keeps the review and its contro
     auto draw = [&](bool open) {
         ImGui::NewFrame();
         ImGui::Begin("Editor host");
-        if (open) ImGui::OpenPopup("Schematic Editor");
+        if (open) view.open();
         view.render(gui_theme_tokens(GuiThemeId::Light));
         ImGui::End();
         ImGui::Render();
