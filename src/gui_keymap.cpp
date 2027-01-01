@@ -83,7 +83,8 @@ void GuiApp::render_keymap_settings() {
 }
 
 bool GuiApp::keymap_blocked() const {
-    return ImGui::GetIO().WantTextInput || ImGui::IsAnyItemActive() ||
+    return commands_.open() || schematic_.commands.open() ||
+           ImGui::GetIO().WantTextInput || ImGui::IsAnyItemActive() ||
            ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) || ImGui::GetIO().AppFocusLost;
 }
 
@@ -94,13 +95,6 @@ void GuiApp::render_keymap(bool blocked) {
     // Check both sides of widget submission. A field can gain or lose focus this frame.
     if (blocked || keymap_blocked()) {
         keymap_.cancel();
-        // Preserve the drawer's own Close shortcut only in its question field.
-        auto* drawer = ImGui::FindWindowByName("Local copilot");
-        if (drawer && drawer->Active && ImGui::GetActiveID() == drawer->GetID("##Question") &&
-            !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) &&
-            (io.KeyMods == ImGuiMod_Ctrl || (io.ConfigMacOSXBehaviors && io.KeyMods == ImGuiMod_Super)) &&
-            ImGui::IsKeyPressed(ImGuiKey_K, false))
-            local_ai_.toggle();
         return;
     }
     const auto now = static_cast<std::uint64_t>(ImGui::GetTime() * 1000);

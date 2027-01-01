@@ -52,7 +52,7 @@ CASES = {
     "AG-018": ("test_package_ai_runtime PackageTests.test_helper_usage", "core Worker handshake", CONVERTER),
     "AG-019": ("core CLI guidance is opt-in",
                "test_hyperroute_mcp_server HyperRouteMcpServerTests.test_listing_requires_successful_initialization"),
-    "AG-020": (SETUP, LABELS, TOOLBAR, "gui The copilot shortcut toggles"),
+    "AG-020": (SETUP, LABELS, TOOLBAR, "gui The copilot shortcut leaves a focused text field active"),
     "AG-021": (TOOLBAR,),
     "AG-022": (EDITOR, "gui The schematic workspace places"),
     "CF-001": ("gui Double click enters an empty new child",),
