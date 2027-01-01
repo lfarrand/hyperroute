@@ -74,6 +74,18 @@ Nm Layout::gap(int a, int b) const {
     return gap;
 }
 
+Nm Layout::packed_width(int left, int right, const std::vector<std::pair<int, Nm>>& runs,
+                        Nm left_floor, Nm right_floor) const {
+    if (runs.empty()) return 0;
+    Nm need = 0;
+    for (auto [net, width] : runs) {
+        need += width + std::max(left_floor, gap(left, net));
+        left_floor = 0;
+        left = net;
+    }
+    return need + std::max(right_floor, gap(left, right));
+}
+
 namespace detail {
 Status validate(const Layout& l) {
     if (!l.layers || l.clearance < 0 || l.clearance > limit || l.edge_clearance < 0 ||
@@ -316,14 +328,8 @@ void channel(const Layout& l, Index i, Index j, Mask layer, Nm distance,
     if (!runs.empty() && runs.back().first == right.net) runs.pop_back();
     if (runs.empty()) return;
     Pinch cut{i, j, layer, {}, 0};
-    Nm need = left.radius + right.radius;
-    int last = left.net;
-    for (auto [net, width] : runs) {
-        need += width + l.gap(last, net);
-        cut.nets.push_back(net);
-        last = net;
-    }
-    need += l.gap(last, right.net);
+    const Nm need = left.radius + right.radius + l.packed_width(left.net, right.net, runs);
+    for (const auto& run : runs) cut.nets.push_back(run.first);
     if (need > distance) {
         cut.shortfall_nm = need - distance;
         out.overfull.push_back(std::move(cut));

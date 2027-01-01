@@ -137,6 +137,16 @@ Wide length(const std::vector<Point>& path) {
 
 int orientation(Point a, Point b, Point p) { return sign(cross(a, b, p)); }
 
+int incircle(Point a, Point b, Point c, Point p) {
+    // Expand the determinant about p. Each term needs at most 258 bits.
+    auto term = [p](Point x, Point y, Point z) {
+        Signed v = cross(p, y, z);
+        v.size = multiply(v.size, distance2(p, x));
+        return v;
+    };
+    return sign(add(add(term(a, b, c), term(b, c, a)), term(c, a, b)));
+}
+
 Crossing crossing(Point a, Point b, Point c, Point d) {
     const int abc = orientation(a, b, c), abd = orientation(a, b, d);
     const int cda = orientation(c, d, a), cdb = orientation(c, d, b);

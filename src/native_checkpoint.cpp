@@ -1323,6 +1323,7 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << "\"add_teardrops\": " << (ctx.add_teardrops ? "true" : "false");
     os << ", \"allow_partial_vias\": " << (opt.allow_partial_vias ? "true" : "false");
     os << ", \"allow_split_planes\": " << (opt.allow_split_planes ? "true" : "false");
+    if (opt.topological_cdt) os << ", \"topological_cdt\": true";
     if (opt.tangent_paths) os << ", \"tangent_paths\": true";
     os << ", \"arc_fillets\": " << (opt.arc_fillets ? "true" : "false");
     os << ", \"astar_weight\": " << json_double(opt.astar_weight);

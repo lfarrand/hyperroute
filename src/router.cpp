@@ -3,6 +3,7 @@
 // The router's driver: run() and its phases, the profile, export and --explain-unrouted.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "kr/topological_cdt_router.hpp"
 #include "kr/route_tidy.hpp"
 #include "kr/rigid_flex_audit.hpp"
 #include "existing.hpp"
@@ -1156,6 +1157,19 @@ RouteResult GridRouter::run(long long test_budget) {
     if (!raw_opt_.widen_kept.empty() && !out_of_time() && !live_stop_requested()) {
         phase("widen kept");
         widen_kept_pass(res);
+    }
+    if (opt_.topological_cdt && opt_.verify && !out_of_time() && !live_stop_requested() &&
+        !policy_.kelvin_active && !plane_plan_.enabled && !opt_.bus_corridors && !opt_.escape_lanes &&
+        !opt_.qfn_underpad_escape && !opt_.reroute_box && opt_.sense_taps.empty()) {
+        std::vector<int> eligible;
+        for (std::size_t i = 0; i < plans_.size(); ++i)
+            if (plans_[i].routable && (i >= net_guide_.size() || !net_guide_[i]))
+                eligible.push_back(static_cast<int>(i));
+        RouterOptions input = raw_opt_;
+        input.escalation.mode = verify_opt.escalation.mode;
+        const auto stats = route_topological_cdt(b_, res, input, eligible);
+        note(res, "topological-cdt accepted " + std::to_string(stats.accepted) + " nets, " +
+                      std::to_string(stats.arcs) + " arcs, " + std::to_string(stats.full_cuts) + " full cuts");
     }
     if ((opt_.arc_fillets || opt_.tangent_paths) && !out_of_time() && !live_stop_requested()) {
         phase("arc fillets");
