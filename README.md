@@ -137,7 +137,9 @@ After installation, the CPU engine and both plugins route boards locally without
 access. The [offline job](https://github.com/lfarrand/hyperroute/actions/workflows/offline.yml)
 installs the dependencies and builds the engine first. It then runs the unit tests, golden
 sessions and plugin tests in a private Linux network namespace with only loopback enabled.
-Only the viewer tests can use `127.0.0.1` on arbitrary ports. KiCad uses local Unix sockets
+Only the live viewer and co-routing tests can use `127.0.0.1` on arbitrary ports.
+The optional GUI co-routing session opens no sockets until you select **Host** or **Join**.
+See the local network instructions in docs/USER_GUIDE.md. KiCad uses local Unix sockets
 for its API, and `pcbnew` uses `127.0.0.1` ports `4242` and `4243` for local editor
 communication. The job traces child processes and fails on any other IP bind, connection
 or datagram, even if the program ignores the error. A child process connects to a local

@@ -24,7 +24,7 @@ jobs:
       - name: Prepare the test environment
         run: |
           sudo apt-get update
-          sudo apt-get install -y catch2 ninja-build python3-venv python3-wxgtk4.0 strace xvfb
+          sudo apt-get install -y catch2 libssl-dev ninja-build python3-venv python3-wxgtk4.0 strace xvfb
           /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install packaging -r kicad_plugin/hyperroute_ipc/requirements.txt
       - name: Build the CPU engine and tests

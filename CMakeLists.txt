@@ -1202,11 +1202,11 @@ if(KR_BUILD_GUI)
     src/gui_xray_canvas.hpp
     src/gui_dialogs.cpp
   )
-  kr_link_core(hyperroute-gui kr_imgui)
   if(KR_HAS_CONCURRENT_LAN)
     target_link_libraries(hyperroute-gui PRIVATE kr_concurrent_lan)
     target_compile_definitions(hyperroute-gui PRIVATE KR_HAS_CONCURRENT_LAN=1)
   endif()
+  kr_link_core(hyperroute-gui kr_imgui)
   set(KR_AI_WORKER_PATH "" CACHE FILEPATH "Override the sibling offline AI worker")
   if(KR_AI_WORKER_PATH)
     target_compile_definitions(hyperroute-gui PRIVATE KR_AI_WORKER_PATH="${KR_AI_WORKER_PATH}")
