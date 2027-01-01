@@ -108,6 +108,7 @@ TEST_CASE("Report every unsupported Circuit JSON element and route gap", "[circu
       {"type":"pcb_plated_hole","id":"slot","layers":["top"],"shape":"slot","x":2,"y":2,"hole_diameter":0.5,"outer_diameter":1,"pcb_component_id":"c"},
       {"type":"pcb_trace","id":"broken","route":[{"x":0,"y":0,"width":1},{"route_type":"jumper"},{"x":1,"y":1,"width":1}]},
       {"type":"pcb_trace","id":"short","route":[]},
+      {"type":"pcb_trace","id":"zero","route":[{"x":1,"y":1},{"x":1,"y":1}]},
       {"type":"pcb_trace","id":"invalid","route":[{},{"x":0,"y":0}]},
       {"type":"pcb_via","id":"blind","x":1,"y":1,"layers":["top","inner1"]},
       {"type":"pcb_via","id":"duplicate","x":1,"y":1},
@@ -127,6 +128,7 @@ TEST_CASE("Report every unsupported Circuit JSON element and route gap", "[circu
     for (auto id : {"future1", "future2", "orphan", "bad", "custom", "slot", "broken", "short", "invalid", "blind",
                     "duplicate", "label", "unsupported", "missing", "dangling"})
         CHECK(ids.contains(id));
+    CHECK(ids.contains("zero"));
     CHECK(ids.contains("moved"));
     CHECK(ids.contains("unresolved"));
     CHECK(ids.contains("approx"));
