@@ -63,6 +63,7 @@ uint reverseBits(uint x) {
 struct Hit {
     float t;
     uint id;
+    float u, v;
 };
 struct Node {
     V lo, hi;
@@ -72,7 +73,7 @@ struct Tree {
     const std::vector<Triangle>& tris;
     std::vector<uint> order;
     std::vector<Node> nodes;
-    explicit Tree(const Board& b) : tris(b.triangles), order(tris.size()) {
+    explicit Tree(const std::vector<Triangle>& faces) : tris(faces), order(tris.size()) {
         std::iota(order.begin(), order.end(), 0u);
         build(0, static_cast<uint>(order.size()));
     }
@@ -105,7 +106,7 @@ struct Tree {
     Hit trace(V o, V d, float limit) const {
         auto inv = [](float v) { return abs(v) > 1e-20f ? 1 / v : 1e20f; };
         V inverse{inv(d.x), inv(d.y), inv(d.z)};
-        Hit hit{limit, ~0u};
+        Hit hit{limit, ~0u, 0, 0};
         uint stack[64] = {uint(nodes.size() - 1)}, size = 1;
         while (size) {
             auto& n = nodes[stack[--size]];
@@ -124,7 +125,7 @@ struct Tree {
                 float det = dot(e, h);
                 if (abs(det) < 1e-12f) continue;
                 float u = dot(s, h) / det, v = dot(d, q) / det, z = dot(f, q) / det;
-                if (u >= 0 && v >= 0 && u + v <= 1 && z >= .04f && z < hit.t) hit = {z, order[i]};
+                if (u >= 0 && v >= 0 && u + v <= 1 && z >= .04f && z < hit.t) hit = {z, order[i], u, v};
             }
         }
         return hit;
@@ -166,7 +167,7 @@ struct Primary {
 };
 struct Material {
     V colour, n;
-    float rough, metallic, coat, transmission;
+    float rough, metallic, coat, transmission, ior;
 };
 struct LightHit {
     V radiance;
@@ -235,6 +236,7 @@ Primary primary(uint pixel, uint pass) {
 Material surface(V point, V geom, uint id) {
     Material m;
     m.n = geom;
+    m.ior = p.optics.y;
     m.metallic = 0.0f;
     m.coat = 0.0f;
     m.transmission = 0.0f;
@@ -287,9 +289,6 @@ float ggx(float nh, float rough) {
 float smith(float nv, float rough) {
     return (2.0f * nv) / (nv + sqrt(nv * nv + sq(sq(rough)) * (1.0f - nv * nv)));
 }
-float f0() {
-    return sq((p.optics.y - 1.0f) / (p.optics.y + 1.0f));
-}
 float specChance(Material m, float nv) {
     return m.metallic > 0.0f ? 1.0f : min(0.95f, 0.12f + 0.83f * fifth(1.0f - nv));
 }
@@ -302,7 +301,7 @@ Eval evaluate(Material m, V v, V l) {
     float diffuse = abs(nl) * 0.318309886f * (nl > 0.0f ? 1.0f - m.transmission : m.transmission);
     Eval e;
     e.pdf = (1.0f - spec) * diffuse;
-    float base = f0();
+    float base = sq((m.ior - 1.0f) / (m.ior + 1.0f));
     float fv = base + (1.0f - base) * fifth(1.0f - nv);
     e.value = m.colour * ((1.0f - m.metallic) * (1.0f - fv) * diffuse);
     if (nl <= 0.0f) return e;
@@ -373,10 +372,26 @@ V path(uint pixel, uint pass, REF(V) albedo, REF(V) normal) {
         }
         if (bounce == p.depth) break;
         V point = o + d * hit.t, v = -d;
-        V4 data = normals[hit.id];
+        // Each face has five float4 records in binding 1. See render().
+        uint k = 5u * hit.id;
+        V4 data = normals[k];
         V geom = xyz(data);
         if (dot(geom, v) < 0.0f) geom = -geom;
-        Material m = surface(point, geom, uint(data.w));
+        Material m;
+        if (data.w < 4.0f) {
+            m = surface(point, geom, uint(data.w));
+        } else {
+            V4 a0 = normals[k + 1u], a1 = normals[k + 2u], a2 = normals[k + 3u];
+            V n = xyz(a0) * (1.0f - hit.u - hit.v) + xyz(a1) * hit.u + xyz(a2) * hit.v;
+            m.n = dot(n, n) > 1.e-20f ? normalize(n) : geom;
+            if (dot(m.n, v) < 0.0f) m.n = -m.n;
+            m.metallic = a0.w;
+            m.rough = a1.w;
+            m.coat = a2.w;
+            m.ior = data.w - 4.0f;
+            m.colour = xyz(normals[k + 4u]);
+            m.transmission = normals[k + 4u].w;
+        }
         if (dot(m.n, v) < 0.0001f) m.n = geom;
         if (bounce == 0u) {
             albedo += m.colour;
@@ -715,9 +730,9 @@ struct Device {
                                  VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                              0, 1, &barrier, 0, nullptr, 0, nullptr);
     }
-    void geometry(const Board& board) {
+    void geometry(const std::vector<Triangle>& faces) {
         std::vector<Float3> vertices;
-        for (auto& t : board.triangles)
+        for (auto& t : faces)
             vertices.insert(vertices.end(), {t.a, t.b, t.c});
         constexpr auto usage = VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
         auto g = info<VkAccelerationStructureGeometryKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR);
@@ -729,10 +744,10 @@ struct Device {
         tri.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
         tri.vertexStride = sizeof(Float3);
         tri.vertexData.deviceAddress = buffer(vertices.size() * sizeof(Float3), usage, vertices.data()).address;
-        tri.maxVertex = vertices.size() - 1;
+        tri.maxVertex = static_cast<uint>(vertices.size() - 1);
         tri.indexType = VK_INDEX_TYPE_NONE_KHR;
         begin();
-        build(blas, g, board.triangles.size());
+        build(blas, g, static_cast<uint>(faces.size()));
         auto ai = info<VkAccelerationStructureDeviceAddressInfoKHR>(
             VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR);
         ai.accelerationStructure = blas;
@@ -809,11 +824,12 @@ struct Device {
         }
         return set;
     }
-    Frame run(const Board& b, const Settings& s, const Params& p, const std::vector<V>& normals) {
+    Frame run(const Board& b, const Settings& s, const Params& p, const std::vector<V>& normals,
+              const std::vector<Triangle>& faces) {
         if (s.spirv.size() < 5 || s.spirv.front() != 0x07230203u)
             throw std::invalid_argument("Missing or invalid studio SPIR-V");
         open(s.device);
-        geometry(b);
+        geometry(faces);
         auto storage = [&](size_t bytes, const void* data) {
             if (bytes > props.limits.maxStorageBufferRange)
                 throw std::length_error("Studio buffer exceeds device range");
@@ -872,7 +888,10 @@ Settings studio_setup(const Board& b, unsigned width, unsigned height) {
                 {{cx + .68f * scale, cy, .56f * scale}, {.12f * scale, 0, 0}, {0, .57f * scale, 0}, {3, 3.4f, 4}}};
     return s;
 }
-Frame render(const Board& b, const Settings& s) {
+Frame render_pcb(const KiCadPcb& pcb, const Settings& s, const StudioModelRoots& roots) {
+    return render(bake(pcb), s, studio_load_parts(pcb, roots));
+}
+Frame render(const Board& b, const Settings& s, const StudioParts& parts) {
     auto p = parameters(s);
     if (b.triangles.empty() || !b.width || !b.height || b.width > 4096 || b.height > 4096 ||
         b.texels.size() != 2ull * b.width * b.height || !(b.pitch_um > 0))
@@ -889,17 +908,43 @@ Frame render(const Board& b, const Settings& s) {
         p.mask[i] = b.mask_rgb[i];
         p.under[i] = b.masked_copper_rgb[i];
     }
-    std::vector<V> normals;
+    // Keep the primitive order identical in the tree, the BLAS and binding 1.
+    std::vector<Triangle> combined;
+    if (!parts.assembly.instances.empty()) combined = b.triangles;
+    const auto& faces = combined.empty() ? b.triangles : combined;
+    std::vector<V> normals(5 * b.triangles.size());
+    size_t k = 0;
     for (auto& t : b.triangles) {
         V n = normalize(cross(V(t.b) - t.a, V(t.c) - t.a));
         n.w = float(t.surface);
-        normals.push_back(n);
+        normals[k] = n;
+        k += 5;
+    }
+    auto pack = [](Vec3 v, double w = 0) {
+        return V(float(v.x), float(v.y), float(v.z), float(w));
+    };
+    for (size_t i = 0; i < parts.assembly.instances.size(); ++i) {
+        const auto& inst = parts.assembly.instances[i];
+        const auto& m = parts.materials.at(i);
+        const auto& mesh = parts.assembly.prototypes.at(inst.prototype);
+        studio_faces(mesh, inst.transform, [&](const StudioFace& face) {
+            auto [a, b1, c] = face;
+            V x = pack(a.position_um), y = pack(b1.position_um), z = pack(c.position_um);
+            V n = normalize(cross(y - x, z - x));
+            if (!(dot(n, n) > .5f)) return;
+            combined.push_back({x, y, z, Surface::Edge});
+            // Values 0 to 3 select board surfaces. Store the component IOR above that range.
+            n.w = 4.f + float(m.ior);
+            auto base = studio_math::add(m.base_rgb, studio_math::mul(m.subsurface_tint, .18));
+            normals.insert(normals.end(), {n, pack(a.normal, m.metalness), pack(b1.normal, m.roughness),
+                                           pack(c.normal, m.clearcoat), pack(base, m.transmission)});
+        });
     }
     if (s.gpu) {
         Frame error;
 #ifdef KR_STUDIO_VULKAN
         try {
-            return Device{}.run(b, s, p, normals);
+            return Device{}.run(b, s, p, normals, faces);
         } catch (const std::exception& e) {
             error.error = e.what();
         }
@@ -908,7 +953,7 @@ Frame render(const Board& b, const Settings& s) {
 #endif
         return error;
     }
-    Tree tree(b);
+    Tree tree(faces);
     Kernel kernel{p, normals.data(), b.texels.data(), &tree};
     std::vector<Sample> samples(s.width * s.height);
     // A single worker owns each pixel for all passes. Scheduling cannot

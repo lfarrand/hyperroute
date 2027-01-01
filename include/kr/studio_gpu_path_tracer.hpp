@@ -8,9 +8,23 @@
 
 namespace kr {
 
+enum class StudioSurface { Nylon, Cream, Steel, Ceramic, Lens, Epoxy, Ferrite, Etch, Solder, Mask };
+struct StudioOptics {
+    StudioSurface surface = StudioSurface::Nylon;
+    Vec3 base_rgb{.026, .028, .032};
+    double metalness = 0, roughness = .48, clearcoat = 0;
+    Vec3 subsurface_tint{};
+    double ior = 1.52, transmission = 0;
+};
+struct StudioModel : StepAssembly {
+    // Each footprint can refer to the same library of meshes.
+    std::shared_ptr<const std::vector<StepMesh>> library;
+    std::vector<StudioOptics> materials;
+};
+
 // Keyed by the footprint index in the snapshot. Supply tessellated STEP or
 // VRML prototypes with instance transforms into board space (micrometres).
-using StudioModels = std::map<std::size_t, StepAssembly>;
+using StudioModels = std::map<std::size_t, StudioModel>;
 
 struct StudioGpuOptions {
     bool cpu_reference = false; // Explicit test/reference mode, never an implicit device fallback.
@@ -42,7 +56,7 @@ namespace studio_detail {
 // declarations and sampling code in the portable translation unit.
 using Bytes = std::span<const std::byte>;
 using Dispatch = std::function<bool(Bytes, std::span<Vec3>, const StudioCancel&)>;
-Dispatch make_metal_dispatch(const char* source, Bytes nodes, Bytes triangles,
+Dispatch make_metal_dispatch(const char* source, const char* sample, Bytes nodes, Bytes triangles, Bytes vertices,
                              std::uint32_t tile_pixels);
 } // namespace studio_detail
 #endif

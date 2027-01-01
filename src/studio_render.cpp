@@ -291,8 +291,8 @@ std::string StudioProgress::label() const {
     return std::to_string(frame ? frame->spp : 0) + " spp";
 }
 
-StudioRenderer::StudioRenderer(StudioGpu gpu, StudioOidn oidn)
-    : gpu_(std::move(gpu)), oidn_(std::move(oidn)), worker_(&StudioRenderer::run, this) {}
+StudioRenderer::StudioRenderer(StudioGpu gpu, StudioOidn oidn, StudioGpu cpu)
+    : gpu_(std::move(gpu)), cpu_(std::move(cpu)), oidn_(std::move(oidn)), worker_(&StudioRenderer::run, this) {}
 
 StudioRenderer::~StudioRenderer() {
     {
@@ -366,10 +366,17 @@ void StudioRenderer::render(const Job& job, std::uint64_t generation) {
             if (!cancelled()) progress_.frame.reset();
             continue;
         }
-        if (!gpu && !index) index.emplace(scene, s.camera, cancelled);
+        if (!gpu && cpu_) {
+            if (!cpu_(scene, s, spp, image, cancelled)) {
+                if (cancelled()) return;
+                throw std::runtime_error("Studio CPU pass failed");
+            }
+        } else if (!gpu && !index) {
+            index.emplace(scene, s.camera, cancelled);
+        }
         for (std::size_t i = 0; i < count; ++i) {
             if (cancelled()) return;
-            if (!gpu) {
+            if (!gpu && !cpu_) {
                 Random rng{s.seed ^ ((std::uint64_t{spp} << 32) | i)};
                 const auto ray = primary(view, s, i, rng);
                 image[i] = radiance(*index, ray, rng, s.mask_transmission);

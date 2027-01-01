@@ -864,6 +864,39 @@ void StudioParts::place(size_t p, const T& tr, StudioOptics mat, size_t id) {
     materials.push_back(mat);
     footprints.push_back(id);
 }
+std::array<Vec3, 3> studio_normal_matrix(const StepTransform& t) {
+    Vec3 x{t[0], t[4], t[8]}, y{t[1], t[5], t[9]}, z{t[2], t[6], t[10]};
+    double det = dot(x, cross(y, z));
+    check(std::isfinite(det) && std::abs(det) > 1e-15);
+    return {mul(cross(y, z), 1 / det), mul(cross(z, x), 1 / det), mul(cross(x, y), 1 / det)};
+}
+
+void studio_faces(const StepMesh& mesh, const StepTransform& tr,
+                  const std::function<void(const StudioFace&)>& emit) {
+    auto [x, y, z] = studio_normal_matrix(tr);
+    for (auto indices : mesh.triangles) {
+        StudioFace face;
+        for (size_t i = 0; i < face.size(); ++i) {
+            auto& v = mesh.vertices.at(indices[i]);
+            auto n = v.normal;
+            face[i] = {point(tr, v.position_um), add(add(mul(x, n.x), mul(y, n.y)), mul(z, n.z))};
+        }
+        emit(face);
+    }
+}
+
+StudioModels StudioParts::take_models() && {
+    auto library = std::make_shared<const std::vector<StepMesh>>(std::move(assembly.prototypes));
+    StudioModels result;
+    for (size_t i = 0; i < assembly.instances.size(); ++i) {
+        auto& dst = result[footprints.at(i)];
+        dst.library = library;
+        dst.instances.push_back(assembly.instances[i]);
+        dst.materials.push_back(materials.at(i));
+    }
+    return result;
+}
+
 StudioModels StudioParts::models() const {
     StudioModels result;
     std::map<std::tuple<size_t, size_t, unsigned>, size_t> seen;
@@ -883,6 +916,7 @@ StudioModels StudioParts::models() const {
         }
         inst.prototype = it->second;
         dst.instances.push_back(inst);
+        dst.materials.push_back(materials.at(i));
     }
     return result;
 }

@@ -66,7 +66,7 @@ struct StudioProgress {
 // A new submission cancels the previous job, even for the same board revision.
 class StudioRenderer {
 public:
-    explicit StudioRenderer(StudioGpu gpu = {}, StudioOidn oidn = {});
+    explicit StudioRenderer(StudioGpu gpu = {}, StudioOidn oidn = {}, StudioGpu cpu = {});
     ~StudioRenderer();
     StudioRenderer(const StudioRenderer&) = delete;
     StudioRenderer& operator=(const StudioRenderer&) = delete;
@@ -83,7 +83,7 @@ private:
     void run();
     void render(const Job& job, std::uint64_t generation);
 
-    StudioGpu gpu_;
+    StudioGpu gpu_, cpu_;
     StudioOidn oidn_;
     mutable std::mutex mutex_;
     std::condition_variable ready_;

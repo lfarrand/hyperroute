@@ -191,6 +191,28 @@ id<MTLAccelerationStructure> build(id<MTLDevice> d, id<MTLCommandBuffer> cmd,
     return accel;
 }
 } // namespace
+namespace studio_detail {
+// The still renderer uses the same primitive order for the CPU and Metal.
+id<MTLAccelerationStructure> studio_acceleration(id<MTLDevice> device, id<MTLCommandQueue> queue,
+                                                 Bytes vertices) {
+    try {
+        auto geometry = [MTLAccelerationStructureTriangleGeometryDescriptor descriptor];
+        geometry.vertexBuffer = upload(device, vertices);
+        geometry.vertexStride = sizeof(F4);
+        geometry.triangleCount = vertices.size() / (3 * sizeof(F4));
+        geometry.opaque = YES;
+        auto descriptor = [MTLPrimitiveAccelerationStructureDescriptor descriptor];
+        descriptor.geometryDescriptors = @[ geometry ];
+        auto cmd = [queue commandBuffer];
+        auto result = build(device, cmd, descriptor);
+        complete(cmd);
+        return result;
+    } catch (const std::runtime_error&) {
+        return nil;
+    }
+}
+} // namespace studio_detail
+
 StudioAov studio_metal_rt(const StudioParts& parts, const Box3& box, const StudioBatch& job) {
     @autoreleasepool {
         auto& s = job.shot;
@@ -257,16 +279,13 @@ StudioAov studio_metal_rt(const StudioParts& parts, const Box3& box, const Studi
             for (int j = 0; j < 4; ++j)
                 desc.transformationMatrix.columns[j] = MTLPackedFloat3(t[j], t[j + 4], t[j + 8]);
             instances.push_back(desc);
-            Vec3 x{t[0], t[4], t[8]}, y{t[1], t[5], t[9]}, z{t[2], t[6], t[10]};
-            auto det = dot(x, cross(y, z));
-            ensure(abs(det) > 1e-15, "Singular Metal transform");
-            auto inverse = [&](Vec3 a, Vec3 b) { return pack(mul(cross(a, b), 1 / det)); };
+            auto [nx, ny, nz] = studio_normal_matrix(t);
             auto tint = pack(surface.subsurface_tint);
             tint.w = std::bit_cast<float>(offsets.at(inst.prototype));
             materials.push_back(
                 {pack(surface.base_rgb, surface.metalness),
                  pack({surface.roughness, surface.clearcoat, surface.ior}, surface.transmission),
-                 inverse(y, z), inverse(z, x), inverse(x, y), tint});
+                 pack(nx), pack(ny), pack(nz), tint});
         }
         auto scene = [MTLInstanceAccelerationStructureDescriptor descriptor];
         scene.instancedAccelerationStructures = bottom;
