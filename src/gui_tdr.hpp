@@ -3,6 +3,8 @@
 #pragma once
 
 #include "gui_runner.hpp"
+#include "gui_si_pi.hpp"
+#include <future>
 #include "imgui.h"
 #include "kr/cascaded_tdr_correlator.hpp"
 #include "kr/gui_pcb.hpp"
@@ -15,11 +17,85 @@ struct GuiTdr {
     std::string request, paths, error;
     int cursor = 0;
 
-    void render(GuiPcb& pcb, const std::string& file, const std::string& xsignals) {
-        if (file != request || paths != xsignals) {
+    GuiSiPi si;
+    struct Result {
+        TdrInspector inspector;
+        si_canvas::Overlay map;
+    };
+    std::future<Result> worker;
+    std::uint64_t revision = 0, generation = 0, running = 0;
+    bool reload = false, reveal = false;
+    std::string overlay_error;
+
+    void invalidate() {
+        ++generation;
+        si.clear();
+        overlay_error.clear();
+    }
+
+    // A completed job can publish only into the snapshot that started it.
+    void sync(const GuiPcb& pcb, std::uint64_t board, const std::string& file, const std::string& xsignals) {
+        if (request != file || paths != xsignals) {
             *this = {};
             request = file;
             paths = xsignals;
+        }
+        if (revision != board) {
+            reload = si.enabled && (reload || view || worker.valid() || !overlay_error.empty());
+            view.reset();
+            cursor = 0;
+            revision = board;
+            invalidate();
+        }
+        if (worker.valid()) {
+            if (worker.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            try {
+                auto result = worker.get();
+                if (running == generation) {
+                    view = std::move(result.inspector);
+                    si.map = std::move(result.map);
+                    si.recolor();
+                }
+            } catch (const std::exception& e) {
+                if (running == generation) overlay_error = e.what();
+            }
+        }
+        if (!si.enabled || si.map.revision() || !overlay_error.empty() || (!view && !reload)) return;
+        const si_canvas::Excitation settings{si.net, si.amps, si.swing, si.gap};
+        const si_canvas::Revision stamp{revision, generation, revision};
+        running = generation;
+        worker = std::async(std::launch::async, [raw = pcb.board().raw_text, loaded = view, file, xsignals,
+                                                  settings, stamp]() mutable {
+            const auto board = read_kicad_pcb(raw, UnknownBoardToken::Preserve);
+            Result r;
+            r.inspector = loaded ? std::move(*loaded) : inspect_tdr(board, gui_path(file), gui_path(xsignals));
+            r.map.refresh(stamp, board, r.inspector, settings);
+            return r;
+        });
+        reload = false;
+    }
+
+    void toolbar() {
+        if (view && si.controls()) invalidate();
+        if (worker.valid()) ImGui::TextDisabled("Updating SI/PI...");
+        if (!overlay_error.empty()) ImGui::TextWrapped("%s", overlay_error.c_str());
+    }
+
+    void canvas(const GuiPcb& pcb, ImVec2 origin, bool clicked, Vec2 pixel) {
+        if (!si.canvas(pcb, origin, clicked, pixel)) return;
+        const auto& samples = view->profile.samples;
+        const auto dt = samples.at(1).time_ps;
+        cursor = std::clamp(static_cast<int>(std::round(si.focus->echo_ps / dt)), 0,
+                            static_cast<int>(samples.size()) - 1);
+        reveal = true;
+    }
+
+    void render(GuiPcb& pcb) {
+        const auto& file = request;
+        const auto& xsignals = paths;
+        if (reveal) {
+            ImGui::SetNextItemOpen(true);
+            reveal = false;
         }
         if (!ImGui::CollapsingHeader("TDR")) return;
         if (file.empty()) {
@@ -27,6 +103,8 @@ struct GuiTdr {
             return;
         }
         if (ImGui::Button("Load TDR")) {
+            invalidate();
+            reload = false;
             view.reset();
             error.clear();
             cursor = 0;
@@ -57,7 +135,8 @@ struct GuiTdr {
         const float width = std::max(1.f, ImGui::GetContentRegionAvail().x);
         const float height = ImGui::GetTextLineHeight() * 5;
         ImGui::InvisibleButton("##TDRPlot", {width, height}, ImGuiButtonFlags_EnableNav);
-        if (ImGui::IsItemActive()) {
+        const bool dragging = ImGui::IsItemActive();
+        if (dragging) {
             const float u = std::clamp((ImGui::GetIO().MousePos.x - origin.x) / width, 0.f, 1.f);
             cursor = static_cast<int>(std::round(u * static_cast<float>(last)));
         }
@@ -76,11 +155,25 @@ struct GuiTdr {
                 draw->AddLine(xy(i - 1, *a.measured_ohm), xy(i, *b.measured_ohm), measured);
         }
         ImGui::SetNextItemWidth(-1);
-        ImGui::SliderInt("##TDRSample", &cursor, 0, last, "Sample %d", ImGuiSliderFlags_AlwaysClamp);
-        draw->AddLine(xy(cursor, low), xy(cursor, high), ImGui::GetColorU32(ImGuiCol_Text));
+        const bool moved = ImGui::SliderInt("##TDRSample", &cursor, 0, last, "Sample %d", ImGuiSliderFlags_AlwaysClamp);
+        if ((dragging || moved) && si.enabled) {
+            si.focus = si.map.at_echo(samples[cursor].time_ps);
+            if (si.focus) {
+                const auto& layers = pcb.layers();
+                const auto it = std::find(layers.begin(), layers.end(), si.focus->point.layer);
+                if (it != layers.end()) {
+                    pcb.show(it - layers.begin(), true);
+                    pcb.activate(it - layers.begin());
+                }
+            }
+        }
+        float x = xy(cursor, low).x;
+        if (si.focus) x = origin.x + width * static_cast<float>(si.focus->echo_ps / samples.back().time_ps);
+        draw->AddLine({x, origin.y}, {x, origin.y + height}, ImGui::GetColorU32(ImGuiCol_Text));
         const auto& s = samples[cursor];
         const auto& loc = *s.location;
-        const auto& p = loc.point;
+        const auto& p = si.focus ? si.focus->point : loc.point;
+        if (si.focus) ImGui::Text("Probe %.9g ps  |  nearest sample", si.focus->echo_ps);
         ImGui::Text("%.2f ps  %.3f +/- %.3f mm", s.time_ps, loc.distance_mm, loc.velocity_error_mm);
         ImGui::Text("Resolution  %.3f mm", loc.resolution_mm);
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(design), "Synthetic  %.2f ohm", s.synthetic_ohm);

@@ -596,6 +596,7 @@ add_library(kr_core STATIC
   src/capacitor_aging_audit.cpp
   src/cascaded_tdr_correlator.cpp
   src/tdr_inspector.cpp
+  src/si_pi_canvas_overlay.cpp
   src/component_rules.cpp
   src/connector_esd_corridor.cpp
   src/context_properties_dock.cpp

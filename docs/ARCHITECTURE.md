@@ -10942,6 +10942,47 @@ exercise probes. They do not measure those features inside the running
 editor. See the [user guide](USER_GUIDE.md#what-works-in-the-desktop-app)
 for the current desktop workflow.
 
+## Local Board SI/PI overlays (item 885)
+
+Select a routed xSignal in an item 802 TDR request.
+Open **Local Board**. Open **TDR** in the inspector. Select **Load TDR**.
+Select **SI/PI** beside **Fit**. Select a field and a palette.
+Use **Model** to set the return net, trace current, voltage swing and trial pair gap.
+Select **Apply**. Check these inputs before you use the estimates.
+
+Click colored copper to move the waveform cursor.
+Drag the waveform cursor to select copper.
+The upper pane shows the local 3D copper. Drag in that pane to turn the view.
+Clear **SI/PI** to restore board search.
+
+- `src/tdr_inspector.cpp` keeps directed trace endpoints and two-way times in
+  `include/kr/cascaded_tdr_correlator.hpp`. Via and component delays advance the cursor.
+  The overlay follows the trace sections of one path. Arcs use the xSignal chords.
+  The cursor can fall between samples. The inspector gives the nearest sample separately.
+- `include/kr/si_pi_canvas_overlay.hpp` and `src/si_pi_canvas_overlay.cpp` map those
+  intervals to the fields in `include/kr/si_canvas_heatmaps.hpp` and `src/si_canvas_heatmaps.cpp`.
+  They cut the centerline at changes in adjacent reference copper and at explicit TDR slots.
+  Each stripline needs both references. Only filled copper on the specified net counts.
+  Islands, cutouts and missing fill give gaps. Refill the board after copper edits.
+  The screen cannot detect all stale fills.
+- These quasi-static estimates use the mean reference spacing and a thickness-weighted dielectric constant.
+  For a gap, add half its length to the spacing as an estimate of the return detour.
+  Severity equals one minus the original spacing divided by the increased spacing.
+  An orange X marks a gap on every palette. Adjacent intervals have separate RGBA vertices.
+  The five ticks show the field range on this route.
+- The selected impedance target comes from the request.
+  Other targets default to 50 ohm single-ended and 100 ohm differential.
+  A single trace uses a trial pair gap of 150 um. A pair uses its routed gap.
+  Coupling uses parallel straight traces on the same layer, the TDR rise time and a default 1000 mV swing.
+  Each interval shows the peak from one aggressor. The dB floor is -240.
+  Trace loss accumulates along the path at constant current (default 1 A).
+  It excludes vias, loads and current division. The return net defaults to GND.
+- `src/gui_tdr.hpp` checks the document revision and the request generation before it accepts worker results.
+  `src/gui_si_pi.hpp` draws the fields and focuses an item 558 `Em3dCutout` on the nanometer grid.
+  `src/gui_app.cpp` and `src/gui_app.hpp` connect the inspector to the canvas.
+  `src/gui_quick_canvas.cpp` and `src/gui_quick_canvas.hpp` share the native 3D renderer.
+  The preview shows nearby copper primitives that intersect the 2 mm square by their bounds.
+  It uses the preview layer elevations. It runs no EM solver and exports no files.
 ## Whole-route TDR (item 802)
 
 `src/xsignal.cpp` retains the ordered path only when the audit requests it.

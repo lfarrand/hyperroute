@@ -238,7 +238,10 @@ Estimate evaluate(const Path& p, const Piece& piece, const Options& opts) {
     return e;
 }
 
-Rgb color(Palette palette, double f) {
+} // namespace
+
+Rgb ramp_color(Palette palette, double f) {
+    require(std::isfinite(f));
     constexpr std::array<Rgb, 5> viridis{
         {{68, 1, 84}, {59, 82, 139}, {33, 145, 140}, {94, 201, 98}, {253, 231, 37}}};
     constexpr std::array<Rgb, 5> cividis{
@@ -253,7 +256,6 @@ Rgb color(Palette palette, double f) {
         out[j] = static_cast<std::uint8_t>(std::lround(std::lerp(double(ramp[i][j]), double(ramp[i + 1][j]), t - i)));
     return out;
 }
-} // namespace
 
 Void::Void(int layer, Nm left, Nm bottom, Nm right, Nm top, double height_um)
     : Void(layer, {{left, bottom}, {right, bottom}, {right, top}, {left, top}}, height_um) {
@@ -317,6 +319,12 @@ Heatmap::Heatmap(std::vector<Span> route, const std::vector<Void>& voids, const 
         std::vector<double> cuts{0, 1};
         for (const auto& v : voids)
             if (v.layer == s.from.layer || v.layer == s.to.layer) split(p, v, cuts);
+        for (auto gap : s.gaps) {
+            require(gap.lo >= 0 && gap.lo < gap.hi && gap.hi <= 1 &&
+                    positive(gap.alternate_height_um) && gap.alternate_height_um > s.height_um);
+            cuts.push_back(gap.lo);
+            cuts.push_back(gap.hi);
+        }
         std::vector<Window> windows;
         for (std::size_t j = 0; j < sources.size(); ++j)
             couple(p, aggressors[j], sources[j], windows, cuts);
@@ -333,6 +341,8 @@ Heatmap::Heatmap(std::vector<Span> route, const std::vector<Void>& voids, const 
                     h = std::max(h, v.alternate_height_um);
                 }
             }
+            for (auto gap : s.gaps)
+                if (mid >= gap.lo && mid <= gap.hi) h = std::max(h, gap.alternate_height_um);
             // Bound the chord angle as well as the physical display step.
             const double steps =
                 std::ceil((hi - lo) * std::max(p.length / 1e6 / options.step_mm, p.sweep / (pi / 36)));
@@ -403,11 +413,11 @@ void Heatmap::recolor(Field field, Palette palette, std::optional<std::array<dou
     }
     for (std::size_t i = 0; i < legend_.size(); ++i) {
         double t = i / 4.;
-        legend_[i] = {std::lerp(lo, hi, t), color(palette, lo == hi ? 0.5 : t)};
+        legend_[i] = {std::lerp(lo, hi, t), ramp_color(palette, lo == hi ? 0.5 : t)};
     }
     for (auto& s : segments_)
         for (Vertex* v : {&s.begin, &s.end})
-            v->color = color(palette, lo == hi ? 0.5 : (v->values.get(field) - lo) / (hi - lo));
+            v->color = ramp_color(palette, lo == hi ? 0.5 : (v->values.get(field) - lo) / (hi - lo));
 }
 
 std::optional<Cursor> Heatmap::locate(double value, bool time) const {

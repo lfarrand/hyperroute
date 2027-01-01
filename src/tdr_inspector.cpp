@@ -72,7 +72,7 @@ StackupEstimate line_model(const ImpedanceSynthesizer& solver, StackupTrace q) {
 }
 
 TdrRoute decompose(const KiCadPcb& pcb, const XSignalMeasurement& x, const XSignalMeasurement* mate,
-                   const Value& root, const fs::path& dir, TdrEdge edge) {
+                   const Value& root, const fs::path& dir, TdrEdge edge, std::vector<TdrTrace>& traces) {
     auto stack = StackupModel::from_kicad_pcb(pcb.raw_text);
     require(stack.regions.size() == 1, "Select a board with one TDR stack region");
     auto& [region, model] = *stack.regions.begin();
@@ -100,7 +100,9 @@ TdrRoute decompose(const KiCadPcb& pcb, const XSignalMeasurement& x, const XSign
         }
     }
     // A via can span several gaps. Apply its lumped block once, at the entry face.
+    double echo_ps = 0;
     auto append = [&](TdrSection s) {
+        echo_ps += 2 * s.length_mm * s.ps_mm;
         auto entry = blocks.extract(s.start.object_uuid);
         if (entry) {
             const auto& b = *entry.mapped();
@@ -111,6 +113,7 @@ TdrRoute decompose(const KiCadPcb& pcb, const XSignalMeasurement& x, const XSign
                     require(span > 0 && offset >= 0 && offset + span <= s.length_mm && number(b, "series_nh") > 0,
                             "A plane slot requires a valid span and a positive series inductance");
                     // Place the lumped return-path inductance at the center of the crossing.
+                    if (s.trace_end) traces.back().slot = {{offset / s.length_mm, (offset + span) / s.length_mm}};
                     offset += span / 2;
                 }
                 require(s.trace_end && offset > 0 && offset < s.length_mm, "Invalid TDR trace offset");
@@ -154,6 +157,7 @@ TdrRoute decompose(const KiCadPcb& pcb, const XSignalMeasurement& x, const XSign
             require(i && i + 1 < x.path.size() && route.sections.back().start.object_uuid == a.from_pad_uuid,
                     "Missing TDR bridge pad");
             route.sections.back().component_ps = a.delay_ps;
+            echo_ps += 2 * a.delay_ps;
             continue;
         }
         const auto start = point(a.from_um, a.layer, a.uuid);
@@ -177,6 +181,8 @@ TdrRoute decompose(const KiCadPcb& pcb, const XSignalMeasurement& x, const XSign
             }
             s = tdr_trace(start, a.length_mm, line_model(solver, q));
             s.trace_end = point(a.to_um, a.layer, a.uuid);
+            traces.push_back({start, *s.trace_end, q.width_um, q.spacing_um,
+                              echo_ps, echo_ps + 2 * a.length_mm * s.ps_mm});
         }
         if (!i || x.path[i - 1].kind == Step::Bridge) pad(a.from_pad_uuid, a.layer, s.ps_mm);
         const double tau = s.ps_mm;
@@ -212,7 +218,8 @@ TdrInspector inspect_tdr(const KiCadPcb& pcb, const fs::path& request, const fs:
         }
         require(mate && mate->path.size() == x.path.size(), "Missing or incompatible TDR pair");
     }
-    auto route = decompose(pcb, x, mate, root, request.parent_path(), edge);
+    std::vector<TdrTrace> traces;
+    auto route = decompose(pcb, x, mate, root, request.parent_path(), edge, traces);
     std::optional<TdrCapture> capture;
     std::string csv;
     if (root.obj_val.contains("capture")) {
@@ -225,8 +232,10 @@ TdrInspector inspect_tdr(const KiCadPcb& pcb, const fs::path& request, const fs:
     require(profile.status == "assessed", "Invalid TDR parameters, capture, time window or fixture bandwidth");
     // The transform also contains a tail beyond the load. Do not assign those samples to board features.
     while (!profile.samples.empty() && !profile.samples.back().location) profile.samples.pop_back();
+    auto nets = x.net_names;
+    if (mate) nets.insert(nets.end(), mate->net_names.begin(), mate->net_names.end());
     return {x.name, mate != nullptr, route.reference_ohm, *route.velocity_uncertainty_fraction,
-            capture ? capture->plane_offset_ps : 0, std::move(profile)};
+            capture ? capture->plane_offset_ps : 0, std::move(profile), std::move(traces), std::move(nets)};
 }
 
 std::string tdr_json(const TdrInspector& view) {

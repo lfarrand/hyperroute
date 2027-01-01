@@ -79,6 +79,7 @@ public:
     }
     Keymap& keymap() { return keymap_; }
     GuiOptionState& state() { return state_; }
+    const GuiTdr& tdr() const { return tdr_; }
     const GuiPcb& pcb() const { return pcb_; }
     const auto& board_hit() const { return board_hit_; }
     GuiProcessRunner& runner() { return runner_; }

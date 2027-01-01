@@ -1489,7 +1489,7 @@ void GuiApp::sync_document_view(bool reset) {
     board_hit_.reset();
     const auto snapshot = document_.snapshot();
     pcb_.load(snapshot, reset);
-    tdr_ = {};
+    if (reset) tdr_ = {};
     board_search_.load(snapshot);
     const auto* obj = pcb_.selected();
     part_value_ = obj ? pcb_.board().footprints.at(obj->index).value : "";
@@ -1717,6 +1717,7 @@ bool GuiApp::matches_board_hit(const GuiPcbObject& obj) const {
 }
 
 void GuiApp::render_pcb(float width, float height) {
+    tdr_.sync(pcb_, document_.revision(), state_.value("tdr_net").str_val, state_.value("xsignals").str_val);
     constexpr auto fixed = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
     const float panel = std::clamp(width * 0.26f, 200.0f, 286.0f);
     const float s = ui_scale();
@@ -1730,7 +1731,8 @@ void GuiApp::render_pcb(float width, float height) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(8 * s), std::round(5 * s)));
     ImGui::BeginGroup();
     ImGui::BeginChild("##Board3D", ImVec2(center, upper), ImGuiChildFlags_Borders, fixed);
-    if (!document_.path().empty()) render_board_search();
+    if (tdr_.si.focus) tdr_.si.cutout(quick_view_.scene);
+    else if (!document_.path().empty()) render_board_search();
     else ImGui::TextColored(to_imvec4(tokens_.text_muted), "Open a board to search its contents");
     ImGui::EndChild();
     render_canvas(center, height - upper - ImGui::GetStyle().ItemSpacing.y);
@@ -1790,7 +1792,8 @@ void GuiApp::render_canvas(float width, float height) {
     if (degrees != pcb_.camera().theta_deg) pcb_.rotate_to(degrees);
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("0 resets angle  /  Shift + drag measures");
+    if (tdr_.view || tdr_.worker.valid() || !tdr_.overlay_error.empty()) tdr_.toolbar();
+    else ImGui::TextDisabled("0 resets angle  /  Shift + drag measures");
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
     if (size.x > 0 && size.y > 0) pcb_.resize({size.x, size.y});
@@ -1809,7 +1812,8 @@ void GuiApp::render_canvas(float width, float height) {
             (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
         const bool lasso = io.KeyShift || local_ai_.canvas(pcb_, {origin.x, origin.y});
-        if (!lasso && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
+        const bool pick = !lasso && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending();
+        if (pick) {
             board_hit_.reset();
             pcb_.pick(pixel);
             const auto* obj = pcb_.selected();
@@ -1876,6 +1880,7 @@ void GuiApp::render_canvas(float width, float height) {
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
         }
         draw_ruler(*draw, origin, pcb_.camera(), 1000);
+        tdr_.canvas(pcb_, origin, pick, pixel);
         if (local_ai_.open()) local_ai_.pins(pcb_, {origin.x, origin.y});
         draw->PopClipRect();
     }
@@ -1887,7 +1892,7 @@ void GuiApp::render_inspector(float width, float height) {
     ImGui::BeginChild("##Inspector", ImVec2(width, height), ImGuiChildFlags_Borders);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImGui::GetStyle().ItemInnerSpacing);
     ImGui::TextColored(to_imvec4(tokens_.text_muted), "INSPECTOR");
-    tdr_.render(pcb_, state_.value("tdr_net").str_val, state_.value("xsignals").str_val);
+    tdr_.render(pcb_);
     ImGui::Separator();
     const auto& board = pcb_.board();
     const auto* obj = pcb_.selected();
