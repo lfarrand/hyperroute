@@ -4,6 +4,7 @@
 
 #include "kr/ai_autofix_studio_bridge.hpp"
 #include "kr/ai_remediation_loop.hpp"
+#include "kr/detour_via_explain.hpp"
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_pcb.hpp"
 #include "kr/gui_schematic_editor.hpp"
@@ -14,7 +15,10 @@
 #include "misc/cpp/imgui_stdlib.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <future>
 #include <iomanip>
 #include <limits>
 #include <locale>
@@ -42,6 +46,54 @@ std::map<std::string, double> heat(const std::string& text) {
     return out;
 }
 } // namespace
+
+// Only the worker reads the snapshot. The editor can cancel at any time.
+struct GuiGhostReview::Explanation {
+    std::uint64_t revision;
+    std::atomic<bool> cancel{false};
+    std::future<SpanWitness> worker;
+    std::optional<SpanWitness> result;
+
+    Explanation(GuiSnapshot doc, SpanSelection selected) : revision(doc.revision),
+        worker(std::async(std::launch::async, [this, doc, selected] {
+            return explain_span(*doc.design, selected, 20000, [this] { return cancel.load(); });
+        })) {}
+    ~Explanation() { cancel = true; }
+};
+
+const SpanWitness* GuiGhostReview::explanation() const {
+    if (!explanation_ || explanation_->cancel || explanation_->revision != board_.revision() ||
+        board_.preview() || !explanation_->result) return nullptr;
+    return &*explanation_->result;
+}
+
+void GuiGhostReview::explain(bool via, std::size_t index, std::uint64_t revision) {
+    if (busy_ || board_.preview() || revision != board_.revision() || (explanation_ && !explanation_->result)) return;
+    explanation_ = std::make_unique<Explanation>(board_.snapshot(), SpanSelection{via, index});
+}
+
+void GuiGhostReview::draw_explanation() {
+    if (!explanation_) return;
+    auto& job = *explanation_;
+    if (job.revision != board_.revision() || board_.preview()) job.cancel = true;
+    if (!job.result && job.worker.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        job.result = job.worker.get();
+    if (ImGui::Begin("Route explanation")) {
+        if (!job.result) {
+            ImGui::TextUnformatted("Check the direct path and up to three other nets.");
+            if (ImGui::Button("Cancel search")) job.cancel = true;
+        } else {
+            if (job.cancel) ImGui::TextUnformatted("Search cancelled or board changed.");
+            else {
+                ImGui::TextWrapped("%s", job.result->summary().c_str());
+                if (job.result->replacement && ImGui::Button("Review copper swap"))
+                    request(GhostDomain::Copper, *job.result->replacement);
+            }
+            if (ImGui::Button("Close explanation")) explanation_.reset();
+        }
+    }
+    ImGui::End();
+}
 
 GuiGhostReview::GuiGhostReview(GuiDocument& b, GuiSchematicEditor& s, GuiEnclosureStudio& e)
     : board_(b), sheet_(s), studio_(e) {}
@@ -826,7 +878,10 @@ void GuiGhostReview::canvas(GuiThemeId theme) {
 
 void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
     if (board_.path().empty()) sweep_.reset();
-    if (!embedded) draw_net();
+    if (!embedded) {
+        draw_explanation();
+        draw_net();
+    }
     if (browsing_ || (!edit_ && message_.empty())) return;
     const auto size = ImGui::GetMainViewport()->WorkSize;
     if (!embedded) ImGui::SetNextWindowSize({std::min(660.f, size.x * .94f), std::min(620.f, size.y * .9f)}, ImGuiCond_Appearing);

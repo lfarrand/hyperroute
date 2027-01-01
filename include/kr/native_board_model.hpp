@@ -21,6 +21,8 @@ struct NativeBoardModel {
 
 NativeBoardModel make_native_board_for_routing(BoardInput input, KiCadDesignRules rules = {},
                                                std::string dru_text = {});
+// Read the project mask rules from the same revision as the board.
+NativeBoardModel native_board_snapshot(std::string_view pcb, const std::string& project, const std::string& dru);
 NativeBoardModel load_native_board_for_routing(const std::string& pcb_path);
 
 }  // namespace kr

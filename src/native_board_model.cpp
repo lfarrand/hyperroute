@@ -721,6 +721,14 @@ NativeBoardModel make_native_board_for_routing(BoardInput input, KiCadDesignRule
     return build_model(std::move(input), std::move(rules), std::move(dru_text), {});
 }
 
+NativeBoardModel native_board_snapshot(std::string_view pcb, const std::string& project, const std::string& dru) {
+    KiCadDesignRules rules;
+    if (!project.empty()) rules = parse_kicad_project_rules(project);
+    if (!dru.empty()) rules.custom_rules = parse_kicad_dru_rules(dru, &rules.warnings);
+    return build_model(read_kicad_input(pcb, "snapshot.kicad_pcb"), std::move(rules), dru,
+                       project.empty() ? MaskRules{} : project_mask_rules(project));
+}
+
 NativeBoardModel load_native_board_for_routing(const std::string& pcb_path) {
     const auto bytes = read_file(pcb_path);
     auto input = detect_board_format(pcb_path, bytes) == BoardFormatKind::HyperRouteHr

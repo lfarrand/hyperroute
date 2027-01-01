@@ -13,6 +13,7 @@ namespace kr {
 class GuiEnclosureStudio;
 class GuiSchematicEditor;
 class GuiPcb;
+struct SpanWitness;
 struct TeardropParityPreview;
 
 // The three editors outlive this review. All actions run on the editor thread.
@@ -28,6 +29,8 @@ public:
     };
     Inputs& inputs() { return inputs_; }
     GhostDesign snapshot() const;
+    const SpanWitness* explanation() const;
+    void explain(bool via, std::size_t index, std::uint64_t revision);
     void open_net(const std::string& net, std::optional<NetSweep> initial = {});
     bool review_net(const NetStackupPreview&);
     void request_optimization(pareto::Optimization = {});
@@ -62,6 +65,9 @@ public:
     void overlay(const GuiPcb&, Vec2 origin, GuiThemeId) const;
 
 private:
+    struct Explanation;
+    std::unique_ptr<Explanation> explanation_;
+    void draw_explanation();
     GuiDocument& board_;
     GuiSchematicEditor& sheet_;
     GuiEnclosureStudio& studio_;

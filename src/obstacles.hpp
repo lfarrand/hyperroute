@@ -51,6 +51,7 @@ struct StaticItem {
     int keepout_index = -1;        // index into Board::keepouts (-1 if not from a keepout)
     int cutout_index = -1;         // index into Board::cutouts or inner boundary loop (-1 if none)
     int pad_clearance_index = -1;  // index into Board::pad_clearances (-1 if none)
+    int fixed_index = -1;  // Source wire, via or boundary loop for a diagnostic replay.
     double via_radius = 0;         // copper radius of a fixed drill for rule area tests
     int drill_first = -1, drill_last = -1;  // full drill span even for an item indexed on one layer
 };

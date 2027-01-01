@@ -221,6 +221,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.kind = StaticItem::Kind::FixedCopper;
             it.layer = w.layer;
             it.net = w.net;
+            it.fixed_index = static_cast<int>(&w - b.fixed_wires.data());
             it.clearance = net_clearance(b, w.net, opt);
             it.shape = Shape::capsule(a, c, w.width / 2);
             items.push_back(std::move(it));
@@ -236,6 +237,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.kind = StaticItem::Kind::FixedCopper;
             it.layer = layer;
             it.net = v.net;
+            it.fixed_index = static_cast<int>(&v - b.fixed_vias.data());
             it.clearance = net_clearance(b, v.net, opt);
             it.multilayer = true;
             it.is_fixed_via = true;
@@ -248,6 +250,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.kind = StaticItem::Kind::FixedCopper;
             it.layer = layer;
             it.net = v.net;
+            it.fixed_index = static_cast<int>(&v - b.fixed_vias.data());
             it.clearance = opt.hole_clearance_um;
             it.multilayer = true;
             it.drill = layer < 0 ? vp.drill : vp.drill_on({layer, layer});
@@ -284,6 +287,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.clearance = opt.edge_clearance_um;
             it.shape = Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0);
             it.is_cutout = hole_loop;
+            it.fixed_index = static_cast<int>(bi);
             it.cutout_index = loop_cutout_id;
             items.push_back(std::move(it));
         }

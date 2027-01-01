@@ -44,6 +44,9 @@ struct OpenLimits {
     int searches = 32;
 };
 
+// Route one two-pad net on a private board. Charge each expansion to the caller.
+std::optional<OpenReplacement> diagnostic_path(const Board&, const RouterOptions&, int net,
+                                                int& expansions, int limit);
 std::vector<OpenReport> diagnose_opens(const Board&, const RouteResult&, const RouterOptions&, OpenLimits = {});
 // Reject any patch that fails the independent copper and clearance checks.
 std::optional<RouteResult> replay_open(const Board&, const RouteResult&, const RouterOptions&, const OpenWitness&);

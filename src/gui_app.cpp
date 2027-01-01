@@ -2384,6 +2384,7 @@ void GuiApp::render_inspector(float width, float height) {
         net(via.net_name);
         ImGui::Text("Diameter  %.3f mm", via.size_um / 1000);
         ImGui::Text("Drill  %.3f mm", via.drill_um / 1000);
+        if (ImGui::Button("Explain my via")) ghost_.explain(true, obj->index, pcb_.revision());
     } else {
         const bool arc = obj->kind == GuiPcbKind::Arc;
         const KiCadSegment& track = arc ? static_cast<const KiCadSegment&>(board.arcs[obj->index])
@@ -2393,6 +2394,7 @@ void GuiApp::render_inspector(float width, float height) {
         ImGui::Text("Width  %.3f mm", track.width_um / 1000);
         const double length = arc ? board.arcs[obj->index].length_um() : track.length_um();
         ImGui::Text("Length  %.3f mm", length / 1000);
+        if (!arc && ImGui::Button("Explain my detour")) ghost_.explain(false, obj->index, pcb_.revision());
     }
     if (!document_.path().empty() && !document_.preview()) {
         ImGui::SetNextItemWidth(-1);

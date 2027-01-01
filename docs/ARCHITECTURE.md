@@ -13806,3 +13806,51 @@ of each subsequent net with its path. Each `wires_um` row gives the layer index,
 successive X and Y coordinates. Each `vias_um` row gives the padstack index, X and Y.
 The number of replacements gives `first_successful_depth_upper_bound`.
 Each witness applies to the original route only. Do not combine witnesses.
+
+## Explain a detour or via
+
+Item 982 uses `include/kr/detour_via_explain.hpp` and
+`src/detour_via_explain.cpp`. The inspector in `src/gui_app.cpp` sends a native
+segment or via index to `GuiGhostReview`. A worker gets an immutable snapshot.
+A cancellation or a change of revision prevents publication. The GUI thread
+can send the proposed board to the [desktop review](#desktop-ai-edit-review).
+
+`native_board_snapshot` reads the PCB, project and custom rules together.
+The selected piece must connect the two pads. The test removes that piece
+from the connectivity graph. The candidate joins the two pad centres on
+a common signal layer at the net width. A via test with incompatible pad
+layers tries a new land on the destination pad on a diagnostic copy only.
+The static checker supplies the gap and required clearance in micrometres.
+A wire or via index refers to the original fixed copper. One via can have
+both a land and a hole clearance. A pad clearance can have a separate index.
+An edge index identifies an outline loop. A rule without a distance has
+no gap measurement.
+
+The engine checks the control path with the original rules. It then removes
+one object at a time from a fresh copy. For a custom rule, the engine also
+tests each constraint separately. It retains the other constraints in the
+same rule. The byte offset identifies the constraint in the original file.
+Only a successful clearance and connectivity replay can mark the object
+or constraint as necessary for that exact path. An intersection alone
+does not establish a cause.
+
+Call `explain_span` to get the candidate in router coordinates, the
+observations, the net order and the expansion count. Use `replay_span`
+with the original design and witness. It checks the SHA-256 of the board,
+project and rules. It repeats the search with the recorded selection and
+budget. It compares the evidence and any proposed board byte for byte.
+
+Each swap starts with the original board and rules. The selected path has
+first priority. The search tries the permutations of up to three movable
+nets in net index order. The first valid improvement wins. Item 852 supplies
+the A* grid and node index tie break. The pitch is the net width with a
+minimum of 1 um. The budget of 20,000 expansions covers all orders together.
+The direct segment and clearance replays need no grid expansions.
+
+The native writer replaces only the affected copper. The CPU checks the
+paths and checks the rounded copper again after readback. All nets must
+pass `copper_connected`. The cost is the sum of track lengths on affected
+nets plus 2,000 um per via. It must decrease. The private KiCad 10.0.9 check
+uses the same project and custom rules. It refills zones and requires empty
+violation and unconnected item lists. Failure to run the check prevents a
+preview. No diagnostic option changes the default router or the session.

@@ -1852,6 +1852,14 @@ std::string card::invoke(const fs::path& scratch, std::vector<fs::path> args) {
     return std::move(result.out);
 }
 
+bool clean_swap_drc(const NativePlanInputs& inputs, const std::string& text, const std::function<bool()>& cancel) {
+    const auto program = resolve_kicad_cli("kicad-cli");
+    if (program.empty()) throw std::runtime_error("Cannot find KiCad for the swap check.");
+    ScratchDir scratch;
+    const auto report = run_kicad_drc_once(program, scratch, "swap", text, inputs, false, cancel, nullptr);
+    return field(report, "violations")->arr_val.empty() && field(report, "unconnected_items")->arr_val.empty();
+}
+
 detail::PourCheck check_pour_connections(const Board& board, const NativePlanInputs& inputs,
                                          const std::string& command, const std::string& text,
                                          const std::function<bool()>& cancel) {

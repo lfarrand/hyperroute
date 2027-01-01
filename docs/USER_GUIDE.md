@@ -7454,6 +7454,35 @@ A small width on a large board can exceed the cell limit.
 Zero means that the grid has no connected path. If a value is null, read `error`.
 An empty list means that the net has no specified current.
 
+### Explain a detour or via in the desktop editor
+
+1. Open the routed board. In the 2D view, select a straight track or a via
+   on a connected two-pad net. Select **Explain my detour** or **Explain my via**
+   in the inspector. The test uses the full path between the two pads.
+2. Read **Route explanation**. **Single lift passed** means that removal of
+   that one object or constraint let the direct path pass on a private copy.
+   **Intersection only** means that the test did not prove a cause. The
+   result applies only to the path and layer in the test. A fixed obstacle
+   on that span can still permit a different route. Incompatible pad layers
+   can require a via. **Removable via** requires a verified replacement.
+3. Select **Cancel search** to stop the trial. **SearchLimitReached** means
+   that the trial used all 20,000 A* expansions. **Inconclusive** means that
+   the selection or the input did not permit a test. Neither result proves
+   that all other paths are blocked.
+4. If **Review copper swap** is available, open the matching single root
+   sheet and select the button. Supply the project limits, SPICE decks,
+   heat loads and pair data for the normal copper review. Select **Check on CPU**.
+   Inspect both sets of copper before you select **Accept**. **Reject** leaves
+   the board unchanged. One **Undo** restores the original bytes. Use the
+   editor **Redo** command to restore the accepted board.
+
+The search can move up to three other two-pad nets. It keeps locked copper
+and parts in place. It skips nets with arcs or special via construction.
+The cost includes all affected tracks and adds 2 mm per via. Only a lower
+cost can pass. The check needs KiCad 10.0.9 on PATH. Any violation or open
+connection on the proposed board prevents a preview. The search uses local
+files only. It does not save the board.
+
 ### Check long detours
 
 Use `--report route.json` to inspect `detours.connections`.

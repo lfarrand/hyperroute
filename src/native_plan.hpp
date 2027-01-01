@@ -90,6 +90,8 @@ inline void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, co
     const RoutingPlan empty_plan;
     apply_native_stage(empty_plan, stage, ctx, inputs, keep, text, out);
 }
+// Require an empty KiCad report for the exact proposed bytes.
+bool clean_swap_drc(const NativePlanInputs&, const std::string&, const std::function<bool()>&);
 // Check a copy without repair or changes to the output board.
 detail::PourCheck check_pour_connections(const Board& board, const NativePlanInputs& inputs,
                                          const std::string& command, const std::string& text,

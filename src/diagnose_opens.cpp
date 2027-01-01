@@ -136,7 +136,7 @@ struct Search {
     bool touched_boundary = false;
     std::set<int> blockers;
 
-    std::optional<OpenReplacement> run(const Board& trial, Request job, double step) {
+    std::optional<OpenReplacement> run(const Board& trial, Request job, double step, bool poll_cancel = false) {
         if (report.searches >= limits.searches || report.expansions >= limits.expansions) {
             exhausted = true;
             return {};
@@ -185,6 +185,7 @@ struct Search {
             const auto [score, i, g] = queue.top();
             queue.pop();
             if (cost[i] != g) continue;
+            if (poll_cancel && opt.cancel && opt.cancel()) return {};
             if (report.expansions >= limits.expansions) {
                 exhausted = true;
                 break;
@@ -408,6 +409,18 @@ struct Trials {
 };
 
 }  // namespace
+
+std::optional<OpenReplacement> diagnostic_path(const Board& board, const RouterOptions& opt, int net,
+                                                int& expansions, int limit) {
+    const auto& pads = board.nets.at(net).pads;
+    if (pads.size() != 2) return {};
+    OpenReport report;
+    report.expansions = expansions;
+    Search search{board, opt, report, {limit, 1}, false, false, {}};
+    auto path = search.run(board, {net, pads[0], pads[1]}, std::max(1.0, track_width(board, net)), true);
+    expansions = report.expansions;
+    return path;
+}
 
 std::vector<OpenReport> diagnose_opens(const Board& b, const RouteResult& r, const RouterOptions& opt,
                                        OpenLimits limits) {

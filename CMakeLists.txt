@@ -313,6 +313,7 @@ add_library(kr_core STATIC
   src/verification_scorecard.cpp
   src/conflict_sat.cpp
   src/diagnose_opens.cpp
+  src/detour_via_explain.cpp
   src/unrouted_explain.cpp
   src/unrouted_explain_pool.cpp
   src/region_infer.cpp
@@ -1767,6 +1768,7 @@ if(KR_BUILD_TESTS)
       src/gui_fast_placement_panel.cpp
       src/gui_schematic_subsheet_nav.cpp
       tests/test_gui_local_ai_panel.cpp
+      tests/test_gui_detour_via.cpp
       tests/test_gui_datasheet_digitizer.cpp
       tests/test_gui_bench_diag.cpp
       tests/test_gui_build_replay.cpp
