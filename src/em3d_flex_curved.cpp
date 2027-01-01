@@ -75,6 +75,7 @@ Path path(const Cutout &c) {
         require(v > 0 && v <= 100000000000LL, "invalid flex dimensions");
     require(std::isfinite(c.origin_nm.x) && std::isfinite(c.origin_nm.y) && c.remove_voids_up_to_nm >= 0,
             "invalid flex origin or threshold");
+    require(c.air_below_nm >= 0 && c.air_below_nm <= 100000000000LL, "invalid air depth");
     Vec2 axis = unit(c.axis);
     Path p{axis, {axis.y, -axis.x}, {}, {0., double(c.length)}};
     for (auto &b : c.bends) {
@@ -88,7 +89,7 @@ Path path(const Cutout &c) {
         double x = dot(b.bend_line - c.origin_nm, p.across), end = x + b.radius_nm * std::abs(angle);
         require(x >= 0 && end > x && end <= c.length && (p.arcs.empty() || p.arcs.back().end <= x),
                 "overlapping or out-of-bounds bend");
-        require(b.radius_nm > (angle > 0 ? neutral : c.thickness - neutral),
+        require(b.radius_nm > (angle > 0 ? neutral + c.air_below_nm : c.thickness - neutral),
                 "self-intersecting inner radius");
         p.arcs.push_back({x, end, b.radius_nm, neutral, angle});
         int n = int(std::ceil(std::abs(b.angle_deg) / 10));
@@ -102,12 +103,12 @@ Path path(const Cutout &c) {
     for (auto i = p.cuts.begin(); std::next(i) != p.cuts.end(); ++i) {
         double x = *i, y = *std::next(i), a = p.rotation(x), b = p.rotation(y);
         Hull h;
-        for (double z : {0., double(c.thickness)}) {
+        for (double z : {-double(c.air_below_nm), double(c.thickness)}) {
             Vec2 u = p.map(x, z), v = p.map(y, z);
             if (z > 0)
                 std::swap(u, v);
             h.push_back(u);
-            if ((z > 0 && b > a) || (z == 0 && a > b)) {
+            if ((z > 0 && b > a) || (z <= 0 && a > b)) {
                 double t = z > 0 ? b : a;
                 Vec2 direction{std::cos(t), -std::sin(t)};
                 h.push_back(u + direction * (dot(v - u, direction) / (1 + std::cos(b - a))));
@@ -165,7 +166,8 @@ Mesh mesh(const Cutout &c) {
         if (opening && size <= c.remove_voids_up_to_nm) {
             result.diagnostics.push_back("defeatured void at nm " + std::to_string(b.low[0]) + "," +
                                          std::to_string(b.low[1]) + "," + std::to_string(b.low[2]) +
-                                         " extent " + std::to_string(size));
+                                         " extent " + std::to_string(size) + " threshold " +
+                                         std::to_string(c.remove_voids_up_to_nm));
             return false;
         }
         for (int k = 0; k < 3; ++k) {
@@ -181,6 +183,11 @@ Mesh mesh(const Cutout &c) {
         std::erase_if(ply.voids, [&](auto b) { return !add(b, ply.box, true); });
     }
     require(!plies.empty(), "empty stackup");
+    const Ply air{{}, 1, 0, {}};
+    if (c.air_below_nm) {
+        cuts[1].insert({0., .5 * c.width, double(c.width)});
+        cuts[2].insert({-double(c.air_below_nm), 0., double(c.thickness)});
+    }
     using Point = std::array<double, 3>;
     std::map<Point, int> ids;
     for (auto i = cuts[0].begin(); std::next(i) != cuts[0].end(); ++i)
@@ -196,6 +203,8 @@ Mesh mesh(const Cutout &c) {
                         require(!owner, "overlapping flex solids");
                         owner = &ply;
                     }
+                if (!owner && c.air_below_nm)
+                    owner = &air;
                 if (!owner)
                     continue;
                 Hex e{{}, owner->material, owner->net};
@@ -204,8 +213,11 @@ Mesh mesh(const Cutout &c) {
                     for (double y : {lo[1], center[1], hi[1]})
                         for (double x : {lo[0], center[0], hi[0]}) {
                             auto [it, fresh] = ids.emplace(Point{x, y, z}, int(ids.size()));
-                            if (fresh)
+                            if (fresh) {
                                 result.nodes_nm.push_back(map(x, y, z));
+                                if (c.air_below_nm)
+                                    result.reference_nm.push_back({x, y, z});
+                            }
                             e.nodes[n++] = it->second;
                         }
                 result.elements.push_back(e);

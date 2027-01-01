@@ -23,6 +23,7 @@ struct Cutout {
     std::vector<Bend> bends; // parallel axes, increasing distance from origin
     std::vector<Ply> plies;
     Nm remove_voids_up_to_nm = 0; // opt-in, maximum extent along any axis
+    Nm air_below_nm = 0; // Positive depth fills the remaining volume with material 1.
 };
 struct Hex {
     std::array<int, 27> nodes; // quadratic tensor product, across varies fastest
@@ -31,6 +32,7 @@ struct Hex {
 struct Mesh {
     std::vector<MechPoint> nodes_nm;
     std::vector<Hex> elements;
+    std::vector<MechPoint> reference_nm; // Local coordinates for the air-inclusive volume.
     std::vector<std::string> diagnostics;
     std::vector<double> neutral_arcs_nm;
     MechPoint exit_origin_nm, exit_tangent, exit_normal;

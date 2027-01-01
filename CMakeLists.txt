@@ -607,6 +607,7 @@ add_library(kr_core STATIC
   src/dynamic_phase_hud.cpp
   src/em3d_eigenmode.cpp
   src/em3d_flex_curved.cpp
+  src/em3d_bent_flex.cpp
   src/em3d_layered_mesher.cpp
   src/em3d_waveport.cpp
   src/exact_raster_amd.cpp

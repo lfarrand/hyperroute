@@ -454,6 +454,7 @@ add_executable(kr_tests
   test_em3d_eigenmode.cpp
   test_phase_db_mesh_waveport_flex.cpp
   test_em3d_waveport.cpp
+  test_em3d_bent_flex.cpp
   test_phase_dc_dataset_spec_play.cpp
   test_field_dataset_pipeline.cpp
   test_phase_dd_spatial_rules_brief.cpp
@@ -1030,6 +1031,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_em3d_palace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace.py)
   add_test(NAME python_em3d_palace_waveport COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_waveport.py)
   add_test(NAME python_em3d_field_dump COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_field_dump.py)
+  add_test(NAME python_em3d_bent_flex COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_bent_flex.py)
   add_test(NAME python_topor_lite_adapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_topor_lite_adapter.py)
   # Plan item 128: offline Kill-gate audit of Item 127's continuous-geometry pad-access ledger.
   add_test(NAME python_item128_access_patterns COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item128_access_patterns.py)

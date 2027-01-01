@@ -4505,6 +4505,86 @@ mode zero. Version 2 of `kr.em3d.scattering` keeps the complex Kurokawa
 references and the original matrix at each frequency. The Touchstone file
 uses the requested common real reference. Both files identify the basis.
 
+## Bent rigid-flex cutouts (item 937)
+
+Use the overload of `export_em3d_cutout` in `include/kr/em3d_contract.hpp`.
+Set the fields of `Em3dBentFlex` in `include/kr/em3d_bent_flex.hpp`.
+Copy the parallel bends from `RigidFlexFoldEngine::bends()` in strip order.
+Keep the fold coordinates in mm. Use nm for the strip origin and dimensions.
+The hinge axis points across the strip width. The axis cross +Z points to the exit.
+Measure the ply height from the bottom of the stack.
+
+`src/em3d_bent_flex.cpp` writes `kr.em3d.cutout` version 3.
+It uses the cylinder map in `src/em3d_flex_curved.cpp`.
+Each bend starts at `bend_line`. The angle includes the fold fraction.
+The neutral height ratio is 0.5 plus the neutral offset divided by the thickness.
+The neutral arc length is the radius times the absolute angle in radians.
+A positive angle turns the strip towards negative Z.
+The package keeps the cylinders, flat coordinates, mapped 27-node cells and exit frame.
+The flat board adapter accepts version 1 only.
+
+Use rectangular boxes for trace sections, dielectric plies and hatch openings.
+Use net 1 for the signal and net 2 for the return.
+Use net 0 and a material number above 1 for each dielectric.
+Air has material number 1. It fills openings and the space below the strip.
+Keep the air inside the bend radius. The exporter checks the full envelope for contact.
+It rejects overlapping solids, shorts and bends without certified clearance.
+It reports severe compression if the inner board radius is less than 0.2 times the stack thickness.
+The default threshold keeps all openings.
+Set `remove_voids_up_to_nm` to remove only openings that fit the limit in all three dimensions.
+Each removal record gives the location, maximum extent and limit in nm.
+
+### Offline solve
+
+Put the Gmsh and Palace executables on the search path.
+Use `tools/em3d_bent_flex.py` for a flat strip or one bend of up to 180 degrees.
+Keep a straight launch at each end. Centre the signal on the bottom face.
+Put the reference plane above the signal. Use the aperture limits of item 929.
+The side walls and outer air boundary are perfect electric conductors (PEC).
+The solver uses one mode per face and one frequency per run.
+The solver uses the voltage path from the signal to the reference plane.
+
+```sh
+python3 tools/em3d_bent_flex.py strip.json new-run --hz 5e9
+```
+
+The adapter checks the cylinder coordinates and the exit plane.
+It splits each cell into six tetrahedra. It replaces copper volumes with PEC faces.
+Gmsh creates shared quadratic edges. The adapter puts their middle nodes on the mapped geometry.
+The resulting polynomial elements approximate the exact arcs between nodes.
+The adapter rejects a nonpositive Bernstein bound on the Jacobian determinant.
+It uses the wave port jobs from `tools/em3d_palace_waveport.py`.
+Palace keeps the curvature and uses order 2.
+The report gives the complex port impedances, S matrix and input impedance with port 2 terminated.
+The input estimate uses Z1 times (1 + S11) divided by (1 - S11).
+Use a mesh refinement study before you use a small impedance change for a design decision.
+
+For a positive 180 degree fold, use `--window-nm 400000 1500000` to open the shield between the arms.
+The two distances start at each port. Both straight arms must have matching cell divisions in this interval.
+The window adds a common air volume across the full width.
+Break the signal on the arc to measure coupling.
+Omit the window for the shielded control.
+Through transmission on a continuous trace includes the direct path.
+
+`tests/test_em3d_bent_flex.cpp` checks the contract and repeatability.
+`tests/fixtures/em3d_bent_flex.cpp` exports the microstrip and grounded coplanar waveguide coupons.
+`tests/python/test_em3d_bent_flex.py` builds that fixture with a C++20 compiler.
+Set `KR_PALACE_LIVE=1` to run the flat, bent and split-trace tests.
+
+The 5 GHz test used Gmsh 4.14.0-git, Palace 0.20.0 and MFEM 4.10.0.
+The strip was 5 mm long. The bend radius was 0.55 mm.
+The substrate was 0.1 mm thick. Its relative permittivity was 3.5.
+The loss tangent was 0.02. The 180 degree cases used the air window.
+
+| Line | Flat input (ohm) | 90 degree input (ohm) | 180 degree input (ohm) |
+| --- | ---: | ---: | ---: |
+| Microstrip | 39.919 + j1.146 | 39.685 + j0.864 | 39.516 + j0.778 |
+| Grounded coplanar waveguide | 42.433 + j0.952 | 42.277 + j0.634 | 42.122 + j0.464 |
+
+The split microstrip gave -59.65 dB for S21 with the window and -121.59 dB with the shield.
+The split coplanar line gave -63.79 dB and -123.25 dB.
+These values apply only to this mesh and shield geometry.
+
 ## Offline external wire antennas (item 717)
 
 `include/kr/wire_antenna_mom.hpp` and `src/wire_antenna_mom.cpp` define
@@ -11265,7 +11345,7 @@ The map cannot identify a unique fault.
   `thermal_bci_rom_fmu_idf.cpp`, `supply_chain_risk_msri.cpp`,
   `mbe_reqif_library_gov.cpp`, `project_git_sidebar.cpp`, `kicad11_schema_preserve.cpp`,
   `power_layer_route_guard.cpp`, `em3d_eigenmode.cpp`, `em3d_layered_mesher.cpp`,
-  `em3d_waveport.cpp`, `em3d_flex_curved.cpp`, `field_dataset_pipeline.cpp`,
+  `em3d_waveport.cpp`, `em3d_flex_curved.cpp`, `em3d_bent_flex.cpp`, `field_dataset_pipeline.cpp`,
   `multiphysics_spec_oplog.cpp`, and `gui_physics_play.cpp` implement land-pattern and
   component rules, layer advisor, trace styling, ActiveBOM/Job Studio, loop routing, 3D
   collision, studio baking and path tracing, AIDT bus tuning, copper healing, live DFX,

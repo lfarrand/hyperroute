@@ -77,7 +77,7 @@ def check_mesh(mesh, faces, materials):
                         for edge in itertools.combinations(tri, 2)), "Missing polarity edge")
 
 
-def decks(job):
+def decks(job, *, curved=False):
     """Build one boundary solve per frequency and face, then one drive per channel."""
     faces, hz = job["faces"], job["hz"]
     require(faces and hz and all(number(f) > 0 for f in hz) and hz == sorted(set(hz)),
@@ -105,7 +105,9 @@ def decks(job):
         require(len(path) >= 2 and path[0] != path[-1] and all(len(p) == 3 and all(
             face["low_nm"][d] <= x <= face["high_nm"][d] for d, x in enumerate(p)) for p in path),
             "Invalid voltage path")
-        impedance = dict(Index=1, VoltagePath=[[em.mm(x) for x in p] for p in path])
+        # A rotated face can lie between nanometre grid points.
+        impedance = dict(Index=1, VoltagePath=[[number(x)/em.MM if curved else em.mm(x)
+                                                for x in p] for p in path])
         for i, f in enumerate(hz):
             jobs.append(dict(**common, Problem=dict(Type="BoundaryMode", Output=f"face-{tag}-{i}"),
                              Boundaries=dict(base, Postprocessing=dict(Impedance=[impedance])),

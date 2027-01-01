@@ -59,4 +59,8 @@ struct Em3dCutout {
 // A contract error throws std::invalid_argument with an em.* code.
 std::string export_em3d_cutout(std::string_view kicad_pcb, const Em3dCutout& request);
 
+// Version 3 uses exact cylindrical solids. See em3d_bent_flex.hpp.
+struct Em3dBentFlex;
+std::string export_em3d_cutout(const Em3dBentFlex& request);
+
 }  // namespace kr
