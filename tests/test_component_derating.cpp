@@ -195,6 +195,48 @@ TEST_CASE("Case temperature and polarized capacitor life stay inside published b
     }
 }
 
+TEST_CASE("Electrolytic life uses the thermal rise once and obeys the seal limit", "[derating][799]") {
+    auto part = fixture(Kind::Electrolytic);
+    auto& r = part.ratings;
+    r.max_temperature_c = 105;
+    part.waveform.front().loss_w = 0;
+    part.ambient_c = 65;
+    REQUIRE(*run(part).life_hours == Approx(32000));
+    REQUIRE_FALSE(run(part).seal->outside_validity);
+    part.ambient_c = 40;
+    REQUIRE(*run(part).life_hours == 15 * 8760);
+    part.ambient_c = 25;
+    r.seal_years = 13;
+    const auto cold = run(part);
+    REQUIRE(*cold.life_hours == 13 * 8760);
+    REQUIRE(cold.seal->limited);
+    REQUIRE(cold.seal->ambient_clamped);
+    REQUIRE(cold.seal->outside_validity);
+    const auto report = parse(ComponentStressDeratingAnalyzer::analyze({&part, 1}));
+    const auto& row = report.obj_val.at("parts").arr_val.front().obj_val;
+    CHECK(row.at("seal_limited").bool_val);
+    CHECK(row.at("ambient_clamped").bool_val);
+    CHECK(row.at("outside_life_validity").bool_val);
+
+    r.seal_years = 20;
+    r.manufacturer_qualification = " \t\n";
+    CHECK_FALSE(run(part).life_hours);
+    CHECK(run(part).status == Status::Unassessed);
+    r.manufacturer_qualification = "Manufacturer record FC-20";
+    CHECK(*run(part).life_hours == 20 * 8760);
+    r.seal_years = 15;
+    r.manufacturer_qualification.clear();
+    part.ambient_c = 45;
+    REQUIRE(*run(part).life_hours == Approx(128000));
+    part.waveform.front().loss_w = 5;
+    r.ripple_heating = RippleHeating::HalvePer5C;
+    CHECK(*run(part).life_hours == Approx(64000));
+    r.ripple_heating = RippleHeating::HalvePer10C;
+    CHECK(*run(part).life_hours / 8760 == Approx(10.33).margin(.005));
+    r.ripple_heating = RippleHeating::Unknown;
+    CHECK_FALSE(run(part).life_hours);
+}
+
 TEST_CASE("Short low-duty pulses can violate SOA despite low average power", "[derating]") {
     for (const auto kind : {Kind::MOSFET, Kind::Diode, Kind::BJT}) {
         auto part = fixture(kind);

@@ -38,6 +38,7 @@ struct Request {
     std::vector<NamedTensor> tensors;
     int speculative_k = 4; // zero selects target-only decoding
     std::string prefix_text;
+    bool prefix_reuse = false; // chat only, requires an explicit prewarm for the same board
     int slot_id = 0;
     std::string mmproj_path, expected_sha256, image_path, geometry_context;
     std::vector<float> roi_bounds_mm; // x_min, y_min, x_max, y_max
@@ -48,6 +49,18 @@ struct Request {
     int n_cpu_moe = 0; // -1 sizes routed layers from verified GGUF metadata
     bool strict_fp32 = false, int8_qdq = false; // host attests a verified QDQ model
 };
+
+// Only constants enter the tokenizer with parse_special enabled. Slot zero
+// holds the opening plus literal board data, never a question or reply.
+template<class Append>
+void chat_parts(std::string_view body, bool warming, bool warm, Append append) {
+    if (!warm) append("<|im_start|>user\n", true);
+    append(body, false);
+    if (!warming) append("<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", true);
+}
+
+// Strict single-field replies from the isolated loaded-model probes.
+bool probe_answer(std::string_view json, std::string_view expected_net);
 
 struct ModelPlan {
     std::string kv_type = "f16", flash_attn_mode = "auto";
@@ -74,6 +87,7 @@ struct Response {
     std::string id, error, token, backend, locality;
     bool sandbox_enforced = false, fixture = false, llamacpp = false, onnxruntime = false;
     std::vector<std::string> devices;
+    bool chat_user = false, model_loaded = false;
     bool runtime_ok = false, grounded_json = false, missing_input_refused = false;
     bool kv_cache_hit = false, cancelled = false;
     int reused_tokens = 0, generated_tokens = 0;
@@ -98,7 +112,7 @@ Response decode_response(std::string_view);
 
 class NativeWorkerClient {
   public:
-    explicit NativeWorkerClient(const std::filesystem::path& executable, bool fixture = false);
+    explicit NativeWorkerClient(const std::filesystem::path& executable, bool fixture = false, bool chat_user = false);
     ~NativeWorkerClient();
     NativeWorkerClient(const NativeWorkerClient&) = delete;
     NativeWorkerClient& operator=(const NativeWorkerClient&) = delete;

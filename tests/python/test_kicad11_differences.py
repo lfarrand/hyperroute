@@ -158,7 +158,7 @@ class LiveCandidate(unittest.TestCase):
         cmd = [self.cli, "pcb", "drc", "--format", "json", "--severity-error", *flags,
                "-o", str(report), str(self.board)]
         rt.run_hidden(cmd, check=True, timeout=60)
-        return Counter(rt.violation_signature(v) for v in json.loads(report.read_bytes())["violations"])
+        return Counter(rt.uuid_violation_signature(v) for v in json.loads(report.read_bytes())["violations"])
 
     def test_identities(self):
         text = FIXTURE.read_text()

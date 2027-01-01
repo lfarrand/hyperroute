@@ -4,6 +4,7 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 #include "kr/route_tidy.hpp"
+#include "kr/rigid_flex_audit.hpp"
 #include "existing.hpp"
 #include "pour_cost.hpp"
 #include "clear_path_recovery.hpp"
@@ -3804,6 +3805,7 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
                           ? detail::route_board_portfolio(board, opt)
                           : (opt.bus_lane_orders ? detail::route_board_bus_lane_orders(board, opt)
                                                  : detail::route_board_single(board, opt));
+    if (opt.regional_stacks) detail::finish_regional_route(board, res, opt);
     if (opt.live_view || opt.stage_hashes) publish_final_live_snapshot(board, res, opt);
     return res;
 }

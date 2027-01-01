@@ -172,6 +172,63 @@ TEST_CASE("Runner resolves the CLI next to the executable", "[gui_runner]") {
     CHECK(!kr::gui_find_hyperroute_binary().empty());
 }
 
+#ifndef _WIN32
+template<std::errc Error>
+void fail_link(const fs::path&, const fs::path&, std::error_code& ec) {
+    ec = std::make_error_code(Error);
+}
+
+TEST_CASE("Quick Start copies every byte when the volume cannot make a hard link", "[gui_runner][publish]") {
+    Workspace work;
+    const auto staged = work.dir / "staged";
+    const auto target = work.dir / "board";
+    const auto data = std::string(70000, '\0') + "\xff\r\n";
+    REQUIRE((std::ofstream(staged, std::ios::binary) << data).good());
+    using enum std::errc;
+    for (auto link : {fail_link<operation_not_permitted>, fail_link<operation_not_supported>,
+                      fail_link<not_supported>, fail_link<cross_device_link>, fail_link<function_not_supported>}) {
+        kr::detail::publish_routed_board(staged, target, *link);
+        CHECK_FALSE(fs::equivalent(staged, target));
+        CHECK(kr::read_job_file(target) == data);
+        REQUIRE(fs::remove(target));
+    }
+}
+
+TEST_CASE("Quick Start keeps existing files and removes failed copies", "[gui_runner][publish]") {
+    Workspace work;
+    const auto staged = work.dir / "staged";
+    const auto target = work.dir / "board";
+    const auto copy = [&](const fs::path& source) {
+        kr::detail::publish_routed_board(source, target, fail_link<std::errc::operation_not_permitted>);
+    };
+    CHECK_THROWS_AS(copy(staged), fs::filesystem_error);
+    CHECK_FALSE(fs::exists(target));
+    CHECK_THROWS_AS(copy(work.dir), fs::filesystem_error);
+    CHECK_FALSE(fs::exists(target));
+    REQUIRE((std::ofstream(staged) << "new").good());
+    CHECK_THROWS_AS(kr::detail::publish_routed_board(staged, target, fail_link<std::errc::file_exists>),
+                    fs::filesystem_error);
+    CHECK_FALSE(fs::exists(target));
+    REQUIRE((std::ofstream(target) << "original").good());
+    CHECK_THROWS_AS(copy(staged), fs::filesystem_error);
+    CHECK(kr::read_job_file(target) == "original");
+}
+
+TEST_CASE("Quick Start uses a hard link when the volume supports it", "[gui_runner][publish]") {
+    Workspace work;
+    const auto staged = work.dir / "staged";
+    const auto target = work.dir / "board";
+    REQUIRE((std::ofstream(staged) << "routed").good());
+    std::error_code ec;
+    fs::create_hard_link(staged, work.dir / "probe", ec);
+    if (ec) SKIP("The test directory does not permit hard links.");
+    kr::detail::publish_routed_board(staged, target);
+    CHECK(fs::equivalent(staged, target));
+    CHECK_THROWS_AS(kr::detail::publish_routed_board(staged, target), fs::filesystem_error);
+    CHECK(kr::read_job_file(target) == "routed");
+}
+#endif
+
 TEST_CASE("Quick Start publishes once and never replaces a concurrent output", "[gui_runner][job_spec]") {
     Workspace work;
     const auto source = work.dir / u8"\u677f.DSN";

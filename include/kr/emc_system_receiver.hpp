@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/ssc_cdr_replay.hpp"
+
 #include <complex>
 #include <optional>
 #include <span>
@@ -82,7 +84,10 @@ struct EmcReceiverFixture {
     EmcRbw rbw = EmcRbw::Automatic;
 };
 
+enum class EmcEvidence { Analytical, FiniteRecord };
+
 struct EmcDetectorResponse {
+    static constexpr auto evidence = EmcEvidence::Analytical;
     double rbw_hz;
     double peak;         // linear envelope factors relative to an undithered tone
     double quasi_peak;
@@ -104,6 +109,7 @@ struct EmcIndication {
 };
 
 struct EmcReceiverReading {
+    static constexpr auto evidence = EmcEvidence::Analytical;
     EmcModeResponse common;
     EmcModeResponse differential;
     std::complex<double> ferrite_ohm;
@@ -117,6 +123,7 @@ struct EmcReceiverReading {
 };
 
 struct EmcReceiverResult {
+    static constexpr auto evidence = EmcEvidence::Analytical;
     static constexpr bool prescreen_model_only = true;
     static constexpr std::string_view notice = "Accredited EMC chamber verification required.";
     unsigned harmonic;
@@ -125,8 +132,33 @@ struct EmcReceiverResult {
     std::optional<EmcReceiverReading> reading;
 };
 
+// Item 807. The input is the signal at the receiver port.
+struct EmcReplaySettings {
+    double tuned_hz;
+    double dwell_s;  // The record starts at zero. Include all quiet time.
+    EmcCalibration detector;
+    EmcRbw rbw = EmcRbw::Automatic;
+    // Set this limit only for one pulse per switching cycle. A longer gap
+    // indicates a possible PWM dropout. The gap alone cannot identify the cause.
+    double max_pwm_period_s = 0;
+};
+
+struct EmcReplayResult {
+    static constexpr auto evidence = EmcEvidence::FiniteRecord;
+    static constexpr bool prescreen_model_only = true;
+    IfCalibration filter;
+    ReplayReading reading;
+    double longest_gap_s{};  // Zero when the PWM check is off.
+    bool pwm_dropout{};
+};
+
 class EmcSystemReceiverModel {
 public:
+    // Start with zero filter and detector state. Supply samples in strictly
+    // increasing time order within [0, dwell_s). Use RMS volts for held IQ.
+    // For real RF samples, use voltage times sample interval as impulse area.
+    static std::optional<EmcReplayResult> replay(const EmcReplaySettings&, ReplayInput,
+                                                 std::span<const IfSample> samples);
     // Per conductor, ideal RF ground on supply side. Empty outside the network band.
     static std::optional<std::complex<double>> lisn_impedance(EmcReceiverProfile profile, double hz);
     // Dimensionless detector response, also usable for Band A below the LISN range.

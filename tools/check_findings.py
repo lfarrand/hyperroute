@@ -38,8 +38,8 @@ FINDING = re.compile(r"\b\w+(?:Finding|Violation)\s+(\w+)\s*;")
 RECORD = re.compile(
     r"\b(?:(?:findings|violations|issues|faults|unmet\w*)\s*\.\s*push_back\s*\(\s*\{"
     r'|add_(?:diag|violation)\s*\()\s*"([^"]+)"')
-# Ignore the names in #include lines and generated HTML/PDF artifact filenames.
-DOTTED = re.compile(r'"([a-z][a-z0-9-]*)\.(?!hpp"|dsn"|brd"|html"|pdf")([a-z][a-z0-9_-]*)"')
+# Ignore the names in #include lines and export file names.
+DOTTED = re.compile(r'"([a-z][a-z0-9-]*)\.(?!hpp"|dsn"|brd"|html"|pdf"|ecxml")([a-z][a-z0-9_-]*)"')
 GROUP_ROW = re.compile(r'\{"([^"]+)",\s*G::(\w+)(?:,\s*"([^"]*)")?\}')
 SYMPTOMS = {
     "open-connection": "Open connection",

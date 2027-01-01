@@ -4,6 +4,7 @@
 
 #include "board_shapes.hpp"
 #include "kr/board_audit.hpp"
+#include "shell_esd_audit.hpp"
 #include "strict_json.hpp"
 
 #include <algorithm>
@@ -136,6 +137,10 @@ const char* emc_rule_code_name(EmcRuleKind kind) {
         case EmcRuleKind::CrosstalkCoupling: return "emc.crosstalk-coupling";
         case EmcRuleKind::ViaStubResonance: return "emc.via-stub-resonance";
         case EmcRuleKind::GroundJoinRisk: return "emc.ground-join-risk";
+        case EmcRuleKind::ShellFloating: return "emc.shell_floating";
+        case EmcRuleKind::ShellSingleTab: return "emc.shell_single_tab";
+        case EmcRuleKind::ShellCapOvervoltage: return "emc.shell_rc_cap_overvoltage";
+        case EmcRuleKind::EsdReturnCrossing: return "emc.esd_return_crosses_sensitive_ic";
         case EmcRuleKind::Unassessed: return "emc.unassessed";
     }
     return "emc.unassessed";
@@ -773,6 +778,8 @@ EmcAuditOptions parse_emc_config_json(std::string_view text) {
                 }
                 opt.signals.push_back(std::move(sig));
             }
+        } else if (key == "shell_esd") {
+            opt.shell_esd = detail::parse_shell_esd(val);
         } else if (key == "io_connectors") {
             if (val.kind != detail::JsonValue::Kind::Array) {
                 throw std::invalid_argument("EMC config 'io_connectors' must be an array");
@@ -1550,7 +1557,8 @@ EmcAuditReport audit_emc(const KiCadPcb& pcb,
                 }
             }
         }
-        if (io_nets.empty()) continue;
+        // A shell can be the only connected pin on an external connector.
+        if (io_nets.empty() && !options.shell_esd) continue;
 
         EmcIoConnectorSpec auto_spec;
         auto_spec.ref = fp.reference;
@@ -1558,6 +1566,8 @@ EmcAuditReport audit_emc(const KiCadPcb& pcb,
         auto_spec.signal_nets = std::move(io_nets);
         io_targets.push_back(std::move(auto_spec));
     }
+
+    if (options.shell_esd) detail::audit_shell_esd(pcb, *options.shell_esd, io_targets, report);
 
     for (const auto& conn : io_targets) {
         const auto fp_it = fp_by_ref.find(conn.ref);
@@ -1973,7 +1983,9 @@ EmcAuditReport audit_emc(const KiCadPcb& pcb,
         step.objective = "Check perimeter fringing fields along unshielded fast traces and verify stitching vias.";
         report.lab_test_plan.push_back(std::move(step));
     }
-    if (auto [r, locs] = collect_targets({EmcRuleKind::IoEsdDistance, EmcRuleKind::GroundJoinRisk}); !r.empty()) {
+    if (auto [r, locs] = collect_targets({EmcRuleKind::IoEsdDistance, EmcRuleKind::GroundJoinRisk,
+                                         EmcRuleKind::ShellFloating, EmcRuleKind::ShellSingleTab,
+                                         EmcRuleKind::ShellCapOvervoltage, EmcRuleKind::EsdReturnCrossing}); !r.empty()) {
         EmcLabTestStep step;
         step.priority = priority++;
         step.test_name = "Common-mode cable current probe and ESD contact pre-check";
@@ -2054,6 +2066,42 @@ std::string format_emc_audit_json(const EmcAuditReport& report, int base_indent)
       << "\"medium\":" << report.medium_count << ","
       << "\"total\":" << report.findings.size() << ","
       << "\"unassessed\":" << report.unassessed_count << "},\n";
+
+    if (!report.shells.empty()) {
+        auto currents = [&](const auto& values) {
+            o << "{";
+            for (auto it = values.begin(); it != values.end(); ++it) {
+                if (it != values.begin()) o << ",";
+                o << json_escape(it->first) << ":" << json_num(it->second, 8);
+            }
+            o << "}";
+        };
+        o << ind2 << "\"shell_esd\": [";
+        for (const auto& shell : report.shells) {
+            if (&shell != &report.shells.front()) o << ",";
+            const auto& peak = shell.contact_8kv;
+            const auto& s = shell.connection;
+            const bool rc = peak.bond == ShellBond::HybridRC;
+            const bool direct = peak.bond == ShellBond::DirectGround;
+            o << "\n" << ind3 << "{\"reference\":" << json_escape(shell.reference)
+              << ",\"bond\":" << json_escape(detail::shell_bond_name(peak.bond))
+              << ",\"stress_assessed\":" << (peak.assessed && shell.contact_4kv.assessed ? "true" : "false")
+              << ",\"tabs\":" << s.tabs << ",\"stitching_vias\":" << s.stitching_vias
+              << ",\"capacitor\":" << json_escape(shell.capacitor)
+              << ",\"rating_v\":" << json_opt_num(s.rating_v)
+              << ",\"bleed_s\":" << (rc ? json_num(peak.bleed_s, 9) : "null")
+              << ",\"residual_4kv_v\":" << (rc ? json_num(shell.contact_4kv.residual_v) : "null")
+              << ",\"residual_8kv_v\":" << (rc ? json_num(peak.residual_v) : "null")
+              << ",\"spike_8kv_v\":" << (direct && peak.assessed ? json_num(peak.spike_v) : "null")
+              << ",\"relative_error\":" << json_opt_num(shell.relative_error, 1, 10)
+              << ",\"exit_a\":";
+            currents(shell.exit_a);
+            o << ",\"courtyard_inflow_a\":";
+            currents(shell.courtyard_inflow_a);
+            o << "}";
+        }
+        o << "\n" << ind2 << "],\n";
+    }
 
     // findings
     o << ind2 << "\"findings\": [";
@@ -2224,6 +2272,27 @@ std::string render_emc_audit_html(const EmcAuditReport& report) {
       << "<p><strong>Uncertainty and scope:</strong> " << html_escape(report.uncertainty_bounds.disclaimer) << " "
       << html_escape(report.uncertainty_bounds.field_estimate_uncertainty_db) << ". "
       << html_escape(report.uncertainty_bounds.slot_frequency_uncertainty) << "</p>\n";
+
+    if (!report.shells.empty()) {
+        o << "<h3>Connector shell ESD</h3>\n";
+        for (const auto& shell : report.shells) {
+            const auto& peak = shell.contact_8kv;
+            o << "<p>" << html_escape(shell.reference) << " &middot; " << detail::shell_bond_name(peak.bond);
+            if (!peak.assessed || !shell.contact_4kv.assessed) o << " &middot; Stress unassessed";
+            if (peak.bond == ShellBond::HybridRC) {
+                o << " &middot; " << html_escape(shell.capacitor) << " at 4 and 8 kV &middot; "
+                  << format_num(shell.contact_4kv.residual_v) << " and " << format_num(peak.residual_v)
+                  << " V &middot; RC " << format_num(peak.bleed_s, 9) << " s";
+            } else if (peak.bond == ShellBond::DirectGround && peak.assessed) {
+                o << " &middot; Spike at 8 kV &middot; " << format_num(peak.spike_v) << " V";
+            }
+            for (const auto& [exit, amps] : shell.exit_a)
+                o << " &middot; Exit " << html_escape(exit) << " at 8 kV &middot; " << format_num(amps) << " A";
+            for (const auto& [ic, amps] : shell.courtyard_inflow_a)
+                o << " &middot; " << html_escape(ic) << " at 8 kV &middot; " << format_num(amps) << " A";
+            o << "</p>\n";
+        }
+    }
 
     if (report.findings.empty()) {
         o << "<p class=\"empty\">No EMC geometry hazards or unassessed clock/switching inputs were detected.</p>\n";

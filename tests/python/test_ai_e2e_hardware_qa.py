@@ -56,8 +56,9 @@ for line in sys.stdin:
         emit("capabilities", sandbox_enforced=mode != "sandbox", fixture=False,
              llamacpp=True, devices=["cpu", "metal", "vulkan", "rocm", "cuda"])
     elif op == "self_test":
-        emit("self_test", runtime_ok=mode != "self_test", grounded_json=True,
-             missing_input_refused=True, sandbox_enforced=True)
+        assert "--chat-user" in sys.argv
+        emit("self_test", runtime_ok=mode != "self_test", grounded_json=loaded, fixture=False,
+             missing_input_refused=loaded, sandbox_enforced=True, model_loaded=loaded, chat_user=True)
     elif op == "load_model":
         data = Path(request["pack_path"]).read_bytes()
         assert data == b"fixture" and hashlib.sha256(data).hexdigest() == request["sha256"]
@@ -71,7 +72,7 @@ for line in sys.stdin:
         assert loaded and request["grammar"].startswith("root ::=")
         assert request["temperature"] == request["seed"] == 0
         prompt = request["prompt"]
-        hit = warm == request["board_sha256"] and mode != "miss"
+        hit = warm == request["board_sha256"] and request.get("prefix_reuse") is True and mode != "miss"
         if warm and not hit and mode == "stale_cache":
             hit = True
         if "width_um" in prompt:

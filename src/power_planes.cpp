@@ -23,6 +23,8 @@
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/router.hpp"
+#include "kr/place_route_loop.hpp"
+#include "kr/zone_refiller.hpp"
 #include "kr/via_spans.hpp"
 #include "obstacles.hpp"
 #include "exact_raster.hpp"
@@ -4341,3 +4343,43 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
 }
 
 }  // namespace kr
+
+namespace kr::zone {
+std::size_t protect_spokes(kr::Board& routing, const Board& trial) {
+    std::vector<Keepout> lanes;
+    for (const auto& r : compute_thermal_spoke_corridors(trial)) {
+        if (r.needs_solid) continue;
+        const auto& z = *std::find_if(trial.zones.begin(), trial.zones.end(),
+                                      [&](const auto& plane) { return plane.id == r.zone; });
+        const auto layer = std::find(trial.layers.begin(), trial.layers.end(), z.layer);
+        const int index = layer == trial.layers.end() ? routing.layer_index(z.layer)
+                                                      : static_cast<int>(layer - trial.layers.begin());
+        const int net = routing.net_index(z.net);
+        if (net < 0 || index < 0 || index >= static_cast<int>(routing.layers.size()))
+            throw std::invalid_argument("The thermal zone has no matching routing net or layer.");
+        for (const auto& lane : r.lanes) {
+            std::vector<Vec2> points;
+            for (const auto& v : lane) points.push_back({v.x / 1000.0, v.y / -1000.0});
+            // Reserve enough copper beyond the gap to survive neck removal.
+            const Vec2 along = points[1] - points[0];
+            const Vec2 extension = along * (z.min_thickness_nm / (1000.0 * norm(along)));
+            points[1] = points[1] + extension;
+            points[2] = points[2] + extension;
+            Keepout keep;
+            keep.layer = index;
+            keep.allowed_net = net;
+            keep.shape = kr::Shape::polygon(std::move(points));
+            keep.name = "Thermal spoke " + r.pad;
+            lanes.push_back(std::move(keep));
+        }
+    }
+    routing.keepouts.insert(routing.keepouts.end(), lanes.begin(), lanes.end());
+    return lanes.size();
+}
+
+PlacementTrial placement_trial(kr::Board routing, const RouterOptions& options, long long budget,
+                               const KiCadPcb& placed, const KiCadDesignRules& rules) {
+    protect_spokes(routing, trial_board(placed, rules));
+    return run_placement_trial(routing, options, budget);
+}
+} // namespace kr::zone

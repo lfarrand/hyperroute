@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" role="img" aria-labelledby="t2 d2">
+  <title id="t2">HyperRoute GUI End-to-End PCB Workflow</title>
+  <desc id="d2">Open a design, check the sheet and placement, route, inspect the output and verify the files.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#58a6ff"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#3fb950"/>
+    </marker>
+    <style>
+      .bg { fill: #0d1117; }
+      .step { fill: #161b22; stroke: #30363d; stroke-width: 1.5; rx: 10; }
+      .step-hi { fill: #132238; stroke: #388bfd; stroke-width: 1.75; rx: 10; }
+      .step-ok { fill: #0f2419; stroke: #2ea043; stroke-width: 1.75; rx: 10; }
+      .h1 { font: 700 20px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .h2 { font: 700 13.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .sub { font: 400 11.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #8b949e; }
+      .tag { font: 700 11px "Cascadia Mono", "Consolas", monospace; fill: #79c0ff; }
+      .pill { font: 700 11px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #ffffff; text-anchor: middle; dominant-baseline: central; }
+      .loop { fill: none; stroke: #3fb950; stroke-width: 2; stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="430" rx="14"/>
+  <text class="h1" x="28" y="38">From board to checked output</text>
+  <text class="sub" x="28" y="58">Start with a copy of the design. Skip the schematic or placement steps if those parts of the design are ready.</text>
+
+  <!-- Row 1: Steps 1 -> 2 -> 3 -->
+  <rect class="step" x="28" y="84" width="320" height="122" rx="10"/>
+  <circle cx="52" cy="110" r="13" fill="#1f6feb"/>
+  <text class="pill" x="52" y="110">1</text>
+  <text class="h2" x="76" y="114">Open a board</text>
+  <text class="sub" x="44" y="138">• Choose a .kicad_pcb, .hr or .dsn file.</text>
+  <text class="sub" x="44" y="155">• Or select Start a design in setup.</text>
+  <text class="sub" x="44" y="172">• Check the board name and dimensions.</text>
+  <text class="tag" x="44" y="194">Quick Start · Setup Wizard</text>
+
+  <line x1="348" y1="145" x2="394" y2="145" stroke="#58a6ff" stroke-width="2.2" marker-end="url(#arr)"/>
+
+  <rect class="step" x="400" y="84" width="320" height="122" rx="10"/>
+  <circle cx="424" cy="110" r="13" fill="#1f6feb"/>
+  <text class="pill" x="424" y="110">2</text>
+  <text class="h2" x="448" y="114">Check the schematic</text>
+  <text class="sub" x="416" y="138">• Open the matching sheet and run ERC.</text>
+  <text class="sub" x="416" y="155">• Cross-probe pins and nets.</text>
+  <text class="sub" x="416" y="172">• Preview PCB sync to check changes.</text>
+  <text class="tag" x="416" y="194">Schematic Editor</text>
+
+  <line x1="720" y1="145" x2="766" y2="145" stroke="#58a6ff" stroke-width="2.2" marker-end="url(#arr)"/>
+
+  <rect class="step" x="772" y="84" width="320" height="122" rx="10"/>
+  <circle cx="796" cy="110" r="13" fill="#1f6feb"/>
+  <text class="pill" x="796" y="110">3</text>
+  <text class="h2" x="820" y="114">Review placement</text>
+  <text class="sub" x="788" y="138">• Pin parts that must stay fixed.</text>
+  <text class="sub" x="788" y="155">• Preview the placement.</text>
+  <text class="sub" x="788" y="172">• Apply and save the board if suitable.</text>
+  <text class="tag" x="788" y="194">Fast Placement · Local Board</text>
+
+  <!-- Connector Step 3 -> Step 4 -->
+  <path d="M 932 206 L 932 224 L 188 224 L 188 242" fill="none" stroke="#58a6ff" stroke-width="2.2" marker-end="url(#arr)"/>
+
+  <!-- Row 2: Steps 4 -> 5 -> 6 -->
+  <rect class="step-hi" x="28" y="248" width="320" height="122" rx="10"/>
+  <circle cx="52" cy="274" r="13" fill="#388bfd"/>
+  <text class="pill" x="52" y="274">4</text>
+  <text class="h2" x="76" y="278">Route the board</text>
+  <text class="sub" x="44" y="302">• Select Route Board for a quick run.</text>
+  <text class="sub" x="44" y="319">• For custom settings use Run HyperRoute.</text>
+  <text class="sub" x="44" y="336">• Read the log and check the output path.</text>
+  <text class="tag" x="44" y="358">Quick Start · All Options</text>
+
+  <line x1="348" y1="309" x2="394" y2="309" stroke="#58a6ff" stroke-width="2.2" marker-end="url(#arr)"/>
+
+  <rect class="step-hi" x="400" y="248" width="320" height="122" rx="10"/>
+  <circle cx="424" cy="274" r="13" fill="#388bfd"/>
+  <text class="pill" x="424" y="274">5</text>
+  <text class="h2" x="448" y="278">Inspect the output</text>
+  <text class="sub" x="416" y="302">• Open the routed board or preview the SES.</text>
+  <text class="sub" x="416" y="319">• Trace a net in X-Ray.</text>
+  <text class="sub" x="416" y="336">• Compare copper layers in the grid.</text>
+  <text class="tag" x="416" y="358">View Routed Board · Layers</text>
+
+  <line x1="720" y1="309" x2="766" y2="309" stroke="#3fb950" stroke-width="2.2" marker-end="url(#arr-green)"/>
+
+  <rect class="step-ok" x="772" y="248" width="320" height="122" rx="10"/>
+  <circle cx="796" cy="274" r="13" fill="#238636"/>
+  <text class="pill" x="796" y="274">6</text>
+  <text class="h2" x="820" y="278">Check before ordering</text>
+  <text class="sub" x="788" y="302">• Import a session into the source copy.</text>
+  <text class="sub" x="788" y="319">• Run KiCad DRC and check for opens.</text>
+  <text class="sub" x="788" y="336">• Review and approve the order files.</text>
+  <text class="tag" x="788" y="358" fill="#7ee787">KiCad · Order File Check</text>
+
+  <!-- Bottom feedback banner -->
+  <rect x="28" y="386" width="1064" height="28" rx="6" fill="#132238" stroke="#264773"/>
+  <text class="sub" x="560" y="404" text-anchor="middle" fill="#a5d6ff">If a check fails, correct the design or settings. Route again and compare the new result with the original.</text>
+</svg>

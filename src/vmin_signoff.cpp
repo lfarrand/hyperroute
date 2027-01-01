@@ -613,6 +613,15 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
     work.pad_currents.push_back({spec.net, spec.reference.ref, spec.reference.pin, balance_a, 0.0});
     res.total_load_current_a = total_load_a;
 
+    // A cached solution can have different jumper ratings or connections.
+    if (!work.jumpers.empty()) {
+        precomputed_supply_report = nullptr;
+    } else if (precomputed_supply_report && !precomputed_supply_report->dc_results.empty() &&
+               !precomputed_supply_report->dc_results.front().jumpers.empty()) {
+        res.error = "The board lacks the jumper data in the supply report.";
+        return res;
+    }
+
     // Apply optional part power overrides when solving standalone coupled thermal.
     if (precomputed_supply_report == nullptr && !spec.power_w.empty()) {
         for (const auto& [ref, w] : spec.power_w) {
@@ -688,6 +697,8 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
         }
         supply_dc = &local_dc;
     }
+
+    res.jumpers = supply_dc->jumpers;
 
     // Populate assumptions for JSON/HTML reporting (Decision 39).
     const auto& ga = supply_dc->assumptions;
@@ -833,6 +844,7 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
             return res;
         }
         res.via_currents.push_back(check_via_currents(work.stackup, ret_dc, spec.delta_t_c));
+        res.jumpers.insert(res.jumpers.end(), ret_dc.jumpers.begin(), ret_dc.jumpers.end());
         for (const auto& pr : ret_dc.pads) {
             return_pad_v[{pr.ref, pr.pin}] = pr.voltage_v;
             if (pr.pad_count > 1) {
@@ -882,6 +894,14 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
         adj[a].push_back(b);
         adj[b].push_back(a);
     };
+
+    // Keep the power path through each fitted jumper when we prune sense branches.
+    for (const auto& row : supply_dc->jumpers) {
+        const auto& j = row.part;
+        const auto a = resolve_dc_terminal_pads(work, spec.net, j.ref, j.pin_a);
+        const auto b = resolve_dc_terminal_pads(work, spec.net, j.ref, j.pin_b);
+        add_edge(board_pad_to_net_pad.at(a.pad_indices.front()), board_pad_to_net_pad.at(b.pad_indices.front()));
+    }
 
     // Track <-> Track
     for (std::size_t i = 0; i < nT; ++i) {
@@ -1537,7 +1557,9 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
     const bool barrels_ok = !spec.strict_via_current ||
         std::all_of(res.via_currents.begin(), res.via_currents.end(),
                     [](const ViaCurrentReport& report) { return report.passed(); });
-    res.passed = (barrels_ok && res.vmin_failures == 0 &&
+    const bool jumpers_ok = std::none_of(res.jumpers.begin(), res.jumpers.end(),
+                                         [](const auto& row) { return row.over_current; });
+    res.passed = (barrels_ok && jumpers_ok && res.vmin_failures == 0 &&
                   pin_voltages_passed(res.pin_voltage_checks) &&
                   res.kelvin_sense_failures == 0 &&
                   res.power_track_failures == 0 &&
@@ -1738,7 +1760,8 @@ std::string format_vmin_signoff_json(const VminCaseSignoffResult& res) {
     }
     o << "],";
 
-    // Series necks.
+    // Jumper ratings and series necks.
+    if (!res.jumpers.empty()) o << "\"jumpers\":" << format_jumpers_json(res.jumpers) << ",";
     o << "\"series_necks\":[";
     for (std::size_t i = 0; i < res.series_necks.size(); ++i) {
         const auto& n = res.series_necks[i];
@@ -1836,6 +1859,12 @@ std::string render_vmin_signoff_html(const VminCaseSignoffResult& res) {
         o << "</td><td>" << (pin_ok ? "PASS" : "FAIL") << "</td></tr>";
     }
     o << "</tbody></table>";
+    for (const auto& row : res.jumpers) {
+        o << "<p>Jumper " << html_escape(row.part.ref) << " on " << html_escape(row.net)
+          << " carries " << row.current_a << " A. The rating is " << row.part.rated_a
+          << " A. The voltage drop is " << row.drop_v * 1000 << " mV. The loss is "
+          << row.loss_w << " W. " << (row.over_current ? "FAIL" : "PASS") << "</p>";
+    }
     if (!a.multi_pad_terminal_assumption.empty()) {
         o << "<p>" << html_escape(a.multi_pad_terminal_assumption) << "</p>"
           << "<table><thead><tr><th>Terminal</th><th>Role</th><th>Pads</th><th>Total I (A)</th>"

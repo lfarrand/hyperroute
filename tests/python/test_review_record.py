@@ -401,7 +401,20 @@ class Drc(Run):
         del report["violations"]
         self.put("demo.unrouted.drc.json", report)
         self.finish()
-        self.assertEqual(self.record()["drc"]["input"]["violations"], 0)
+        record = self.record()
+        self.assertEqual(record["drc"]["input"]["violations"], 0)
+        self.assertEqual(record["drc"]["physical_verdict"], "unknown")
+        self.assertIn("New DRC violations: unknown", rr.record_html(record))
+
+    def test_physical_verdict_requires_both_reports(self):
+        first = dict(drc_report([violation("clearance", "a")], []), included_severities=["error", "warning"])
+        last = copy.deepcopy(first)
+        item = last["violations"][0]["items"][0]
+        item["uuid"] = "b"
+        self.assertEqual(rr.drc_difference(first, last)["physical_verdict"], "clean")
+        item.update(uuid="a", pos={"x": 5, "y": 2})
+        self.assertEqual(rr.drc_difference(first, last)["physical_verdict"], "new")
+        self.assertEqual(rr.drc_difference(dict(first, truncated=True), last)["physical_verdict"], "unknown")
 
 
 class Audits(Run):
@@ -955,7 +968,13 @@ class Files(Run):
     def test_the_summary_line(self):
         code, out, _ = self.main("--audit-json", self.path("audit.json"))
         line = json.loads(out)
-        self.assertEqual((code, line["nets_open"], line["new_drc"], line["findings"]), (0, 1, 2, 1))
+        self.assertEqual((code, line["nets_open"], line["new_drc"], line["findings"]), (0, 1, None, 1))
+        for side in ("unrouted", "routed"):
+            name = "demo." + side + ".drc.json"
+            self.put(name, dict(self.load(name), included_severities=["error", "warning"]))
+        self.finish()
+        code, out, _ = self.main("--audit-json", self.path("audit.json"))
+        self.assertEqual((code, json.loads(out)["new_drc"]), (0, 2))
 
 
 class Page(Run):
@@ -1068,14 +1087,14 @@ class Live(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_the_input_copy_has_the_same_bytes(self):
-        script = "import sys, kicad_roundtrip as kr; kr.prepare(sys.argv[1], sys.argv[2])"
+        # KiCad's Windows Python ignores PYTHONPATH.
+        script = "import sys; sys.path.insert(0, sys.argv[1]); import kicad_roundtrip as kr; kr.prepare(*sys.argv[2:])"
         for board in ("cap_chain", "esp_prog", "fb_t2q_human"):
             with self.subTest(board=board), tempfile.TemporaryDirectory() as tmp:
                 source = os.path.join(ROOT, "bench", "corpus", "krt", board + ".kicad_pcb")
                 hashes = []
                 for name in ("a", "b"):
-                    with mock.patch.dict(os.environ, PYTHONPATH=TOOLS):
-                        self.run_tool("-c", script, source, os.path.join(tmp, name))
+                    self.run_tool("-c", script, TOOLS, source, os.path.join(tmp, name))
                     hashes.append(kr.file_sha256(os.path.join(tmp, name, board + ".kicad_pcb")))
                 self.assertEqual(hashes[0], hashes[1])
 

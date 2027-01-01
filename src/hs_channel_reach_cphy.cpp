@@ -199,20 +199,33 @@ TrioReport extract_trio(const CphyTrio& t) {
     TrioReport r;
     std::set<std::string> names;
     for (auto& w : t.wires) {
-        if (w.name.empty() || !names.insert(w.name).second || !positive(w.length_mm) || !valid(w.package_ps))
+        if (w.name.empty() || w.name.find_first_of(" \r\n\t\f\v") == 0 ||
+            w.name.find_last_of(" \r\n\t\f\v") == w.name.size() - 1 || !names.insert(w.name).second ||
+            !positive(w.length_mm) || !valid(w.package_ps))
             return {};
         if (!r.channel.name.empty()) r.channel.name += "/";
         r.channel.name += w.name;
     }
     auto z = impedance(t.l_ph_mm, t.c_pf_mm);
-    if (!z || !t.continuous_return || !positive(t.intra_gap_w) || !positive(t.inter_gap_w)) return {};
+    if (!z || !t.continuous_return || !valid(t.intra_gap_w) || !valid(t.inter_gap_w)) return {};
+    // Two distinct edges connect all three wires. One edge describes only a pair.
+    // Keep the diagonal reference for calibration. It cannot prove compliance.
+    int edges = 0;
+    for (int i = 0; i < 3; ++i) {
+        int j = (i + 1) % 3;
+        if (t.l_ph_mm[i][j] != 0 || t.c_pf_mm[i][j] != 0) ++edges;
+    }
+    if (edges == 1) return {};
     auto delay = multiply(*z, t.c_pf_mm);
     for (int i = 0; i < 3; ++i) {
         int j = (i + 1) % 3;
         double ohm = (*z)[i][i] + (*z)[j][j] - 2 * (*z)[i][j];
         if (!positive(ohm)) return {};
         r.pair_ohm[i] = ohm;
-        if (!r.channel.impedance_ohm || std::abs(ohm - 100) > std::abs(*r.channel.impedance_ohm - 100))
+        const double worst = r.channel.impedance_ohm.value_or(t.target_ohm);
+        const double deviation = std::abs(ohm - t.target_ohm);
+        const double previous = std::abs(worst - t.target_ohm);
+        if (!r.channel.impedance_ohm || deviation > previous || (deviation == previous && ohm < worst))
             r.channel.impedance_ohm = ohm;
     }
     // First temporal moment of each differential response for all six
@@ -234,40 +247,51 @@ TrioReport extract_trio(const CphyTrio& t) {
         skew = std::max(skew, *hi - *lo);
         std::next_permutation(drive.begin(), drive.end());
     }
+    // Round the spread to 12 decimal places in ps. This removes subtraction
+    // noise at the limit. Use the same value for the check and the report.
+    skew = std::round(skew * 1e12) / 1e12;
+    if (!valid(skew)) return {};
     r.channel.signed_skew_ps = skew;
-    if (skew > 2) r.issues.emplace_back("si.trio_skew");
-    if (std::abs(*r.channel.impedance_ohm - 100) > 10) r.issues.emplace_back("si.trio_impedance");
-    if (t.intra_gap_w < 2.5 || t.inter_gap_w < 5) r.issues.emplace_back("si.trio_spacing");
+    if (skew > t.max_skew_ps) r.issues.emplace_back("si.trio_skew");
+    if (std::abs(*r.channel.impedance_ohm - t.target_ohm) > t.tolerance_ohm)
+        r.issues.emplace_back("si.trio_impedance");
+    if (t.intra_gap_w < t.min_intra_gap_w || t.inter_gap_w < t.min_inter_gap_w)
+        r.issues.emplace_back("si.trio_spacing");
     if (!*t.continuous_return) r.issues.emplace_back("si.trio_return");
-    r.status = r.issues.empty() ? "pass" : "fail";
+    if (!r.issues.empty()) r.status = "fail";
+    else if (edges != 0) r.status = "pass";
     return r;
 }
 
 std::string validate_combo(const std::vector<ComboPin>& expected, const std::vector<ComboPin>& wired) {
     if ((expected.size() != 9 && expected.size() != 10) || wired.size() != expected.size())
         return "unassessed";
-    for (auto pins : {&expected, &wired})
-        for (auto& p : *pins)
-            if (p.dphy.empty() || p.cphy.empty()) return "unassessed";
+    // The device sets the pin order. Require three full trios, a clock
+    // pair and consecutive data pairs in its reference map.
+    std::set<std::string> remaining{"A0", "B0", "C0", "A1", "B1", "C1", "A2", "B2", "C2"};
+    std::set<std::string> pairs;
+    const auto spare = [](const auto& role) { return role == "GND" || role == "NC"; };
+    for (const auto& pin : wired)
+        if (pin.dphy.empty() || pin.cphy.empty()) return "unassessed";
+    for (const auto& pin : expected) {
+        if (!spare(pin.cphy) && !remaining.erase(pin.cphy)) return "unassessed";
+        if (!spare(pin.dphy) && !pairs.insert(pin.dphy).second) return "unassessed";
+    }
+    if (!remaining.empty() || !pairs.erase("CK+") || !pairs.erase("CK-") || pairs.empty())
+        return "unassessed";
+    for (int i = 0; !pairs.empty(); ++i) {
+        std::string lane = "D";
+        lane += std::to_string(i);
+        if (!pairs.erase(lane + "+") || !pairs.erase(lane + "-")) return "unassessed";
+    }
     return wired == expected ? "pass" : "fail";
 }
 
 ProtocolComplianceReport check_trio(const CphyTrio& t, ProtocolComplianceKit kit,
                                     ChannelMeasurement evidence) {
-    auto r = extract_trio(t);
-    if (kit.protocol != "MIPI C-PHY" || kit.mask.impedance_ohm != 100 || r.status == "unassessed") {
-        ProtocolComplianceReport out;
-        out.status = "unassessed";
-        out.issues.emplace_back("missing trio or incompatible mask");
-        return out;
-    }
-    evidence.name = r.channel.name;
-    evidence.impedance_ohm = r.channel.impedance_ohm;
-    evidence.signed_skew_ps = r.channel.signed_skew_ps;
-    kit.channels.push_back(evidence);
-    auto out = check_protocol_kit(kit);
-    out.issues.insert(out.issues.end(), r.issues.begin(), r.issues.end());
-    if (!r.issues.empty() && out.status == "pass") out.status = "fail";
-    return out;
+    evidence.name = t.wires[0].name + "/" + t.wires[1].name + "/" + t.wires[2].name;
+    evidence.trio = t;
+    kit.channels.push_back(std::move(evidence));
+    return check_protocol_kit(kit);
 }
 } // namespace kr

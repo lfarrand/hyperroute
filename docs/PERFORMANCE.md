@@ -1,10 +1,135 @@
 # Where the time goes
 
-**Since 2026-11-21 speed is measured on Lee's PC, not on a cloud machine** (`AGENTS.md`, "Speed is
-measured on Lee's PC"; plan decision 24). The times on this page are from the 2-core VM, except in
-the section "On Lee's PC". The VM's times stay as the record of what was measured there; they
-are provisional as statements about speed until measured on the PC. Expansion counts are the
-same on every machine.
+## StudyPC workloads on 31 December 2026
+
+At `42e19c128` the default pass took **465.71 s** for 29 boards with zero new
+DRC violations. The [suite totals and source records](BENCHMARKS.md#studypc-on-31-december-2026)
+cover all 29. The comparisons here are narrower screens. StudyPC used Windows 11
+Pro, Ryzen 9 9950X3D2, Radeon RX 9070 XT, ordinary pages, AC power and KiCad
+10.0.9. The exclusive slots ran sequentially. Windows background services
+remained active. No A/B estimate comes from dividing two history records.
+
+![Selected workload ratios, including the cost of turning on corridor profiling](graphs/studypc-workloads.svg)
+
+### Slots 1 to 4 in detail
+
+The time columns give **median [min..max] in ms** and spread (range divided by
+median). Each arm discarded a warm-up. The `video` pair has three interleaved
+rounds. The other pairs have five. Ratios divide reference by candidate.
+
+| Slot · operation | Reference | Candidate | Ratio |
+|---|---:|---:|---:|
+| 1 · 100,000 elements, 100 transient points, fresh SPICE vs prepared with 16 workers | 8,045.88 [7,853.29..8,260.29] 5.06% | 764.78 [743.29..775.49] 4.21% | 10.52× |
+| 2 · `video`, default vs `--profile-corridors` | 107,491.8 [105,812.5..108,247.4] 2.27% | 123,391.1 [122,309.0..124,394.5] 1.69% | 0.87× |
+| 3 · 2 million 16-box compactions, scalar vs AVX-512 | 165.72 [160.80..166.52] 3.5% | 16.84 [15.83..18.20] 14.1% | 9.84× |
+| 3 · 16k × 4k capsules, CPU vs Vulkan ray queries | 6,807.11 [6,641.73..6,954.22] 4.6% | 378.09 [365.77..386.33] 5.4% | 18.00× |
+| 3 · 256 × 256 × 4 zero-copy wave ring, CPU vs resident HIP | 740.07 [734.85..747.30] 1.7% | 43.68 [40.68..45.39] 10.8% | 16.94× |
+| 3 · 512 × 512 × 4 exact raster, CPU vs HIP | 161.94 [157.75..176.46] 11.6% | 17.42 [17.22..17.97] 4.3% | 9.30× |
+| 4 · 2,000 parts, 400 heat sources, 20 iterations, 1 vs 16 threads | 7,413.96 [7,335.46..8,415.37] 14.57% | 737.49 [730.30..743.38] 1.77% | 10.05× |
+
+**Slot 1.** Reusing the prepared circuit avoids parsing it at each point.
+Preparation is included. The one-worker prepared run already reached 9.075×.
+On the separate 100,000-node, 100-step solver probe Vulkan reached only 0.267×
+relative to 16 CPU workers. On the large field grid, AVX2 reached 1.485× and
+Vulkan 0.083× relative to scalar.
+
+**Slot 2.** The corridor logger preserved all eight demo sessions and expansion
+counts. Six demos showed 6.03–22.33% overhead and the other two were unresolved.
+Repair was the largest phase on each of the five profiled boards. The static
+distance bound cut negotiation expansions to 20.8% of baseline on `ecc83-pp`
+and 23.6% on `StickHub`. The `tigard` observation (39.9%) had only one run.
+`splitflap_driver` timed out at 180 s. Recheck the overhead and the missing
+hardware counters before considering wider use.
+
+**Slot 3.** AVX-512 also reached 2.75× for exact copper queries. A* neighbour
+evaluation and pinning `coldfire` to one CCD were unresolved. GPU work used
+standalone probes. The shared CLI fell back to CPU for independent-set selection
+and escape macros. HIP ran on the discrete GPU after initialization. Clearance
+used Vulkan because the HIP BVH loader needs POSIX. The GPU missed none of the
+2,956 capsule violations, but the HIP Dijkstra table took longer (0.34×).
+The Studio Vulkan render at 2048 × 1400 and 256 samples/pixel took 2.884 s
+[2.819..2.906], spread 3.02%. All five pixel hashes matched. The CPU reference
+at that size used 16 samples/pixel, so there is no equal-work ratio.
+
+### Slot 4 routing choices
+
+Item 95 compared default wide batches with `--no-wide-batch` in three
+alternating rounds. Both arms added zero DRC violations. The faster arm
+sometimes left more opens. Each delta below is default minus disabled.
+
+| Board | Disabled median ms | Default median ms | Disabled ÷ default | Connection delta |
+|---|---:|---:|---:|---:|
+| StickHub | 1,717.8 | 1,977.1 | 0.87× | −1 |
+| interf_u | 5,664.9 | 3,146.9 | 1.80× | +1 |
+| coldfire | 41,711.1 | 28,802.9 | 1.45× | 0 |
+| glasgow_revC | 49,608.5 | 26,304.3 | 1.89× | −7 |
+| orangecrab_ext_pll | 30,662.8 | 17,819.4 | 1.72× | −5 |
+| ulx3s | 91,872.5 | 20,781.1 | 4.42× | −14 |
+
+The five faster results span 1.45× to 4.42×. `StickHub` was slower.
+Separately, eight shards accelerated coarse-table construction by 1.55×
+and 1.78× on two `video` grids. This is a kernel measurement.
+
+Item 94 recovered eight connections on `orangecrab_ext_pll`, four on
+`glasgow_revC` and one each on `StickHub` and `ulx3s`. The two other counts
+held. Item 135 used 3.21–8.11 times the default wall time on seven demos for
+no net connection gain. Both options remain off by default.
+
+### Slot 4 large boards and interactive work
+
+Item 232 used 16 threads and a 60 s router limit on each Antmicro board.
+Five runs stopped early. Process wall time includes work outside that limit.
+
+| Board | Connected | Wall s | Peak MiB | Stopped early | New DRC |
+|---|---:|---:|---:|---|---:|
+| jetson-agx-thor-baseboard | 2,696/3,462 | 67.55 | 6,262.3 | yes | 0 |
+| k410t-devboard | 2,291/3,231 | 66.69 | 4,980.4 | yes | 0 |
+| lpddr4-test-board | 1,328/1,331 | 54.46 | 3,931.0 | no | 0 |
+| polarfire-som | 1,523/1,667 | 62.94 | 4,122.8 | yes | 199 |
+| data-center-rdimm-ddr4-tester | 1,624/2,209 | 63.98 | 4,651.9 | yes | 0 |
+| data-center-rdimm-ddr5-tester | 2,134/2,544 | 64.77 | 4,262.2 | yes | 0 |
+
+KiCad counted 11,596/14,444 across the six. **All 199 new errors were
+`drill_out_of_range`** on `polarfire-som`. Through-vias had a 0.1000 mm drill
+where the project required at least 0.1500 mm. Respect the project minimum
+and repeat the round trip before treating the board as clean.
+
+The item 745 burst and sequential shove replay ranges overlapped. Item 819
+restored 32 MiB of slot 0 from NVMe in 129.68 ms [123.81..144.62], spread
+16.04%. All five met 200 ms. At 64 MiB the median rose to 259.32 ms.
+The item 958 change ribbon took 1.068 and 3.494 ms on its two inputs.
+These are isolated operations. The results do not measure a live AI session.
+
+## Tiled video scaling
+
+![Input connections and peak resident memory by tile count on ub-4](graphs/video-scaling.svg)
+
+Item 294 (`3b0194803`, router `2829a362`) used Linux x86-64 on `ub-4` with a
+swap-free 10 GiB limit. Each size ran once with one thread and twice with four.
+All three session hashes and counts agreed per size. The router verifier
+reported no violations. The study did not perform KiCad round trips.
+
+| Tiles | Connected / input | Pitch µm | Peak MiB, 1 thread | Higher peak MiB, 4 threads |
+|---:|---:|---:|---:|---:|
+| 1× | 1,434/1,458 | 90.714 | 1,479.16 | 3,823.10 |
+| 2× | 2,774/2,916 | 90.714 | 3,199.71 | 5,226.04 |
+| 4× | 5,650/5,832 | 102.500 | 4,577.40 | 7,055.02 |
+| 8× | 11,197/11,664 | 135.887 | 5,254.13 | 8,414.98 |
+| 16× | 22,502/23,328 | 192.276 | 5,435.98 | 9,077.97 |
+| 32× | 44,996/46,656 | 272.144 | 5,910.70 | 9,124.14 |
+
+The cell limit held the grid near 58.9 million cells from 8× onward by
+increasing pitch. Memory growth at fixed resolution remains unmeasured.
+For a power fit to the six sizes, `cleanup` had the steepest growth.
+Its exponent α was 1.206 for expansions, 1.243 for four-thread elapsed time
+and 1.350 for single-thread elapsed time. These Linux fits guide further
+profiling. They do not predict StudyPC performance.
+
+## Historical profiles
+
+The original 2-core VM profiles below predate the PC timing protocol.
+Use the named machine and date for each later experiment. Expansion counts
+can be compared across machines for the same build, inputs and settings.
 
 The profile of the router, first measured for plan item 3 and measured again for plan item 22 so
 that the speed items after it have today's numbers to move. Measured 2026-11-19 at commit
@@ -1032,6 +1157,8 @@ Negotiation expansions fell on every board that ran the global stage (`-3.9%` `c
 The option stays opt-in because no tested variant kept `interf_u`'s 2-layer completion (`189–195/200`
 across all 8 variants) or hit `>= 1347/1458` on `video` simultaneously with `-40%` expansions.
 Default routing (`--no-global-route`) is unchanged on all 8 demos.
+
+<a name="item-30-function-profile-and-fixed-point-search-costs-on-lees-pc-not-kept"></a>
 
 ## Item 30: function profile and fixed-point search costs on Lee's PC (not kept; 2026-11-22)
 

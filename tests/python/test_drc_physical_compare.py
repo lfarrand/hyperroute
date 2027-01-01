@@ -8,10 +8,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from drc_physical_compare import Verdict, compare_reports  # noqa: E402
+import bench  # noqa: E402
+import bench_history as history  # noqa: E402
+import ci_regression as ci  # noqa: E402
+import kicad_roundtrip as kr  # noqa: E402
 
 
 def report(count=1, severity="error"):
@@ -20,6 +25,189 @@ def report(count=1, severity="error"):
                      {"description": "Via [A]", "uuid": "b", "pos": {"x": 0, "y": 2}}]}
     return {"coordinate_units": "mm", "violations": [copy.deepcopy(row) for _ in range(count)],
             "unconnected_items": []}
+
+
+class BenchmarkComparison(unittest.TestCase):
+    @staticmethod
+    def raw(count=1, kind="clearance", severity="error"):
+        data = report(count, severity)
+        data["included_severities"] = ["error", "warning"]
+        for issue in data["violations"]:
+            issue["type"] = kind
+        return data
+
+    def row(self, before, after):
+        row = {"board": "probe", "route_seconds": 1, "score": kr.score(5, 0),
+               "unrouted_baseline": kr.drc_summary(before, "input.json"),
+               "drc": kr.drc_summary(after, "output.json")}
+        row["new_violations"], row["drc_comparison"] = kr.drc_comparison(row)
+        return json.loads(json.dumps(row))
+
+    def check_pair(self, before, after, verdict):
+        row = self.row(before, after)
+        self.assertEqual(row["drc_comparison"]["new_physical_verdict"], verdict)
+        self.assertEqual(kr.new_violations(row["drc"], row["unrouted_baseline"]), row["new_violations"])
+        self.assertEqual(bool(ci.check([row], {})), verdict != "clean")
+        record = history.condense(row)
+        self.assertEqual(record["drc_comparison"], row["drc_comparison"])
+        self.assertEqual(record["routed"], 5)
+        if verdict == "unknown":
+            self.assertIsNone(row["new_violations"])
+            self.assertIsNone(record["new_violations"])
+            self.assertIn("unknown", history.cell(record))
+            self.assertEqual(bench.table([row]).count("| unknown |"), 2)
+            self.assertIn("Physical unknown.", bench.table([row]))
+            self.assertTrue(row["drc_comparison"]["reasons"])
+        return row
+
+    def test_physical_keys_and_uuid_evidence(self):
+        first, last = self.raw(), self.raw()
+        v = last["violations"][0]
+        v["items"].reverse()
+        v["layers"].reverse()
+        v["items"][1]["uuid"] = "changed"
+        row = self.check_pair(first, last, "clean")
+        self.assertEqual(row["drc_comparison"]["old_uuid_verdict"], "new")
+        self.assertEqual(row["drc"]["signatures"], row["unrouted_baseline"]["signatures"])
+        self.assertNotEqual(kr.uuid_violation_signature(v), kr.uuid_violation_signature(first["violations"][0]))
+        self.assertEqual(row["drc"]["physical_report"]["violations"][0]["items"][1]["uuid"], "changed")
+        v["items"][1]["uuid"] = "a"
+        last["coordinate_units"] = "nm"
+        for item in v["items"]:
+            item["pos"] = {k: x * 1000000 for k, x in item["pos"].items()}
+        self.check_pair(first, last, "clean")
+        v["items"][1]["pos"]["x"] += 1
+        moved = self.check_pair(first, last, "new")
+        self.assertEqual(moved["drc_comparison"]["old_uuid_verdict"], "clean")
+        self.assertEqual(len(moved["new_violations"]), 1)
+        self.assertNotEqual(kr.violation_signature(v, "nm"), kr.violation_signature(first["violations"][0]))
+        for patch in ({"layer": "In1.Cu"}, {"severity": "warning"}, {"pos": {"x": 2, "y": 3}}):
+            last = self.raw()
+            last["violations"][0].update(patch)
+            self.check_pair(first, last, "new")
+        for patch in ({"layer": "B.Cu"}, {"description": "Via [B]"}):
+            last = self.raw()
+            last["violations"][0]["items"][1].update(patch)
+            self.check_pair(first, last, "new")
+        row = self.check_pair(first, self.raw(3), "new")
+        self.assertEqual(row["new_violations"], row["drc"]["signatures"][1:])
+        self.check_pair(self.raw(3), first, "clean")
+
+    def test_per_type_limits_include_both_severities(self):
+        for kind, cap in (("track_width", 199), ("clearance", 499)):
+            for severity in ("error", "warning"):
+                below = self.raw(cap - 1, kind, severity)
+                full = self.raw(cap, kind, severity)
+                self.check_pair(below, below, "clean")
+                for pair in ((below, full), (full, below), (full, full)):
+                    row = self.check_pair(*pair, "unknown")
+                    self.assertEqual(row["drc_comparison"]["capped_types"], [kind])
+                full["violations"][0]["severity"] = "error" if severity == "warning" else "warning"
+                self.check_pair(full, full, "unknown")
+        after = self.raw()
+        after["unconnected_items"] = self.raw(499, "unconnected_items")["violations"]
+        row = self.check_pair(self.raw(), after, "unknown")
+        self.assertEqual(row["score"]["routed"], 5)
+        self.assertIsNone(row["drc"]["unconnected"])
+
+    def test_clearance_count_below_its_limit(self):
+        row = self.row(self.raw(0), self.raw(200))
+        record = history.condense(row)
+        self.assertFalse(history.capped(record))
+        self.assertEqual(history.cell(record), "5/5 ⚠200")
+
+    def test_truncated_json(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "damaged.json"
+
+            def damaged(cmd, **kwargs):
+                path.write_bytes(b'{"violations": [')
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with mock.patch.object(kr, "run_hidden", damaged):
+                report = kr.drc("input.kicad_pcb", str(path))
+            row = {"drc": report, "unrouted_baseline": self.raw()}
+            self.assertIsNone(kr.drc_comparison(row)[0])
+            self.assertIn("Expecting value", ci.check([row], {})[0])
+            self.assertEqual(path.read_bytes(), b'{"violations": [')
+
+    def test_archived_signatures_do_not_prove_a_clean_result(self):
+        old = {"signatures": ["clearance|a"], "violations": 1, "violation_types": {"clearance": 1}}
+        self.assertEqual(kr.new_violations(old, old), [])
+        for change in ({"violations": 0}, {"violation_types": {}}, {"signatures": [None]}):
+            self.assertIsNone(kr.new_violations(old, dict(old, **change)))
+        row = dict(self.row(self.raw(), self.raw()), drc=old, unrouted_baseline=old)
+        self.assertIn("unknown", ci.check([row], {})[0])
+        self.assertIsNone(history.condense(row)["new_violations"])
+        self.assertEqual(kr.replay_refill(row), (False, True))
+        self.assertEqual(kr.replay_refill({}), (False, False))
+        self.assertEqual(kr.replay_refill(dict(row, refill_routed=False)), (False, False))
+
+    def test_gate_replays_evidence(self):
+        row = self.row(self.raw(), self.raw())
+        for key in ("drc", "unrouted_baseline"):
+            for raw in (None, {}, {"signatures": []}):
+                self.assertIn("unknown", ci.check([dict(row, **{key: raw})], {})[0])
+            for patch in ({"included_severities": ["error"]}, {"complete": False}, {"violations": None},
+                          {"unconnected_items": {}}, {"coordinate_units": "ft"}, {"truncated": True}):
+                bad = copy.deepcopy(row)
+                bad[key]["physical_report"].update(patch)
+                self.assertIn("unknown", ci.check([bad], {})[0])
+                self.assertIsNone(history.condense(bad)["new_violations"])
+        self.assertTrue(ci.check([dict(row, new_violations=["stale"])], {}))
+        for raw in (None, [], {"violations": 2}, dict(self.raw(), kicad_version="11.0.0")):
+            self.check_pair(raw, self.raw(), "unknown")
+        saturated = {"signatures": ["clearance|a"] * 499}
+        self.assertIsNone(kr.new_violations(saturated, saturated))
+        row["drc"]["physical_report"]["violations"][0]["items"][0]["pos"]["y"] += 1
+        self.assertIn("1 new DRC", ci.check([row], {})[0])
+        self.assertEqual(history.condense(row)["new_violations"], 1)
+
+    @unittest.skipUnless(shutil.which("kicad-cli"), "needs KiCad CLI")
+    def test_refilled_boards(self):
+        if subprocess.check_output(["kicad-cli", "version"], text=True).strip() != "10.0.9":
+            self.skipTest("These limits apply to KiCad 10.0.9.")
+        header = """(kicad_pcb (version 20241229) (generator "probe")
+(layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+(net 0 "") (net 1 "A") (net 2 "B")
+(gr_rect (start 0 0) (end 80 80) (stroke (width 0.05) (type solid)) (fill none) (layer "Edge.Cuts"))
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            def check(name, count=1, shift=0, prefix=1):
+                board = Path(folder) / (name + ".kicad_pcb")
+                parts = [header]
+                for i in range(count):
+                    x, y = 2 + i % 25 * 3 + shift, 2 + i // 25 * 3
+                    for net in (1, 2):
+                        height = y + net * 0.2
+                        parts.append(f'(segment (start {x-1} {height}) (end {x+1} {height}) '
+                                     f'(width 0.15) (layer "F.Cu") (net {net}) '
+                                     f'(uuid "{prefix:08d}-0000-4000-8000-{2*i+net:012d}"))')
+                board.write_text("\n".join(parts) + ")", encoding="utf-8")
+                return kr.drc(str(board), refill=True)
+
+            first = check("input")
+            churn = check("churn", prefix=2)
+            moved = check("moved", shift=1)
+            self.assertEqual(kr.new_violations(churn, first), [])
+            new, audit = kr.drc_comparison({"drc": moved, "unrouted_baseline": first})
+            self.assertEqual(audit["old_uuid_verdict"], "clean")
+            self.assertEqual(bench.violation_types(new), {"clearance": 1, "track_width": 2, "track_dangling": 2})
+            full = check("full", count=510)
+            raw = full["physical_report"]
+            self.assertEqual(full["violation_types"], {"clearance": 499, "track_width": 199})
+            self.assertEqual(sum(v["severity"] == "warning" for v in raw["violations"]), 199)
+            self.assertEqual(len(raw["unconnected_items"]), 499)
+            self.assertIsNone(kr.new_violations(full, full))
+
+    def test_archived_pair(self):
+        base = ROOT / "bench/sweeps/2026-12-19_item111-engine"
+        paths = [base / name for name in ("drc.json", "item105-replay.drc.json")]
+        saved = [path.read_bytes() for path in paths]
+        before, after = map(json.loads, saved)
+        self.check_pair(before, after, "new")
+        self.check_pair(after, after, "clean")
+        self.assertEqual([path.read_bytes() for path in paths], saved)
 
 
 class PhysicalComparison(unittest.TestCase):
@@ -171,3 +359,7 @@ class PhysicalComparison(unittest.TestCase):
                                        check=True, capture_output=True)
                         converted = json.loads((Path(folder) / "converted.json").read_text())
                         self.assertTrue(compare_reports(raw, converted).clean)
+
+
+if __name__ == "__main__":
+    unittest.main()

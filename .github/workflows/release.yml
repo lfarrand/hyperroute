@@ -29,6 +29,7 @@ on:
       - tools/package_gui_release.py
       - tests/python/test_package_gui_release.py
       - tools/release_prompt_bundle.py
+      - tools/drc_physical_compare.py
       - tools/kicad_noswig.py
       - tools/kicad_roundtrip.py
       - tools/session_copper.py

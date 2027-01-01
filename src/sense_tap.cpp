@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/sense_tap.hpp"
+#include "kr/shunt_spreading_audit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1668,6 +1669,96 @@ bool kicad_pad_matches(const KiCadPad& pad, std::string_view spec) {
     if (pin == pad.pad_number) return true;
     if (!pad.pin_function.empty() && pin == pad.pin_function) return true;
     return false;
+}
+
+namespace {
+// Clip the trace centre line to the foil. The topology graph merges all
+// contacts on a pad into one node and cannot give this coordinate.
+std::optional<Vec2> foil_entry(const ShuntSide& side, Vec2 a, Vec2 b) {
+    const auto inside = [&](Vec2 p) {
+        return side.pads.front().contains(p) ||
+               std::any_of(side.pours.begin(), side.pours.end(), [&](Box box) { return box.contains(p); });
+    };
+    if (inside(a) == inside(b)) return std::nullopt;
+    if (inside(a)) std::swap(a, b);
+
+    const Vec2 d = b - a;
+    if (!std::isfinite(d.x) || !std::isfinite(d.y)) return std::nullopt;
+    std::vector<std::pair<double, double>> spans;
+    double earliest = std::numeric_limits<double>::infinity();
+    Vec2 entry;
+    auto clip = [&](Box box) {
+        if (!conduction_detail::valid(box)) return;
+        double last = 1;
+        auto slab = [&](double lo, double hi, double start, double delta) {
+            if (delta == 0)
+                return lo <= start && start <= hi ? 0.0 : std::numeric_limits<double>::infinity();
+            if (delta < 0) std::swap(lo, hi);
+            last = std::min(last, (hi - start) / delta);
+            return (lo - start) / delta;
+        };
+        const double tx = slab(box.x0, box.x1, a.x, d.x);
+        const double ty = slab(box.y0, box.y1, a.y, d.y);
+        const double first = std::max({0., tx, ty});
+        if (first > last) return;
+        spans.emplace_back(first, last);
+        if (first < earliest) {
+            earliest = first;
+            entry = a + d * first;
+            // Use the exact face coordinate to avoid a thin mesh cell from roundoff.
+            if (tx == first && d.x != 0) entry.x = d.x > 0 ? box.x0 : box.x1;
+            if (ty == first && d.y != 0) entry.y = d.y > 0 ? box.y0 : box.y1;
+        }
+    };
+    clip(side.pads.front());
+    for (Box box : side.pours) clip(box);
+
+    // Reject a trace that leaves the foil and enters it again.
+    if (spans.empty()) return std::nullopt;
+    std::sort(spans.begin(), spans.end());
+    double end = spans.front().second;
+    for (const auto& span : spans) {
+        if (span.first > end) return std::nullopt;
+        end = std::max(end, span.second);
+    }
+    return entry;
+}
+
+bool bind_shunt_side(const KiCadPcb& pcb, const ShuntBoardTap& tap, ShuntSide& side) {
+    if (!side.pads.empty() || !side.taps.empty() || tap.segment >= pcb.segments.size()) return false;
+    const auto& trace = pcb.segments[tap.segment];
+    const KiCadPad* land = nullptr;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& pad : fp.pads) {
+            if (!kicad_pad_matches(pad, tap.pad)) continue;
+            if (land || fp.dnp) return false;
+            land = &pad;
+        }
+    }
+    if (!land || land->pad_type != "smd" || land->pad_shape != "rect" ||
+        !(land->size_um.x > 0 && land->size_um.y > 0) ||
+        std::fmod(land->rotation_deg, 90.0) != 0 || !land->on_layer(trace.layer) ||
+        trace.net_name.empty() || trace.net_name != land->net_name ||
+        !(trace.width_um > 0) || !std::isfinite(trace.width_um))
+        return false;
+    side.pads.push_back(land->copper_shape_world().bbox());
+    const auto entry = foil_entry(side, trace.start_um, trace.end_um);
+    if (!entry) return false;
+    side.taps.push_back({*entry, 0});
+    return true;
+}
+}  // namespace
+
+ShuntSpreadingAudit audit_shunt_spreading_kicad(const KiCadPcb& pcb, ShuntFixture fixture,
+                                               const ShuntBoardTap& positive, const ShuntBoardTap& negative,
+                                               const SenseChain& chain, const LowSidePwm& pwm) {
+    if (!bind_shunt_side(pcb, positive, fixture.positive) || !bind_shunt_side(pcb, negative, fixture.negative) ||
+        pcb.segments[positive.segment].net_name == pcb.segments[negative.segment].net_name) {
+        ShuntSpreadingAudit result;
+        result.issue = ShuntIssue::invalid_entry;
+        return result;
+    }
+    return audit_shunt_spreading(fixture, chain, pwm);
 }
 
 int SenseTapBoardAuditReport::total_tap_violations() const {

@@ -713,4 +713,88 @@ MixedSignalCoSimulator::Result MixedSignalCoSimulator::run(const Circuit& circui
     export_trace(run);
     return std::move(run.result);
 }
+
+MixedSignalCoSimulator::CaptureCheck MixedSignalCoSimulator::compare_capture(
+    const BenchCapture& c, const Result& reference) {
+    using Status = CaptureCheck::Status;
+    using Word = CaptureWord::Kind;
+    CaptureCheck check;
+    constexpr std::size_t fifo_depth = 8192;
+    if (c.words.size() > fifo_depth ||
+        std::any_of(c.words.begin(), c.words.end(), [](const auto& w) { return w.kind == Word::overflow; })) {
+        check.status = Status::overflow;
+        if (c.samples > 0) check.unknown.push_back({0, c.samples});
+        return check;
+    }
+    if (c.net.empty() || c.period_fs <= 0 || c.samples <= 0 || !c.counter_bits || c.counter_bits > 32)
+        return check;
+
+    const Time modulus = Time{1} << c.counter_bits;
+    Time count = 0;
+    for (const auto& word : c.words) {
+        const Time length = word.kind == Word::wrap ? modulus : word.count;
+        if (length > c.samples - count) return check;
+        if (word.kind == Word::wrap) {
+            if (word.count != 0) return check;
+        } else if ((word.kind != Word::run && word.kind != Word::unknown) || !length || length >= modulus) {
+            return check;
+        }
+        if (word.kind == Word::unknown || !binary(word.value))
+            check.unknown.push_back({count, count + length});
+        count += length;
+    }
+    if (count != c.samples) return check;
+    if (!check.unknown.empty()) {
+        check.status = Status::unknown;
+        return check;
+    }
+
+    if (!c.marker_sample || !c.latency_samples || !c.trigger_fs || *c.latency_samples < 0 ||
+        *c.marker_sample < *c.latency_samples || *c.marker_sample >= count || *c.trigger_fs < 0 ||
+        reference.analog.empty() || reference.analog.front().time != 0)
+        return check;
+    const Time trigger = *c.marker_sample - *c.latency_samples;
+    if (trigger > *c.trigger_fs / c.period_fs) return check;
+    const Time first = *c.trigger_fs - trigger * c.period_fs;
+    const Time stop = reference.analog.back().time;
+    if (first > stop || count - 1 > (stop - first) / c.period_fs) return check;
+
+    // Compare whole runs without expanding the counter. Reject an unknown
+    // state even when it starts and ends between two samples.
+    const Time last = first + (count - 1) * c.period_fs;
+    std::size_t i = 0;
+    Time sample = 0;
+    Time end = 0;
+    Time previous = -1;
+    Logic level = Logic::X;
+    bool mismatch = false;
+    auto compare_until = [&](Time until) {
+        while (sample < until) {
+            if (sample == end) {
+                const auto& w = c.words[i++];
+                end += w.kind == Word::wrap ? modulus : w.count;
+            }
+            mismatch |= c.words[i - 1].value != level;
+            sample = std::min(until, end);
+        }
+    };
+    for (const auto& change : reference.digital) {
+        if (change.net != c.net) continue;
+        if (change.time < 0 || change.time < previous || change.time > stop) return check;
+        previous = change.time;
+        if (change.time > last) continue;
+        if (change.time >= first && !binary(change.value)) return check;
+        if (change.time > first) {
+            if (!binary(level)) return check;
+            // A change at a sample takes effect at that sample.
+            compare_until(1 + (change.time - first - 1) / c.period_fs);
+        }
+        level = change.value;
+    }
+    if (!binary(level)) return check;
+    compare_until(count);
+    check.first_fs = first;
+    check.status = mismatch ? Status::mismatch : Status::match;
+    return check;
+}
 }  // namespace kr

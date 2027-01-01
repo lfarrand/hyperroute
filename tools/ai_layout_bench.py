@@ -765,7 +765,20 @@ def _run_single_target(target, *, checkout_dir, work_dir, router_path, kicad_cli
         with open(route_report_path, encoding="utf-8") as f:
             router_report = json.load(f)
     router_metrics = _extract_router_metrics(router_report)
-    new_v = rt.new_violations(routed_err_drc, baseline_drc)
+    new_v = rt.new_violations(
+        {
+            "signatures": routed_err_drc["signatures"],
+            "violations": routed_err_drc["violations"],
+            "violation_types": routed_err_drc["violation_types"],
+        },
+        {
+            "signatures": baseline_drc["signatures"],
+            "violations": baseline_drc["violations"],
+            "violation_types": baseline_drc["violation_types"],
+        },
+    )
+    if new_v is None:
+        raise AdapterError("KiCad DRC comparison could not verify violation identity")
     copper = ns.copper_stats(routed_pcb)
     output_board_sha = sha256_file(routed_pcb)
 

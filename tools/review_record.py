@@ -251,7 +251,9 @@ def drc_difference(before, after):
                 "types_at_limit": sorted(t for t, n in types.items() if n >= DRC_LIMITS.get(t, DRC_LIMIT))}
 
     new = only_in(after, before)
+    _, comparison = kr.drc_comparison({"unrouted_baseline": before, "drc": after})
     return {
+        "physical_verdict": comparison["new_physical_verdict"],
         "severities": sorted(after.get("included_severities", [])),
         "checks_off": sorted(({"key": str(c.get("key", "")), "description": str(c.get("description", ""))}
                               for c in after.get("ignored_checks", [])), key=_order),
@@ -3164,7 +3166,8 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
     before = vr.load_drc_json_file(stem + ".unrouted.drc.json")
     after = vr.load_drc_json_file(stem + ".routed.drc.json")
     for data in (before, after):
-        data.setdefault("violations", [])
+        if "violations" not in data:
+            data.update(violations=[], incomplete=True)
     route = _read_json(stem + ".route.json", "router report") if name + ".route.json" in run["files"] else {}
     board = vr.parse_kicad_pcb_file(stem + ".routed.kicad_pcb")
 
@@ -3572,7 +3575,8 @@ def record_html(record):
     zfd = record.get("zone_fill_drc")
     parity = record["schematic_parity"]
     nets = sorted(record["nets"], key=lambda n: (n["status"] != "open", n["net"]))
-    open_nets, new = result["nets"]["open"], len(drc["new"])
+    open_nets = result["nets"]["open"]
+    new = "unknown" if drc.get("physical_verdict") == "unknown" else len(drc["new"])
     file_labels = (("source_board", "Board you gave"), ("input_board", "Input: the copy that was routed"),
                    ("project", "Project rules"), ("custom_rules", "Custom rules"), ("session", "Session"),
                    ("output_board", "Output: the routed board"))
@@ -3763,7 +3767,7 @@ def main(argv=None):
         print(f"review_record.py: error: {exc}", file=sys.stderr)
         return 1
     summary = {"board": record["board"], "nets_open": record["result"]["nets"]["open"],
-               "new_drc": len(record["drc"]["new"]),
+               "new_drc": None if record["drc"]["physical_verdict"] == "unknown" else len(record["drc"]["new"]),
                "findings": sum(s["finding_count"] or 0 for s in record["audit"]["sections"]),
                "json": json_path, "html": html_path}
     if record["rule_changes"] is not None:

@@ -42,6 +42,7 @@ class TrialViaPrices;
 const float* trial_via_row(const TrialViaPrices& prices, int net);
 }
 
+class RegionalStackMap;
 struct BgaCandidateBatch;
 struct LayerAssignBatch;
 
@@ -604,6 +605,9 @@ struct RouterOptions {
     // Item 212. Caller-owned for this route only. Compare every candidate cell
     // with the CPU before using it. The normal build never selects a device.
     raster::Audit* raster_audit = nullptr;
+
+    // The caller owns the map. Use native KiCad coordinates for its zones.
+    const RegionalStackMap* regional_stacks = nullptr;
 };
 
 struct RoutedWire {

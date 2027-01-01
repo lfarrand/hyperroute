@@ -85,4 +85,15 @@ struct RegionalCheck;
 // Re-evaluate saved copper independently of search decisions.
 RegionalCheck audit_regional_stack(const KiCadPcb&, const RegionalStackMap&, double frequency_hz);
 
+struct RouteResult;
+struct RouterOptions;
+// Check the copper that the session retains. Use the DSN frame for the board.
+RegionalCheck audit_regional_stack(const Board&, const RouteResult&, const RegionalStackMap&,
+                                   std::optional<double> frequency_hz = {});
+
+namespace detail {
+bool regional_track_allowed(const RegionalStackMap&, const std::string& layer, Vec2 a, Vec2 b, double width);
+void finish_regional_route(const Board&, RouteResult&, const RouterOptions&);
+}  // namespace detail
+
 }  // namespace kr

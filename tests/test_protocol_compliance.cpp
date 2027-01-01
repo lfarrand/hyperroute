@@ -254,6 +254,11 @@ TEST_CASE("Versioned channel masks enforce both dB conventions and each geometry
         kit.channels.push_back(channel(kit.mask));
         auto& link = kit.channels[0];
         auto report = check_protocol_kit(kit);
+        if (kit.protocol == "MIPI C-PHY") {
+            CHECK(report.status == "unassessed");
+            CHECK_FALSE(report.issues.empty());
+            continue;
+        }
         REQUIRE(report.status == "pass");
         for (const auto& c : report.channel_checks) {
             CHECK(c.margin == 0);

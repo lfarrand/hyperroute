@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace kr {
@@ -323,6 +324,44 @@ std::vector<EmcReceiverResult> EmcSystemReceiverModel::spectrum(
     results.reserve(harmonics.size());
     for (unsigned order : harmonics) results.push_back(measure(fixture, order));
     return results;
+}
+
+std::optional<EmcReplayResult> EmcSystemReceiverModel::replay(
+        const EmcReplaySettings& s, ReplayInput input, std::span<const IfSample> samples) {
+    const double hz = s.tuned_hz;
+    const double width = bandwidth(s.rbw, hz);
+    if (!(hz >= 9e3 && hz <= 1e9) || !width || !passive(s.max_pwm_period_s) ||
+        !calibrated(s.detector, hz - width / 2, hz + width / 2))
+        return {};
+    const bool impulses = input == ReplayInput::RfImpulses;
+    if (!impulses && s.max_pwm_period_s > 0) return {};
+
+    // Keep the Band B detector for a 9 kHz scan across the 30 MHz boundary.
+    const bool band_b = hz < 30e6 || width == 9e3;
+    const double charge = hz < 150e3 ? 0.045 : 0.001;
+    const double discharge = hz < 150e3 ? 0.5 : band_b ? 0.16 : 0.55;
+    // A real RF tone has half its amplitude at positive frequency.
+    // The caller supplies the complex baseband envelope in RMS volts.
+    const double gain = std::pow(10., s.detector.correction_db / 20) *
+                        (impulses ? std::numbers::sqrt2 : 1.);
+    const IfCalibration filter{hz, width, s.dwell_s, charge, discharge, gain};
+    const auto reading = replay_if(filter, input, samples);
+    if (!reading) return {};
+
+    EmcReplayResult out{filter, *reading};
+    if (s.max_pwm_period_s > 0) {
+        double last = 0;
+        for (const auto& sample : samples) {
+            if (sample.value == Complex{}) continue;
+            out.longest_gap_s = std::max(out.longest_gap_s, sample.time_s - last);
+            last = sample.time_s;
+        }
+        out.longest_gap_s = std::max(out.longest_gap_s, s.dwell_s - last);
+        // Subtraction of two timestamps can round a gap up at the limit.
+        const double tolerance = 4 * std::numeric_limits<double>::epsilon() * s.dwell_s;
+        out.pwm_dropout = out.longest_gap_s - s.max_pwm_period_s > tolerance;
+    }
+    return out;
 }
 
 }  // namespace kr

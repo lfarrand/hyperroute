@@ -315,6 +315,16 @@ fs::path stage_vitisai(const fs::path& dll, const fs::path& cache) {
     return stage / dll.filename();
 }
 
+bool probe_answer(std::string_view json, std::string_view expected_net) {
+    Value value;
+    std::string error;
+    if (!detail::StrictJsonParser(json).parse(value, error) || value.kind != Kind::Object ||
+        value.obj_val.size() != 1 || !value.obj_val.contains("net")) return false;
+    const auto& net = value.obj_val.at("net");
+    return expected_net.empty() ? net.kind == Kind::Null :
+           net.kind == Kind::String && net.str_val == expected_net;
+}
+
 std::string encode(const Request& r) {
     auto out = start(r.id) + ",\"op\":" + quote(ops.at(static_cast<std::size_t>(r.op)));
     if (r.op == Operation::load_model || r.op == Operation::onnx_score)
@@ -340,6 +350,7 @@ std::string encode(const Request& r) {
                ",\"grammar\":" + quote(r.grammar) + ",\"max_tokens\":" + std::to_string(r.max_tokens) +
                ",\"temperature\":0,\"seed\":0";
         if (r.op == Operation::infer_stream) {
+            if (r.prefix_reuse) out += ",\"prefix_reuse\":true";
             out += ",\"speculative_k\":" + std::to_string(r.speculative_k);
         } else {
             out += ",\"image_path\":" + quote(r.image_path) + ",\"rgba_hex\":" + quote(r.rgba_hex) +
@@ -442,6 +453,7 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
             return r;
         }
         if (r.op == Operation::infer_stream) {
+            r.prefix_reuse = f.optional_flag("prefix_reuse");
             r.speculative_k = f.integer("speculative_k", 0, 16, r.speculative_k);
         } else {
             r.image_path = f.str("image_path", "");
@@ -515,6 +527,8 @@ std::string encode(const Response& r) {
         out += boolean(r.sandbox_enforced);
         out += ",\"fixture\":";
         out += boolean(r.fixture);
+        out += ",\"chat_user\":";
+        out += boolean(r.chat_user);
         out += ",\"locality\":" + quote(r.locality);
     }
     if (r.event == Event::loaded || r.event == Event::capabilities) {
@@ -558,6 +572,8 @@ std::string encode(const Response& r) {
     case Event::self_test:
         out += ",\"runtime_ok\":";
         out += boolean(r.runtime_ok);
+        out += ",\"model_loaded\":";
+        out += boolean(r.model_loaded);
         out += ",\"grounded_json\":";
         out += boolean(r.grounded_json);
         out += ",\"missing_input_refused\":";
@@ -616,6 +632,7 @@ Response decode_response(std::string_view line) {
     if (r.event == Event::capabilities || r.event == Event::self_test) {
         r.sandbox_enforced = f.flag("sandbox_enforced");
         r.fixture = f.flag("fixture");
+        r.chat_user = f.optional_flag("chat_user");
         r.locality = f.str("locality");
     }
     r.kv_residency = f.str("kv_residency", "");
@@ -651,6 +668,7 @@ Response decode_response(std::string_view line) {
         break;
     case Event::self_test:
         r.runtime_ok = f.flag("runtime_ok");
+        r.model_loaded = f.optional_flag("model_loaded");
         r.grounded_json = f.flag("grounded_json");
         r.missing_input_refused = f.flag("missing_input_refused");
         break;
@@ -852,7 +870,7 @@ struct NativeWorkerClient::Process {
     std::mutex write_mutex;
 #ifdef _WIN32
     Endpoint job, process;
-    Process(const std::filesystem::path& path, bool fixture) {
+    Process(const std::filesystem::path& path, bool fixture, bool chat_user) {
         Endpoint input, output;
         io(CreatePipe(&input.value, &requests.value, nullptr, 0) != 0);
         io(CreatePipe(&replies.value, &output.value, nullptr, 0) != 0);
@@ -988,6 +1006,7 @@ struct NativeWorkerClient::Process {
         environment.push_back(L'\0');
         std::wstring command = L"hyperroute-ai-worker --sandbox";
         if (fixture) command += L" --fixture-mode";
+        if (chat_user) command += L" --chat-user";
         io(CreateProcessW(path.c_str(), command.data(), nullptr, nullptr, TRUE,
                           CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
                           environment.data(), path.parent_path().c_str(), &start.StartupInfo, &pi));
@@ -1009,7 +1028,7 @@ struct NativeWorkerClient::Process {
     }
 #else
     pid_t pid = -1;
-    Process(const std::filesystem::path& path, bool fixture) {
+    Process(const std::filesystem::path& path, bool fixture, bool chat_user) {
         Endpoint input, output;
         channel(requests, input);
         channel(replies, output);
@@ -1034,7 +1053,10 @@ struct NativeWorkerClient::Process {
         io(posix_spawn_file_actions_addclosefrom_np(&actions, 3) == 0);
 #endif
         char name[] = "hyperroute-ai-worker", sandbox[] = "--sandbox", mode[] = "--fixture-mode";
-        char* argv[] = {name, sandbox, fixture ? mode : nullptr, nullptr};
+        char chat[] = "--chat-user";
+        char* argv[] = {name, sandbox, nullptr, nullptr, nullptr};
+        if (fixture) argv[2] = mode;
+        if (chat_user) argv[fixture ? 3 : 2] = chat;
         char* env[] = {nullptr};
         io(posix_spawn(&pid, path.c_str(), &actions, &attr, argv, env) == 0);
     }
@@ -1064,8 +1086,8 @@ struct NativeWorkerClient::Process {
 #endif
 };
 
-NativeWorkerClient::NativeWorkerClient(const std::filesystem::path& path, bool fixture)
-    : child_(std::make_unique<Process>(std::filesystem::absolute(path), fixture)) {}
+NativeWorkerClient::NativeWorkerClient(const std::filesystem::path& path, bool fixture, bool chat_user)
+    : child_(std::make_unique<Process>(std::filesystem::absolute(path), fixture, chat_user)) {}
 NativeWorkerClient::~NativeWorkerClient() = default;
 
 void NativeWorkerClient::send(const Request& r) { send_line(encode(r)); }

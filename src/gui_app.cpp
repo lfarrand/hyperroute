@@ -301,6 +301,7 @@ bool GuiApp::sync_quick_document(const std::string& path) {
         document_error_.clear();
     }
     if (!document_.path().empty()) document_.close();
+    local_ai_.invalidate_board();
     pcb_ = {};
     board_hit_.reset();
     board_path_input_.clear();
@@ -1504,6 +1505,7 @@ void GuiApp::document_action(const std::function<void()>& action, bool reset) {
         }
         document_error_.clear();
     } catch (const std::exception& error) {
+        if (reset || document_.revision() != revision) local_ai_.invalidate_board();
         if (document_.revision() != revision) pcb_ = {};
         document_error_ = error.what();
     }

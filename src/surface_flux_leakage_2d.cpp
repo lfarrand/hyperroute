@@ -2,9 +2,12 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/surface_flux_leakage_2d.hpp"
 #include "kr/shunt_spreading_sense.hpp"
+#include "board_shapes.hpp"
+#include "insulation_surface.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <numeric>
 
 namespace kr {
@@ -19,6 +22,10 @@ void stamp(Matrix &a, std::size_t i, std::size_t j, double conductance) {
     a[j][i] -= conductance;
 }
 
+Box intersection(Box a, Box b) {
+    return {std::max(a.x0, b.x0), std::max(a.y0, b.y0), std::min(a.x1, b.x1), std::min(a.y1, b.y1)};
+}
+
 Matrix sheet(const SurfaceLayout &l, std::size_t count, int refinement) {
     Axis xs, ys;
     auto cut = [&](Box b) {
@@ -28,42 +35,56 @@ Matrix sheet(const SurfaceLayout &l, std::size_t count, int refinement) {
         return true;
     };
     if (!cut(l.roi)) return {};
-    std::vector<std::pair<Box, std::size_t>> exposed;
+    std::vector<std::pair<Box, const SurfaceLand *>> exposed;
     for (auto &land : l.lands) {
         if (land.node >= count || !valid(land.copper)) return {};
         if (!land.opening) continue;
         Box a = land.copper, b = *land.opening;
         if (!valid(b)) return {};
-        Box contact{std::max(a.x0, b.x0), std::max(a.y0, b.y0), std::min(a.x1, b.x1), std::min(a.y1, b.y1)};
+        Box contact = intersection(a, b);
         if (contact.x1 <= contact.x0 || contact.y1 <= contact.y0) continue;
         if (!cut(contact)) return {};
-        exposed.emplace_back(contact, land.node);
+        exposed.emplace_back(contact, &land);
     }
     for (auto slot : l.slots)
         if (!cut(slot) || slot.x1 == slot.x0 || slot.y1 == slot.y0) return {};
+    if (l.substrate) {
+        for (const auto &hole : l.substrate->holes)
+            if (!cut(intersection(hole.bbox(), l.roi))) return {};
+    }
     auto x = mesh(xs, l.pitch_um, refinement), y = mesh(ys, l.pitch_um, refinement);
     const auto nx = x.size(), ny = y.size();
     Grid g(nx, ny, 1);
     if (g.edges.empty()) return {};
     std::vector<std::size_t> electrode(nx * ny, count);
+    std::vector<bool> sampled(exposed.size());
     for (std::size_t j = 0; j < ny; ++j)
         for (std::size_t i = 0; i < nx; ++i) {
             auto index = i + nx * j;
-            for (auto &[box, node] : exposed)
-                if (contains(box, {x[i], y[j]})) {
-                    auto &e = electrode[index];
-                    if (e != count && e != node) return {};
-                    e = node;
-                }
+            const Vec2 p{x[i], y[j]};
+            for (std::size_t k = 0; k < exposed.size(); ++k) {
+                const auto &[box, land] = exposed[k];
+                if (!box.contains(p)) continue;
+                // Projection onto a pad edge can leave a small roundoff error.
+                if (!land->contact.empty() && std::none_of(land->contact.begin(), land->contact.end(),
+                        [&](const Shape &shape) { return dist_point_shape(p, shape) <= kZeroGap; })) continue;
+                if (l.substrate && !point_in_shape(p, *l.substrate)) continue;
+                auto &e = electrode[index];
+                if (e != count && e != land->node) return {};
+                e = land->node;
+                sampled[k] = true;
+            }
             if (!i || !j) continue;
             Vec2 mid{std::midpoint(x[i - 1], x[i]), std::midpoint(y[j - 1], y[j])};
             if (std::any_of(l.slots.begin(), l.slots.end(), [&](Box b) { return contains(b, mid); })) continue;
+            if (l.substrate && !point_in_shape(mid, *l.substrate)) continue;
             const double ratio = (y[j] - y[j - 1]) / (x[i] - x[i - 1]);
             g.edges[index - 1][0] += 0.5 * ratio;
             g.edges[index - 1 - nx][0] += 0.5 * ratio;
             g.edges[index - nx][1] += 0.5 / ratio;
             g.edges[index - 1 - nx][1] += 0.5 / ratio;
         }
+    if (std::ranges::find(sampled, false) != sampled.end()) return {};
     // Unit electrode excitations, all other exposed nets grounded.
     Matrix currents(count, Axis(count));
     for (std::size_t source = 0; source < count; ++source) {
@@ -170,5 +191,112 @@ SurfaceReport solve_surface_flux(const SurfaceLayout &l, const SurfaceCircuit &c
     result.squares = std::move(fine);
     result.unassessed = false;
     return result;
+}
+
+namespace {
+bool on_mask(const KiCadSExpr &pad, const std::string &face) {
+    const auto *layers = pad.find("layers");
+    if (!layers) return false;
+    for (std::size_t i = 1; i < layers->size(); ++i) {
+        const auto &name = layers->atom_at(i);
+        if (name == face || name == "*.Mask" || name == "F&B.Mask") return true;
+    }
+    return false;
+}
+
+double margin(const KiCadSExpr &record, const char *key, double fallback) {
+    const auto *field = record.find(key);
+    return field ? field->number_at(1) * 1000 : fallback;
+}
+
+bool is_watch_crystal(const KiCadFootprint &part) {
+    if (part.dnp || !(part.reference.starts_with('Y') || part.reference.starts_with('X') ||
+                      part.library_id.starts_with("Crystal:"))) return false;
+    std::string value;
+    for (char c : part.value)
+        if (c != ' ') value += c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
+    if (value.ends_with("hz")) value.resize(value.size() - 2);
+    return value == "32k" || value == "32.768k" || value == "32768" || value == "32000";
+}
+
+// A positive mask margin cannot add copper. A negative margin reduces the aperture.
+std::vector<Shape> contact_shapes(KiCadPad pad, const KiCadSExpr &node, double offset) {
+    auto shapes = detail::checked_pad_copper(pad, &node);
+    if (offset >= 0 || shapes.empty()) return shapes;
+    if (pad.pad_shape == "custom") return {};
+    const double r = pad.roundrect_rratio.value_or(0) * std::min(pad.size_um.x, pad.size_um.y) + offset;
+    pad.size_um = pad.size_um + Vec2{2 * offset, 2 * offset};
+    if (pad.pad_shape != "roundrect" || r <= 0) return {pad.copper_shape_world()};
+    shapes.clear();
+    append_rounded_rect_shapes(pad.position_um + rotate(pad.drill_offset_um, -pad.rotation_deg),
+                               pad.size_um, r, pad.rotation_deg, shapes);
+    return shapes;
+}
+} // namespace
+
+SurfaceReport solve_surface_flux(const KiCadPcb &pcb, const SurfaceRegion &region,
+                                 const SurfaceCircuit &c, FilmCorner corner) try {
+    if ((region.layer != "F.Cu" && region.layer != "B.Cu") || region.nets.size() != c.fixed_v.size() ||
+        !conduction_detail::valid(region.roi)) return {};
+    std::map<std::string, std::size_t> nodes;
+    for (const auto &net : region.nets)
+        if (net.empty() || !nodes.emplace(net, nodes.size()).second) return {};
+
+    auto board = detail::build_board_surface_model(pcb);
+    if (!board.valid) return {};
+    SurfaceLayout layout{intersection(region.roi, board.outer_bbox), region.pitch_um, {}, {}};
+    layout.substrate = Shape::polygon(std::move(board.outer_poly));
+    for (const auto &opening : board.openings)
+        if (!intersection(opening.bbox, layout.roi).empty())
+            layout.substrate->holes.push_back(detail::opening_to_shape(opening));
+
+    const auto *setup = pcb.root.find("setup");
+    const double base = setup ? margin(*setup, "pad_to_mask_clearance", 0) : 0;
+    const std::string mask = region.layer == "F.Cu" ? "F.Mask" : "B.Mask";
+    std::vector<bool> crystal(nodes.size());
+    for (const auto &part : pcb.footprints) {
+        if (part.top_level_index >= pcb.root.size()) return {};
+        const auto &record = pcb.root.items[part.top_level_index];
+        const auto pads = record.find_all("pad");
+        if (pads.size() != part.pads.size()) return {};
+        const double local = margin(record, "solder_mask_margin", base);
+        // A crystal can share a net with a test point on the opposite face.
+        if (is_watch_crystal(part)) {
+            for (const auto &pin : part.pads) {
+                const auto it = nodes.find(pin.net_name);
+                if (it != nodes.end() && !c.fixed_v[it->second]) crystal[it->second] = true;
+            }
+        }
+        for (std::size_t k = 0; k < pads.size(); ++k) {
+            const auto &pad = part.pads[k];
+            const auto &node = *pads[k];
+            if (!pad.on_layer(region.layer) || pad.pad_type == "np_thru_hole") continue;
+            if (auto hole = pad.hole_shape_world(); hole && !intersection(hole->bbox(), layout.roi).empty())
+                layout.substrate->holes.push_back(*hole);
+            if (!on_mask(node, mask)) continue;
+            if (pad.pad_shape != "custom" && intersection(pad.copper_shape_world().bbox(), layout.roi).empty())
+                continue;
+            const auto offset = margin(node, "solder_mask_margin", local);
+            if (!std::isfinite(offset)) return {};
+            if (pad.pad_shape != "custom" && std::min(pad.size_um.x, pad.size_um.y) + 2 * offset <= 0) continue;
+            auto shapes = contact_shapes(pad, node, offset);
+            if (shapes.empty()) return {};
+            Box bounds;
+            for (const auto &shape : shapes) bounds.add(shape.bbox());
+            const Box contact = intersection(bounds, layout.roi);
+            if (contact.x0 >= contact.x1 || contact.y0 >= contact.y1) continue;
+            const auto it = nodes.find(pad.net_name);
+            if (it == nodes.end()) return {};
+            layout.lands.push_back({it->second, contact, contact, std::move(shapes)});
+        }
+    }
+    auto report = solve_surface_flux(layout, c, corner);
+    for (std::size_t i = 0; i < report.nodes.size(); ++i) {
+        report.nodes[i].watch_crystal = crystal[i];
+        report.nodes[i].high_impedance |= crystal[i];
+    }
+    return report;
+} catch (const ParseError &) {
+    return {};
 }
 } // namespace kr

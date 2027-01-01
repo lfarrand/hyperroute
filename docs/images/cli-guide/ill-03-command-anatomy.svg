@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" role="img" aria-labelledby="ct3 cd3">
+  <title id="ct3">Routing command and exit codes</title>
+  <desc id="cd3">Annotated breakdown of a full HyperRoute CLI command line alongside all six documented process exit codes for shell scripting and CI automation.</desc>
+  <defs>
+    <style>
+      .bg { fill: #0d1117; }
+      .panel { fill: #161b22; stroke: #30363d; stroke-width: 1.5; rx: 10; }
+      .h1 { font: 700 23px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .h2 { font: 700 15px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .sub { font: 400 13.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #bbc9d9; }
+      .cmd { font: 700 12.5px "Cascadia Mono", "Consolas", monospace; }
+      .code { font: 700 14px "Cascadia Mono", "Consolas", monospace; text-anchor: middle; dominant-baseline: central; }
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="430" rx="14"/>
+  <text class="h1" x="28" y="38">Build a routing command</text>
+  <text class="sub" x="28" y="58">Read the process status before using an output file. A previous run may have left a file at the requested path.</text>
+
+  <!-- Annotated Command Box -->
+  <rect class="panel" x="28" y="78" width="1064" height="160" rx="10"/>
+  <rect x="48" y="102" width="1024" height="46" rx="8" fill="#0b0f17" stroke="#263042"/>
+  <text class="cmd" x="58" y="130" fill="#f0f6fc">hyperroute</text>
+  <text class="cmd" x="150" y="130" fill="#79c0ff">--input b.dsn --output b.ses</text>
+  <text class="cmd" x="386" y="130" fill="#5eead4">--pcb-in b.kicad_pcb --auto-planes</text>
+  <text class="cmd" x="676" y="130" fill="#d2a8ff">--threads 8 --require-complete</text>
+  <text class="cmd" x="932" y="130" fill="#7ee787">--report r.json</text>
+
+  <!-- Callout boxes below command -->
+  <rect x="150" y="164" width="226" height="58" rx="7" fill="#132238" stroke="#388bfd"/>
+  <text class="h2" x="162" y="185" fill="#93c5fd">1. Input and output</text>
+  <text class="sub" x="162" y="205" fill="#bfdbfe">Read a DSN and write a session</text>
+
+  <rect x="386" y="164" width="280" height="58" rx="7" fill="#0f2829" stroke="#2dd4bf"/>
+  <text class="h2" x="398" y="185" fill="#5eead4">2. Board context</text>
+  <text class="sub" x="398" y="205" fill="#99f6e4">Use native data and detect planes</text>
+
+  <rect x="676" y="164" width="246" height="58" rx="7" fill="#201633" stroke="#a78bfa"/>
+  <text class="h2" x="688" y="185" fill="#ddd6fe">3. Execution</text>
+  <text class="sub" x="688" y="205" fill="#c4b5fd">Choose threads and gate output</text>
+
+  <rect x="932" y="164" width="140" height="58" rx="7" fill="#0f2419" stroke="#2ea043"/>
+  <text class="h2" x="944" y="185" fill="#7ee787">4. Report</text>
+  <text class="sub" x="944" y="205" fill="#a7f3d0">JSON metrics</text>
+
+  <!-- Exit Codes Grid -->
+  <rect class="panel" x="28" y="256" width="1064" height="148" rx="10"/>
+  <text class="h2" x="48" y="284">Process exit codes</text>
+
+  <!-- Row 1: 0, 1, 2 -->
+  <rect x="48" y="298" width="44" height="36" rx="7" fill="#132d1e" stroke="#2ea043"/><text class="code" x="70" y="316" fill="#7ee787">0</text>
+  <text class="h2" x="104" y="312">Success</text>
+  <text class="sub" x="104" y="329">Check the scope and counts</text>
+
+  <rect x="394" y="298" width="44" height="36" rx="7" fill="#2c1619" stroke="#f85149"/><text class="code" x="416" y="316" fill="#ff7b72">1</text>
+  <text class="h2" x="450" y="312">Input or runtime error</text>
+  <text class="sub" x="450" y="329">Read the error and any report</text>
+
+  <rect x="748" y="298" width="44" height="36" rx="7" fill="#2d210f" stroke="#f59e0b"/><text class="code" x="770" y="316" fill="#fcd34d">2</text>
+  <text class="h2" x="804" y="312">Incomplete or refused</text>
+  <text class="sub" x="804" y="329">Check the reason and open nets</text>
+
+  <!-- Row 2: 3, 4, 64 -->
+  <rect x="48" y="350" width="44" height="36" rx="7" fill="#2c1619" stroke="#f85149"/><text class="code" x="70" y="368" fill="#ff7b72">3</text>
+  <text class="h2" x="104" y="364">Failed check</text>
+  <text class="sub" x="104" y="381">Review the audit or rule failure</text>
+
+  <rect x="394" y="350" width="44" height="36" rx="7" fill="#241938" stroke="#a78bfa"/><text class="code" x="416" y="368" fill="#d2a8ff">4</text>
+  <text class="h2" x="450" y="364">Simulation failure</text>
+  <text class="sub" x="450" y="381">Check the DC case or solver</text>
+
+  <rect x="748" y="350" width="44" height="36" rx="7" fill="#21262d" stroke="#bbc9d9"/><text class="code" x="770" y="368" fill="#e6edf3">64</text>
+  <text class="h2" x="804" y="364">Invalid command</text>
+  <text class="sub" x="804" y="381">Check flags, arguments and paths</text>
+</svg>

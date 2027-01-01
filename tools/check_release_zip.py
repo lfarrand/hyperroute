@@ -9,11 +9,11 @@ This tool checks two ZIP files per platform. build_pcm_package.py checks the PCM
                                           LICENSE and NOTICE
   hyperroute-kicad-plugin-<tag>-<os>.zip  the KiCad plugins: LICENSE and NOTICE; a folder
                                           hyperroute with the SWIG plugin's Python files,
-                                          kicad_roundtrip.py and the binary under bin/; and
-                                          a folder hyperroute_ipc with the IPC plugin's
-                                          files (Python, plugin.json, requirements.txt, icons),
-                                          the modules of tools/ they import (IPC_SHARED) and
-                                          the binary under bin/
+                                          kicad_roundtrip.py, drc_physical_compare.py and
+                                          the binary under bin/; and a folder hyperroute_ipc
+                                          with the IPC plugin's files (Python, plugin.json,
+                                          requirements.txt, icons), the modules of tools/
+                                          they import (IPC_SHARED) and the binary under bin/
 
 Usage:
   python3 tools/check_release_zip.py ZIP...           check names and contents
@@ -47,8 +47,8 @@ IPC_DIR = os.path.join("kicad_plugin", "hyperroute_ipc")
 # From tools/, copied beside the IPC plugin: every module of tools/ its files import. hr_core imports
 # route_preview and pad_explain, which import connectivity_diff and connectivity_score when they
 # load, so without those two no action of an installed plugin starts (plan item 88).
-IPC_SHARED = ("board_fact_verify.py", "connectivity_diff.py", "connectivity_score.py", "kicad_noswig.py",
-              "kicad_roundtrip.py", "session_copper.py")
+IPC_SHARED = ("board_fact_verify.py", "connectivity_diff.py", "connectivity_score.py",
+              "drc_physical_compare.py", "kicad_noswig.py", "kicad_roundtrip.py", "session_copper.py")
 # Modules of tools/ that a shipped file imports inside a function no plugin reaches. They are not
 # shipped; import_problems() passes these names and no other.
 NOT_SHIPPED = {
@@ -95,7 +95,8 @@ def expected(kind, platform, sources, ipc=()):
     exe = exe_name(platform)
     if kind == "cli":
         return sorted([exe, "README.md", "LICENSE", "NOTICE", *cli_files(ROOT)])
-    names = ["LICENSE", "NOTICE", "hyperroute/kicad_roundtrip.py", "hyperroute/bin/" + exe]
+    names = ["LICENSE", "NOTICE", "hyperroute/drc_physical_compare.py",
+             "hyperroute/kicad_roundtrip.py", "hyperroute/bin/" + exe]
     names += ["hyperroute/" + n for n in sources]
     if ipc:
         names += ["hyperroute_ipc/" + n for n in list(ipc) + list(IPC_SHARED)] + ["hyperroute_ipc/bin/" + exe]

@@ -42,6 +42,7 @@ class Choose(unittest.TestCase):
         # A loop without the mark gives no reason to change the board.
         self.assertIn("meets the limit", self.reason(board(passed, missed), board(passed, passed)))
         self.assertIn("adds 1 violation", self.reason(board(missed), board(passed, signatures=["a"])))
+        self.assertIn("incomplete", self.reason(board(missed), board(passed, signatures=["clearance|x"] * 499)))
         self.assertIn("cut the list", self.reason(board(missed), board(passed, cut=True)))
         self.assertIn("net GND", self.reason(board(missed, nets={"GND": 1}), board(passed, nets={"GND": 2})))
         self.assertIn("breaks loop U1:1",

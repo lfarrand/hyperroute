@@ -70,6 +70,8 @@ struct Attempt {
     std::optional<int> target_reduction;
     bool verified = false, resolved = false;
     std::optional<std::string> rollback_sha256;
+    std::optional<VerificationDelta> copper{};
+    std::string review_sha256{};
 };
 
 struct UndoRecord {
@@ -95,12 +97,23 @@ using VerifyBoardCallback = std::function<Verification(const std::string&, Disci
 using RollbackCallback = std::function<std::string(const std::string& base_sha256)>;
 using ExchangeCallback = std::function<bool(const std::string& expected, const std::string& replacement)>;
 
+// Read the current project and the two retained revisions from the host.
+// The proposal cannot select the paths or supply a result.
+struct CopperInputs {
+    GhostDesign base;
+    std::string replacement_pcb;
+    GhostProject project;
+    ai_provenance::ReviewTurn turn;
+};
+
 struct Callbacks {
     ProposeFixCallback propose;
     ApplyPatchCallback apply;
     VerifyBoardCallback verify;
     RollbackCallback rollback;
     ExchangeCallback exchange;
+    // Without these inputs the host can show the proposal for review only.
+    std::function<std::optional<CopperInputs>()> copper_inputs{};
 };
 
 // One session per private workspace. Construction runs the bounded preview loop.

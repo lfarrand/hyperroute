@@ -260,8 +260,9 @@ def probe(worker, runtime, model=None, launcher=None):
     for reply in (caps, test):
         require(reply["sandbox_enforced"] is True and reply["fixture"] is False
                 and reply["locality"] == "100% LOCAL · ZERO NETWORK", "network sandbox required")
-    require(test["runtime_ok"] is True and test["grounded_json"] is True
-            and test["missing_input_refused"] is True, "worker self-test failed")
+    # Archive inspection has no loaded text model. Claim only runtime health.
+    require(test["runtime_ok"] is True and all(test.get(k) is False for k in
+            ("model_loaded", "grounded_json", "missing_input_refused")), "worker self-test failed")
     require(caps["llamacpp"] is runtime["llama_cpp"] and caps["mtmd"] is runtime["mtmd"]
             and caps["onnxruntime"] is runtime["onnxruntime"] and type(caps["devices"]) is list
             and all(d in ("cpu", "metal", "vulkan", "rocm", "cuda") for d in caps["devices"])

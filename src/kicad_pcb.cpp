@@ -1021,6 +1021,11 @@ std::string format_via_sexpr(const KiCadVia& via, std::size_t emit_index, const 
         os << " (layers " << quote_kicad_string(via.backdrill_start_layer) << " "
            << quote_kicad_string(via.backdrill_end_layer) << "))" << nl;
     }
+    if (via.has_tertiary_drill()) {
+        os << ind2 << "(tertiary_drill (size " << format_mm(via.tertiary_drill_size_um) << ") (layers "
+           << quote_kicad_string(via.tertiary_drill_start_layer) << " "
+           << quote_kicad_string(via.tertiary_drill_end_layer) << "))" << nl;
+    }
     if (via.free) os << ind2 << "(free yes)" << nl;
     if (via.locked) os << ind2 << "(locked yes)" << nl;
     if (!via.padstack_raw.empty()) os << ind2 << via.padstack_raw << nl;
@@ -2645,26 +2650,9 @@ KiCadPcb detail::board_from_records(KiCadPcb pcb, UnknownBoardToken policy) {
             via.remove_unused_layers = node_has_flag(item, "remove_unused_layers");
             via.keep_end_layers = node_has_flag(item, "keep_end_layers");
             via.protection = read_via_protection(item, pcb.raw_text, via.protection_raw);
-            if (const auto* bd = item.find("backdrill")) {
-                if (const auto* bsz = bd->find("size"); bsz && bsz->size() >= 2) {
-                    via.backdrill_size_um = bsz->number_at(1) * 1000.0;
-                }
-                if (const auto* bls = bd->find("layers"); bls && bls->size() >= 3) {
-                    via.backdrill_start_layer = bls->atom_at(1);
-                    via.backdrill_end_layer = bls->atom_at(2);
-                    // Shorten electrical span_layers by removing backdrilled layers while retaining
-                    // raw start_layer/end_layer endpoints for lossless serialization.
-                    const auto bd_layers = expand_via_span(via.backdrill_start_layer, via.backdrill_end_layer, board_copper);
-                    if (!bd_layers.empty()) {
-                        via.span_layers.erase(
-                            std::remove_if(via.span_layers.begin(), via.span_layers.end(),
-                                           [&](const std::string& ln) {
-                                               return std::find(bd_layers.begin(), bd_layers.end(), ln) != bd_layers.end();
-                                           }),
-                            via.span_layers.end());
-                    }
-                }
-            }
+            for (const auto& op : item.items)
+                if (op.head() == "backdrill" || op.head() == "tertiary_drill") via.read_drill(op);
+            if (!via.backdrill_start_layer.empty() || via.has_tertiary_drill()) via.apply_drill_span(board_copper);
             if (const auto* ps = item.find("padstack");
                 ps && ps->byte_end > ps->byte_start && ps->byte_end <= pcb.raw_text.size()) {
                 via.padstack_raw = pcb.raw_text.substr(ps->byte_start, ps->byte_end - ps->byte_start);
@@ -3136,16 +3124,25 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
         append_blocks.push_back(format_segment_sexpr(arc, i, indent, newline, uses_named_nets, nid, &arc.mid_um));
     }
     ViaPlaceIndex removed_vias;
+    std::set<std::string> drilled_ids;
     if (!edits.add_vias.empty()) {
         const std::set<std::size_t> removed(edits.remove_top_level_indices.begin(),
                                             edits.remove_top_level_indices.end());
-        for (const KiCadVia& via : vias)
-            if (!via.protection_raw.empty() && removed.count(via.top_level_index)) removed_vias.add(via);
+        for (const KiCadVia& via : vias) {
+            if (!removed.count(via.top_level_index)) continue;
+            if (!via.protection_raw.empty() || via.has_tertiary_drill()) removed_vias.add(via);
+            if (via.has_tertiary_drill() && !via.uuid.empty()) drilled_ids.insert(via.uuid);
+        }
     }
     for (std::size_t i = 0; i < edits.add_vias.size(); ++i) {
         KiCadVia via = edits.add_vias[i];
-        if (via.protection_raw.empty() && !via.protection.stated()) {
-            if (const KiCadVia* old = removed_vias.find(via)) via.protection_raw = old->protection_raw;
+        const auto* old = removed_vias.find(via);
+        if (old && via.protection_raw.empty() && !via.protection.stated()) via.protection_raw = old->protection_raw;
+        if (via.has_tertiary_drill()) {
+            via.drill_geometry(copper_layer_names());
+        } else if (drilled_ids.contains(via.uuid) || (old && old->has_tertiary_drill()) ||
+                   (via.top_level_index < root.size() && root.items[via.top_level_index].find("tertiary_drill"))) {
+            throw std::invalid_argument("via replacement loses a drill operation");
         }
         int nid = resolve_write_net(via.net_name, via.net_id);
         append_blocks.push_back(format_via_sexpr(via, i, indent, newline, uses_named_nets, nid));
@@ -3387,6 +3384,11 @@ KiCadClearanceCheckResult check_kicad_edit_clearance_preservation(const KiCadPcb
     auto add_via = [&](const KiCadVia& via, bool is_new) {
         if (!(via.size_um > 0.0)) return;
         std::vector<std::string> vlayers = via.span_layers;
+        if (is_new && via.has_tertiary_drill()) {
+            const auto copper = pcb.copper_layer_names();
+            const auto span = via.drill_geometry(copper).second;
+            vlayers.assign(copper.begin() + span.from, copper.begin() + span.to + 1);
+        }
         if (vlayers.empty()) {
             if (!via.start_layer.empty()) vlayers.push_back(via.start_layer);
             if (!via.end_layer.empty() && via.end_layer != via.start_layer) vlayers.push_back(via.end_layer);

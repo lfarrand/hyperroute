@@ -350,7 +350,7 @@ def windows_worker(exe, private_dir):
         process = Process()
         root = os.environ["SystemRoot"]
         env = c.create_unicode_buffer(f"LOCALAPPDATA={root}\0SystemRoot={root}\0")
-        command = c.create_unicode_buffer("hyperroute-ai-worker --sandbox")
+        command = c.create_unicode_buffer("hyperroute-ai-worker --sandbox --chat-user")
         check(kernel.CreateProcessW(str(exe), command, None, None, True, 0x08080400,
                                     env, str(exe.parent), byref(startup), byref(process)))
         kernel.CloseHandle(Handle(process.thread))
@@ -375,7 +375,7 @@ def launch(exe, prefix, private_dir):
             yield worker
         return
     command = [sys.executable, str(exe)] if exe.suffix == ".py" else [str(exe)]
-    with subprocess.Popen(prefix + command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    with subprocess.Popen(prefix + command + ["--chat-user"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, env=environment(), cwd=exe.parent) as proc:
         try:
             yield Worker(proc.stdin, proc.stdout, proc.pid, proc.kill, proc.wait)
@@ -435,14 +435,16 @@ class Worker:
             timer.cancel()
             timer.join()
 
-    def infer(self, revision, prompt, grammar, limit=96):
+    def infer(self, revision, prompt, grammar, limit=96, *, prefix_reuse=False):
         return self.call("infer_stream", "done", board_sha256=revision, prompt=prompt,
-                         grammar=grammar, max_tokens=limit, temperature=0, seed=0)
+                         grammar=grammar, max_tokens=limit, temperature=0, seed=0,
+                         **({"prefix_reuse": True} if prefix_reuse else {}))
 
-    def self_test(self):
+    def self_test(self, *, loaded=False):
         reply = self.call("self_test", "self_test")
-        require(all(reply[name] is True for name in ("runtime_ok", "grounded_json",
-                "missing_input_refused", "sandbox_enforced")), "worker self-test failed")
+        require(reply.get("fixture") is False and all(reply.get(name) is True for name in
+                ("runtime_ok", "sandbox_enforced", "chat_user")) and all(reply.get(name) is loaded for name in
+                ("model_loaded", "grounded_json", "missing_input_refused")), "worker self-test failed")
 
     def shutdown(self):
         self.call("shutdown", "shutdown")
@@ -475,7 +477,7 @@ def latency(worker, metrics, budget, samples):
     cold = worker.infer(revision, prefix + prompt, CITATION)
     samples.append((cold, facts))
     warm = worker.call("prewarm_board", "done", board_sha256=revision, prefix_text=prefix, slot_id=0)
-    cached = worker.infer(revision, prompt, CITATION)
+    cached = worker.infer(revision, prompt, CITATION, prefix_reuse=True)
     samples.append((cached, facts))
     edited = board.replace(b"+12V", b"+15V")
     changed = inventory(edited)
@@ -612,10 +614,10 @@ def run_qa(args):
             require(probe["fixture"] is False and probe["llamacpp"] is True
                     and isinstance(probe["devices"], list) and args.backend in probe["devices"], "requested runtime unavailable")
             model, sha = install(args.pack, args.trusted_key, Path(tmp))
-            worker.self_test()
             loaded = worker.call("load_model", "loaded", pack_path=str(model), sha256=sha,
                                  backend=args.backend, context_size=2048, kv_slots=1)
             require(loaded["backend"] == args.backend, "worker changed backend")
+            worker.self_test(loaded=True)
             report["backend"] = loaded["backend"]
             setup["metrics"].update(model_sha256=sha, ed25519_verified=True, tamper_rejected=True,
                                     rollback=True, self_test=True)

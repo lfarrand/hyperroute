@@ -1,0 +1,706 @@
+{
+  "date": "2026-12-31",
+  "scope": "synthetic development screen only",
+  "base": "0da149c8cf66e3e59f76abc9d6376473f2842291",
+  "before": {
+    "platform": "Darwin",
+    "machine": "arm64",
+    "os_version": "macOS 27.3.1 (26C91)",
+    "model": "Mac16,11",
+    "cpu": {
+      "brand": "Apple M4 Pro",
+      "logical_cpus": 12,
+      "physical_cpus": 12,
+      "active_cpus": 12,
+      "perflevels": [
+        {
+          "level": 0,
+          "name": "Performance",
+          "physical_cpus": 8,
+          "logical_cpus": 8
+        },
+        {
+          "level": 1,
+          "name": "Efficiency",
+          "physical_cpus": 4,
+          "logical_cpus": 4
+        }
+      ],
+      "performance_cpus": 8,
+      "efficiency_cpus": 4
+    },
+    "memory_bytes": 25769803776,
+    "slot": {
+      "load_avg": [
+        2.1,
+        2.93,
+        2.34
+      ],
+      "competing_processes": [],
+      "exclusive": true
+    },
+    "power": {
+      "source": "ac",
+      "battery_percent": null,
+      "power_mode": "automatic",
+      "power_mode_raw": 0,
+      "low_power_mode": false,
+      "sleep_prevented_by": [
+        "caffeinate",
+        "apsd"
+      ]
+    },
+    "thermal": {
+      "state": "nominal",
+      "state_code": 0,
+      "cpu_speed_limit": null,
+      "cpu_available_cpus": null,
+      "cpu_scheduler_limit": null,
+      "throttled": false,
+      "notes": [
+        "Note: No thermal warning level has been recorded",
+        "Note: No performance warning level has been recorded",
+        "Note: No CPU power status has been recorded"
+      ]
+    },
+    "kicad": {
+      "cli_version": "10.0.9",
+      "python_has_pcbnew": true,
+      "pcbnew_version": "10.0.9"
+    },
+    "warnings": []
+  },
+  "after": {
+    "platform": "Darwin",
+    "machine": "arm64",
+    "os_version": "macOS 27.3.1 (26C91)",
+    "model": "Mac16,11",
+    "cpu": {
+      "brand": "Apple M4 Pro",
+      "logical_cpus": 12,
+      "physical_cpus": 12,
+      "active_cpus": 12,
+      "perflevels": [
+        {
+          "level": 0,
+          "name": "Performance",
+          "physical_cpus": 8,
+          "logical_cpus": 8
+        },
+        {
+          "level": 1,
+          "name": "Efficiency",
+          "physical_cpus": 4,
+          "logical_cpus": 4
+        }
+      ],
+      "performance_cpus": 8,
+      "efficiency_cpus": 4
+    },
+    "memory_bytes": 25769803776,
+    "slot": {
+      "load_avg": [
+        2.02,
+        2.68,
+        2.3
+      ],
+      "competing_processes": [],
+      "exclusive": true
+    },
+    "power": {
+      "source": "ac",
+      "battery_percent": null,
+      "power_mode": "automatic",
+      "power_mode_raw": 0,
+      "low_power_mode": false,
+      "sleep_prevented_by": [
+        "caffeinate",
+        "apsd"
+      ]
+    },
+    "thermal": {
+      "state": "nominal",
+      "state_code": 0,
+      "cpu_speed_limit": null,
+      "cpu_available_cpus": null,
+      "cpu_scheduler_limit": null,
+      "throttled": false,
+      "notes": [
+        "Note: No thermal warning level has been recorded",
+        "Note: No performance warning level has been recorded",
+        "Note: No CPU power status has been recorded"
+      ]
+    },
+    "kicad": {
+      "cli_version": "10.0.9",
+      "python_has_pcbnew": true,
+      "pcbnew_version": "10.0.9"
+    },
+    "warnings": []
+  },
+  "clock_drift_s": 0.000335,
+  "model": "Inkling-2-Mini-UD-IQ3_XXS.gguf",
+  "model_sha256": "fd9ccedae17c1bb89744612fbb46730b5275f2a342133d0419776bd1ae311657",
+  "llama_cpp": "333ab2e26dcde7a169f85dade54aa1de3845265d",
+  "compiler": "AppleClang 21.0.0.21000503",
+  "kiCad_python": "3.9.13",
+  "system_python": "3.15.2",
+  "omlx_mlx": "0.32.5",
+  "backend": "Metal",
+  "threads": 8,
+  "n_ctx": 1024,
+  "n_batch": 512,
+  "flash_attention": true,
+  "prefix_tokens": 120,
+  "suffix_tokens": 10,
+  "discarded_rounds": 1,
+  "all_greedy_ids_equal": true,
+  "summary": [
+    {
+      "kv": "f16",
+      "ubatch": 1,
+      "kv_mib": 192.0,
+      "prefill_tokens_s": {
+        "min": 17.59303596441572,
+        "median": 17.76935864471692,
+        "max": 17.940987296190873,
+        "spread": 0.019581535762327813
+      },
+      "cold_ttft_ms": {
+        "min": 7246.094875,
+        "median": 7316.060459,
+        "max": 7389.502875,
+        "spread": 0.019601806300491145
+      },
+      "cached_ttft_ms": {
+        "min": 561.181625,
+        "median": 568.841042,
+        "max": 581.228125,
+        "spread": 0.0352409522518242
+      }
+    },
+    {
+      "kv": "f16",
+      "ubatch": 512,
+      "kv_mib": 192.0,
+      "prefill_tokens_s": {
+        "min": 195.5909535193942,
+        "median": 201.51473198637527,
+        "max": 202.8100372796674,
+        "spread": 0.03582409925623354
+      },
+      "cold_ttft_ms": {
+        "min": 641.123666,
+        "median": 645.338375,
+        "max": 664.858084,
+        "spread": 0.03677825295915496
+      },
+      "cached_ttft_ms": {
+        "min": 171.64975,
+        "median": 182.160834,
+        "max": 183.96525,
+        "spread": 0.06760783714901078
+      }
+    },
+    {
+      "kv": "q8_0",
+      "ubatch": 512,
+      "kv_mib": 102.0,
+      "prefill_tokens_s": {
+        "min": 197.07673322532608,
+        "median": 200.28842827843476,
+        "max": 202.30786588544706,
+        "spread": 0.026117997455393772
+      },
+      "cold_ttft_ms": {
+        "min": 642.697167,
+        "median": 649.185041,
+        "max": 659.843333,
+        "spread": 0.02641183163060591
+      },
+      "cached_ttft_ms": {
+        "min": 177.29775,
+        "median": 187.954542,
+        "max": 197.780959,
+        "spread": 0.10897959039478805
+      }
+    },
+    {
+      "kv": "q4_0",
+      "ubatch": 512,
+      "kv_mib": 54.0,
+      "prefill_tokens_s": {
+        "min": 194.78836244420438,
+        "median": 198.22677277294466,
+        "max": 198.87452317920813,
+        "spread": 0.02061356636060541
+      },
+      "cold_ttft_ms": {
+        "min": 653.773041,
+        "median": 655.914083,
+        "max": 667.60375,
+        "spread": 0.021086159542026413
+      },
+      "cached_ttft_ms": {
+        "min": 183.330917,
+        "median": 184.838417,
+        "max": 184.843458,
+        "spread": 0.00818304454533388
+      }
+    }
+  ],
+  "trials": [
+    {
+      "round": 1,
+      "kv": "f16",
+      "ubatch": 512,
+      "cached": true,
+      "prefill_ns": 171547250,
+      "ttft_ns": 171649750,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 1,
+      "kv": "f16",
+      "ubatch": 512,
+      "cached": false,
+      "prefill_ns": 640993916,
+      "ttft_ns": 641123666,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 1,
+      "kv": "q8_0",
+      "ubatch": 512,
+      "cached": true,
+      "prefill_ns": 197679417,
+      "ttft_ns": 197780959,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 1,
+      "kv": "q8_0",
+      "ubatch": 512,
+      "cached": false,
+      "prefill_ns": 642585000,
+      "ttft_ns": 642697167,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 1,
+      "kv": "q4_0",
+      "ubatch": 512,
+      "cached": true,
+      "prefill_ns": 184750667,
+      "ttft_ns": 184838417,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 1,
+      "kv": "q4_0",
+      "ubatch": 512,
+      "cached": false,
+      "prefill_ns": 653678500,
+      "ttft_ns": 653773041,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 1,
+      "kv": "f16",
+      "ubatch": 1,
+      "cached": true,
+      "prefill_ns": 560980333,
+      "ttft_ns": 561181625,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 1,
+      "kv": "f16",
+      "ubatch": 1,
+      "cached": false,
+      "prefill_ns": 7245978042,
+      "ttft_ns": 7246094875,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 2,
+      "kv": "q8_0",
+      "ubatch": 512,
+      "cached": false,
+      "prefill_ns": 659641541,
+      "ttft_ns": 659843333,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 2,
+      "kv": "q8_0",
+      "ubatch": 512,
+      "cached": true,
+      "prefill_ns": 187853667,
+      "ttft_ns": 187954542,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 2,
+      "kv": "q4_0",
+      "ubatch": 512,
+      "cached": false,
+      "prefill_ns": 667391000,
+      "ttft_ns": 667603750,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 2,
+      "kv": "q4_0",
+      "ubatch": 512,
+      "cached": true,
+      "prefill_ns": 183207000,
+      "ttft_ns": 183330917,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 2,
+      "kv": "f16",
+      "ubatch": 1,
+      "cached": false,
+      "prefill_ns": 7389287458,
+      "ttft_ns": 7389502875,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 2,
+      "kv": "f16",
+      "ubatch": 1,
+      "cached": true,
+      "prefill_ns": 581131459,
+      "ttft_ns": 581228125,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 2,
+      "kv": "f16",
+      "ubatch": 512,
+      "cached": false,
+      "prefill_ns": 664652417,
+      "ttft_ns": 664858084,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 2,
+      "kv": "f16",
+      "ubatch": 512,
+      "cached": true,
+      "prefill_ns": 183841875,
+      "ttft_ns": 183965250,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 3,
+      "kv": "q4_0",
+      "ubatch": 512,
+      "cached": true,
+      "prefill_ns": 184721708,
+      "ttft_ns": 184843458,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 3,
+      "kv": "q4_0",
+      "ubatch": 512,
+      "cached": false,
+      "prefill_ns": 655814541,
+      "ttft_ns": 655914083,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 3,
+      "kv": "f16",
+      "ubatch": 1,
+      "cached": true,
+      "prefill_ns": 568712542,
+      "ttft_ns": 568841042,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 3,
+      "kv": "f16",
+      "ubatch": 1,
+      "cached": false,
+      "prefill_ns": 7315964667,
+      "ttft_ns": 7316060459,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 3,
+      "kv": "f16",
+      "ubatch": 512,
+      "cached": true,
+      "prefill_ns": 182040334,
+      "ttft_ns": 182160834,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 3,
+      "kv": "f16",
+      "ubatch": 512,
+      "cached": false,
+      "prefill_ns": 645114125,
+      "ttft_ns": 645338375,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 3,
+      "kv": "q8_0",
+      "ubatch": 512,
+      "cached": true,
+      "prefill_ns": 177170916,
+      "ttft_ns": 177297750,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    },
+    {
+      "round": 3,
+      "kv": "q8_0",
+      "ubatch": 512,
+      "cached": false,
+      "prefill_ns": 649063958,
+      "ttft_ns": 649185041,
+      "ids": [
+        149975,
+        145937,
+        198,
+        30970,
+        151371,
+        195714,
+        149974,
+        23
+      ]
+    }
+  ],
+  "quantization_smoke": [
+    {
+      "calibration_sha256": "fde6c436b2f85516b503664918ffcaa0930522e8aaa3c364e067dec77e68bccb",
+      "candidate_sha256": "30c84da12f92558259c920e4aaae2201c0c202c0e64231cab97fb7d671ec7064",
+      "imatrix_sha256": "f1d10e2145d5014bcb0924e93e701fe36d2d1cbc27b4350c5dfefc3e844b100e",
+      "input_sha256": "8d0dd073af76fd4071e57f5337dab51009e9dd095cb0efd3cb0e45ec3870fbb7",
+      "parent_sha256": "ffca2b274e699d28adbcbfc05016f460d138f897afe62dd14b2411a72d2c1401",
+      "quant": "Q8_0",
+      "release_approved": false
+    },
+    {
+      "calibration_sha256": "fde6c436b2f85516b503664918ffcaa0930522e8aaa3c364e067dec77e68bccb",
+      "candidate_sha256": "6190d6ddfd8e0cdfae92c3dfe0460ba1ea0eca705d09898d366073f5c472988d",
+      "imatrix_sha256": "f1d10e2145d5014bcb0924e93e701fe36d2d1cbc27b4350c5dfefc3e844b100e",
+      "input_sha256": "8d0dd073af76fd4071e57f5337dab51009e9dd095cb0efd3cb0e45ec3870fbb7",
+      "parent_sha256": "ffca2b274e699d28adbcbfc05016f460d138f897afe62dd14b2411a72d2c1401",
+      "quant": "Q6_K",
+      "release_approved": false
+    }
+  ]
+}

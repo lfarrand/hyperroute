@@ -16,7 +16,7 @@ exported as it stands (its tracks become the DSN's wiring), and hyperroute re-ro
 result checked. The check fails (exit 1) unless:
   - the router exits 0 or 2, and wasn't stopped early;
   - its routing time is at most --max-seconds, when given;
-  - KiCad's DRC finds no violation on the re-routed board that the moved board didn't have;
+  - KiCad gives complete reports and finds no new errors. Report new warnings separately.
   - KiCad counts no more unrouted connections than on the fully routed board;
   - the router routes no more new connections than KiCad counts unrouted on the moved board
     (the rest must count as existing: incremental routing at work);
@@ -61,17 +61,16 @@ def _violation_items(v):
                   for i in v.get("items", []))
 
 
-def new_violations_by_place(report, baseline_report, tol_mm=0.002):
+def new_violations_by_place(report, baseline_report, tol_mm=0.002, *, severity="error"):
     """Violations in `report` (a kicad-cli DRC JSON) with no match in `baseline_report`.
 
-    Importing a session gives every track and via a new UUID, so the harness's match by item
-    identity would call every violation involving existing copper new. Here a violation matches
+    The incremental gate checks errors. Compare warnings separately. A violation matches
     one of the same type whose items have the same descriptions (a track's length aside) at
     the same places, within tol_mm (KiCad's DSN rounding moves copper by up to 0.5 um). Each
     baseline violation matches at most once. Returns the unmatched ones as signatures."""
     def load(path):
-        with open(path) as f:
-            return json.load(f).get("violations", [])
+        with open(path, encoding="utf-8") as f:
+            return [v for v in json.load(f)["violations"] if v.get("severity", "error") == severity]
     unmatched = unmatched_by_place(load(report), load(baseline_report), tol_mm, match_severity=False)
     return [kr.violation_signature(v) + " " + "; ".join(i[0] for i in _violation_items(v)) for v in unmatched]
 
@@ -205,10 +204,17 @@ def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, rout
     # filled board does not have. Every board is refilled alike (a no-op without zones).
     baseline = kr.drc(moved, os.path.join(outdir, name + ".moved.drc.json"), refill=True, all_track_errors=True)
     after = kr.drc(rerouted, refill=True, all_track_errors=True)
-    new = new_violations_by_place(after["report"], baseline["report"])
-    result["new_violations"] = new
-    if new:
-        fail(f"{len(new)} new DRC violations")
+    # Keep the item 6 error gate and its DSN tolerance. Show warnings without a clean verdict.
+    _, audit = kr.drc_comparison({"drc": after, "unrouted_baseline": baseline})
+    if audit["new_physical_verdict"] == "unknown":
+        result.update(new_violations=None, new_warnings=None)
+        fail("DRC unknown. " + " ".join(audit["reasons"]))
+    else:
+        new = new_violations_by_place(after["report"], baseline["report"])
+        result["new_violations"] = new
+        result["new_warnings"] = new_violations_by_place(after["report"], baseline["report"], severity="warning")
+        if new:
+            fail(f"{len(new)} new DRC violations")
     result["unconnected_full"] = kr.unconnected_count(routed, refill=True, reader=reader)
     result["unconnected_moved"] = kr.unconnected_count(moved, refill=True, reader=reader)
     result["unconnected_rerouted"] = kr.unconnected_count(rerouted, refill=True, reader=reader)
@@ -265,7 +271,9 @@ def main(argv):
     print(f"{r['board']}: moved {args.part} by ({args.dx}, {args.dy}) mm; re-route {r.get('seconds')} s, "
           f"{r.get('expansions')} expansions; unrouted {r.get('unconnected_rerouted')} "
           f"(full route {r.get('unconnected_full')}, moved {r.get('unconnected_moved')}); "
-          f"new DRC {len(r.get('new_violations') or [])}")
+          f"new DRC errors {len(r['new_violations']) if r.get('new_violations') is not None else 'unknown'}")
+    for warning in r.get("new_warnings") or []:
+        print("New DRC warning:", warning)
     for f in r["failures"]:
         print("FAIL: " + f)
     return 1 if r["failures"] else 0

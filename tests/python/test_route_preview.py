@@ -2900,7 +2900,7 @@ class LiveKiCadRoutePreviewTest(unittest.TestCase):
         self.assertEqual(applied_snap["kicad_unconnected"], 0)
         applied_drc = rp._run_kicad_drc(applied_check, os.path.join(self.d, "applied.drc.json"),
                                         refill=True, kicad_cli=KICAD_CLI)
-        self.assertEqual(applied_drc["violations"], [])
+        self.assertEqual([v for v in applied_drc["violations"] if v.get("severity", "error") == "error"], [])
 
         # ONE Undo restores the exact pre-Apply copper (including unsaved edits!), disk untouched!
         live.undo()

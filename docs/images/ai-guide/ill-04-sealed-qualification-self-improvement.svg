@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 460" width="1120" height="460" role="img" aria-labelledby="title desc">
+  <title id="title">HyperRoute Sealed Model Qualification, Round 5 Verdict, and Planned Self-Improvement Pipeline</title>
+  <desc id="desc">Lifecycle from permissive-licensed corpora through Item 634 sealed owner-split qualification, Round 5 decision, owner Ed25519 signoff, and planned Round 6 / Item 968 RLVR-GRPO distillation plus Phase DS hardening.</desc>
+  <defs>
+    <linearGradient id="bg-a4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111b2e"/>
+    </linearGradient>
+    <marker id="arr-a4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <style>
+      .t-h1 { font: 700 20px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-sub { font: 400 15px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #94a3b8; }
+      .t-h2 { font: 700 15px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-body { font: 400 13.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #cbd5e1; }
+      .t-mono { font: 600 12px Consolas, monospace; font-variant-ligatures: none; fill: #7dd3fc; }
+      .t-warn { font: 700 14px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #fda4af; }
+      .t-plan { font: 700 14px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #86efac; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="460" rx="14" fill="url(#bg-a4)"/>
+  <text x="32" y="40" class="t-h1">Qualification and release decisions</text>
+  <text x="32" y="61" class="t-sub">A higher average score cannot cancel a lost correct answer. Keep the evaluation, approval and activation records separate.</text>
+
+  <!-- 4 Pipeline Stages -->
+  <rect x="28" y="84" width="244" height="156" rx="10" fill="#162542" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="42" y="108" class="t-h2">1. Freeze the inputs</text>
+  <text x="42" y="128" class="t-body">• Check each licence and grant.</text>
+  <text x="42" y="144" class="t-body">• Record source and family.</text>
+  <text x="42" y="162" class="t-body">• Separate training owners</text>
+  <text x="42" y="178" class="t-body">  from sealed evaluation owners.</text>
+  <text x="42" y="196" class="t-body">• Retire the opened panel.</text>
+  <text x="42" y="224" class="t-mono">grants.json</text>
+
+  <line x1="272" y1="162" x2="298" y2="162" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-a4)"/>
+
+  <rect x="302" y="84" width="244" height="156" rx="10" fill="#162542" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="316" y="108" class="t-h2">2. Evaluate once</text>
+  <text x="316" y="128" class="t-body">• Reject any lost correct answer.</text>
+  <text x="316" y="144" class="t-body">• Require every abstention.</text>
+  <text x="316" y="162" class="t-body">• Test gains by owner</text>
+  <text x="316" y="178" class="t-body">  with ties excluded (p ≤ 0.05).</text>
+  <text x="316" y="196" class="t-body">• Run separate safety checks.</text>
+  <text x="316" y="224" class="t-mono">Round 5 · item 813</text>
+
+  <line x1="546" y1="162" x2="572" y2="162" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-a4)"/>
+
+  <rect x="576" y="84" width="244" height="156" rx="10" fill="#162542" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="590" y="108" class="t-h2">3. Review the dossier</text>
+  <text x="590" y="128" class="t-body">• Verify 22 indexed files.</text>
+  <text x="590" y="144" class="t-body">• Check memory, speed and</text>
+  <text x="590" y="162" class="t-body">  the six native QA gates.</text>
+  <text x="590" y="178" class="t-body">• Require separate owner</text>
+  <text x="590" y="194" class="t-body">  Ed25519 approval.</text>
+  <text x="590" y="224" class="t-mono">tools/ai_release_dossier.py</text>
+
+  <line x1="820" y1="162" x2="846" y2="162" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-a4)"/>
+
+  <rect x="850" y="84" width="242" height="156" rx="10" fill="#142b24" stroke="#22c55e" stroke-width="1.3"/>
+  <text x="864" y="108" class="t-h2">4. Local approval history</text>
+  <text x="864" y="128" class="t-body">• Check the grants again.</text>
+  <text x="864" y="144" class="t-body">• Keep a private audit log.</text>
+  <text x="864" y="162" class="t-body">• Read through the gate.</text>
+  <text x="864" y="178" class="t-body">• Roll back to a valid prior</text>
+  <text x="864" y="194" class="t-body">  approval if necessary.</text>
+  <text x="864" y="224" class="t-mono" fill="#86efac">active_model_pointer.json</text>
+
+  <!-- Bottom Left: Honest Round 5 Status -->
+  <rect x="28" y="262" width="522" height="174" rx="11" fill="#25131c" stroke="#f43f5e" stroke-width="1.3"/>
+  <text x="46" y="288" class="t-warn">Round 5  /  30 December 2026  /  0 of 4 qualified</text>
+  <text x="46" y="309" class="t-body">• Lite    247/338. Three losses and no net gain on known facts.</text>
+  <text x="46" y="327" class="t-body">• Fast    322/338. One traversal loss.</text>
+  <text x="46" y="345" class="t-body">• Pro     305/338. One missing-fact guess and failed Auto-Fix.</text>
+  <text x="46" y="363" class="t-body">• MoE   297/338. Three lost answers despite 16 owner wins.</text>
+  <text x="46" y="388" class="t-body">No Round 5 pack was signed, installed or activated.</text>
+  <text x="46" y="405" class="t-mono" fill="#fda4af">release_approved = false</text>
+
+  <!-- Bottom Right: Planned Round 6, Item 968 & Phase DS -->
+  <rect x="570" y="262" width="522" height="174" rx="11" fill="#102520" stroke="#22c55e" stroke-width="1.3"/>
+  <text x="588" y="288" class="t-plan">Planned work  /  31 December 2026</text>
+  <text x="588" y="309" class="t-body">• Item 813 prepares a fresh Round 6 evaluation.</text>
+  <text x="588" y="327" class="t-body">• Item 968 proposes offline verifier-guided training.</text>
+  <text x="588" y="344" class="t-body">  Check each proposal against deterministic results.</text>
+  <text x="588" y="361" class="t-body">  The training loop cannot grant release approval.</text>
+  <text x="588" y="384" class="t-body">• Phase DS covers readiness, installed integration,</text>
+  <text x="588" y="401" class="t-body">  evidence replay and confidential consultation.</text>
+  <text x="588" y="422" class="t-mono" fill="#86efac">Check the release before installing.</text>
+</svg>

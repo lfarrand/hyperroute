@@ -19,7 +19,9 @@ SETTINGS = ("routing-settings",)
 GUIDE = ("route-guided-net",)
 SELECTION = ("route-selected-nets", "reroute-selected-parts") + GUIDE + SETTINGS
 ROUTE = ("route-unrouted",) + SELECTION
-ALL = ROUTE + ("explain-unrouted",)
+COPILOT = ("open-copilot",)
+EXPORT = ROUTE + ("explain-unrouted",)
+ALL = EXPORT + COPILOT
 BOARD = "kipy.board"
 TYPES = "kipy.board_types"
 GEOMETRY = "kipy.geometry"
@@ -45,10 +47,10 @@ def requirements():
     yield Requirement(ALL, "kipy", "KiCad", "call", keywords=("timeout_ms",))
     yield Requirement(ALL, "kipy", "KiCad.get_board", "method")
     yield Requirement(("explain-unrouted",), "kipy", "KiCad.run_action", "method", 1)
-    yield Requirement(ALL, "kipy", "KiCad.get_kicad_binary_path", "method", 1)
+    yield Requirement(EXPORT, "kipy", "KiCad.get_kicad_binary_path", "method", 1)
     yield Requirement(ALL, "kipy.client", "KiCadClient.send", "method", 2)
     yield Requirement(ALL, "kipy.project", "Project.path", "read")
-    yield Requirement(ALL, BOARD, "Board.save_as", "method", 1, ("overwrite", "include_project"))
+    yield Requirement(EXPORT, BOARD, "Board.save_as", "method", 1, ("overwrite", "include_project"))
     for name in ("name", "client", "document"):
         yield Requirement(ALL, BOARD, "Board." + name, "read")
     for name in ("get_project", "get_nets", "clear_selection"):
@@ -109,7 +111,7 @@ def requirements():
         (ALL, COMMANDS, "GetItems", "header.document types"),
         (ALL, COMMANDS, "GetItemsResponse", "items.type_url items.value"),
         # The preview can explain the selected pad even for Route unrouted.
-        (ROUTE, COMMANDS, "GetSelection", "header.document"),
+        (ROUTE + COPILOT, COMMANDS, "GetSelection", "header.document"),
         (ALL, COMMANDS, "SelectionResponse", "items.type_url"),
         (ALL, COMMANDS, "AddToSelection", "header.document items.value"),
         (ALL, COMMON, "KIID", "value"),
@@ -118,13 +120,13 @@ def requirements():
          "pad_stack.copper_layers.size.x_nm pad_stack.drill.diameter.x_nm"),
         (ROUTE, MESSAGES, "Pad", "position.x_nm position.y_nm"),
         (ALL, MESSAGES, "Zone", "filled filled_polygons"),
-        (SELECTION, MESSAGES, "Zone", "copper_settings.net.name"),
+        (SELECTION + COPILOT, MESSAGES, "Zone", "copper_settings.net.name"),
         (ROUTE, MESSAGES, "BoardGraphicShape", "id.value layer"),
     ):
         for field in fields.split():
             yield Requirement(actions, module, message + "." + field, "field")
     for message in ("Track", "Arc", "Via"):
-        yield Requirement(SELECTION, MESSAGES, message + ".net.name", "field")
+        yield Requirement(SELECTION + COPILOT, MESSAGES, message + ".net.name", "field")
     shape = "BoardGraphicShape.shape."
     yield Requirement(GUIDE, MESSAGES, shape + "geometry", "oneof")
     outline = "polygon.polygons.outline."

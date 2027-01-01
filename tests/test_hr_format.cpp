@@ -226,6 +226,35 @@ TEST_CASE_METHOD(Files, "HR desktop save, reload, edit and conflict detection", 
     CHECK(gui_build_cli_args(state) == std::vector<std::string>{"--pcb-in", board.string(), "--save-hr", binary.string()});
     state.set_string("inspect_hr", binary.string());
     CHECK_FALSE(gui_validate_state(state).empty());
+    GuiOptionState hyp_state;
+    hyp_state.set_string("pcb_in", board.string());
+    hyp_state.set_string("export_hyp", (dir / "sample.hyp").string());
+    CHECK(gui_validate_state(hyp_state).empty());
+    CHECK(gui_build_cli_args(hyp_state) ==
+          std::vector<std::string>{"--pcb-in", board.string(), "--export-hyp", (dir / "sample.hyp").string()});
+    GuiOptionState cuts_state;
+    cuts_state.set_double("cut_max_gap_mm", 1.25);
+    CHECK_FALSE(gui_validate_state(cuts_state).empty());
+    cuts_state.set_bool("audit_cuts", true);
+    cuts_state.set_string("pcb_in", board.string());
+    CHECK(gui_validate_state(cuts_state).empty());
+    cuts_state.set_bool("estimate", true);
+    CHECK_FALSE(gui_validate_state(cuts_state).empty());
+    GuiOptionState aging_state;
+    aging_state.set_int("aging_years", 10);
+    aging_state.set_string("pcb_in", board.string());
+    CHECK(gui_validate_state(aging_state).empty());
+    CHECK(gui_build_cli_args(aging_state) ==
+          std::vector<std::string>{"--pcb-in", board.string(), "--aging-years", "10"});
+    GuiOptionState spoke_state;
+    spoke_state.set_bool("protect_thermal_spokes", true);
+    CHECK(gui_has_validation_errors(gui_validate_state(spoke_state)));
+    spoke_state.set_string("pcb_in", board.string());
+    spoke_state.set_string("pcb_out", (dir / "spokes.kicad_pcb").string());
+    CHECK(gui_validate_state(spoke_state).empty());
+    CHECK(gui_build_cli_args(spoke_state) ==
+          std::vector<std::string>{"--pcb-in", board.string(), "--pcb-out", (dir / "spokes.kicad_pcb").string(),
+                                   "--protect-thermal-spokes"});
     GuiDocument doc;
     doc.open(board);
     doc.save_as(binary);

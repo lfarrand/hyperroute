@@ -4,7 +4,15 @@ HyperRoute (`hyperroute`) routes KiCad boards through the Specctra round trip: K
 router writes a session (SES), KiCad imports it. HyperRoute checks the copper with its internal
 geometry verifier. KiCad checks the result against the original project rules after import.
 
+Use the [standalone desktop app](#standalone-desktop-archives), the
+[KiCad 10 IPC plugin](#install-the-ipc-package-with-kicad-10) or the
+[command line](#route-by-hand-command-line). The [format matrix](CROSS_FORMAT.md)
+lists supported native files and inspection limits. GPU acceleration is
+experimental. The CPU router needs no model pack.
+
 For a first run with three example projects, follow the [first-run tutorial](TUTORIAL.md).
+For command examples and report interpretation, see the [CLI User Guide](CLI_USER_GUIDE.md)
+or its [printable PDF edition](CLI_USER_GUIDE.pdf).
 
 ## Windows x64 runtime prerequisite
 
@@ -428,9 +436,35 @@ ctest --test-dir build --parallel 8   # optional: the test suite
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
+### Standalone desktop archives
+
+The release workflow builds the following artifacts separately from the nine
+CLI, manual plugin and PCM archives. When available, open the release workflow
+run and select the artifact for your machine. The combined `release-files`
+artifact keeps these ZIPs in `gui/`. At `42e19c128` the tag publisher uploads
+only `dist/`. Check the workflow run if the GitHub release lacks a desktop ZIP.
+
+| Platform | Actions artifact | Archive | Start after extraction |
+|---|---|---|---|
+| Apple Silicon | `gui-macos-arm64` | `hyperroute-gui-<tag>-macos-arm64.zip` | Open `hyperroute-gui.app` |
+| Windows x86-64 | `gui-windows-x86_64` | `hyperroute-gui-<tag>-windows-x86_64.zip` | Run `hyperroute-gui.exe` |
+| Linux x86-64 | `gui-linux-x86_64` | `hyperroute-gui-<tag>-linux-x86_64.zip` | Run `./hyperroute-gui` |
+
+Extract the whole archive. Keep the router, local worker and `setup/` resources
+together. The macOS app carries them inside the bundle. The worker alone
+does not supply a qualified model. See [Desktop GUI](#desktop-gui-hyperroute-gui)
+to build from source and [Local AI](#local-ai-quick-start) for setup.
+
+The December [Windows](../bench/sweeps/2026-12-30_item137-studypc-windows-x86_64-release-dryrun/README.md),
+[Linux](../bench/sweeps/2026-12-30_item137-ub1-linux-release-dryrun/README.md)
+and [M4 Pro](../bench/sweeps/2026-12-30_item137-m4pro-macos-arm64-release-dryrun/README.md)
+dry runs found that standalone `--prompt` needed the Python helpers. Use
+[Prompt Studio](#prompt-studio) from a checkout or keep the matching `tools/`
+directory beside the router. The dry runs predate these GUI packages.
+
 ### Check a release archive
 
-Each ZIP has a CycloneDX 1.5 software bill of materials (`.sbom.json`) and an in-toto statement
+Each CLI, manual plugin and PCM ZIP has a CycloneDX 1.5 software bill of materials (`.sbom.json`) and an in-toto statement
 (`.provenance.json`). The statement uses SLSA build provenance v1. The records have no digital
 signature. The digest alone cannot identify the publisher.
 
@@ -599,33 +633,64 @@ in your home directory unless you set `--output`.
 
 ## Local AI Quick Start
 
+See the [Local AI User Guide](AI_USER_GUIDE.md) or its [printable PDF](AI_USER_GUIDE.pdf)
+for a worked board query, model selection, evidence checks and deployment.
+
+### What works in the desktop app
+
+The desktop app connects the Local AI panel to a local worker for setup,
+board questions and review. It can show evidence and export a review pack.
+Routing works with AI disabled. The Studio hardware ray tracer, spatial
+review overlays, guided design review and privacy inspector have separate
+library tests. Their timings do not mean the desktop app exposes those tools.
+
+**Model status on 31 December 2026.** None of the four [Round 5 exports](../bench/sweeps/2026-12-30_v8-optionb-r5-m5max/README.md)
+passed every check. No Round 5 pack was signed, installed or activated. The
+tiers below describe hardware targets. The catalog in an installed build can
+offer a different set. Round 6 and verifier-guided training are planned.
+
 ### Run with zero cloud access
 
-1. Install a trusted model pack and a build of `hyperroute-ai-worker` with the
-   matching runtime. Run the local self-test. Look for **100% LOCAL · ZERO NETWORK**
-   in the KiCad 10 copilot. The OS sandbox blocks network access. Inference has
-   zero telemetry and sends no board data to a cloud service. If the worker cannot
-   confirm isolation, keep AI off and check your installation.
-2. For native text generation, set `HYPERROUTE_AI_PACK_PATH` to the verified
-   local GGUF file and `HYPERROUTE_AI_PACK_SHA256` to that file's SHA-256.
-   In [Prompt Studio](#prompt-studio), set `KR_AI_WORKER` to the worker executable
-   before launch. Check **Local AI Translator (Offline GBNF)** and try
-   “5 V LED with a 330 ohm resistor”. The grammar limits what the model may change.
-   **Local AI (GBNF)** identifies a translation. **Deterministic Fallback** means
-   the rule parser ran. Read the status note and check the parts and proof separately.
-3. In the copilot, use Ctrl+K or Command+K to focus the question, Enter to ask
-   and Esc to stop a stream. **Regenerate** repeats the last request on the current
-   selection. Open a citation to check its source. **Watch** counts solver findings
-   quietly. Snooze it for ten minutes or dismiss the current findings. When the host
-   supplies a placement preview, check the wire length, crossing and loop inductance
-   changes before applying the group. **Undo Placement** reverses that group.
+1. Open **Local AI: Setup**. Check **Native worker** for **Sandbox verified**.
+   If the sandbox is unavailable or the worker reports a fixture-only build,
+   leave AI disabled. A protocol check alone cannot confirm live inference.
+2. Select the trusted public key from your administrator. Leave **Allow
+   experimental packs** off. Use **Import .hrpack...** for a local file or
+   **Install and activate** for a verified, release-approved catalog entry.
+   If no approved pack is available, continue with the CPU router.
+3. Select **Run 2-Second Self-Test**. Check Health, Grounding and Refusal.
+   Stop if any result fails. Chat requires a qualified pack and a sandboxed
+   worker whose loaded model answers a known question and refuses a missing
+   fact. A local file path and digest alone do not enable chat. Choose **Open
+   copilot**. Press Ctrl+K or Command+K to toggle the panel. Select **Ask** to
+   submit a board question or **Stop** (Esc) to cancel. Open the citations and
+   check the board revision before acting. Use **Export Review Pack...** to
+   save the local evidence.
+4. For the separate [Prompt Studio](#prompt-studio) translator, set
+   `HYPERROUTE_AI_PACK_PATH` to a verified local GGUF file and
+   `HYPERROUTE_AI_PACK_SHA256` to that file's digest. Set `KR_AI_WORKER` to the
+   matching worker executable. **Local AI (offline)** identifies a translation.
+   **Deterministic Fallback** means the rule parser ran. Inspect the parts,
+   assumptions and proof before accepting either result.
+
+### Review evidence in the KiCad IPC copilot
+
+In the KiCad 10 PCB Editor, open **HyperRoute: Open Copilot** from the plugin
+actions. The toolbar button is hidden by default. Select a part, pad or net and
+refresh the selection to inspect board facts and **Watch** offline. Chat
+requires a host-supplied qualified pack and a sandboxed worker with the
+matching runtime whose loaded model answers a known question and refuses a
+missing fact. Snooze **Watch** for ten minutes or dismiss the current findings.
+When the host supplies a placement preview, check the wire length, crossing and
+loop inductance changes before applying the group. Use **Undo Placement** to
+reverse that group. The desktop exporter prompts for a folder. The plugin uses
+its own review directory.
 
 Read each claim's evidence badge. **Solver-Verified** means a local check supports
 it. **Datasheet-Cited** points to a specific page. **Board-Read** reports a fact
 from the current board. Treat estimates and unresolved references as unverified.
 Keep the hash-chained review ledger with its entry count and final digest stored
-separately so reviewers can detect changes or missing entries. **Export Design
-Review Pack** saves a local HTML, Markdown and JSON snapshot under
+separately so reviewers can detect changes or missing entries. **Export Design Review Pack** saves a local HTML, Markdown and JSON snapshot under
 `HyperRoute/Reviews` in your home directory by default. Keep the displayed
 SHA-256 of `SHA256SUMS` separately to check the exported files.
 
@@ -635,7 +700,7 @@ Allow extra memory for the board, other applications and longer conversations.
 
 | Tier | Suggested hardware | Good first use |
 | --- | --- | --- |
-| Lite | CPU with 6–8 GB RAM | Short questions on small selections |
+| Lite 1.7B | CPU with 6–8 GB RAM | Short questions on small selections |
 | Fast 4B | GPU with 8–16 GB VRAM or Apple Silicon with 16 GB unified memory | Interactive board review |
 | Pro 8B | GPU with 16–24 GB VRAM or Apple Silicon with 32+ GB unified memory | Longer reviews with more context |
 | Sparse MoE Expert (~30B-A3B) | GPU with 12–16 GB VRAM and 32–128 GB system RAM | Use `--n-cpu-moe` on a compatible backend to keep some expert layers in RAM |
@@ -671,11 +736,14 @@ Opening the copilot leaves the route unchanged. The optional Tier-2 GNN supplies
 fixed scores (priors) for net order and search costs. It cannot relax clearance or
 open a forbidden cell. To reproduce a guided run, keep the exact FP32 or INT8
 priors, their order, the model digest and the guidance weight with the job.
-A zero weight restores baseline order and costs. In this release, `--ai-guide`
-names the [offline guidance contract](ARCHITECTURE.md#routing-guidance-and-ghost-moves).
-The standalone router has no command-line switch for it yet.
+The CLI uses `--ai-guide` to blend short-net order with demand estimated from
+extra pads, without loading a model. `--ai-guide-alpha` defaults to 0.35 with
+that switch. Zero bypasses the override. See the [guidance contract](ARCHITECTURE.md#routing-guidance-and-ghost-moves).
 
 ## Desktop GUI (`hyperroute-gui`)
+
+For a walkthrough with screenshots, see the [Desktop GUI User Guide](GUI_USER_GUIDE.md)
+or its [printable PDF edition](GUI_USER_GUIDE.pdf).
 
 HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.
 Run HyperRoute and Route Board use private job files for structured results. The GUI removes its temporary files after the process exits.
@@ -707,9 +775,11 @@ At high zoom, scroll the board toolbar for more actions. Choose **All Options** 
 
 1. **Choose a theme.** Switch between **Dark**, **Light**, and **Auto** (OS system theme) in the lower-left Appearance control. The GUI saves your theme preference and recent paths in your local OS user configuration directory (never inside the repository).
 2. **Select a preset or section.** Pick one of the six **Quick Presets** (Default Route, Board Audit & Sign-Off, Placement + Route, Diff Pairs & Length Match, Thermal & DC Analysis, or Live 3D Viewer) or browse Local Board and the ten option categories in the left rail. Modified counts appear as badges beside each section.
-3. **Search and filter all 327 controls.** The CLI has 335 flag spellings, including aliases and paired switches. Press `Ctrl+K` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
+3. **Search and filter controls.** Press `Ctrl+F` (Command+F on macOS) or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
+
+<a name="view-a-schematic"></a>
 
 ### Edit a schematic
 
@@ -743,9 +813,25 @@ If the viewer cannot identify the reference and unit for a child symbol, it omit
 The tree accepts up to 64 levels and 4096 instances.
 The viewer cannot show images, tables or text boxes. It uses the desktop font and colors.
 It shows global labels as text.
-Use KiCad to check the final plot. The editor reads and saves `.kicad_sch` files only.
-The `.hr_sch` asset format requires conversion before editing. Built-in symbols are embedded
-under HyperRoute library IDs. Load a `.kicad_sym` library to place its exact definitions.
+Use KiCad to check the final plot. The editor reads and saves `.kicad_sch` files.
+Convert `.hr_sch` assets before you edit them.
+Load a `.kicad_sym` library to place its exact definitions.
+
+#### Save the built-in symbols with the project
+
+Select **Project symbols** before you save. For `--sch-create` or `--sch-edit`, set
+`"register_symbol_library": true` at the top level of the JSON file. Include each sheet
+that needs the new symbol names in the edit batch.
+
+HyperRoute writes all 30 editor symbols to `HyperRoute.kicad_sym` beside the root sheet.
+It adds one entry to `sym-lib-table`. KiCad needs a project file to read this table.
+HyperRoute creates an empty `.kicad_pro` file only if the project has none.
+Keep these files with the schematic when you move it.
+
+The writer changes the library name only for matching built-in symbols. For example,
+`Device:R` becomes `HyperRoute:R`. A custom resistor keeps its original name.
+If a different library uses the same file or entry, the save stops.
+Use **Save As** in a new folder to keep both libraries.
 
 ### Inspect model packs and the local worker
 
@@ -1063,6 +1149,9 @@ An empty list means that the check found no API problem. The report always gives
 
 ## Route from inside KiCad (plugins)
 
+For installation steps and screenshots, see the [KiCad Plug-in User Guide](KICAD_PLUGIN_USER_GUIDE.md)
+or its [printable PDF edition](KICAD_PLUGIN_USER_GUIDE.pdf).
+
 There are two plugins, because KiCad is changing how plugins talk to it. Use the first on
 KiCad 9 and 10; the second is the older one and stays until KiCad 10 support ends.
 
@@ -1082,9 +1171,10 @@ Install:
    `Documents\KiCad\10.0\plugins`, on macOS `~/Documents/KiCad/10.0/plugins`, on Linux
    `~/.local/share/kicad/10.0/plugins` (lower case). (This is not the "scripting/plugins" folder the older
    plugin uses.) From a source checkout: copy `kicad_plugin/hyperroute_ipc`, and put
-   `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/session_copper.py`,
-   `tools/connectivity_score.py`, `tools/connectivity_diff.py` and `tools/board_fact_verify.py` into the copy.
-   The release archive contains all six files.
+   `tools/kicad_roundtrip.py`, `tools/drc_physical_compare.py`, `tools/kicad_noswig.py`,
+   `tools/session_copper.py`, `tools/connectivity_score.py`, `tools/connectivity_diff.py` and
+   `tools/board_fact_verify.py` into the copy.
+   The release archive contains all seven files.
    For **Routing settings > Describe Your Board**, set `HYPERROUTE_SOURCE` to the checkout
    before starting KiCad or install the six additional Prompt Studio files under
    `hyperroute_ipc/tools/` as described in README.md.
@@ -1836,6 +1926,24 @@ the recommended operating limit. Do not use it as an operating target.
 Check the revision of the PDF. The reader does not verify revisions.
 Check the file name, page, header and row in each rating's `conditions`.
 For a family table, also check the cited order row.
+
+### Try an optional routing strategy
+
+Keep a default result for comparison. Use a separate output and report per
+trial. Check opens, lengths and vias, import the result into a copy of the
+project and run KiCad DRC. Each of these choices is off by default.
+
+| Goal | Option | How to interpret the result |
+|---|---|---|
+| Try five alternatives to the normal route | `--variant-portfolio` | The normal route goes first. All attempts share the time budget. Inspect `variant_portfolio` in the report. A better selected route can take more total work. |
+| Review the trade-off between opens, vias and length | `--portfolio 4 --portfolio-pareto` | Use a direct route with `--input`, `--output` and `--report`. Review `portfolio_pareto.frontier`. The automatic winner still goes to the output file. |
+| Exchange permitted bus pins | `--swap-contract contract.json --swap-bus-pins data` | Use an unrouted native copy and one declared group. Review the [pin assignment](#select-a-bus-pin-assignment) and apply the matching schematic changes. |
+| Try remaining open pads after smoothing | `--post-smooth-recovery` | Check `clear_path_recovery`. In the December six-board screen this recovered 14 connections on four boards. Results depend on geometry. |
+
+The [default routing results](BENCHMARKS.md#studypc-on-31-december-2026)
+cover 29 development boards. A separate [large-board test](PERFORMANCE.md#slot-4-large-boards-and-interactive-work)
+found undersized via drills. Check the project minimum hole size against
+the routed vias before fabrication.
 
 ### Select routing options
 
@@ -5876,6 +5984,8 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 
 | Codes of this group | Reason |
 | --- | --- |
+| `rf.unswitched_antenna_tee`, `rf.open_stub_band_notch`, `rf.switch_connector_reversed` | The feed can send power to the wrong antenna or block the signal. |
+| `rf.feedline_exceeds_coax_breakeven`, `rf.unqualified_cable_model`, `rf.near_ddr`, `rf.near_usb3`, `rf.near_inductor` | Loss or noise can reduce the radio range. The cable data can also be insufficient. |
 | `insulation.clearance-low`, `insulation.creepage-low`, `insulation.inner-clearance-low` | The air gap or surface path between two voltage domains is too small, so a voltage peak or tracking can cross it. |
 | `protection_bypass_path` | A fault current has a path around the protection switch. |
 | `ground_join.extra` | An extra or unpermitted connection joins two separate ground nets. |
@@ -5906,9 +6016,12 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition`, `xsignal.ambiguous_branch`, `xsignal.length_out_of_range`, `xsignal.delay_out_of_range`, `xsignal.group_skew_exceeded`, `xsignal.intra_pair_skew_exceeded`, `xsignal.unassessed` | The signals do not arrive within their path, delay or skew budget, or the path cannot be measured cleanly. |
 | `orphan_stub`, `dangling_via`, `pour_intrusion` | Copper has a free end or cuts a power area. The net can get noise or a longer return path. |
 | `via_in_pad`, `via_in_pad_not_permitted`, `via_protection_dropped`, `solder-heat-near` | A solder joint can be bad, because solder or heat goes away from it. |
+| `pdn.three_term_via_starved`, `pdn.three_term_non_through_plane`, `pdn.three_term_dc_current_exceeded`, `pdn.three_term_ir_drop_exceeded` | Check the ground paths, the line copper and the DC limits of the feedthrough capacitor. |
+| `thermal.unnecessary_via_relief` | Thermal relief on a via that needs no solder increases thermal resistance. |
 | `capacitor-stress` | Bending at a break line, a screw hole or a connector can crack a ceramic capacitor. This is a stress risk, not a failure rate. |
 | `courtyard_overlap`, `referee.courtyard_overlap`, `cutout_collision`, `cutout_overlap`, `keepout_collision`, `keepout_overlap`, `footprint_keepout_collision`, `outside_board_outline`, `out_of_bounds`, `locked_part_moved`, `referee.locked_part_moved`, `placement_legality`, `missing_copper`, `connector.mating_face_blocked`, `referee.assembly_side_violation` | The part or block possibly does not fit on the board or in its product. |
 | `via_diameter_too_small`, `via_drill_too_small`, `forbidden_drill_pair`, `forbidden_layer_jump`, `microvia_stack_depth`, `microvia_stack_forbidden`, `microvia_stagger`, `backdrill_forbidden`, `invalid_backdrill`, `invalid_span`, `invalid_rule`, `invalid_padstack` | The via does not obey the rules of the stackup, so its connection can be bad. |
+| `rf_power.spiral_plane_inductance_collapse` | A solid plane under a spiral can decrease its inductance. |
 | `power_stage.priority_order`, `zone_extra`, `layers_dropped`, `layers_changed`, `outline_changed`, `filled_area_drift`, `pad_contact_drift`, `connect_pads_changed`, `priority_changed`, `settings_changed`, `referee.zone_semantic_drift` | A copper area is not the area of the reference. A pin can have less copper than the design needs. |
 | `referee.component_extra`, `referee.duplicate_reference`, `referee.pad_extra`, `referee.pad_layers`, `referee.pad_drill`, `referee.pad_plating`, `referee.pad_shape`, `referee.pad_size`, `referee.pad_corner_radius`, `referee.copper_layer_count`, `referee.outline_changed`, `referee.cutout_changed`, `referee.eco_invalid` | The board is different from its reference board, and the effect is not known. |
 | `pin_voltage.drive_path_incomplete`, `pin_voltage.drive_state_unknown`, `pin_voltage.input_bounds_missing`, `pin_voltage.limit_missing`, `pin_voltage.limit_source_missing`, `pin_voltage.part_not_fitted`, `pin_voltage.pull_up_load_unknown`, `pin_voltage.reference_missing`, `pin_voltage.supply_bounds_missing`, `pin_voltage.supply_pin_missing`, `pin_voltage.unassessed`, `passive_rating.unknown`, `insulation.input-missing`, `insulation.not-measured`, `insulation.record-conflict`, `insulation.unqualified-coating`, `copper-overlap.stackup-missing`, `copper-overlap.not-measured`, `protection_unassessed`, `ground_join.unassessed` | The check has no result, so a voltage, protection or ground-join fault can stay on the board. |
@@ -6072,6 +6185,14 @@ or `status` field is an explanation and has no row.
 | [`preflight.dsn-clearance-override`](troubleshooting/rule-not-supported.md) | A footprint or pad has a local clearance override that a standard Specctra DSN cannot carry. | Local `(clearance ...)` value on each footprint and pad of the native `.kicad_pcb`. | Pass `--pcb-in` when you route a standard DSN, or export the DSN with `HR_PAD_V1` records. |
 | [`rule_coverage.shadowed-netclass-pattern`](troubleshooting/rule-not-supported.md) | Earlier patterns match all nets of this pattern. | The check counts the nets that only the new pattern adds. | Check the earlier patterns before you remove a duplicate. |
 | [`rule_coverage.unused-net-class`](troubleshooting/rule-not-supported.md) | No board net uses this class. | The check counts nets in each declared class except `Default`. | Check the class assignments and patterns in the project. |
+| [`rf.unswitched_antenna_tee`](troubleshooting/more-drc-errors.md) | Two branches share one RF feed. | Check the junction degree and the power at each load. | Add an RF switch or a selector. |
+| [`rf.open_stub_band_notch`](troubleshooting/more-drc-errors.md) | An open branch blocks part of the band. | Check the effective length and the frequency of the notch. | Disconnect the branch at the junction. |
+| [`rf.switch_connector_reversed`](troubleshooting/more-drc-errors.md) | The plug disconnects the radio. | Compare the two pad nets with the connector drawing. | Connect the radio to the common contact. |
+| [`rf.feedline_exceeds_coax_breakeven`](troubleshooting/more-drc-errors.md) | The trace loses more power than the jumper. | Compare the trace length with the break-even length. | Shorten the trace or use a coaxial jumper. |
+| [`rf.unqualified_cable_model`](troubleshooting/more-drc-errors.md) | The cable data do not support this comparison. | Check the coefficients and frequency limits. | Supply valid loss data for this band. |
+| [`rf.near_ddr`](troubleshooting/more-drc-errors.md) | The feed is near DDR circuits. | Check the DDR clearance area. | Move the feed away from the DDR circuits. |
+| [`rf.near_usb3`](troubleshooting/more-drc-errors.md) | The feed is near a USB 3 port or line. | Check the USB 3 clearance area. | Move the feed away from the USB 3 circuit. |
+| [`rf.near_inductor`](troubleshooting/more-drc-errors.md) | The feed is near an inductor. | Check the inductor clearance area. | Move the feed away from the inductor. |
 | [`insulation.clearance-low`](troubleshooting/more-drc-errors.md) | Two voltage domains are too close through air. | Straight distance on one outer face in mm against `min_clearance_mm` of the record. | Move the copper apart, or correct the record if its value is wrong. |
 | [`insulation.creepage-low`](troubleshooting/more-drc-errors.md) | The shortest surface path between two voltage domains is too short. | Shortest path along the outer board surface around qualifying slots, cutouts, unplated holes and board edges in mm against `min_creepage_mm` of the record. | Move the copper apart, add or widen an isolation slot to at least `min_slot_width_mm`, or correct the record if its value is wrong. |
 | [`insulation.inner-clearance-low`](troubleshooting/more-drc-errors.md) | The inner-layer copper distance between two voltage domains is less than `min_inner_clearance_mm`. | Measured inner-layer distance against `min_inner_clearance_mm`. | Increase the inner-layer copper spacing between the two domains. |
@@ -6283,6 +6404,7 @@ or `status` field is an explanation and has no row.
 | [`power_stage.unfilled_zone`](troubleshooting/zone-conflict.md) | A power-stage zone has no saved copper fill on a required layer. | Saved non-island filled polygons for each required layer of the zone. | Refill zones in KiCad and save the board before running the audit. |
 | [`power_stage.terminal_unconnected`](troubleshooting/open-connection.md) | A required terminal pad does not touch the refilled copper polygon. | Overlap between the pad copper shape and the refilled zone polygon on allowed layers. | Expand the zone outline or clear nearby obstacles so copper reaches the pad. |
 | [`power_stage.terminal_disconnected`](troubleshooting/open-connection.md) | Required terminal pads sit in separate copper islands. | Single-component connectivity between all required pads in the refilled polygon. | Widen the bridge corridor or move obstacles that split the pour. |
+| [`rf_power.spiral_plane_inductance_collapse`](troubleshooting/zone-conflict.md) | A ground or supply plane covers the spiral. | The plane covers the full footprint. The reference spiral lost about 93% of its inductance. | Check the plane opening and the return paths. Verify the installed inductance. |
 | [`power_stage.neck_too_narrow`](troubleshooting/zone-conflict.md) | The surviving copper neck between required terminals is narrower than `min_neck_um`. | Exact widest-path inscribed copper width between each terminal pair after refill. | Move obstacles or increase clearance margin so the neck meets `min_neck_um`. |
 | [`power_stage.priority_order`](troubleshooting/zone-conflict.md) | Zone priorities violate the declared nesting order (`SW > VIN/VOUT > GND`). | Zone priority values across members that share a copper layer. | Set higher priority on `SW`, intermediate priority on `VIN` and `VOUT`, and lower priority on `GND`. |
 | [`power_stage.load_via_exceeded`](troubleshooting/more-drc-errors.md) | A power-stage net uses more load-current vias than `max_load_vias` permits. | Total via count on the net against `max_load_vias`. | Keep the bridge on one layer so the net stays within `max_load_vias`. |
@@ -6353,6 +6475,10 @@ or `status` field is an explanation and has no row.
 | [`solder-heat-near`](troubleshooting/more-drc-errors.md) | A small surface mount part is too close to a pad with a large thermal mass. | Distance between the pad edges against the limit. | Move the small part away from the large pad. |
 | [`hole-covered`](troubleshooting/more-drc-errors.md) | A module covers a mounting hole. This is an assembly note and not a failure. | Module courtyard or body against the hole and its margin. | Install the screw before the module, or move the module. |
 | [`hole-head-clear`](troubleshooting/more-drc-errors.md) | Copper or a via is in the area of a screw head. | Distance from the hole centre to the edge of the copper against the screw head clearance. | Move the copper or the via, or use a smaller screw head. |
+| [`pdn.three_term_via_starved`](troubleshooting/more-drc-errors.md) | A ground path has too few vias or too much inductance. | Via counts and stub lengths on each side. | Put a ground via at each ground pad. |
+| [`pdn.three_term_non_through_plane`](troubleshooting/more-drc-errors.md) | Copper connects the two line pads around the capacitor. | A continuous trace or plane connects the pads. | Check the current limit before you cut the bypass. |
+| [`pdn.three_term_dc_current_exceeded`](troubleshooting/more-drc-errors.md) | The series current exceeds the rating. | Load current and part rating. | Select a part with a higher current rating. |
+| [`pdn.three_term_ir_drop_exceeded`](troubleshooting/more-drc-errors.md) | The series voltage drop exceeds the limit. | Load current and resistance of both arms. | Reduce the series resistance. |
 | [`capacitor-stress`](troubleshooting/more-drc-errors.md) | A two-pad chip capacitor is near a break line, a screw hole or a connector. This is a stress risk, not a failure rate. | Edge and centre distance, angle from parallel, package size, limit and source. | Move the capacitor away from the stress feature, turn it parallel to the line (not valid for a cutting disc), or add a stress-relief slot. |
 | [`floorplan`](troubleshooting/no-route.md) | The parts of a floorplan block cannot obey its constraints, or the last placement breaks a hard rule. | Result of the floorplan check before the first round and of the rule check after the last round. | Correct the block or the rule that the report names, or move the part. |
 | [`placement_legality`](troubleshooting/more-drc-errors.md) | The placement violates a rule. | Placement checks of the placer and of the KiCad board. | Correct the part or the constraint that the detail gives. |
@@ -6396,6 +6522,7 @@ or `status` field is an explanation and has no row.
 | [`library`](troubleshooting/rule-not-supported.md) | A fabrication padstack library has an invalid name, empty definitions or invalid copper stack heights. | Library identifier, pad/edge count and monotonic `copper_z` heights. | Provide a valid library name, stack heights and at least one padstack or edge definition. |
 | [`pin_count_mismatch`](troubleshooting/more-drc-errors.md) | The part's observed pin count disagrees with the pin table extracted from its local datasheet PDF. | `observed_pin_count` on the BOM component against extracted datasheet pin rows. | Verify the schematic symbol, footprint pin count and matched datasheet revision. |
 | [`assembly.solid_pad_unsolderable`](troubleshooting/more-drc-errors.md) | A heavy solid pad connection prevents reliable solder liquidus during rework or wave soldering. | Plated barrel conductance and thermal dwell against the solderability threshold. | Add thermal reliefs or increase soldering preheat and dwell allowance. |
+| [`thermal.unnecessary_via_relief`](troubleshooting/more-drc-errors.md) | The spokes on a via restrict heat flow. | The increase in thermal resistance in K/W relative to a solid connection. | Check that the via needs no solder. Use a solid connection if the design permits it. |
 | [`backpower.abs_max_exceeded`](troubleshooting/more-drc-errors.md) | A pin is back-powered above its absolute maximum voltage while its rail is off. | Off-rail clamp and network node voltage against rated absolute maximum. | Add isolation, a series resistor or a sequenced level translator. |
 | [`backpower.bus_held_low`](troubleshooting/more-drc-errors.md) | An unpowered device clamps an active shared bus low through its ESD diode. | Pull-up current and clamp voltage of unpowered bus devices. | Use partial-power-down tolerant I/O or a bus isolation switch. |
 | [`backpower.clamp`](troubleshooting/more-drc-errors.md) | A cross-domain signal engages an internal input clamp diode between power domains. | Driver voltage domain against receiver clamp threshold and supply state. | Insert a dual-supply level shifter or power-gate the signal. |
@@ -7055,6 +7182,14 @@ hyperroute --pcb-in board.kicad_pcb --part-data parts.json --pdn-impedance --pdn
 ```
 
 Read `pdn_impedance` in `--audit-json` or **Supply Rail PDN Impedance** in `--report-html`.
+
+For a four-pad NFM or X2Y capacitor, set the footprint property `HR_Feedthrough`.
+Use the JSON fields in `tests/fixtures/feedthrough.kicad_pcb` on C1.
+Give the resistance and inductance of **one** arm.
+Give the stub inductance per mm at `reference_width_mm`.
+Use `shared_h` for the common return inductance.
+Read `pdn_impedance.feedthroughs` for the 50 Ω insertion loss and the two-terminal baseline from 10 to 1000 MHz.
+If data are missing, the audit gives a reason and excludes the part from the shunt model.
 
 - **Network model.** For each rail and supply pin, HyperRoute combines the VRM (`R_vrm`, `L_vrm`), overlapping power/ground plane pair capacitance and spreading inductance, each fitted capacitor (`C_eff`, `ESR`, `ESL`), and the track and via inductance of its connection. When `--part-data` holds a qualified Item 342 `dc_bias_capacitance` curve and the rail voltage is known, `C_eff` uses the interpolated DC-bias value; cached `esl_h` and `dc_resistance_ohm` override the default package assumptions (KYOCERA AVX `0.60` to `1.25 nH` package table and Sierra Circuits via-pair loop equation).
 - **Sweep range and peaks.** The frequency sweep starts at `1 kHz` and stops at the quarter-wave plane lumped limit (half of the first cavity mode `c0 / (2 * L_max * sqrt(er))`). The report lists each series resonance and parallel anti-resonance peak with its cause from branch susceptance decomposition (`capacitor_series_resonance`, `parallel_cap_antiresonance`, `vrm_bulk_resonance`, `cap_plane_antiresonance`).
@@ -7826,6 +7961,44 @@ hyperroute --sch-in root.kicad_sch --pcb-in board.kicad_pcb \
 ```
 
 Both sync directions write a `schema_version = 1` JSON report listing `added_nets`, `removed_nets`, `renamed_nets`, `modified_nets`, `added_footprints`, `removed_footprints`, `modified_footprints`, `preserved_footprints`, `preserved_copper_items`, and `copper_nets_updated`.
+
+## Inductor and probe checks
+
+Use the offline C++ functions in `kr/inductor_stray_field_audit.hpp`.
+
+- `screen_inductor_pickup` calculates `V = -M dI/dt`. Supply the slope in A/s.
+  Use the signed `L_H[victim][source]` in henries from a PyPEEC cutout if available.
+  Otherwise the check uses the loop 1 mm from the part in [Near Field Notes 36](https://nearfieldnotes.com/notes/inductor-types-2/).
+  The ten reference builds apply only to that test.
+- `audit_spiral_plane` checks the spiral footprint in micrometres against one ground or supply plane below it.
+  Check each plane separately. A partial overlap gives no estimate.
+  Use `audit_spiral` with measured inductances for the actual loss.
+- `audit_bead` needs qualified complex impedances at zero bias and at the applied DC current.
+  Use the same frequencies for both sets. Above 20% of the thermal rating, missing data cause a warning.
+  The thermal rating gives no saturation limit. The check reports the largest impedance loss and the
+  peak gain across the downstream capacitor and its series resistance. Gain above 3 dB sets the peak warning.
+
+### Import a probe scan
+
+Pass the local text to `import_nearfield_scan` with the field bundle, plane ID and grid key.
+Put the JSON record on one line. Follow it with the CSV header and samples.
+Replace the example revision with the board SHA-256 from the field bundle.
+
+```text
+{"revision":"example","axis":"Z","height_mm":2,"aperture_mm":2,"rbw_hz":9000,"frequency_hz":1000000,"floor":0.1,"x_mm":0,"y_mm":-2,"angle_deg":90,"calibrated":true}
+x_mm,y_mm,i,q
+0,0,0,0.1
+2,0,-3,4
+```
+
+The reader rotates each point counterclockwise. It then adds the JSON offsets in slice coordinates.
+Use the stationary Bz plane at the same height and frequency. The aperture is the probe diameter.
+The reader averages cell magnitudes inside the aperture on the grid.
+Use microteslas for calibrated I/Q samples and the noise floor. For raw samples, use the same units
+for the floor and samples. Set `calibrated` to `false` for raw samples.
+Use `x_mm,y_mm,magnitude` for magnitude data. Raw or magnitude data give **relative localization only**.
+Only calibrated I/Q data above the floor give a residual. It is the measured magnitude minus the
+simulated magnitude. The comparison gives no phase error.
 
 ## SPICE simulation
 

@@ -1,0 +1,38 @@
+Item 809 reference circuits
+* SPDX-License-Identifier: AGPL-3.0-or-later
+* Copyright (C) 2026 Lee Farrand
+* Run ngspice -n -b tests/fixtures/specialty_power_rf.cir
+* The 100 F capacitor models 100 C of cell capacity. OCV = 3 V + SOC.
+Voffset base 0 3
+Csoc source base 100 ic=0.9
+Rpol source mid 0.5
+Cpol source mid 2 ic=0
+Rseries mid cell 0.25
+Iload cell 0 pwl(0 1 10 1 10.000001 0.1)
+* The shared inductor supplies another rail for 10 us.
+Cout rail 0 10u ic=1
+Irail rail 0 pwl(0 0.02 10u 0.02 10.001u 0)
+* The Seebeck source drives a load with the same resistance as the module.
+Vseebeck emf 0 0.5
+Rmodule emf teg 2
+Rmatch teg 0 2
+* Each port has a 1 V incident wave. The load states give opposite reflections.
+Vreader reader 0 2
+Ra reader a 50
+Rb reader b 50
+RstateA a 0 200
+RstateB b 0 12.5
+.control
+set numdgt=10
+op
+let teg_w = v(teg)^2/2
+let contrast = ((v(a)-v(b))/2)^2
+print teg_w contrast
+tran 10n 10u uic
+meas tran rail_v find v(rail) at=10u
+tran 1m 110 uic
+meas tran cutoff_s when v(cell)=3.68 rise=1
+meas tran final_v find v(cell) at=110
+quit
+.endc
+.end

@@ -237,7 +237,13 @@ ViaStubReport audit_via_stubs(const KiCadPcb& pcb, const KiCadDesignRules* rules
         bool drilled_top = false, drilled_bottom = false;
         const bool drilled = !via.backdrill_start_layer.empty() || !via.backdrill_end_layer.empty();
         const auto* node = via.top_level_index < pcb.root.size() ? &pcb.root.items[via.top_level_index] : nullptr;
-        if (node && (node->find("tertiary_drill") || node->find_all("backdrill").size() > 1)) {
+        const auto* primary = node ? node->find("backdrill") : nullptr;
+        if (via.has_tertiary_drill() || (node && node->find("tertiary_drill")) ||
+            (primary && primary->find("size"))) {
+            if (!node) {
+                reject("missing drill record");
+                continue;
+            }
             try {
                 const auto cuts = read_via_cuts(pcb, i);
                 drilled_top = cuts.top_cut_end_layer >= 0;

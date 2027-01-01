@@ -93,7 +93,7 @@ bool electrical(const Mov& m) {
            positive(m.low_1ma_v) && m.low_1ma_v <= m.nominal_1ma_v && positive(m.alpha) && m.alpha > 1;
 }
 
-bool heat(const Mov& m, const Tov& t, double knee, Heating& h, Screen& screen) {
+bool heat(const Mov& m, const Tov& t, double knee, Heating& h) {
     // NIST power law, fixed V-I curve. Integrate a sinusoid over one
     // quadrant, then solve the single thermal pole exactly between events.
     constexpr int samples = 512;
@@ -125,7 +125,7 @@ bool heat(const Mov& m, const Tov& t, double knee, Heating& h, Screen& screen) {
         const auto fuse = clear(*t.upstream, h.rms_a, t.fault_rms_v, h.action_s.value_or(t.exposure_s));
         if (!fuse.assessed) return false;
         for (const auto& f : fuse.findings)
-            if (!h.action_s || f != "fault.no_clearing") screen.findings.push_back(f);
+            if (!h.action_s || f != "fault.no_clearing") h.findings.push_back(f);
         if (fuse.trip_s) {
             h.action_s = fuse.trip_s;
             h.cleared_by_upstream = true;
@@ -134,17 +134,29 @@ bool heat(const Mov& m, const Tov& t, double knee, Heating& h, Screen& screen) {
     }
     const double active = h.action_s.value_or(t.exposure_s), rest = t.exposure_s - active;
     h.i2t_a2s = h.rms_a * h.rms_a * active;
-    const double hot = t.ambient_c - rise * std::expm1(-active / tau);
+    const double hot = h.action_s && !h.cleared_by_upstream ? t.disconnect_c
+                                                           : t.ambient_c - rise * std::expm1(-active / tau);
     h.residual_j = residual_w * rest;
     const double after = t.ambient_c + residual_w * m.theta_c_w;
     h.final_c = hot - (after - hot) * std::expm1(-rest / tau);
     h.peak_c = std::max(hot, h.final_c);
-    if (h.peak_c >= 300) screen.findings.emplace_back("mov.runaway");
-    if (h.residual_j > 0) screen.findings.emplace_back("mov.residual_heat");
-    return temperature(h.final_c) && nonnegative(h.i2t_a2s) && nonnegative(h.residual_j);
+    if (h.peak_c >= 300) h.findings.emplace_back("mov.runaway");
+    else if (h.peak_c >= 180) h.findings.emplace_back("mov.overtemperature");
+    if (h.residual_j > 0) h.findings.emplace_back("mov.residual_heat");
+    h.assessed = temperature(h.final_c) && nonnegative(h.i2t_a2s) && nonnegative(h.residual_j) &&
+                 (!h.to_180_s || nonnegative(*h.to_180_s)) && (!h.to_300_s || nonnegative(*h.to_300_s));
+    return h.assessed;
 }
 
 } // namespace
+
+std::string Screen::summary() const {
+    std::string text = scope;
+    if (!assessed) text += " Unassessed.";
+    else if (findings.empty()) text += " No findings.";
+    for (const auto& finding : findings) text += " " + finding;
+    return text;
+}
 
 PortResult chip_fuse(const ChipFuse& f, const Port& p, double inrush) {
     auto fraction = lookup(f.rating_fraction_by_c, p.ambient_c);
@@ -152,9 +164,11 @@ PortResult chip_fuse(const ChipFuse& f, const Port& p, double inrush) {
         !positive(f.open_min_ohm) || !nonnegative(inrush))
         return refuse<PortResult>();
     PortResult r;
-    static_cast<Clearing&>(r) = clear(f.trip, p.fault_a, p.v, p.exposure_s, *fraction * f.rated_a);
+    const double derated = *fraction * f.rated_a;
+    if (!positive(derated)) return refuse<PortResult>();
+    static_cast<Clearing&>(r) = clear(f.trip, p.fault_a, p.v, p.exposure_s, derated);
     if (!r.assessed) return r;
-    r.allowed_a = *fraction * f.rated_a;
+    r.allowed_a = std::min(f.trip.hold_a, derated);
     if (p.normal_a > r.allowed_a) r.findings.emplace_back("fuse.derating");
     if (inrush > f.rated_inrush_a2s) r.findings.emplace_back("fuse.inrush_i2t");
     if (r.trip_s) {
@@ -162,7 +176,7 @@ PortResult chip_fuse(const ChipFuse& f, const Port& p, double inrush) {
         r.residual_w = p.v * r.residual_a;
         r.residual_j = r.residual_w * (p.exposure_s - *r.trip_s);
     }
-    if (!positive(r.allowed_a) || !nonnegative(r.residual_j)) return refuse<PortResult>();
+    if (r.residual_a >= p.fault_a || !nonnegative(r.residual_j)) return refuse<PortResult>();
     return r;
 }
 
@@ -174,6 +188,8 @@ PortResult pptc(const Pptc& f, const Port& p, double series, double budget) {
     PortResult r;
     static_cast<Clearing&>(r) = clear(f.trip, p.fault_a, p.v, p.exposure_s, hold);
     if (!r.assessed) return r;
+    // The hold region must end before the first guaranteed trip point.
+    if (*hold >= f.trip.seconds_by_amp.front().first) return refuse<PortResult>();
     r.allowed_a = *hold;
     r.drop_v = p.normal_a * f.r1_max_ohm;
     if (!nonnegative(r.drop_v)) return refuse<PortResult>();
@@ -181,6 +197,7 @@ PortResult pptc(const Pptc& f, const Port& p, double series, double budget) {
     if (r.drop_v > budget) r.findings.emplace_back("pptc.r1_drop");
     if (r.trip_s) {
         // Hot, high-resistance branch of I(V-IRseries) = (Thot-Ta)/theta.
+        r.residual_c = f.hot_c;
         r.residual_w = (f.hot_c - p.ambient_c) / f.theta_c_w;
         const double d = p.v * p.v - 4 * series * r.residual_w;
         if (!nonnegative(d)) return refuse<PortResult>();
@@ -194,7 +211,9 @@ PortResult pptc(const Pptc& f, const Port& p, double series, double budget) {
 }
 
 EFuseResult efuse(const EFuse& f, const Port& p, unsigned vias, double short_v) {
-    auto theta = lookup(f.theta_c_w_by_vias, vias);
+    for (const auto& point : f.theta_c_w_by_vias)
+        if (!nonnegative(point.first) || std::trunc(point.first) != point.first) return refuse<EFuseResult>();
+    const auto theta = lookup(f.theta_c_w_by_vias, vias);
     if (!valid(p) || !theta || !cited(f.source) || !positive(f.limit_a) || p.fault_a < f.limit_a ||
         !temperature(f.shutdown_c) || f.shutdown_c <= p.ambient_c || !positive(f.thermal_j_c) ||
         !positive(f.divider_fraction) || f.divider_fraction > 1 || !positive(f.pg_fall_v) ||
@@ -202,7 +221,9 @@ EFuseResult efuse(const EFuse& f, const Port& p, unsigned vias, double short_v) 
         (f.tap != Tap::input && f.tap != Tap::output))
         return refuse<EFuseResult>();
     EFuseResult r;
+    r.theta_c_w = *theta;
     const double current = f.limit_a;
+    if (p.normal_a > current) r.findings.emplace_back("efuse.load_above_limit");
     r.limited_w = (p.v - short_v) * current;
     r.steady_c = p.ambient_c + r.limited_w * *theta;
     const double tau = *theta * f.thermal_j_c;
@@ -238,9 +259,13 @@ MovResult broken_neutral(const Mov& m, const Tov& t) {
     if (r.voltage_ratio < 1.25) r.findings.emplace_back("mov.voltage_ratio");
     if (r.voltage_ratio >= 1.25 && r.voltage_ratio <= 2 && t.disconnect == Disconnect::none)
         r.findings.emplace_back("mov.missing_disconnect");
-    if (!positive(r.voltage_ratio) || !heat(m, t, m.nominal_1ma_v, r.nominal, r) ||
-        !heat(m, t, m.low_1ma_v, r.low, r))
+    if (!positive(r.voltage_ratio) || !heat(m, t, m.nominal_1ma_v, r.nominal) ||
+        !heat(m, t, m.low_1ma_v, r.low))
         return refuse<MovResult>();
+    // Keep each finding once in the summary. Keep its origin in each corner.
+    for (const auto* corner : {&r.nominal, &r.low})
+        for (const auto& finding : corner->findings)
+            if (std::ranges::find(r.findings, finding) == r.findings.end()) r.findings.push_back(finding);
     r.assessed = true;
     return r;
 }

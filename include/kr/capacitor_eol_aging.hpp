@@ -21,6 +21,10 @@ struct SealLife {
     bool limited, ambient_clamped, outside_validity;
 };
 std::optional<SealLife> seal_life(const SealModel&);
+// Use the rise from a thermal model in place of the steady I²R estimate.
+std::optional<SealLife> seal_life_at_rise(double rated_hours, double rated_c, double ambient_c,
+                                         double rise_c, RippleHeating heating, double seal_years,
+                                         std::string_view manufacturer_qualification);
 
 struct AgingCap {
     double farads, esr_ohm, esl_h;

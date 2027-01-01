@@ -601,46 +601,84 @@ LayerSpan surviving_via_span(LayerSpan barrel, int count, const ViaCuts& cuts) {
     return barrel;
 }
 
+void KiCadVia::read_drill(const KiCadSExpr& operation) {
+    const bool second = operation.head() == "tertiary_drill";
+    auto& start = second ? tertiary_drill_start_layer : backdrill_start_layer;
+    auto& end = second ? tertiary_drill_end_layer : backdrill_end_layer;
+    auto& tool = second ? tertiary_drill_size_um : backdrill_size_um;
+    const auto* size = operation.find("size");
+    const auto* layers = operation.find("layers");
+    if (!start.empty() || !layers || layers->size() != 3 || operation.size() != (size ? 3u : 2u) ||
+        (size && size->size() != 2))
+        throw std::invalid_argument("unsupported or duplicate via drill operation");
+    start = layers->atom_at(1);
+    end = layers->atom_at(2);
+    tool = size ? size->number_at(1) * 1000 : 0;
+    if (start.empty() || end.empty() || (size && (!std::isfinite(tool) || tool <= 0)))
+        throw std::invalid_argument("invalid via drill operation");
+}
+
+std::pair<ViaCuts, LayerSpan> KiCadVia::drill_geometry(const std::vector<std::string>& copper) const {
+    const int count = static_cast<int>(copper.size());
+    auto layer = [&](const std::string& name) {
+        auto it = std::find(copper.begin(), copper.end(), name);
+        if (it == copper.end()) throw std::invalid_argument("unknown drill layer");
+        return static_cast<int>(it - copper.begin());
+    };
+    ViaCuts cuts;
+    auto add = [&](const std::string& start, const std::string& end, double tool) {
+        const double nm = tool * 1000;
+        if (!std::isfinite(nm) || std::abs(nm - std::round(nm)) > 0.0001)
+            throw std::invalid_argument("the drill diameter needs whole nanometres");
+        const auto span = normalize_span(layer(start), layer(end));
+        if (span.from == 0 && cuts.top_cut_end_layer == -1) {
+            cuts.top_cut_end_layer = span.to;
+            cuts.top_drill_mm = std::round(nm) / 1e6;
+        } else if (span.to == count - 1 && cuts.bottom_cut_end_layer == -1) {
+            cuts.bottom_cut_end_layer = span.from;
+            cuts.bottom_drill_mm = std::round(nm) / 1e6;
+        } else throw std::invalid_argument("duplicate or internal drill face");
+    };
+    if (has_tertiary_drill() || !backdrill_start_layer.empty() || !backdrill_end_layer.empty() || backdrill_size_um != 0) {
+        if (via_type != "through") throw std::invalid_argument("unsupported via type for backdrilling");
+        add(backdrill_start_layer, backdrill_end_layer, backdrill_size_um);
+        if (has_tertiary_drill()) add(tertiary_drill_start_layer, tertiary_drill_end_layer, tertiary_drill_size_um);
+    }
+    const auto barrel = normalize_span(layer(start_layer), layer(end_layer));
+    return {cuts, surviving_via_span(barrel, count, cuts)};
+}
+
+void KiCadVia::apply_drill_span(const std::vector<std::string>& copper) {
+    if (!has_tertiary_drill() && (via_type != "through" || backdrill_size_um == 0)) {
+        // Keep the display geometry of older files with partial drill data.
+        auto a = std::find(span_layers.begin(), span_layers.end(), backdrill_start_layer);
+        auto b = std::find(span_layers.begin(), span_layers.end(), backdrill_end_layer);
+        if (a != span_layers.end() && b != span_layers.end())
+            span_layers.erase(std::min(a, b), std::max(a, b) + 1);
+        return;
+    }
+    // A lone tertiary operation would bypass the field model's backdrill check.
+    if (backdrill_start_layer.empty()) throw std::invalid_argument("tertiary drill requires a backdrill");
+    const auto span = drill_geometry(copper).second;
+    span_layers.assign(copper.begin() + span.from, copper.begin() + span.to + 1);
+}
+
 ViaCuts read_via_cuts(const KiCadPcb& pcb, std::size_t index) {
     const auto& via = pcb.vias.at(index);
     const auto& node = pcb.root.items.at(via.top_level_index);
-    const auto layers = pcb.copper_layer_names();
-    const int count = static_cast<int>(layers.size());
-    auto layer = [&](const std::string& name) {
-        auto it = std::find(layers.begin(), layers.end(), name);
-        if (it == layers.end()) throw std::invalid_argument("unknown drill layer");
-        return static_cast<int>(it - layers.begin());
-    };
     if (node.head() != "via" || node.byte_start != via.byte_start || node.find("post_machining") ||
-        node.find("front_post_machining") || node.find("back_post_machining") ||
-        (!node.find("backdrill") && (!via.backdrill_start_layer.empty() || !via.backdrill_end_layer.empty())))
+        node.find("front_post_machining") || node.find("back_post_machining"))
         throw std::invalid_argument("missing native via or unsupported machining");
-    ViaCuts cuts;
-    // Reference save 10.0.9: the operation slot is independent of the face.
-    for (auto key : {"backdrill", "tertiary_drill"}) {
-        const auto operations = node.find_all(key);
-        for (const auto* op : operations) {
-            const auto* size = op->find("size");
-            const auto* span = op->find("layers");
-            if (operations.size() != 1 || op->size() != 3 || !span || span->size() != 3 ||
-                !size || size->size() != 2 || via.via_type != "through")
-                throw std::invalid_argument("unsupported drill operation");
-            const int a = layer(span->atom_at(1)), b = layer(span->atom_at(2));
-            const double tool = size->number_at(1);
-            if (op->head() == "backdrill" && (via.backdrill_start_layer != span->atom_at(1) ||
-                via.backdrill_end_layer != span->atom_at(2) || via.backdrill_size_um != tool * 1000))
-                throw std::invalid_argument("native drill metadata disagrees with source");
-            if (std::min(a, b) == 0 && cuts.top_cut_end_layer == -1) {
-                cuts.top_cut_end_layer = std::max(a, b);
-                cuts.top_drill_mm = tool;
-            } else if (std::max(a, b) == count - 1 && cuts.bottom_cut_end_layer == -1) {
-                cuts.bottom_cut_end_layer = std::min(a, b);
-                cuts.bottom_drill_mm = tool;
-            } else throw std::invalid_argument("duplicate or internal drill face");
-        }
-    }
-    surviving_via_span(normalize_span(layer(via.start_layer), layer(via.end_layer)), count, cuts);
-    return cuts;
+    KiCadVia source;
+    for (const auto& op : node.items)
+        if (op.head() == "backdrill" || op.head() == "tertiary_drill") source.read_drill(op);
+    if (via.backdrill_start_layer != source.backdrill_start_layer ||
+        via.backdrill_end_layer != source.backdrill_end_layer || via.backdrill_size_um != source.backdrill_size_um ||
+        via.tertiary_drill_start_layer != source.tertiary_drill_start_layer ||
+        via.tertiary_drill_end_layer != source.tertiary_drill_end_layer ||
+        via.tertiary_drill_size_um != source.tertiary_drill_size_um)
+        throw std::invalid_argument("native drill metadata disagrees with source");
+    return via.drill_geometry(pcb.copper_layer_names()).first;
 }
 
 static LayerSpan subtract_backdrill(const ViaPadstack& via, LayerSpan raw, int num_layers) {

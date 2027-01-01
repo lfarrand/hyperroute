@@ -364,7 +364,8 @@ void check_temperature(ComponentStress& out, const StressRatings& ratings, doubl
     if (outside) out.missing.emplace_back("temperature_range");
 }
 
-void check_life(ComponentStress& out, const StressRatings& ratings) {
+void check_life(ComponentStress& out, const ComponentMission& part) {
+    const auto& ratings = part.ratings;
     if (!valid(ratings.life_hours) || !ratings.life_min_c || !temperature(*ratings.life_min_c)) {
         out.missing.emplace_back("life_rating");
         return;
@@ -374,6 +375,15 @@ void check_life(ComponentStress& out, const StressRatings& ratings) {
     if (core < *ratings.life_min_c || core > *ratings.max_temperature_c ||
         (ratings.min_temperature_c && core < *ratings.min_temperature_c)) {
         out.missing.emplace_back("life_temperature_range");
+        return;
+    }
+    if (part.kind == StressClass::Electrolytic) {
+        const double base = part.thermal.theta_jc ? *part.thermal.case_c : part.ambient_c;
+        out.seal = seal_life_at_rise(*ratings.life_hours, *ratings.max_temperature_c, base, core - base,
+                                     ratings.ripple_heating, ratings.seal_years,
+                                     ratings.manufacturer_qualification);
+        if (!out.seal || !positive(out.seal->years * 8760)) out.missing.emplace_back("seal_life");
+        else out.life_hours = out.seal->years * 8760;
         return;
     }
     const double life = *ratings.life_hours * std::exp2((*ratings.max_temperature_c - core) / 10);
@@ -451,7 +461,7 @@ void check_part(ComponentStress& out, const ComponentMission& part, const Derati
             check_samples(out, part, "reverse_voltage_v", r.reverse_voltage_v, limits.voltage,
                           [](const auto& s) { return std::max(-s.voltage_v, 0.0); });
         check_samples(out, part, "surge_a", r.surge_a, limits.current, current);
-        check_life(out, r);
+        check_life(out, part);
         break;
     case StressClass::MOSFET:
     case StressClass::BJT:
@@ -616,6 +626,12 @@ void write_part(std::ostream& s, const ComponentStress& p) {
     else s << "null";
     s << ",\"life_hours\":";
     number(s, p.life_hours);
+    if (p.seal) {
+        s << ",\"seal_limited\":" << (p.seal->limited ? "true" : "false")
+          << ",\"ambient_clamped\":" << (p.seal->ambient_clamped ? "true" : "false")
+          << ",\"outside_life_validity\":" << (p.seal->outside_validity ? "true" : "false")
+          << ",\"self_heating_c\":" << p.seal->rise_c;
+    }
     s << ",\"soa_margin_w\":";
     number(s, p.soa_margin_w);
     s << ",\"soa_width_margin_s\":";

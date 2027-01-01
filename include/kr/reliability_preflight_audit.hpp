@@ -2,7 +2,10 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/surface_flux_leakage_2d.hpp"
+
 #include <chrono>
+#include <functional>
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -96,12 +99,22 @@ struct Device {
 // Optional strings: package, stepping, pin, net, severity ("warn" or "fail").
 Findings audit_errata(std::string_view rules_json, const std::vector<Device>& devices);
 
+// Keep the board alive until the audit ends.
+struct SurfaceCheck {
+    std::reference_wrapper<const KiCadPcb> board;
+    SurfaceRegion region;
+    SurfaceCircuit circuit;
+    FilmCorner film;
+};
+Findings audit_surface_leakage(const SurfaceCheck& check);
+
 struct Input {
     std::vector<Crystal> crystals;
     std::vector<Network> networks;
     std::vector<HotplugCorner> corners;
     std::string rules_json;
     std::vector<Device> devices;
+    std::vector<SurfaceCheck> surfaces = {};
 };
 struct Report {
     static constexpr int schema_version = 1;

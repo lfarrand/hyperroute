@@ -158,10 +158,13 @@ def route_selected(live, router, selectors):
                 raise ValueError("Locked copper changed on the working copy")
 
         after = rt.drc(str(path), refill=True)
-        if rt.new_violations(after, before):
-            raise ValueError("Ordered routing introduced DRC violations")
         if after["unconnected_truncated"] or "" in after["unconnected_nets"]:
             raise ValueError("KiCad did not identify all open nets")
+        added = rt.new_violations(after, before)
+        if added is None:
+            raise ValueError("KiCad DRC evidence was incomplete or reached a reporting limit")
+        if added:
+            raise ValueError("Ordered routing introduced DRC violations")
         opens.update(n for n in names if rt.plain_net_name(n) in after["unconnected_nets"])
         create, remove, notes = live.plan(combined)
         if notes:

@@ -1,17 +1,103 @@
 # HyperRoute
 
-HyperRoute routes printed circuit boards in KiCad. Run it in the PCB editor, exchange
-Specctra design and session files, or work directly with a native `.hr` or `.kicad_pcb` for
-placement, tuning and inspection. Version 0.1 uses the CPU for production routing.
-The GPU kernels are experimental.
+HyperRoute is a deterministic, multi-core PCB autorouter. It runs locally on the
+CPU. Route from the KiCad 10 PCB editor, open a board in the standalone desktop
+app, or use the command line for repeatable jobs. The CPU verifier checks copper
+clearance. Check connectivity and run design rule checks (DRC) in the target
+editor before fabrication.
 
 [Try a board](#route-a-sample-board) · [Use the plugins](#from-the-pcb-editor-two-plugins) ·
-[Routing examples](#routing-examples) · [Placement and signal checks](#placement-and-signal-checks) ·
-[All options](#command-line-reference) · [Run the benchmarks](#benchmarks)
+[Routing examples](#routing-examples) · [All options](#command-line-reference) ·
+[Benchmarks](#benchmarks) · [Planned work](#planned-work)
+
+## Current capabilities
+
+- **Route and inspect.** Exchange Specctra DSN and SES files or use native
+  `.hr` and KiCad projects. The IPC plugin can route selected nets and reroute
+  moved parts. The desktop app offers a 2D and 3D preview, schematic editing,
+  interactive option checks and a run log. The release workflow builds separate
+  GUI ZIPs for Windows and Linux x86-64 and macOS arm64.
+  See the illustrated desktop guide in `docs/GUI_USER_GUIDE.md` or its
+  printable edition in `docs/GUI_USER_GUIDE.pdf`.
+  For terminal examples, see `docs/CLI_USER_GUIDE.md` or its printable
+  edition in `docs/CLI_USER_GUIDE.pdf`.
+- **Work across editors.** Read supported Altium Designer and Cadence Allegro
+  boards and check a session for the destination editor. Live import in those
+  licensed editors remains unverified. EAGLE XML and EasyEDA Standard need
+  sufficient geometry and rules. Raw Gerber without design data is for inspection.
+  See `docs/CROSS_FORMAT.md` for the limits.
+- **Use Local AI optionally.** The desktop setup panel and copilot connect to a
+  local worker. The four model tiers are Lite, Fast, Pro and Sparse MoE Expert.
+  No Round 5 export qualified for release. Routing needs no model or cloud service.
+  The spatial overlays, guided design review and privacy controls have standalone
+  implementations and unit tests. Live integration of those features is pending.
+  See `docs/AI_USER_GUIDE.md` for the illustrated Local AI guide and
+  `docs/AI_USER_GUIDE.pdf` for the printable edition.
+
+## StudyPC results
+
+On **31 December 2026**, KiCad 10.0.9 confirmed **6,729 of 7,523 connections**
+and **zero new DRC violations** on the 29 development boards at `42e19c128`.
+Fifteen boards had no opens. The eight demos took 156.08 s and the 21 KRT boards
+took 309.63 s, for **465.71 s** in one ordinary-page run. All 29 sessions matched
+the earlier PC records byte for byte. This run establishes counts and elapsed
+time for one build. It cannot establish a speed improvement.
+
+![StudyPC default route. Demos 2,805 of 2,835. KRT 3,924 of 4,688. There were 794 opens in total.](https://github.com/lfarrand/hyperroute/blob/main/docs/graphs/studypc-baseline.svg?raw=true)
+
+### Hardware qualification
+
+The GPU paths are experimental. On the Ryzen 9 9950X3D2, AVX-512 compacted
+spatial queries **9.84×** faster than scalar code. Against the CPU, the RX 9070 XT
+reached **18.00×** for Vulkan capsule clearance, **16.94×** for a HIP zero-copy
+wave ring and **9.30×** for HIP rasterization. These ratios describe individual
+operations. Some operations, including GPU placement on the tested inputs,
+took longer. The standalone Studio hardware ray tracer rendered 2048 × 1400 at
+256 samples per pixel in a median **2.884 s**. This is a rendering test, separate
+from the live desktop preview.
+
+![Selected StudyPC comparisons, including a profiling slowdown, 10.52× for prepared SPICE and 10.05× for 16-thread thermal placement.](https://github.com/lfarrand/hyperroute/blob/main/docs/graphs/studypc-workloads.svg?raw=true)
+
+On the M1 Max, M4 Pro and M5 Max, Metal reproduced the scalar fields in the
+large-grid tests. NEON finished first on each Mac. See [the field and scaling
+charts](#benchmarks) for the tested grids and the Linux memory study.
+
+## Planned work
+
+The plan has **1,047 items across Phases A–DU**, with 764 done as of
+31 December 2026. The time ranges below are planning horizons.
+
+- **Routing and checks.** Address the via drill floor on `polarfire-som`.
+  In a separate six-board test KiCad reported 199 new drill violations on that
+  board. Investigate clean-up work on large boards and reduce profiling overhead.
+  Keep the current routing defaults while testing recovery and portfolio options.
+- **Desktop and Local AI.** Phase DS (items 1021–1028) starts with sourced
+  board facts before model setup. Verify the installed GUI and KiCad action,
+  interruptible answers, safe edits and one-step Undo in a first-minute study.
+  Then add evidence replay, confidential sessions and private synthetic cases.
+  Round 6 needs fresh evaluation, no losses on previously correct answers and
+  safe handling of missing facts. Item 968 proposes offline distillation and
+  reinforcement learning with verifiable rewards (RLVR).
+- **HyperRoute 2030+.** Phases DE–DI (items 959–980) cover formal hardware
+  checks, lab calibration, curved routing, manufacturing test and repair,
+  chiplets and photonics. These are proposals. See `docs/ROADMAP.md` for context
+  and `docs/PLAN.md` for order and dependencies.
+- **Phase DT (items 1029–1042).** Two Parallel CLI research sweeps added
+  14 proposals across the three horizons below. Waves 69–71 cover assembly
+  and inspection limits, sleep current, rule evaluation, package and circuit
+  checks, repeated layouts, cold optics and field solvers.
+- **Short term (2 weeks to 3 months, v0.2–v0.4).** DJ–DL, items 981–996,
+  cover route explanations, checks before ordering, first power and repair,
+  an offline board viewer and a hardware review card.
+- **Medium term (3 to 18 months).** DM–DO, items 997–1008, cover search
+  bounds, signal and power integrity, production, reliability and safety evidence.
+- **Longer term (18 months to 5+ years).** DP–DR, items 1009–1020, explore
+  new substrates, moving circuits, automated assembly and recovery, and
+  product designs that meet a stated service guarantee.
 
 ## Autorouter comparison
 
-[![KiCad demos and KRT boards. HyperRoute is highlighted against seven other routers. The linked table gives connections, clean boards, new design rule errors, timeouts and elapsed seconds.](https://github.com/lfarrand/hyperroute/blob/benchmark-results/summary.svg?raw=true)](https://github.com/lfarrand/hyperroute/blob/benchmark-results/README.md)
+[![KiCad demos and KRT boards. HyperRoute is highlighted against the other scored routers. The linked table gives connections, clean boards, new design rule errors, timeouts and elapsed seconds.](https://github.com/lfarrand/hyperroute/blob/benchmark-results/summary.svg?raw=true)](https://github.com/lfarrand/hyperroute/blob/benchmark-results/README.md)
 
 **[Read the results as a table](https://github.com/lfarrand/hyperroute/blob/benchmark-results/README.md)**
 for versions, track and via counts, and the source run. Every merge to `main` queues
@@ -29,13 +115,14 @@ The chart and table show the last published revision until the next comparison s
   score saved copper at the 1,200-second cap. A dash means incomplete timing.
   A short run with few scored boards tells you little about speed.
 
-For example, in [run 304 at `4ff74d3e`](https://github.com/lfarrand/hyperroute/actions/runs/50317265179)
-HyperRoute connected **2,805 of 2,835** on the eight KiCad demos and **3,940 of 4,688**
-on the 21 KiCad Routing Tools boards. That left 30 and 748 open respectively. It had
-the highest connected count on both suites, completed 15 boards and added no DRC errors.
-The run summary lists individual board results, timeouts and failures.
+The [published table for run 369](https://github.com/lfarrand/hyperroute/blob/ec9e9e96c2420deafe06baaff888d4b85dd76aa5/README.md)
+compares eight routers at [`2cbd4fd4`](https://github.com/lfarrand/hyperroute/actions/runs/50852922166).
+HyperRoute connected **2,805/2,835** on the demos and **3,940/4,688** on KRT
+with zero new DRC errors. KiCad Routing Tools connected 4,674 on KRT and added
+10,182 errors. The live chart can advance independently. The StudyPC run above
+used a different revision and a separate scoring record.
 
-See the [user guide](docs/USER_GUIDE.md) for installation and project rules.
+See `docs/USER_GUIDE.md` for installation and project rules.
 For troubleshooting, select a code in the first table of findings in the HTML report.
 The report includes the advice. To start with a symptom, see Troubleshooting in `docs/USER_GUIDE.md`.
 For a first run with three example projects, read `docs/TUTORIAL.md` and use the files in
@@ -231,6 +318,9 @@ See docs/USER_GUIDE.md for the step file and the limits of the diagram.
 
 ### From the PCB editor: two plugins
 
+See the illustrated KiCad plug-in guide in `docs/KICAD_PLUGIN_USER_GUIDE.md` or its
+printable edition in `docs/KICAD_PLUGIN_USER_GUIDE.pdf`.
+
 For KiCad 10, select the `hyperroute-kicad-pcm-<tag>-<os>.zip` file for your system.
 Check the signature status and the SHA-256 digest as specified in `docs/USER_GUIDE.md`.
 In the Plugin and Content Manager, select **Install from File**.
@@ -242,9 +332,10 @@ archive to the version's `plugins` directory, for example
 
 For a source build, copy `kicad_plugin/hyperroute_ipc` to the plugins directory.
 Put the `hyperroute` binary in the `bin/` folder of the copy.
-Copy these six files into the `hyperroute_ipc` folder.
+Copy these seven files into the `hyperroute_ipc` folder.
 
 - `tools/kicad_roundtrip.py`
+- `tools/drc_physical_compare.py`
 - `tools/kicad_noswig.py`
 - `tools/session_copper.py`
 - `tools/connectivity_score.py`
@@ -275,6 +366,7 @@ The first launch installs Python dependencies. In the PCB editor, use
 | Re-route selected parts | Move J1, select it and replace the dangling connections. |
 | Explain unrouted | See the pads, cause, blockers and proof scope for each open connection. Choose a row to zoom to it without editing the board. |
 | Routing settings | Edit a plan, compare two routes or inspect a differential pair. |
+| Open Copilot | Inspect selected board objects and Watch findings locally (toolbar button hidden by default; chat requires a qualified model). |
 
 The IPC plugin can export a DSN without `pcbnew`. Set `KR_NO_SWIG=1` to select the native reader.
 The preview uses `kicad-cli` to refill and check both copies.
@@ -287,7 +379,7 @@ live check of the move, reroute and undo sequence.
 Set `HYPERROUTE` to select a binary or `HYPERROUTE_ARGS` to pass extra options
 such as `--time-limit-s 600` (plugin default 300 seconds). If no window appears,
 check `hyperroute-ipc.log` in the temporary directory. Without a graphical UI,
-routing normally applies directly. See the [plugin setup guide](docs/USER_GUIDE.md#route-from-inside-kicad-plugins).
+routing normally applies directly. See the plugin setup instructions in `docs/USER_GUIDE.md`.
 
 To compare verified sessions in the IPC preview, set
 `HYPERROUTE_ARGS="--portfolio 4 --portfolio-pareto --time-limit-s 0"`.
@@ -301,7 +393,7 @@ leaves the board alone.
 plans to remove in version 11. It routes the whole board in one click and stays until KiCad 10
 support ends.
 Copy (or symlink) `kicad_plugin/hyperroute` into KiCad's scripting plugins folder, along
-with `tools/kicad_roundtrip.py` next to `action.py`, and put the `hyperroute` binary in the
+with `tools/kicad_roundtrip.py` and `tools/drc_physical_compare.py` next to `action.py`, and put the `hyperroute` binary in the
 plugin's `bin/` folder (or on the PATH, or set `HYPERROUTE` to its path). In the PCB
 editor, use **Tools > External Plugins > HyperRoute** or its toolbar button. The plugin:
 1. saves the board;
@@ -314,7 +406,7 @@ editor, use **Tools > External Plugins > HyperRoute** or its toolbar button. The
 
 The project's design rules go with the board: its board-wide minimums, and its custom rules
 (`.kicad_dru`) for clearance and track width by net class or net, which KiCad's DSN export
-drops (see the [user guide](docs/USER_GUIDE.md#custom-design-rules)).
+drops (see Custom design rules in `docs/USER_GUIDE.md`).
 
 The saved file keeps the unrouted version until you save again.
 
@@ -387,7 +479,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 
 The C++ function `kr::move_with_topology_lock` in `include/kr/topology_lock.hpp` accepts two segment UUIDs and a target point on a native KiCad board.
 It keeps the two outer ends fixed. A refusal returns the original board bytes.
-See the limits in the [user guide](docs/USER_GUIDE.md#move-one-bend-with-a-topology-lock).
+See the limits in `docs/USER_GUIDE.md` under Move one bend with a topology lock.
 The router does not call this function automatically.
 
 ## Routing examples
@@ -1009,6 +1101,7 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--power-width-fallback` | off | Retry incomplete wide power nets at netclass width, keep the better verified result, and report nets left narrow. |
 | `--obstacle-zones` | off | Treat pre-existing foreign copper pour zones on the board as explicit hard copper obstacles when routing signals so signal tracks never slice through kept zones. |
 | `--save-hr FILE` | | Convert the board given by `--pcb-in` to a distinct `.hr` file without routing. |
+| `--export-hyp FILE` | | Export a routed `--pcb-in` board (`.kicad_pcb` or `.hr`) to a distinct `.hyp` file for signal analysis. Supply the stackup and zone fills. Review each loss on standard error. See the HyperLynx 2.10 subset in docs/ARCHITECTURE.md. |
 | `--export-kicad FILE` | | Export the `.hr` board given by `--pcb-in` to a distinct `.kicad_pcb` file without routing. |
 | `--inspect-hr FILE` | | Verify the entire binary board and print its size and entity counts as JSON. Use alone. |
 | `--pcb-in FILE` | | Optional native `.hr` or `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |
@@ -1068,6 +1161,7 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--passive-cap-margin N` | `2.0` | Set the rated-to-working voltage margin factor (`1 <= N <= 1000`) for capacitors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
 | `--passive-res-margin N` | `2.0` | Set the rated-to-operating power margin factor (`1 <= N <= 1000`) for resistors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
 | `--passive-ind-margin N` | `2.0` | Set the rated-to-operating current margin factor (`1 <= N <= 1000`) for inductors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
+| `--aging-years N` | off | Check ripple, load-step droop and impedance at nominal values, Day 1 and year N. Use a positive integer. Supply a PDN target and a `hyperroute.aging.NET` board property (see `docs/ARCHITECTURE.md`). Read the results in the console or the PDN rail notes in the audit JSON. |
 | `--pdn-cavity SPEC` | off | Check one rail with `NET=LOAD:VRM[:FMAX_MHZ[:RISE_NS:HOLD_NS:VMIN:VMAX]]`. Specify each port as `Reference.Pin`. Supply the VRM and load data in `--plan` under `pdn_rails`. The default AC upper limit is 1 GHz. This limit has no effect on the load step. This option enables `--pdn-impedance`. |
 | `--pdn-impedance` | off | Report lumped-element supply rail impedance from `1 kHz` to the plane quarter-wave limit at each supply pin, with resonance and anti-resonance peak causes and Item 342 DC-bias capacitance when cached. Relative comparison only with no pass or fail verdict (plan item 343 kill criterion). Implies `--audit-board`. |
 | `--pdn-target SPEC` | off | Set explicit target impedance inputs `NET=VOLTAGE:RIPPLE:STEP` (`Z_target = VOLTAGE * RIPPLE / STEP`, repeatable). Used for relative comparison only with no pass or fail verdict. Implies `--pdn-impedance`. |
@@ -1083,6 +1177,7 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--layer-cost SPEC` | | Per-layer routing cost multiplier `LAYER:MULT` (repeatable, finite `> 0`, e.g. `In1.Cu:4.0`). Scales planar routing cost on matching copper layers while keeping the A* heuristic admissible. |
 | `--pour-layer-cost` | off | Set the track cost multiplier to 3 on inner layers with at least 80% pour cover. Manual `--layer-cost` values take priority. With `--report`, a change in cost can cause a second route to measure the effect. |
 | `--net-layers SPEC` | | Restrict matching nets or net classes to listed copper layers `PATTERN:L1,L2,...` (repeatable, e.g. `CLK*:F.Cu,B.Cu` or `class:RF:F.Cu`). Enforced during search and verification. |
+| `--protect-thermal-spokes` | off | Use `--pcb-in` to reserve clear thermal spokes before routing. Other nets must avoid these lanes. Check the final fill with KiCad DRC. |
 | `--protect-area ZONE=NET` | | Protect a named DSN keepout or KiCad zone on its layer(s) so only `NET` may enter it (repeatable). Keeps tracks, vias and generated pours of all other nets out of the area while other layers stay unchanged. Refuses an unknown zone or net name. |
 | `--keep-away SPEC` | | Symmetric pairwise hard and optional soft keep-away rule `GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]` (repeatable, e.g. `class:HV:class:LV:1.5` or `net:SW:net:FB:0.8:2.5:15.0`). Hard `MM` tightens exact pair clearance; soft `SOFT_MM:PENALTY` adds a deterministic A* proximity penalty without rejecting legal paths. |
 | `--no-neckdown-classes LIST` | | Comma-separated net-class globs forbidden from track neckdown or width narrowing (repeatable, e.g. `RF*,HV`), respected by both normal routing and `--fab-tier` recovery. |
@@ -1298,6 +1393,8 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--spice-schematic FILE` | | Read components and nets from a root KiCad schematic for `--spice`. |
 | `--spice-pex FILE` | | Connect the ports from `--extract-pex` to schematic pins or deck nodes for `--spice`. |
 | `--spice-ibis FILE` | | Use a local IBIS file with `--spice-pex` and native `.tran`. Specify the port, component, pin, model and corner on each `.ibis` card. |
+| `--audit-cuts` | off | Check saved copper with `--pcb-in` or `--input`. Omit the output to skip routing. With a route output, check the final copper. Read `cut_audit` in `--report` or on stdout. Board samples are advisory. A partial audit lists the number of unsupported shapes. |
+| `--cut-max-gap-mm N` | 2.0 | Set the maximum gap between pad or via edges for `--audit-cuts`, in mm (0 to 1000). |
 | `--report FILE` | | JSON summary: build `version` and `commit`, counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. Each phase gives `memory` (process peak and array capacities in bytes) and `connection_attempts` (a histogram for the endgame, second chance and repair phases, `null` for the others). The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). `connections_not_attempted` and `pins_not_found` (each a net and the pin reference) are the connections of the DSN that the counts above leave out because a pin was not found. It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
 | `--check-ses-target TARGET` | | Read-only check of a Specctra `.ses` file (`--input`) against the documented import feature list for `altium` or `allegro`. Write the JSON report to `--report` or stdout. Exit `0` when no unsupported feature is found, or `3` when the target import drops, alters, or rejects a feature. See `docs/USER_GUIDE.md` in the repository. |
 | `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. Each phase gives `memory` (process peak and array capacities in bytes) and `connection_attempts` (a histogram for the endgame, second chance and repair phases, `null` for the others). The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). `connections_not_attempted` and `pins_not_found` (each a net and the pin reference) are the connections of the DSN that the counts above leave out because a pin was not found. It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
@@ -1630,6 +1727,28 @@ No device has an exclusive speed result for this command. The command does not s
 
 ## Benchmarks
 
+### Apple Silicon and large boards
+
+Each Mac ratio divides that Mac's scalar time by the time for the same grid on
+NEON or Metal. The M1 Max and M4 Pro used 128 × 128 × 64. The M5 Max used
+129 × 129 × 65. Each result is the median of five rounds after warm-up.
+
+![Apple fields. Metal ratios were 1.11× on M1 Max, 1.09× on M4 Pro and 1.10× on M5 Max, each relative to its own scalar CPU.](https://github.com/lfarrand/hyperroute/blob/main/docs/graphs/apple-fields.svg?raw=true)
+
+The Linux `ub-4` study tiled `video` from 1× to 32×. At 32× the router made
+44,996 of 46,656 connections. Peak resident memory reached 9,124.14 MiB with
+four threads. The grid pitch increased under the cell limit. This study checks
+scaling and determinism only.
+
+![Input connections and peak memory for six tile counts on Linux x86-64. All one-thread and four-thread sessions matched at each size.](https://github.com/lfarrand/hyperroute/blob/main/docs/graphs/video-scaling.svg?raw=true)
+
+### Reproduce the measurements
+
+The graphs above load from the repository when online. The source checkout
+includes offline copies and the measurement details in `docs/BENCHMARKS.md`.
+Verify them with `python3 tools/qualification_graphs.py --check`. To run the
+default suites from a checkout, use the following commands.
+
 ```bash
 python3 tools/bench.py --router build/hyperroute --demos --route-timeout 1200 --out demos-out --json demos.json
 python3 tools/bench.py --router build/hyperroute --boards bench/corpus/krt --route-timeout 1200 --out krt-out --json krt.json
@@ -1644,9 +1763,9 @@ vias with the original board. To check one saved pair, run
 `python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb`.
 Use two copies of the same board. See `docs/BENCHMARKS.md` for the definitions.
 
-For local comparisons, see [the build prerequisites](docs/OTHER_ROUTERS.md)
+For local comparisons, see the build prerequisites in `docs/OTHER_ROUTERS.md`
 for Freerouting, fastroute, AutoRoute, KiCad Routing Tools, pcb-routing,
-tscircuit and TraceMaker. Fetch their latest versions outside the repository,
+tscircuit, TraceMaker, gpuroute, Topola, GridLess and Kelvin. Fetch their latest versions outside the repository,
 then pass the generated manifest to the benchmark.
 
 ```bash
@@ -1674,7 +1793,7 @@ python3 tools/bench_history.py record run.json --series my-boards --label "first
 ```
 
 A corpus is recorded in a series of its own, apart from the demos; see
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md#a-corpus-of-your-own-boards). The `synthetic-hv` and
+A corpus of your own boards in `docs/BENCHMARKS.md`. The `synthetic-hv` and
 `rule-corpus` series use synthetic boards derived from KiCad's demos. Keep
 their results separate from real designs.
 
@@ -1686,17 +1805,17 @@ boards and two copies carrying POWER-width and high-voltage custom rules through
 The gate checks for new DRC violations and lost connections, limits extra A*
 expansions to 5%, applies a loose wall-time guard and compares repeated runs
 across thread counts. See
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md#the-regression-gate).
+The regression gate in `docs/BENCHMARKS.md`.
 
-See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how each is run,
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the latest results, and
-[docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md) for every version's results, newest first.
+See `docs/OTHER_ROUTERS.md` for the alternatives and how each is run,
+`docs/BENCHMARKS.md` for the latest results, and
+`docs/BENCHMARK_HISTORY.md` for every version's results, newest first.
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
+| `include/kr/`, `src/` | Router library and CLI (`docs/ARCHITECTURE.md`) |
 | `src/router*.cpp` | The grid router: one class, `GridRouter`, declared in `src/router_internal.hpp` with its threading rules and split by stage (grid, search, negotiate, endgame, repair, escape, clean-up, incremental) |
 | `AGENTS.md`, `CLAUDE.md` | The brief for agents working on the repository: gates, how work is done, environment, traps. `CLAUDE.md` points to it |
 | `STATUS.md` | What is merged, what is open and who it waits for, and the latest measurements, each dated. The repository's state wins where they disagree |
@@ -1726,5 +1845,5 @@ network (for example as a web service), must make their source available under t
 
 Third-party material under `docs/research/` and `bench/corpus/` retains its own
 licensing terms. The reconstructed KiCad snippets remain under GPL-3.0.
-See the [research notices](docs/research/README.md) and each corpus's notices
+See the research notices in `docs/research/README.md` and each corpus's notices
 before redistributing those files.

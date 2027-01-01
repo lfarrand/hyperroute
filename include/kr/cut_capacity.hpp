@@ -8,6 +8,12 @@
 #include <optional>
 #include <utility>
 
+namespace kr {
+struct Board;
+struct RouteResult;
+struct RouterOptions;
+}
+
 namespace kr::cuts {
 using exact::Point;
 using Nm = std::int64_t;
@@ -42,6 +48,7 @@ struct Layout {
     Mask layers = 1;
     Nm clearance = 0, edge_clearance = 0, min_width = 1;
     std::map<std::pair<int, int>, Nm> overrides; // ordered net pair, tightening only
+    std::vector<Nm> net_clearance{};
     Nm gap(int a, int b) const;
     bool operator==(const Layout&) const = default;
 };
@@ -75,6 +82,8 @@ struct Bottleneck {
     std::vector<int> obligated;
     std::map<Mask, Nm> capacity;
     Nm slack;
+    // Free intervals along the cut. Diagonal coordinates use units of 1/sqrt(2) nm.
+    std::map<Mask, std::vector<std::pair<Nm, Nm>>> intervals{};
 };
 struct Audit {
     Status status = Status::Ok;
@@ -88,6 +97,9 @@ struct Audit {
 // model ignores movable copper and permits each layer its minimum pitch.
 Audit audit_cuts(const Layout&, const Options& = {});
 Probe via_room(const Layout&, Index via, Index budget = 4096);
+
+// Audit the copper that remains after routing. An empty result selects the input copper.
+std::string audit_json(const Board&, const RouteResult&, const RouterOptions&, const Options& = {});
 
 namespace detail {
 Status validate(const Layout&);

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="516" viewBox="0 0 1040 516" role="img" aria-labelledby="title desc">
+<title id="title">StudyPC   /   Selected workload timings</title><desc id="desc">31 Dec 2026   ·   Ryzen 9 9950X3D2 + RX 9070 XT   ·   Ordinary pages   ·   Interleaved medians</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<rect x="0" y="0" width="1040.00" height="94" fill="#102d46"/>
+<text x="28" y="40" text-anchor="start" font-size="26" font-weight="700" fill="#ffffff">StudyPC   /   Selected workload timings</text>
+<text x="28" y="73" text-anchor="start" font-size="17" font-weight="400" fill="#ddecfa">31 Dec 2026   ·   Ryzen 9 9950X3D2 + RX 9070 XT   ·   Ordinary pages   ·   Interleaved medians</text>
+<text x="28" y="130" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">Slot</text>
+<text x="92" y="130" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">Workload</text>
+<text x="481" y="130" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">Reference time ÷ candidate time</text>
+<text x="42" y="167" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">1</text>
+<text x="92" y="167" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">SPICE · fresh vs prepared, 16 workers</text>
+<rect x="481" y="152" width="432.00" height="17" fill="#dce7ee"/>
+<rect x="481" y="152" width="252.49" height="17" fill="#00796b"/>
+<rect x="505" y="148" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="167" text-anchor="end" font-size="19" font-weight="700" fill="#00796b">10.52×</text>
+<text x="42" y="209" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">2</text>
+<text x="92" y="209" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">video · corridor profiling on</text>
+<rect x="481" y="194" width="432.00" height="17" fill="#dce7ee"/>
+<rect x="481" y="194" width="20.91" height="17" fill="#ac481c"/>
+<rect x="505" y="190" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="209" text-anchor="end" font-size="19" font-weight="700" fill="#ac481c">0.87×</text>
+<text x="42" y="251" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">3</text>
+<text x="92" y="251" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">Zen 5 · AVX-512 spatial compaction</text>
+<rect x="481" y="236" width="432.00" height="17" fill="#dce7ee"/>
+<rect x="481" y="236" width="236.21" height="17" fill="#00796b"/>
+<rect x="505" y="232" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="251" text-anchor="end" font-size="19" font-weight="700" fill="#00796b">9.84×</text>
+<text x="42" y="293" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">3</text>
+<text x="92" y="293" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">Vulkan · capsule clearance</text>
+<rect x="481" y="278" width="432.00" height="17" fill="#dce7ee"/>
+<rect x="481" y="278" width="432.10" height="17" fill="#00796b"/>
+<rect x="505" y="274" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="293" text-anchor="end" font-size="19" font-weight="700" fill="#00796b">18.00×</text>
+<text x="42" y="335" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">3</text>
+<text x="92" y="335" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">HIP · zero-copy wave ring</text>
+<rect x="481" y="320" width="432.00" height="17" fill="#dce7ee"/>
+<rect x="481" y="320" width="406.67" height="17" fill="#00796b"/>
+<rect x="505" y="316" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="335" text-anchor="end" font-size="19" font-weight="700" fill="#00796b">16.94×</text>
+<text x="42" y="377" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">3</text>
+<text x="92" y="377" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">HIP · exact integer raster</text>
+<rect x="481" y="362" width="432.00" height="17" fill="#dce7ee"/>
+<rect x="481" y="362" width="223.11" height="17" fill="#00796b"/>
+<rect x="505" y="358" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="377" text-anchor="end" font-size="19" font-weight="700" fill="#00796b">9.30×</text>
+<text x="42" y="419" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">4</text>
+<text x="92" y="419" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">Thermal placement · 1 vs 16 threads</text>
+<rect x="481" y="404" width="432.00" height="17" fill="#dce7ee"/>
+<rect x="481" y="404" width="241.27" height="17" fill="#00796b"/>
+<rect x="505" y="400" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="419" text-anchor="end" font-size="19" font-weight="700" fill="#00796b">10.05×</text>
+<text x="28" y="462" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">Marker = 1×. Higher is faster for that workload. These ratios do not apply to a whole route.</text>
+<text x="28" y="494" text-anchor="start" font-size="17" font-weight="700" fill="#102d46">Studio   /   Vulkan ray queries at 2048 × 1400, 256 samples per pixel   ·   2.884 s</text>
+</g>
+</svg>

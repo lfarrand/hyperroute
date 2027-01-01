@@ -219,7 +219,8 @@ def route(router, project, placed):
                 and all(isinstance(row[key].get("signatures"), list)
                         and all(isinstance(sig, str) for sig in row[key]["signatures"])
                         for key in ("drc", "unrouted_baseline"))
-                and row.get("new_violations") == rt.new_violations(row["drc"], row["unrouted_baseline"]),
+                and isinstance(row.get("new_violations"), list)
+                and row["new_violations"] == rt.drc_comparison(row)[0],
                 "Invalid DRC evidence.")
         require(valid_hash(evidence["session"]) and all(type(evidence.get(k)) is int for k in score_fields),
                 "Missing session or score evidence.")

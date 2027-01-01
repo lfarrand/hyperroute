@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 460" width="1120" height="460" role="img" aria-labelledby="title desc">
+  <title id="title">Installing HyperRoute in KiCad 10 and Enabling All Seven Toolbar Actions</title>
+  <desc id="desc">Installation paths for the PCM package and manual plugin archive, enabling the KiCad API, and the seven PCB Editor actions exposed by plugin.json.</desc>
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111b2e"/>
+    </linearGradient>
+    <style>
+      .t-h1 { font: 700 20px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-sub { font: 400 12.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #94a3b8; }
+      .t-sec { font: 700 13.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #e2e8f0; }
+      .t-h2 { font: 700 12px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-body { font: 400 10.8px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #cbd5e1; }
+      .t-mono { font: 600 10.2px 'Cascadia Code', Consolas, monospace; fill: #7dd3fc; }
+      .t-pill { font: 700 9.5px system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="460" rx="14" fill="url(#bg2)"/>
+  <text x="32" y="40" class="t-h1">Install HyperRoute and choose your KiCad 10 toolbar actions</text>
+  <text x="32" y="61" class="t-sub">Install one copy. Enable the KiCad API, restart KiCad and open a board. Use Show Button to choose which actions appear.</text>
+
+  <!-- Left panel: Two install paths + Enable API -->
+  <rect x="28" y="82" width="486" height="352" rx="12" fill="#0f1b30" stroke="#334155" stroke-width="1.3"/>
+  <text x="46" y="108" class="t-sec">Install and enable the KiCad API</text>
+
+  <rect x="46" y="122" width="450" height="86" rx="9" fill="#142b24" stroke="#22c55e" stroke-width="1.2"/>
+  <text x="60" y="143" class="t-h2">Option A · KiCad PCM package</text>
+  <text x="60" y="162" class="t-body">Plugin and Content Manager → Install from File → select PCM ZIP → apply</text>
+  <text x="60" y="180" class="t-mono">hyperroute-kicad-pcm-&lt;tag&gt;-&lt;platform&gt;.zip</text>
+  <text x="60" y="197" class="t-body">The plugins/ folder contains the IPC files, shared modules and router.</text>
+
+  <rect x="46" y="220" width="450" height="106" rx="9" fill="#162542" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="60" y="241" class="t-h2">Option B · Copy hyperroute_ipc/ from the manual ZIP</text>
+  <text x="60" y="260" class="t-mono">Windows: Documents\KiCad\10.0\plugins\hyperroute_ipc</text>
+  <text x="60" y="278" class="t-mono">macOS:   ~/Documents/KiCad/10.0/plugins/hyperroute_ipc</text>
+  <text x="60" y="296" class="t-mono">Linux:   ~/.local/share/kicad/10.0/plugins/hyperroute_ipc</text>
+  <text x="60" y="314" class="t-body">Use scripting/plugins only for the older SWIG plug-in.</text>
+
+  <rect x="46" y="338" width="450" height="82" rx="9" fill="#1e1b33" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="60" y="359" class="t-h2">Enable IPC API &amp; First Launch</text>
+  <text x="60" y="378" class="t-body">Preferences → Plugins → Enable KiCad API. Check for “Listening at ...”.</text>
+  <text x="60" y="396" class="t-body">KiCad installs kicad-python and, on Windows and macOS, wxPython.</text>
+  <text x="60" y="412" class="t-mono">python tools/check_kipy.py --python "&lt;plug-in Python&gt;"</text>
+
+  <!-- Right panel: 7 Actions in plugin.json -->
+  <rect x="534" y="82" width="558" height="352" rx="12" fill="#0f1b30" stroke="#334155" stroke-width="1.3"/>
+  <text x="552" y="108" class="t-sec">Toolbar · Preferences → PCB Editor → Plugins (7 actions)</text>
+
+  <!-- Row 1 -->
+  <rect x="552" y="120" width="256" height="68" rx="9" fill="#142b24" stroke="#22c55e" stroke-width="1.3"/>
+  <rect x="748" y="128" width="50" height="17" rx="8.5" fill="#15803d"/>
+  <text x="773" y="140" text-anchor="middle" class="t-pill" fill="#dcfce7">ON</text>
+  <text x="564" y="141" class="t-h2">1. Route unrouted</text>
+  <text x="564" y="159" class="t-body">Tries opens; keeps existing tracks.</text>
+  <text x="564" y="176" class="t-mono">route_unrouted.py</text>
+
+  <rect x="820" y="120" width="256" height="68" rx="9" fill="#2b1e12" stroke="#f97316" stroke-width="1.3"/>
+  <rect x="1016" y="128" width="50" height="17" rx="8.5" fill="#c2410c"/>
+  <text x="1041" y="140" text-anchor="middle" class="t-pill" fill="#ffedd5">ON</text>
+  <text x="832" y="141" class="t-h2">2. Re-route selected parts</text>
+  <text x="832" y="159" class="t-body">Drops dangling tracks after moves.</text>
+  <text x="832" y="176" class="t-mono" fill="#fdba74">--only-parts --drop-dangling</text>
+
+  <!-- Row 2 -->
+  <rect x="552" y="198" width="256" height="68" rx="9" fill="#162542" stroke="#38bdf8" stroke-width="1.2"/>
+  <rect x="712" y="206" width="86" height="17" rx="8.5" fill="#1e3a5f"/>
+  <text x="755" y="218" text-anchor="middle" class="t-pill" fill="#bae6fd">OPTIONAL</text>
+  <text x="564" y="219" class="t-h2">3. Route selected nets</text>
+  <text x="564" y="237" class="t-body">Routes nets of selected board items.</text>
+  <text x="564" y="254" class="t-mono">--only-nets @nets.txt</text>
+
+  <rect x="820" y="198" width="256" height="68" rx="9" fill="#162542" stroke="#a78bfa" stroke-width="1.2"/>
+  <rect x="980" y="206" width="86" height="17" rx="8.5" fill="#312e81"/>
+  <text x="1023" y="218" text-anchor="middle" class="t-pill" fill="#e0e7ff">OPTIONAL</text>
+  <text x="832" y="219" class="t-h2">4. Routing settings</text>
+  <text x="832" y="237" class="t-body">8 tabs, Compare, Tuner, Studio.</text>
+  <text x="832" y="254" class="t-mono">--autoroute / --plan</text>
+
+  <!-- Row 3 -->
+  <rect x="552" y="276" width="256" height="68" rx="9" fill="#162542" stroke="#f43f5e" stroke-width="1.2"/>
+  <rect x="712" y="284" width="86" height="17" rx="8.5" fill="#4c1d2c"/>
+  <text x="755" y="296" text-anchor="middle" class="t-pill" fill="#fecdd3">OPTIONAL</text>
+  <text x="564" y="297" class="t-h2">5. Explain unrouted</text>
+  <text x="564" y="315" class="t-body">Shows opens, causes &amp; blockers.</text>
+  <text x="564" y="332" class="t-mono">--explain-unrouted</text>
+
+  <rect x="820" y="276" width="256" height="68" rx="9" fill="#162542" stroke="#2dd4bf" stroke-width="1.2"/>
+  <rect x="980" y="284" width="86" height="17" rx="8.5" fill="#134e4a"/>
+  <text x="1023" y="296" text-anchor="middle" class="t-pill" fill="#ccfbf1">OPTIONAL</text>
+  <text x="832" y="297" class="t-h2">6. Route guided net</text>
+  <text x="832" y="315" class="t-body">Routes along a User.* guide path.</text>
+  <text x="832" y="332" class="t-mono">--guide-layer --guide-mode</text>
+
+  <!-- Row 4: Full-width card for 7th action -->
+  <rect x="552" y="354" width="524" height="68" rx="9" fill="#162542" stroke="#eab308" stroke-width="1.2"/>
+  <rect x="980" y="362" width="86" height="17" rx="8.5" fill="#422006"/>
+  <text x="1023" y="374" text-anchor="middle" class="t-pill" fill="#fef08a">OPTIONAL</text>
+  <text x="564" y="375" class="t-h2">7. Open Copilot</text>
+  <text x="564" y="393" class="t-body">Inspects selected board objects and Watch findings offline. Chat requires a qualified model.</text>
+  <text x="564" y="410" class="t-mono">open_copilot.py</text>
+</svg>

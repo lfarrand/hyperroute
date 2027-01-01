@@ -1,8 +1,170 @@
 # HyperRoute roadmap
 
-**The order of future work is in [PLAN.md](PLAN.md)** (numbered items, re-planned 2026-11-18 and re-assessed 2026-11-19: 20 open, 21 to 26 added).
-This page records what was built and why. Where a "Next" list below disagrees with the plan, the
-plan is right: speed and incremental routing now come before the remaining completion work.
+The [implementation plan](PLAN.md#4-the-items) sets priorities and dependencies.
+This page records what the project has built and where measurements changed
+the next steps. The early “Next” lists below describe decisions at the time.
+
+## Merge Train 31 at 31 December 2026
+
+Merge Train 31 completes 26 items across Phase CF (**739**, **742**, **744**,
+**746**, **747**), Phase CN (**792**, **793**, **794**, **795**, **796**,
+**797**, **798**, **799**, **800**, **801**, **803**, **804**, **805**, **806**,
+**807**, **808**, **809**), Phase CS (**845**, **848**), and Phase DU (**1043**,
+**1044**), bringing the plan to **1,047 items** with **764 done**.
+
+- **Native exchange, backdrills, rigid-flex, `.hyp` export, physical DRC, in-memory zone refill, cross-platform I/O, and project symbols.**
+  Boards now preserve native net chains with named paths (739), keep both top
+  and bottom via backdrill cuts through editing and verification (742; importer
+  follow-up tracked under item 1047), enforce regional rigid-flex layer stacks
+  during search and verification (744), qualify assisted copper edits before
+  approval (746), and export checked routed `.hyp` files via `--export-hyp`
+  (747). Benchmark, CI, and packaged KiCad plugin DRC tools now compare
+  physical findings across rebuilt UUIDs and fail closed on incomplete or
+  cap-saturated reports (845). An integer-nanometre KiCad-10-parity in-memory
+  copper zone refiller accelerates internal trial refills and supports opt-in
+  `--protect-thermal-spokes` spoke reservation while keeping `kicad-cli`
+  authoritative for sign-off (848). Cross-platform file publication, symlink checks,
+  and Windows rename retries are hardened in the GUI runner, Prompt Studio, and
+  design-block publisher (1043). The CLI and schematic editor can generate
+  `HyperRoute.kicad_sym` with all 30 built-in symbols and register it in
+  `sym-lib-table` without clobbering user entries (1044).
+- **Electrical, protection, EMC, thermal, and high-speed audits.** New verified
+  checks cover cross-domain back-powering and POR hold (792), 2D shunt spreading
+  and PWM sampling (793), mains MOV runaway and fuse clearing (794), connector
+  shell ESD bonding and return corridors (795), 2D surface flux/humidity
+  leakage (796), bootstrap UVLO and ZVS boundaries (797), inductor stray-field
+  pickup, ferrite bias, spiral cutouts, and near-field scans (798), electrolytic
+  seal-life caps and Day-1/Year-N aged rail verification via `--aging-years`
+  (799), three-terminal feedthrough ESL (800), xSignal high-speed reach,
+  repeater topology, ESD capacitance, snapback, and choke mode conversion (801),
+  RF antenna tees, coaxial switch contacts, and U.FL jumper crossover (803),
+  broadband two-ended PoC choke-ladder isolation, anti-resonance holes, and
+  DC bias saturation (804),
+  SAC305 soldering liquidus envelopes, via thermal-relief penalties, and
+  isolated AlN thermal-jumper rankings (805), coupled MIPI C-PHY 3-wire trios
+  and combo pinouts (806), nonuniform SSC receiver and tracking-CDR eye replay
+  (807), I2C/I3C buses, aged optocouplers, rated zero-ohm jumpers, and bench
+  FIFO capture integrity (808), and isolated battery, SIMO, thermoelectric, and
+  UHF RFID calculators (809).
+- **Open-item foundations (defaults unchanged).** Opt-in `KR_APPLE_CPU_TRIAL`
+  stays `OFF` by default while item 831 awaits exclusive M5 Max and M4 Pro
+  timing runs. Read-only `--audit-cuts` and `--cut-max-gap-mm` check planar
+  cut capacity and advisory board crossing slack while item 847 awaits an
+  exclusive `< 1 s` StudyPC timing check. Track C1 adds board-grounded local
+  copilot checks and the **HyperRoute: Open Copilot** KiCad 10 IPC action while
+  items 1021 and 1022 await installed worker packaging and live qualification.
+  Track C3 adds the offline `tools/ai_rlvr_distill.py` harness and M4 Pro sweep
+  while item 968 awaits real-tier qualification.
+
+## Merge Train 30 at 31 December 2026
+
+At `42e19c128` the default router is deterministic, multi-core and CPU based.
+The KiCad 10 IPC plugin runs the round trip in the editor. The standalone
+desktop app can launch jobs and inspect boards. [Native formats](CROSS_FORMAT.md)
+include supported KiCad, Altium and Allegro inputs. Session checks still need
+confirmation inside the licensed destination editors.
+
+- **Desktop distribution.** Commit `8dd447f21` added [GUI ZIPs](USER_GUIDE.md#standalone-desktop-archives)
+  for Windows x86-64, Linux x86-64 and macOS arm64. The workflow collects
+  them separately. Tag publication still selects the nine CLI and plugin ZIPs.
+  Verify publication and the Python helpers for prompt generation before release.
+- **Qualification.** The [four StudyPC slots](BENCHMARKS.md#four-overnight-slots)
+  recorded 6,729/7,523 connections, 15 complete boards, 465.71 s in one default
+  pass and no new errors on the 29 development boards. The [six larger boards](PERFORMANCE.md#slot-4-large-boards-and-interactive-work)
+  exposed the `polarfire-som` drill floor. The [sealed decisions](BENCHMARKS.md#sealed-evaluation-log)
+  keep the variant portfolio optional and retain current defaults.
+- **Hardware.** Zen 5 vector operations, RX 9070 XT HIP and Vulkan kernels,
+  Studio ray tracing and [Mac field solvers](BENCHMARKS.md#apple-silicon-on-30-december-2026)
+  have measured workloads. The CPU verifier remains authoritative. The
+  [tiled Linux study](PERFORMANCE.md#tiled-video-scaling) reached 46,656
+  connections and identified clean-up as the fastest-growing phase.
+- **Build checks.** The item 146 Linux x86-64 record (`948cfc4ab`) checked
+  hardened libstdc++, 12 golden hashes, GUI analysis with clang-tidy-18 and
+  eight AVX2 mutations. Tests caught all eight. AVX-512 was outside the audit.
+  Full CTest still reported two failures in the hardened build and one in the
+  ordinary build. This record alone cannot clear release checks.
+
+## Work ahead
+
+The [plan](PLAN.md#4-the-items) covers **1,047 items across Phases A–DU**, with 764 done.
+
+First correct the drill minimum and repeat the failing round trip. Investigate
+corridor profiling overhead, clean-up growth and the cost of the last open
+connections. Keep changes to defaults subject to all-board DRC and connectivity
+checks. Some Merge Train 30 engines have library tests but still need editor
+integration. See the [architecture notes](ARCHITECTURE.md#integration-at-merge-train-30).
+
+| Phase | Items | Remaining work |
+|---|---|---|
+| DA | 920–925 | Connect streaming, cancellation, change previews, missing-input prompts and pack setup to one desktop workflow. |
+| DB and DC | 926–950 | Integrate and validate field solvers, meshing, packaging reliability and multiphysics results against independent references. |
+| DD | 951–958 | Bring spatial questions, fast local queries, progressive checks, review, citations and session recovery into the editor. |
+| DS | 1021–1028 | Verify Local AI in the installed GUI and KiCad 10 plugin, then add offline evidence replay and privacy controls. |
+| DT | 1029–1042 | Test the [Parallel CLI proposals](research/hyperroute-parallel-cli-blindspots-2026-12-31/NOTES.md) in three waves. See the [planning horizons](#three-planning-horizons). |
+| DU | 1045–1047 | Fix remaining verified placement preview, HIP portability, and two-face backdrill importer follow-ups from PRs `#486` to `#504` (items 1043 and 1044 done). |
+
+### Local AI from Round 5 to Round 6
+
+The [Local AI audit](research/hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md)
+maps 15 actions to Phase DS and items 813 and 968.
+
+- **Wave 67 (1021–1025).** Inspect the selected object before setup, show
+  which checks ran and share one worker. Verify interruption, source jumps,
+  review and one-step Undo in installed hosts. Test the first 60 seconds
+  with 12 new designers.
+- **Wave 68 (1026–1028).** Replay an answer across revisions, offer a
+  RAM-only consultation and reproduce a verified error with synthetic data.
+  Keep confidential sessions out of history and export.
+
+The [M5 Max Round 5 record](../bench/sweeps/2026-12-30_v8-optionb-r5-m5max/README.md)
+shows more correct answers overall for each export. Lite, Fast and MoE lost
+answers their parents got right. Pro guessed missing facts and failed Auto-Fix.
+**None qualified.** The [RX 7900 XTX release check](../bench/sweeps/2026-12-30_ai-live-qual-ub5-rx7900xtx/README.md)
+also failed its policy check. The desktop worker and a release-approved model
+are separate deliverables.
+
+Round 6 needs new independent evaluation material, no regressions, grounded
+citations, safe refusal and verified edit, undo and rollback behaviour. Do not
+reuse the retired evaluation set. Hardware checks and offline signing still
+apply. Item 968 proposes training smaller models on verifier-checked examples
+from other tiers and using reinforcement learning with verifiable rewards
+(RLVR). This work is planned. It does not activate learning on a user's board.
+
+## HyperRoute 2030+
+
+These five proposed phases follow the [vision study](research/hyperroute-2030-vision-2026-12-30/NOTES.md).
+The item ranges identify scope and carry no release date.
+
+| Phase | Items | Planned outcome |
+|---|---|---|
+| DE | 959–964 | Check power sequencing, firmware and FPGA pin ownership and sampling windows. Carry fabrication proofs with reusable designs and merge board changes by meaning. |
+| DF | 965–968 | Connect local instruments, calibrate simulations from measurements, select test coupons and train models against verified results. |
+| DG | 969–971 | Explore curved routing, integrated passives and redundant channels with physical separation guarantees. |
+| DH | 972–976 | Design test fixtures and boundary-scan vectors, qualify replacements, model solder yield and support repair. |
+| DI | 977–980 | Extend routing to chiplet interposers, photonics, conformal structures and extreme environments. |
+
+## Three planning horizons
+
+On 31 December 2026 eight reviews added [40 open items](PLAN.md#three-planning-horizons-31-december-2026).
+The [proposal index](research/hyperroute-vision-2026-12-31/NOTES.md)
+maps 107 suggestions to Phases DJ–DR. Two Parallel CLI sweeps added 14 more
+items in Phase DT. The 24 suggested changes to existing tests have no new
+item numbers. The horizons guide research and development. Release dates remain open.
+
+| Horizon | Phase | Wave | Items | Planned outcome |
+|---|---|---:|---|---|
+| Short term (2 weeks to 3 months, v0.2–v0.4) | DJ | 58 | 981–984 | Route choices in the editor. Show the cost of a choice before committing copper. Keep the routing evidence separate from the interactive preview. |
+| Short term (2 weeks to 3 months, v0.2–v0.4) | DK | 59 | 985–990 | Assembly and fabrication checks before ordering. Find a concrete failure on the selected build, price the correction and check whether the workshop can reuse existing tools. |
+| Short term (2 weeks to 3 months, v0.2–v0.4) | DL | 60 | 991–996 | First power, repair and review. Use the same revision and variant for bench predictions, repair drawings, offline handoff and change review. |
+| Medium term (3 to 18 months) | DM | 61 | 997–1000 | Route bounds and signal integrity. Test a bound against exact small instances before using it to guide search or reduce the number of field solves. |
+| Medium term (3 to 18 months) | DN | 62 | 1001–1005 | Drive electronics, field failures and production. Trace a measured failure to a design choice or a production step. Keep the conditions under which that conclusion holds. |
+| Medium term (3 to 18 months) | DO | 63 | 1006–1008 | Safety cases and hardware assurance. Connect claims to evidence, expose missing coverage and limit what leaves the project. |
+| Longer term (18 months to 5+ years) | DP | 64 | 1009–1013 | Patterned surfaces and package interfaces. Design copper, cooling and signal paths together, then check the manufactured geometry against independent measurements. |
+| Longer term (18 months to 5+ years) | DQ | 65 | 1014–1017 | Moving circuits and specialized devices. Model the path between operating states. Verify the delivered electrical or field response over the full sequence. |
+| Longer term (18 months to 5+ years) | DR | 66 | 1018–1020 | Manufacture, recovery and product service. Compile a product promise into manufacturing, operating and recovery steps that a second team can replay. |
+| Short term (2 weeks to 3 months) | DT | 69 | 1029–1033 | Check sensor handling, cumulative X-ray dose and sleep current. Constrain Local AI tokens and test compiled rules against the interpreter. |
+| Medium term (3 to 18 months) | DT | 70 | 1034–1038 | Trace light-induced faults, correct measured die shift, check isolation and precision inputs, and confirm layout intent before adapting repeated rooms. |
+| Longer term (18 months to 5+ years) | DT | 71 | 1039–1042 | Check access before bonding and film deposition on cold optics. Test dense GPU products and ultrasonic links through sealed metal walls. |
 
 ## Track width and clearance (item 499, 26 December 2026)
 
@@ -27,7 +189,7 @@ KiCad can omit the gap check for a pair that HyperRoute accepts. The check prese
 
 ## Schematic viewer (item 419, 26 December 2026)
 
-The [desktop viewer](USER_GUIDE.md#view-a-schematic) shows each use of a child sheet in the tree.
+The [desktop viewer](USER_GUIDE.md#edit-a-schematic) shows each use of a child sheet in the tree.
 The full sheet path identifies the instance. The viewer keeps a separate view for each path.
 
 ## Local PCB workspace (items 415 and 416, 26 December 2026)

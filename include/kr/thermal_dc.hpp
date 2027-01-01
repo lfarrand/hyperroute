@@ -241,6 +241,22 @@ struct FixedTempBoundary {
     double temp_c = 25.0;
 };
 
+// Put the two separate copper islands on the same analysis net.
+// Supply the maximum resistance and the continuous current rating.
+struct ZeroOhmJumper {
+    std::string ref, pin_a, pin_b;
+    double resistance_mohm{}, rated_a{};
+};
+
+struct ZeroOhmJumperResult {
+    ZeroOhmJumper part;
+    std::string net;
+    double drop_v{}, current_a{}, loss_w{};
+    bool over_current{};
+};
+
+std::string format_jumpers_json(const std::vector<ZeroOhmJumperResult>& rows);
+
 struct ThermalDcBoard {
     Box domain_um;
     ThermalDcStackup stackup;
@@ -259,6 +275,7 @@ struct ThermalDcBoard {
 
     // Preserve the inputs when a named case changes the operating point.
     std::map<std::string, PowerInputs> load_inputs;
+    std::vector<ZeroOhmJumper> jumpers{};
 
     // Build copper geometry and physical stackup directly from a parsed KiCadPcb.
     static ThermalDcBoard from_kicad_pcb(const KiCadPcb& pcb);
@@ -526,6 +543,7 @@ struct DcNetSolveResult {
 
     std::vector<DcPadResult> pads;
     std::vector<DcViaResult> vias;
+    std::vector<ZeroOhmJumperResult> jumpers{};
     bool pth_audited = false;
     // Full L * nx * ny grids indexed as (layer * ny + iy) * nx + ix.
     std::vector<std::uint8_t> cell_active;

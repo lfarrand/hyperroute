@@ -54,11 +54,16 @@ std::string lookup(const BoardIndex& index, std::string_view prompt) {
     if (w.size() == 7 && lower(w[0]) == "which" && lower(w[1]) == "net" &&
         lower(w[2]) == "is" && lower(w[4]) == "pin" && lower(w[6]) == "on") {
         const auto p = index.pin_nets.find({w[3], w[5]});
-        if (p != index.pin_nets.end() && p->second.size() == 1) return *p->second.begin();
+        if (p != index.pin_nets.end() && p->second.size() == 1 && !p->second.begin()->empty())
+            return *p->second.begin();
+        if (index.complete_connectivity)
+            return p == index.pin_nets.end() ? "Pin not found." :
+                   p->second.size() == 1 ? "Pin has no net." : "Ambiguous pin. Select a physical pad.";
     }
     if (w.size() == 4 && lower(w[0]) == "count" && lower(w[1]) == "vias" && lower(w[2]) == "on") {
         const auto p = index.via_counts.find(w[3]);
         if (p != index.via_counts.end()) return std::to_string(p->second);
+        if (index.complete_connectivity) return "Net not found.";
     }
     std::string answer;
     if (w.size() == 5 && lower(w[0]) == "list" && lower(w[1]) == "all" &&

@@ -49,6 +49,7 @@ public:
     ~GuiLocalAiPanel();
     void initialize(const std::filesystem::path& preferences, const std::filesystem::path& worker = {});
     bool verified() const;
+    std::string selection_facts() const;
     std::string active_pack() const;
     local_ai_manager::Hardware detected_hardware() const;
     std::string npu_summary() const;
@@ -71,7 +72,8 @@ public:
     void drop(std::filesystem::path path);
 
     // Same revision-bound actions as the visible cards.
-    void sync(GuiDocument&, const GuiPcb&);
+    void invalidate_board();
+    void sync(GuiDocument&, const GuiPcb&, const std::optional<BoardSearchHit>& = {});
     void index_project(const GuiDocument&, const GuiPcb&);
     void set_schematic(const GuiSchematicEditor&);
     const ai_copilot::Controller* transcript() const;

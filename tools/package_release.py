@@ -150,6 +150,7 @@ def plugin_entries(binary_path: str, platform: str, root: str = ROOT) -> list[tu
         ("LICENSE", os.path.join(root, "LICENSE")),
         ("NOTICE", os.path.join(root, "NOTICE")),
         ("hyperroute/bin/" + exe, binary_path),
+        ("hyperroute/drc_physical_compare.py", os.path.join(root, "tools", "drc_physical_compare.py")),
         ("hyperroute/kicad_roundtrip.py", os.path.join(root, "tools", "kicad_roundtrip.py")),
     ]
     plugin_dir = os.path.join(root, check_release_zip.PLUGIN_DIR)

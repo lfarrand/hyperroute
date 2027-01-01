@@ -443,6 +443,7 @@ jobs:
           KR_PIN_TABLE: ${{ github.workspace }}/build/kr_pin_table
           KR_LOCAL_CHECK: ${{ github.workspace }}/build/kr_local_board_check
           KR_AI_WORKER: ${{ github.workspace }}/build/hyperroute-ai
+          KR_COPILOT_WORKER: ${{ github.workspace }}/build/hyperroute-ai-worker
           KR_AI_BINDING: ${{ github.workspace }}/build/libkr_ai_python.so
           KR_VERIFY_FIXTURE: ${{ github.workspace }}/build/tests/kr_verify_fixture
           KR_BLOCK_CHECK: ${{ github.workspace }}/build/kr_block_check
@@ -547,6 +548,10 @@ jobs:
           run_bg test_reduce_case 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_reduce_case.py || rc=1'
           run_bg test_native_contacts 'python3 bench/sweeps/2026-11-23_per-pad-clearance-qualification/test_native_contacts.py || rc=1'
           run_bg test_checks 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_checks.py || rc=1'
+          run_bg test_build_gui_guide_pdf 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_build_gui_guide_pdf.py || rc=1'
+          run_bg test_build_cli_guide_pdf 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_build_cli_guide_pdf.py || rc=1'
+          run_bg test_build_kicad_plugin_guide_pdf 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_build_kicad_plugin_guide_pdf.py || rc=1'
+          run_bg test_build_ai_guide_pdf 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_build_ai_guide_pdf.py || rc=1'
           run_bg test_ipc_plugin 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1'
           run_bg test_open_connection_locator 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_open_connection_locator.py || rc=1'
           run_bg test_guide_path 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_guide_path.py || rc=1'
@@ -627,6 +632,7 @@ jobs:
           run_bg test_zone_fill_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_zone_fill_check.py || rc=1'
           run_bg test_protected_areas 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_protected_areas.py || rc=1'
           run_bg test_gui_options 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gui_options.py || rc=1'
+          run_bg test_native_chain_copy 'python3 tests/python/test_native_chain_copy.py || rc=1'
           run_bg test_xsignal_kicad 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_xsignal_kicad.py || rc=1'
           run_bg test_free_angle_formats 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_free_angle_formats.py || rc=1'
           run_bg test_creepage_kicad_compare 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_creepage_kicad_compare.py || rc=1'
@@ -645,6 +651,7 @@ jobs:
           run_bg test_local_certification 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_certification.py || rc=1'
           run_bg test_local_circuit_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_eval.py || rc=1'
           run_bg test_ai_model_qualify 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_model_qualify.py || rc=1'
+          run_bg test_ai_rlvr_distill 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_rlvr_distill.py || rc=1'
           run_bg test_ai_lora_trainer 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_lora_trainer.py || rc=1'
           run_bg test_local_circuit_coreml 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_coreml.py || rc=1'
           run_bg test_local_circuit_gpu 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_gpu.py || rc=1'
@@ -709,6 +716,7 @@ jobs:
           run_bg test_item225_sealed_eval_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item225_sealed_eval_record.py || rc=1'
           run_bg test_item146_x86_64_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item146_x86_64_record.py || rc=1'
           run_bg test_scale_46k_study 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_scale_46k_study.py || rc=1'
+          run_bg test_qualification_graphs 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_qualification_graphs.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

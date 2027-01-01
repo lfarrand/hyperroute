@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/pour_island_bridge.hpp"
+#include "kr/zone_refiller.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -287,7 +288,8 @@ bool clear_of_fills(const Board& b, const RouterOptions& opt, const PourBridge& 
 
 // One barrel can keep the net connected even if the refill removes the
 // other parallel contacts. Require all barrels on their original layers.
-bool rows_intact(const PourBridge& bridge, const std::vector<PourIsland>& islands) {
+bool rows_intact(const Board& board, const PourBridge& bridge, const std::vector<PourIsland>& islands,
+                 bool drills_removed) {
     if (bridge.vias.empty()) return true;
     const auto& wire = bridge.wire;
     const auto rows = (bridge.from_layer != wire.layer) + (bridge.to_layer != wire.layer);
@@ -296,8 +298,12 @@ bool rows_intact(const PourBridge& bridge, const std::vector<PourIsland>& island
         for (std::size_t i = 0; i < bridge.vias.size(); ++i) {
             const bool from = bridge.from_layer != wire.layer && i < bridge.vias.size() / rows;
             const int layer = from ? bridge.from_layer : bridge.to_layer;
+            // The internal fill excludes the drill. Check the land around it.
+            const auto& via = bridge.vias[i];
+            const auto land = Shape::circle(via.pos, board.vias.at(via.padstack).diameter / 2);
             if (std::none_of(island.fills.begin(), island.fills.end(), [&](const LayerShape& fill) {
-                    return fill.layer == layer && point_in_shape(bridge.vias[i].pos, fill.shape);
+                    if (fill.layer != layer) return false;
+                    return drills_removed ? shapes_connect(land, fill.shape) : point_in_shape(via.pos, fill.shape);
                 })) return false;
         }
         return true;
@@ -311,11 +317,9 @@ void append(RouteResult& route, const PourBridge& bridge) {
     nr.vias.insert(nr.vias.end(), bridge.vias.begin(), bridge.vias.end());
 }
 
-}  // namespace
-
-PourBridgePlan plan_pour_island_bridges(const Board& board, const RouterOptions& options,
-                                       const RouteResult& route, const std::set<int>& nets,
-                                       const std::function<KiCadPcb(const RouteResult&)>& refill) {
+PourBridgePlan plan_bridges(const Board& board, const RouterOptions& options, const RouteResult& route,
+                            const std::set<int>& nets, const std::function<KiCadPcb(const RouteResult&)>& refill,
+                            bool drills_removed) {
     PourBridgePlan plan;
     if (nets.empty()) return plan;
     const auto written = detail::board_as_written(board, route);
@@ -372,7 +376,7 @@ PourBridgePlan plan_pour_island_bridges(const Board& board, const RouterOptions&
                 reason = "The bridge violates the clearance of another fill.";
                 return false;
             }
-            if (!rows_intact(step, next.at(step.net))) {
+            if (!rows_intact(board, step, next.at(step.net), drills_removed)) {
                 reason = "The refill removed a required via contact.";
                 return false;
             }
@@ -437,4 +441,31 @@ PourBridgePlan plan_pour_island_bridges(const Board& board, const RouterOptions&
     return plan;
 }
 
+}  // namespace
+
+PourBridgePlan plan_pour_island_bridges(const Board& board, const RouterOptions& options,
+                                       const RouteResult& route, const std::set<int>& nets,
+                                       const std::function<KiCadPcb(const RouteResult&)>& refill) {
+    return plan_bridges(board, options, route, nets, refill, false);
+}
+
 }  // namespace kr
+
+namespace kr::zone {
+PourBridgePlan bridge_islands(const kr::Board& board, const RouterOptions& options,
+                              const RouteResult& route, const std::set<int>& nets,
+                              const KiCadPcb& pcb, const KiCadDesignRules& rules) {
+    const auto base = trial_board(pcb, rules);
+    return plan_bridges(board, options, route, nets, [&](const RouteResult& candidate) {
+        auto trial = base;
+        add_route(trial, board, candidate);
+        // The bridge planner reads only the layers and the new fill.
+        KiCadPcb result;
+        result.layers = pcb.layers;
+        result.stackup = pcb.stackup;
+        result.zones = pcb.zones;
+        apply_fills(result, trial, refill_zones(trial, std::max(1, options.threads)));
+        return result;
+    }, true);
+}
+} // namespace kr::zone

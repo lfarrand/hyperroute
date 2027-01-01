@@ -2,6 +2,21 @@
 
 The dashboard shows live project metrics, both dependency graphs, main CI jobs and recent activity. The numbered plan comes from `docs/PLAN.md`. The roadmap steps come from the reviewed data in `docs/NEXT_STEPS.html`, the queue of work that [the next steps](NEXT_STEPS.md) lists. Select a node to see its prerequisites and successors, or choose **Show full graph**. Dashed edges show scheduling order. A plan status changes when the underlying plan changes.
 
+## Reading the 31 December 2026 results
+
+This is a dated reference for `42e19c128`. Check the revision and publication
+time on the dashboard before comparing it with this snapshot. The plan has
+1,020 items, including [phases DE–DI](ROADMAP.md#hyperroute-2030) and the
+[three planning horizons](ROADMAP.md#three-planning-horizons). A green build
+alone does not qualify a model, a GPU backend or a release.
+
+| Question | Record to open |
+|---|---|
+| What did the default router do? | [StudyPC](BENCHMARKS.md#studypc-on-31-december-2026) made 6,729/7,523 connections in 465.71 s on ordinary pages. All 29 boards added zero DRC errors. Fifteen had no opens. |
+| How did other routers score? | [Run 369](OTHER_ROUTERS.md#published-comparison-on-31-december-2026) used `2cbd4fd4`. Check scored boards and DRC alongside connections. |
+| Where did hardware help? | [StudyPC probes](PERFORMANCE.md#studypc-workloads-on-31-december-2026), [Mac field ratios](BENCHMARKS.md#apple-silicon-on-30-december-2026) and [Linux memory](PERFORMANCE.md#tiled-video-scaling) have separate scopes. |
+| What needs attention? | The [large-board test](PERFORMANCE.md#slot-4-large-boards-and-interactive-work) found 199 drill errors outside the 29 boards. [Desktop distribution](USER_GUIDE.md#standalone-desktop-archives), live GUI integration and [Local AI qualification](ROADMAP.md#local-ai-from-round-5-to-round-6) remain open. |
+
 ## On the PC
 
 From the repository, run the publisher with Python 3.10 or later, Git, and GitHub CLI signed in with read access to HyperRoute.

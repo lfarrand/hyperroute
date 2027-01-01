@@ -37,8 +37,11 @@ class FabRules(unittest.TestCase):
                "router_exit": 2, "score": kr.score(1, 0), "class_width_issues": []}
         for key, issues in (("drc", errors), ("unrouted_baseline", before)):
             path = self.root / (key + ".json")
-            path.write_text(json.dumps({"violations": issues}), encoding="utf-8")
-            row[key] = {"report": str(path), "signatures": [kr.violation_signature(v) for v in issues]}
+            raw = {"coordinate_units": "mm", "included_severities": ["error", "warning"], "unconnected_items": [],
+                   "violations": [dict(v, severity="error", items=[dict(item, pos={"x": 1, "y": 2})
+                                                                   for item in v["items"]]) for v in issues]}
+            path.write_text(json.dumps(raw), encoding="utf-8")
+            row[key] = kr.drc_summary(raw, str(path))
         row["new_violations"] = kr.new_violations(row["drc"], row["unrouted_baseline"])
         return row
 

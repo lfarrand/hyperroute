@@ -13,7 +13,13 @@ option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 8
 option(KR_ENABLE_GPU_MIS_HIP "Build optional HIP GPU MIS and fixed-point scoring backend for RX 9070 XT (item 83)" OFF)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
-option(KR_EXACT_SIMD_NEON "Use the experimental Arm64 NEON exact clearance checks (item 297)" OFF)
+option(KR_APPLE_CPU_TRIAL "Test the Apple arm64 worker layout and Accelerate kernels (item 831)" OFF)
+set(KR_NEON_DEFAULT OFF)
+if(KR_APPLE_CPU_TRIAL AND APPLE AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$" OR
+                                    CMAKE_OSX_ARCHITECTURES MATCHES "arm64"))
+  set(KR_NEON_DEFAULT ON)
+endif()
+option(KR_EXACT_SIMD_NEON "Use Arm64 NEON for exact clearance and raster checks" ${KR_NEON_DEFAULT})
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
 option(KR_REPRODUCIBLE_BUILD "Use deterministic compiler and linker flags for reproducible binaries" OFF)
 # Plan item 32: build experiments that must leave every route as it is. None is part of the
@@ -145,6 +151,8 @@ add_library(kr_core STATIC
   src/diff_pair_inspector.cpp
   src/antenna_detuning.cpp
   src/fiber_weave.cpp
+  include/kr/antenna_tee_audit.hpp
+  src/antenna_tee_audit.cpp
   src/antenna_feed_audit.cpp
   src/antenna_intent.cpp
   src/antenna_placement.cpp
@@ -165,6 +173,7 @@ add_library(kr_core STATIC
   src/thermal_airflow.cpp
   src/ecxml_thermal_cfd.cpp
   src/thermal_contacts.cpp
+  src/solder_thermal_jumper_audit.cpp
   src/interval_verify.cpp
   src/thermal_dc.cpp
   src/physics_revision_diff.cpp
@@ -245,6 +254,8 @@ add_library(kr_core STATIC
   src/prog_recovery_access.cpp
   src/commutation_loop.cpp
   src/emc_audit.cpp
+  src/shell_esd_audit.hpp
+  src/shell_esd_audit.cpp
   src/rf_regulatory_ota.cpp
   src/emc_system_receiver.cpp
   src/panel.cpp
@@ -376,6 +387,7 @@ add_library(kr_core STATIC
   src/spice_sim.cpp
   src/monte_carlo_yield.cpp
   src/mixed_signal_cosim.cpp
+  src/support_circuit_audit.cpp
   src/external_spice_adapter.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp
@@ -554,6 +566,7 @@ add_library(kr_core STATIC
   src/cad_console_strokes.cpp
   src/canvas_3d_collision.cpp
   src/capacitor_eol_aging.cpp
+  src/capacitor_aging_audit.cpp
   src/cascaded_tdr_correlator.cpp
   src/component_rules.cpp
   src/connector_esd_corridor.cpp
@@ -582,8 +595,10 @@ add_library(kr_core STATIC
   src/hip_explain_unrouted.cpp
   src/hip_wave_tables.cpp
   src/hs_channel_reach_cphy.cpp
+  src/hs_reach_repeater_audit.cpp
   src/hw_auto_calibrator.cpp
   src/hyp_export.cpp
+  src/inductor_stray_field_audit.cpp
   src/inductor_stray_nearfield.cpp
   src/interactive_loop_router.cpp
   src/item300_stickhub_placer_fix.cpp
@@ -597,14 +612,17 @@ add_library(kr_core STATIC
   src/multiphysics_spec_oplog.cpp
   src/placer_hip.cpp
   src/power_domain_backpower.cpp
+  src/backpower_audit.cpp
   src/power_layer_route_guard.cpp
   src/project_git_sidebar.cpp
   src/regional_stack_si.cpp
   src/rf_feed_poc_audit.cpp
+  src/poc_choke_ladder_audit.cpp
   src/scribble_trunk_router.cpp
   src/session_replay_gpu_backoff.cpp
   src/shared_return_pdn_pcie7.cpp
   src/shunt_spreading_sense.cpp
+  src/shunt_spreading_audit.cpp
   src/si_canvas_heatmaps.cpp
   src/ssc_cdr_replay.cpp
   src/studio_pcb_surface_baker.cpp
@@ -613,6 +631,7 @@ add_library(kr_core STATIC
   src/surface_flux_leakage_2d.cpp
   src/thermal_bci_rom_fmu_idf.cpp
   src/thermal_solder_specialty.cpp
+  src/specialty_power_rf.cpp
   src/topological_sketch_router.cpp
   src/trace_style_neck_report.cpp
   src/unrouted_explain_gpu.cpp
@@ -806,9 +825,13 @@ endif()
 if(APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
   set(KR_ARCH_X86_64 FALSE)
 endif()
+if(KR_APPLE_CPU_TRIAL AND APPLE)
+  # All users of the worker types must use the same layout.
+  target_compile_definitions(kr_core PUBLIC KR_APPLE_CPU_TRIAL=1)
+endif()
 if(KR_EXACT_SIMD_NEON)
   target_sources(kr_core PRIVATE src/exact_copper_simd_neon.cpp)
-  set_source_files_properties(src/exact_copper_simd.cpp PROPERTIES COMPILE_DEFINITIONS KR_EXACT_SIMD_NEON=1)
+  set_source_files_properties(src/exact_copper_simd.cpp src/exact_raster.cpp PROPERTIES COMPILE_DEFINITIONS KR_EXACT_SIMD_NEON=1)
 endif()
 if(KR_ARCH_X86_64)
   target_sources(kr_core PRIVATE
@@ -1491,6 +1514,8 @@ if(KR_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
   endif()
   add_subdirectory(tests)
+  target_sources(kr_tests PRIVATE tests/test_cut_capacity.cpp)
+  target_sources(kr_tests PRIVATE tests/test_solder_thermal_jumper_audit.cpp)
   if(TARGET kr_gui_tests)
     target_sources(kr_gui_tests PRIVATE
       src/gui_local_ai_panel.cpp
@@ -1545,7 +1570,9 @@ if(KR_BUILD_TESTS)
     set_property(SOURCE tests/test_dual_limit_drc.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_discrete_antenna_assembly.cpp)
+  target_sources(kr_tests PRIVATE tests/test_antenna_tee_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_frontend_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_poc_choke_ladder_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_pns_shove.cpp)
   target_sources(kr_tests PRIVATE tests/test_stackup_dispersion.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_matching_synth.cpp)
@@ -1587,6 +1614,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_fpga_pin_exchange.cpp)
   target_sources(kr_tests PRIVATE tests/test_msl_reflow_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_serdes_com.cpp)
+  target_sources(kr_tests PRIVATE tests/test_hs_reach_repeater_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_protocol_compliance.cpp)
   target_sources(kr_tests PRIVATE tests/test_eco_reqif_governance.cpp)
   target_sources(kr_tests PRIVATE tests/test_sar_prescreen.cpp)
@@ -1609,7 +1637,7 @@ if(KR_BUILD_TESTS)
   if(MSVC)
     set_property(SOURCE tests/test_factory_process_dfm.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
-  target_sources(kr_tests PRIVATE tests/test_component_derating.cpp)
+  target_sources(kr_tests PRIVATE tests/test_component_derating.cpp tests/test_capacitor_aging_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_where_used_eol.cpp)
   target_sources(kr_tests PRIVATE tests/test_em3d_radiation.cpp)
   find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -1627,7 +1655,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_fmeda_safety.cpp)
   target_sources(kr_tests PRIVATE tests/test_panel_packing_opt.cpp)
-  target_sources(kr_tests PRIVATE tests/test_mixed_signal_cosim.cpp)
+  target_sources(kr_tests PRIVATE tests/test_mixed_signal_cosim.cpp tests/test_support_circuit_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_legacy_ascii_pcb_import.cpp)
   target_sources(kr_tests PRIVATE tests/test_test_program_gen.cpp)
   target_sources(kr_tests PRIVATE tests/test_multi_unit_reannotate.cpp)
@@ -1637,6 +1665,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_gui_hud_presets.cpp)
   target_sources(kr_tests PRIVATE tests/test_command_predictor.cpp)
   target_sources(kr_tests PRIVATE tests/test_em3d_field_slices.cpp)
+  target_sources(kr_tests PRIVATE tests/test_inductor_stray_field_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_cable_shield_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_collab_oplog.cpp)
   target_sources(kr_tests PRIVATE tests/test_verification_scorecard.cpp)
@@ -1691,6 +1720,7 @@ if(KR_BUILD_TESTS)
   set_source_files_properties(tests/test_ai_project_memory.cpp TARGET_DIRECTORY kr_tests
     PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W4>")
   target_sources(kr_tests PRIVATE tests/test_emc_system_receiver.cpp)
+  target_sources(kr_tests PRIVATE tests/test_backpower_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_mcu_cosim_bridge.cpp)
   if(MSVC)
     set_source_files_properties(tests/test_mcu_cosim_bridge.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)

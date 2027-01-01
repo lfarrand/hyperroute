@@ -176,13 +176,14 @@ class PackageTests(unittest.TestCase):
         replies = [
             dict(id="probe_capabilities", event="capabilities", devices=["metal", "cpu"],
                  llamacpp=True, mtmd=True, onnxruntime=True, **flags),
-            dict(id="self_test", event="self_test", runtime_ok=True, grounded_json=True,
-                 missing_input_refused=True, **flags),
+            dict(id="self_test", event="self_test", runtime_ok=True, model_loaded=False,
+                 grounded_json=False, missing_input_refused=False, **flags),
             dict(id="single", event="score", score=3.125),
             dict(id="multi", event="score", score=3, scores=[3, -4]),
             dict(id="shutdown", event="shutdown")]
         for index, change in ((0, dict(fixture=True)), (0, dict(devices=["cpu"])),
                               (1, dict(runtime_ok=False)), (1, dict(sandbox_enforced=False)),
+                              (1, dict(grounded_json=True)), (1, dict(missing_input_refused=True)),
                               (2, dict(score=0)), (3, dict(scores=[-3, 4]))):
             with self.subTest(change=change), patch.object(pack.subprocess, "Popen") as start:
                 proc = start.return_value.__enter__.return_value

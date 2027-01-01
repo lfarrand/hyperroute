@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "kr/pour_island_bridge.hpp"
+#include "kr/zone_refiller.hpp"
 #include "native_plan.hpp"
 #include "route_checks.hpp"
 
@@ -283,9 +284,8 @@ TEST_CASE("Pour bridge requires explicit net selection and valid refill data", "
     }), std::runtime_error);
 }
 
-TEST_CASE("Pour bridge matches KiCad 10.0.9 on the split ground pour", "[pour_bridge][pour_bridge_live]") {
-    SplitPour f;
-    const auto base = read_kicad_pcb(R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+static KiCadPcb split_ground_pour() {
+    return read_kicad_pcb(R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
       (general (thickness 1.6))
       (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user)
               (3 "B.Mask" user) (25 "Edge.Cuts" user) (35 "F.Fab" user))
@@ -301,6 +301,16 @@ TEST_CASE("Pour bridge matches KiCad 10.0.9 on the split ground pour", "[pour_br
       (zone (net "GND") (layer "F.Cu") (hatch edge 0.5) (connect_pads yes (clearance 0.2))
         (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
         (polygon (pts (xy 1 1) (xy 19 1) (xy 19 9) (xy 1 9))))))pcb");
+}
+
+TEST_CASE("The internal refill joins the split ground pour in one call", "[pour_bridge][zone_refiller]") {
+    SplitPour f;
+    f.check_bridge(zone::bridge_islands(f.b, f.opt, f.r, {0}, split_ground_pour(), {}));
+}
+
+TEST_CASE("Pour bridge matches KiCad 10.0.9 on the split ground pour", "[pour_bridge][pour_bridge_live]") {
+    SplitPour f;
+    const auto base = split_ground_pour();
     REQUIRE(base.zones.size() == 1);
     REQUIRE(base.segments.size() == 1);
     REQUIRE(base.footprints.size() == 2);

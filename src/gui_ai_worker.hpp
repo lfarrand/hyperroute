@@ -3,6 +3,7 @@
 #include "kr/ai_native_worker_protocol.hpp"
 #include "kr/ai_copilot_controller.hpp"
 #include "kr/local_ai_model_manager.hpp"
+#include <mutex>
 
 namespace kr::gui_ai {
 std::filesystem::path sibling_worker();
@@ -18,6 +19,8 @@ class Worker {
 public:
     Worker(const std::filesystem::path&, bool fixture);
     local_ai_manager::SelfTestReport test();
+    bool chat_ready() const { return qualified_ && !failed_; }
+    bool loaded() const { return loaded_; }
     bool score_only() const { return model_.op == ai_worker_proto::Operation::onnx_score; }
     bool supports_plan() const { return caps.kv_quant_supported || caps.moe_offload_supported; }
     bool supports_kv_offload() const { return caps.fixture || caps.llamacpp; }
@@ -33,12 +36,19 @@ public:
                 const std::function<void(std::string)>&);
     ai_worker_proto::Response caps;
 private:
-    ai_worker_proto::NativeWorkerClient client_;
+    std::mutex session_;
+    std::optional<ai_worker_proto::NativeWorkerClient> client_;
+    std::atomic_bool qualified_{false}, failed_{false};
+    bool loaded_ = false, approved_ = false;
+    ai_worker_proto::Response drain(const ai_worker_proto::Request&, const ai_copilot::InferenceRequest&,
+                                    const std::function<void(std::string)>&);
+    ai_worker_proto::Response receive(ai_worker_proto::Request, const ai_copilot::InferenceRequest&,
+                                      const std::function<void(std::string)>&);
     ai_worker_proto::Response call(ai_worker_proto::Request, ai_worker_proto::Event,
                                     std::chrono::milliseconds);
     ai_worker_proto::Request model_;
     std::filesystem::path payload_;
-    std::string prefix_board_;
+    std::string prefix_board_, prefix_text_;
     std::string late_cancel_;
     unsigned sequence_ = 0;
     std::optional<ai_worker_proto::Response> read(std::chrono::milliseconds);

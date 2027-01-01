@@ -12,6 +12,7 @@
 #include <limits>
 #include <numbers>
 #include <numeric>
+#include <stdexcept>
 
 namespace {
 using namespace kr;
@@ -169,12 +170,209 @@ TEST_CASE("806 six states and worst coupled impedance reach the protocol kit") {
     t.c_pf_mm[0][2] = 0;
     CHECK(extract_trio(t).status == "unassessed");
 }
+TEST_CASE("806 reject an isolated wire in each matrix position", "[cphy]") {
+    for (int i = 0; i < 3; ++i) {
+        CAPTURE(i);
+        auto t = flex(false);
+        for (auto* m : {&t.l_ph_mm, &t.c_pf_mm})
+            for (int j = 0; j < 3; ++j)
+                if (i != j) (*m)[i][j] = (*m)[j][i] = 0;
+        CHECK(extract_trio(t).status == "unassessed");
+        t = flex(false);
+        t.wires[i].name = "  ";
+        CHECK(extract_trio(t).status == "unassessed");
+        t.wires[i] = t.wires[(i + 1) % 3];
+        CHECK(extract_trio(t).status == "unassessed");
+        t.wires[i] = {};
+        CHECK(extract_trio(t).status == "unassessed");
+    }
+}
+
+TEST_CASE("806 the crossing spread can equal the 2 ps limit", "[cphy]") {
+    auto t = flex(false);
+    // L C = 36 I. Each wire takes 6 ps/mm. Only A has a package delay.
+    t.l_ph_mm = {{{400, 100, 100}, {100, 400, 100}, {100, 100, 400}}};
+    t.c_pf_mm = {{{.1, -.02, -.02}, {-.02, .1, -.02}, {-.02, -.02, .1}}};
+    t.wires[0].package_ps = 2;
+    const auto r = extract_trio(t);
+    REQUIRE(r.status == "pass");
+    CHECK(r.channel.signed_skew_ps == 2);
+    t.wires[0].package_ps = 2.000001;
+    CHECK(has(extract_trio(t), "si.trio_skew"));
+    const TrioMatrix expected{{{146, 144, 145}, {145, 144, 146}, {144, 144, 144}}};
+    for (int state = 0; state < 6; ++state)
+        for (int pair = 0; pair < 3; ++pair)
+            within(r.crossings_ps[state][pair], expected[std::min(state, 5 - state)][pair]);
+}
+
+TEST_CASE("806 all wire orders preserve the physical pairs and crossing spread", "[cphy]") {
+    auto t = flex(false);
+    t.wires[0].package_ps = 1.25;
+    t.wires[1].package_ps = .4;
+    const auto ref = extract_trio(t);
+    REQUIRE(ref.status == "pass");
+    std::array<int, 3> order{0, 1, 2};
+    do {
+        CAPTURE(order);
+        auto p = t;
+        for (int i = 0; i < 3; ++i) {
+            p.wires[i] = t.wires[order[i]];
+            for (int j = 0; j < 3; ++j) {
+                p.l_ph_mm[i][j] = t.l_ph_mm[order[i]][order[j]];
+                p.c_pf_mm[i][j] = t.c_pf_mm[order[i]][order[j]];
+            }
+        }
+        const auto r = extract_trio(p);
+        REQUIRE(r.status == ref.status);
+        for (int i = 0; i < 3; ++i) {
+            // AB, BC and CA exclude C, A and B respectively.
+            int excluded = order[(i + 2) % 3];
+            within(r.pair_ohm[i], ref.pair_ohm[(excluded + 1) % 3]);
+        }
+        within(r.channel.signed_skew_ps.value(), ref.channel.signed_skew_ps.value());
+        within(r.channel.impedance_ohm.value(), ref.channel.impedance_ohm.value());
+        CHECK(r.crossings_ps == extract_trio(p).crossings_ps);
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
+TEST_CASE("806 the kit recomputes each trio from the full model", "[cphy][protocol]") {
+    auto kits = protocol_compliance_kits();
+    auto profile = std::find_if(kits.begin(), kits.end(), [](auto& k) { return k.protocol == "MIPI C-PHY"; });
+    REQUIRE(profile != kits.end());
+    auto& kit = *profile;
+    ChannelMeasurement link;
+    link.name = "camera";
+    link.samples = kit.mask.knots;
+    link.crosstalk_db = -40;
+    link.stub_mm = .1;
+    link.impedance_ohm = 100;
+    link.signed_skew_ps = 0;
+    link.trio = flex(false);
+    kit.channels.push_back(link);
+    auto& t = *kit.channels.front().trio;
+    const auto json = format_protocol_kit_json(kit);
+    const auto parsed = parse_protocol_kit_json(json);
+    CHECK(format_protocol_kit_json(parsed) == json);
+    const auto report = check_protocol_kit(parsed);
+    REQUIRE(report.status == "pass");
+    CHECK(format_protocol_report_json(report) == format_protocol_report_json(check_protocol_kit(kit)));
+    const auto& checks = report.channel_checks;
+    REQUIRE(checks.size() >= 6);
+    CHECK(checks[0].constraint == "intra_trio_skew");
+    CHECK(checks[0].limit == 2);
+    CHECK(checks[0].actual == extract_trio(t).channel.signed_skew_ps);
+    CHECK(checks[2].constraint == "worst_pair_impedance");
+    within(checks[2].actual.value(), 98.3, .02);
+    CHECK(checks[2].comparison == "minimum");
+    CHECK(checks[3].margin == 0);
+    CHECK(checks[4].margin == 0);
+    CHECK(checks[5].actual == 1);
+
+    SECTION("scalar evidence cannot hide a tight trio") {
+        t = flex(true);
+        kit.mask.tolerance_ohm = 30;
+        const auto bad = check_protocol_kit(kit);
+        CHECK(bad.status == "fail");
+        CHECK(bad.channel_checks.at(1).status == "fail");
+        within(bad.channel_checks.at(2).actual.value(), 80, .02);
+        CHECK(bad.channel_checks.at(3).status == "fail");
+    }
+    SECTION("the upper impedance bound also applies") {
+        for (auto& row : t.l_ph_mm)
+            for (double& v : row) v *= 1.44;
+        const auto bad = check_protocol_kit(kit);
+        CHECK(bad.status == "fail");
+        CHECK(bad.channel_checks.at(2).comparison == "maximum");
+        within(bad.channel_checks.at(2).actual.value(), 120.24, .03);
+    }
+    SECTION("the board limit still applies with a loose mask") {
+        kit.mask.skew_ps = 5;
+        t.wires[1].package_ps = 2.1;
+        const auto bad = check_protocol_kit(kit);
+        CHECK(bad.status == "fail");
+        CHECK(bad.channel_checks.at(0).status == "fail");
+        within(bad.channel_checks.at(0).actual.value(), 2.1, .01);
+    }
+    SECTION("a tighter kit and missing limits still apply") {
+        kit.mask.tolerance_ohm = 1;
+        CHECK(check_protocol_kit(kit).status == "fail");
+        kit.mask.tolerance_ohm.reset();
+        CHECK(check_protocol_kit(kit).status == "unassessed");
+    }
+    SECTION("spacing and return checks are independent") {
+        t.intra_gap_w = 0;
+        CHECK(check_protocol_kit(kit).channel_checks.at(3).status == "fail");
+        t.intra_gap_w = 2.5;
+        t.inter_gap_w = 4.99;
+        CHECK(check_protocol_kit(kit).channel_checks.at(4).status == "fail");
+        t.inter_gap_w = 5;
+        t.continuous_return = false;
+        const auto bad = check_protocol_kit(parse_protocol_kit_json(format_protocol_kit_json(kit)));
+        CHECK(bad.status == "fail");
+        CHECK(bad.channel_checks.at(5).status == "fail");
+        t.continuous_return.reset();
+        CHECK(check_protocol_kit(kit).status == "unassessed");
+    }
+    SECTION("each channel needs its own model") {
+        link.name = "second";
+        link.trio.reset();
+        kit.channels.push_back(link);
+        CHECK(check_protocol_kit(kit).status == "unassessed");
+    }
+    SECTION("an isolated third wire cannot qualify a pair") {
+        for (auto* m : {&t.l_ph_mm, &t.c_pf_mm})
+            for (int j : {0, 1}) (*m)[2][j] = (*m)[j][2] = 0;
+        CHECK(check_protocol_kit(kit).status == "unassessed");
+        for (auto* m : {&t.l_ph_mm, &t.c_pf_mm}) (*m)[0][1] = (*m)[1][0] = 0;
+        CHECK(check_protocol_kit(kit).status == "unassessed");
+    }
+    SECTION("reject the wrong target or protocol") {
+        kit.mask.impedance_ohm = 85;
+        CHECK(check_protocol_kit(kit).status == "unassessed");
+        kit.protocol = "MIPI D-PHY";
+        CHECK(check_protocol_kit(kit).status == "unassessed");
+    }
+    SECTION("reject a short matrix row and a numeric return flag") {
+        auto bad = json;
+        const auto row = bad.find("[[");
+        REQUIRE(row != std::string::npos);
+        bad.replace(row + 1, bad.find(']', row) - row, "[1,2]");
+        CHECK_THROWS_AS(parse_protocol_kit_json(bad), std::invalid_argument);
+        bad = json;
+        const auto flag = bad.find("true");
+        REQUIRE(flag != std::string::npos);
+        bad.replace(flag, 4, "1");
+        CHECK_THROWS_AS(parse_protocol_kit_json(bad), std::invalid_argument);
+    }
+}
+
 TEST_CASE("806 ordered combo-pin assignments") {
     std::vector<ComboPin> pins{{"D0+", "A0"}, {"D0-", "B0"}, {"GND", "C0"}, {"CK+", "A1"}, {"CK-", "B1"},
                                {"GND", "C1"}, {"D1+", "A2"}, {"D1-", "B2"}, {"GND", "C2"}};
     CHECK(validate_combo(pins, pins) == "pass");
+    auto swapped = pins;
+    std::swap(swapped[0].cphy, swapped[1].cphy);
+    CHECK(validate_combo(pins, swapped) == "fail");
+    auto incomplete = pins;
+    incomplete[2].cphy = "NC";
+    CHECK(validate_combo(incomplete, incomplete) == "unassessed");
+    incomplete = pins;
+    incomplete[0].dphy = "D0-";
+    CHECK(validate_combo(incomplete, incomplete) == "unassessed");
     pins.push_back({"GND", "GND"});
     CHECK(validate_combo(pins, pins) == "pass");
+    auto full = pins;
+    full[2].dphy = "D2+";
+    full[5].dphy = "D2-";
+    full[8].dphy = "D3+";
+    full[9] = {"D3-", "NC"};
+    CHECK(validate_combo(full, full) == "pass");
+    auto duplicate = pins;
+    duplicate[1].cphy = duplicate[0].cphy;
+    CHECK(validate_combo(duplicate, duplicate) == "unassessed");
+    duplicate = pins;
+    duplicate[1].dphy = "D2-";
+    CHECK(validate_combo(duplicate, duplicate) == "unassessed");
     auto alt = pins;
     std::swap(alt[1], alt[2]);
     CHECK(validate_combo(pins, alt) == "fail");

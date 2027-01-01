@@ -94,3 +94,7 @@ class BoardReaderClosure(unittest.TestCase):
                 self.assertEqual(len(exports), 2)
                 comparison = dsn_compare.compare_dsn_texts(*exports)
                 self.assertTrue(comparison["equal"], comparison["diffs"])
+
+
+if __name__ == "__main__":
+    unittest.main()

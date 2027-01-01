@@ -85,8 +85,8 @@ See [the results](results.json) for artifact hashes and checkpoint scores.
 ## Study design
 
 The base is `415069dd6e8dbedb090be9285db363c8d1dacba7`. The two Round 3
-audits were read from their research branches. [The manifest](corpus_manifest.json)
-pins those commits, the approval scope, the two Apache-2.0 Qwen parents,
+audits were read from their research branches. The local corpus manifest
+(see `manifest_sha256` in [the results](results.json)) pins those commits, the approval scope, the two Apache-2.0 Qwen parents,
 the development sources and the sealed roster commitment. The original
 research inventories still mark approval as pending. The separate local
 Item 625 grants reflect Lee's 29 December approval for this experiment.

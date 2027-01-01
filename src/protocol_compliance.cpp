@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/protocol_compliance.hpp"
 
+#include "kr/hs_channel_reach_cphy.hpp"
 #include "kr/xsignal.hpp"
 #include "strict_json.hpp"
 
@@ -75,7 +76,8 @@ constexpr Allocation allocations[] = {
     {"USB4 Gen3", "USB4 2.0 (November 2025)", 10, 7.5, 0, 3, 85, 8.5, 0.3, -32, {}},
     {"DisplayPort UHBR20", "DisplayPort 2.1", 10, 18, 10, 3, 100, 10, 0.3, -32, {}},
     {"MIPI D-PHY", "D-PHY 2.1", 2.25, 6, 12, 5, 100, 10, 0.5, -30, {}},
-    {"MIPI C-PHY", "C-PHY 2.0", 2.25, 6, 12, 5, 100, 10, 0.5, -30, {}},
+    {"MIPI C-PHY", "C-PHY 2.0", 2.25, 6, 12, CphyTrio::max_skew_ps,
+     CphyTrio::target_ohm, CphyTrio::tolerance_ohm, 0.5, -30, {}},
 };
 
 constexpr const char* memory_names[] = {"DDR4", "DDR5", "LPDDR5"};
@@ -101,11 +103,39 @@ void channel_checks(const ChannelMask& mask, const ChannelMeasurement& channel,
     };
     const auto magnitude = [](Number x) -> Number { return known(x) ? Number(std::abs(*x)) : Number{}; };
     const auto valid = [](Number x) -> Number { return nonnegative(x) ? x : Number{}; };
-    add("intra_pair_skew", "ps", magnitude(channel.signed_skew_ps), valid(mask.skew_ps));
-    Number deviation;
-    if (positive(channel.impedance_ohm) && positive(mask.impedance_ohm))
-        deviation = std::abs(*channel.impedance_ohm - *mask.impedance_ohm);
-    add("impedance_deviation", "ohm", deviation, valid(mask.tolerance_ohm));
+    if (report.protocol == "MIPI C-PHY") {
+        const auto trio = channel.trio ? extract_trio(*channel.trio) : TrioReport{};
+        if (trio.status == "unassessed" || mask.impedance_ohm != CphyTrio::target_ohm) {
+            report.issues.push_back(channel.name + " needs a coupled trio and a 100 ohm target");
+            return;
+        }
+        // A kit can tighten the board limits. It cannot waive them.
+        const auto& model = *channel.trio;
+        const double worst = *trio.channel.impedance_ohm;
+        const auto cap = [&](Number limit, double ceiling) -> Number {
+            return valid(limit) ? Number(std::min(*limit, ceiling)) : Number{};
+        };
+        const auto tolerance = cap(mask.tolerance_ohm, model.tolerance_ohm);
+        add("intra_trio_skew", "ps", trio.channel.signed_skew_ps, cap(mask.skew_ps, model.max_skew_ps));
+        add("impedance_deviation", "ohm", std::abs(worst - model.target_ohm), tolerance);
+        const bool lower = worst < model.target_ohm;
+        add("worst_pair_impedance", "ohm", worst,
+            tolerance ? Number(model.target_ohm + (lower ? -*tolerance : *tolerance)) : Number{}, lower);
+        add("intra_trio_gap", "W", model.intra_gap_w, model.min_intra_gap_w, true);
+        add("inter_trio_gap", "W", model.inter_gap_w, model.min_inter_gap_w, true);
+        add("continuous_return", "bool", *model.continuous_return ? 1 : 0, 1, true);
+        combine(report.status, trio.status);
+        report.issues.insert(report.issues.end(), trio.issues.begin(), trio.issues.end());
+    } else if (channel.trio) {
+        report.issues.push_back(channel.name + " has incompatible trio evidence");
+        return;
+    } else {
+        add("intra_pair_skew", "ps", magnitude(channel.signed_skew_ps), valid(mask.skew_ps));
+        Number deviation;
+        if (positive(channel.impedance_ohm) && positive(mask.impedance_ohm))
+            deviation = std::abs(*channel.impedance_ohm - *mask.impedance_ohm);
+        add("impedance_deviation", "ohm", deviation, valid(mask.tolerance_ohm));
+    }
     add("via_stub", "mm", valid(channel.stub_mm), valid(mask.stub_mm));
     add("crosstalk", "dB", channel.crosstalk_db, mask.crosstalk_db);
     if (require_com || mask.min_com_db) add("COM", "dB", channel.com_db, mask.min_com_db, true);
@@ -557,6 +587,17 @@ void fields(T& v, auto field) {
         field("min_com_db", v.min_com_db);
         field("return_model", v.return_model);
         field("return_source", v.return_source);
+    } else if constexpr (std::is_same_v<Type, TrioWire>) {
+        field("name", v.name);
+        field("length_mm", v.length_mm);
+        field("package_ps", v.package_ps);
+    } else if constexpr (std::is_same_v<Type, CphyTrio>) {
+        field("wires", v.wires);
+        field("l_ph_mm", v.l_ph_mm);
+        field("c_pf_mm", v.c_pf_mm);
+        field("intra_gap_w", v.intra_gap_w);
+        field("inter_gap_w", v.inter_gap_w);
+        field("continuous_return", v.continuous_return);
     } else if constexpr (std::is_same_v<Type, ChannelMeasurement>) {
         field("name", v.name);
         field("samples", v.samples);
@@ -566,6 +607,7 @@ void fields(T& v, auto field) {
         field("crosstalk_db", v.crosstalk_db);
         field("com_db", v.com_db);
         field("return_plane", v.return_plane);
+        if (!std::is_const_v<T> || v.trio) field("trio", v.trio);
     } else if constexpr (std::is_same_v<Type, ProtocolCheck>) {
         field("rank", v.rank);
         field("corner", v.corner);
@@ -622,8 +664,15 @@ void read_value(const Json& value, T& target) {
     } else if constexpr (std::is_same_v<T, double>) {
         if (value.kind != Kind::Number) throw std::invalid_argument("expected number");
         target = value.num_val;
-    } else if constexpr (std::is_same_v<T, Number>) {
+    } else if constexpr (std::is_same_v<T, bool>) {
+        if (value.kind != Kind::Bool) throw std::invalid_argument("expected boolean");
+        target = value.bool_val;
+    } else if constexpr (requires { target.has_value(); }) {
         if (value.kind != Kind::Null) read_value(value, target.emplace());
+    } else if constexpr (requires { std::tuple_size<T>::value; }) {
+        if (value.kind != Kind::Array || value.arr_val.size() != target.size())
+            throw std::invalid_argument("expected three entries");
+        for (std::size_t i = 0; i < target.size(); ++i) read_value(value.arr_val[i], target[i]);
     } else if constexpr (requires { target.emplace_back(); }) {
         if (value.kind != Kind::Array) throw std::invalid_argument("expected array");
         for (const auto& item : value.arr_val) read_value(item, target.emplace_back());
@@ -662,6 +711,7 @@ void quote(std::string& out, const std::string& text) {
 template<class T>
 void write_value(std::string& out, const T& value) {
     if constexpr (std::is_same_v<T, std::string>) quote(out, value);
+    else if constexpr (std::is_same_v<T, bool>) out += value ? "true" : "false";
     else if constexpr (std::is_arithmetic_v<T>) {
         if (!std::isfinite(value)) out += "null";
         else {

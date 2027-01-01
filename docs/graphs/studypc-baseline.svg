@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="382" viewBox="0 0 1040 382" role="img" aria-labelledby="title desc">
+<title id="title">StudyPC   /   Default routing on 29 boards</title><desc id="desc">31 Dec 2026   ·   Ryzen 9 9950X3D2   ·   Windows 11   ·   Ordinary pages   ·   KiCad 10.0.9</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<rect x="0" y="0" width="1040.00" height="94" fill="#102d46"/>
+<text x="28" y="40" text-anchor="start" font-size="26" font-weight="700" fill="#ffffff">StudyPC   /   Default routing on 29 boards</text>
+<text x="28" y="73" text-anchor="start" font-size="17" font-weight="400" fill="#ddecfa">31 Dec 2026   ·   Ryzen 9 9950X3D2   ·   Windows 11   ·   Ordinary pages   ·   KiCad 10.0.9</text>
+<text x="28" y="133" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">Suite</text>
+<text x="535" y="133" text-anchor="end" font-size="16" font-weight="400" fill="#405b71">Connected / total</text>
+<text x="655" y="133" text-anchor="end" font-size="16" font-weight="400" fill="#405b71">Open</text>
+<text x="756" y="133" text-anchor="end" font-size="16" font-weight="400" fill="#405b71">Full</text>
+<text x="868" y="133" text-anchor="end" font-size="16" font-weight="400" fill="#405b71">New DRC</text>
+<text x="1010" y="133" text-anchor="end" font-size="16" font-weight="400" fill="#405b71">Wall time</text>
+<text x="28" y="172" text-anchor="start" font-size="19" font-weight="700" fill="#102d46">KiCad demos</text>
+<rect x="28" y="182" width="507.00" height="9" fill="#dce7ee"/>
+<rect x="28" y="182" width="501.63" height="9" fill="#00796b"/>
+<text x="535" y="172" text-anchor="end" font-size="19" font-weight="400" fill="#102d46">2,805 / 2,835</text>
+<text x="655" y="172" text-anchor="end" font-size="19" font-weight="400" fill="#102d46">30</text>
+<text x="756" y="172" text-anchor="end" font-size="19" font-weight="400" fill="#102d46">5/8</text>
+<text x="868" y="172" text-anchor="end" font-size="19" font-weight="400" fill="#102d46">0</text>
+<text x="1010" y="172" text-anchor="end" font-size="19" font-weight="400" fill="#102d46">156.08 s</text>
+<text x="28" y="236" text-anchor="start" font-size="19" font-weight="700" fill="#102d46">KRT boards</text>
+<rect x="28" y="246" width="507.00" height="9" fill="#dce7ee"/>
+<rect x="28" y="246" width="424.37" height="9" fill="#00796b"/>
+<text x="535" y="236" text-anchor="end" font-size="19" font-weight="400" fill="#102d46">3,924 / 4,688</text>
+<text x="655" y="236" text-anchor="end" font-size="19" font-weight="400" fill="#102d46">764</text>
+<text x="756" y="236" text-anchor="end" font-size="19" font-weight="400" fill="#102d46">10/21</text>
+<text x="868" y="236" text-anchor="end" font-size="19" font-weight="400" fill="#102d46">0</text>
+<text x="1010" y="236" text-anchor="end" font-size="19" font-weight="400" fill="#102d46">309.63 s</text>
+<text x="28" y="300" text-anchor="start" font-size="19" font-weight="700" fill="#102d46">All boards</text>
+<rect x="28" y="310" width="507.00" height="9" fill="#dce7ee"/>
+<rect x="28" y="310" width="453.49" height="9" fill="#00796b"/>
+<text x="535" y="300" text-anchor="end" font-size="19" font-weight="700" fill="#102d46">6,729 / 7,523</text>
+<text x="655" y="300" text-anchor="end" font-size="19" font-weight="700" fill="#102d46">794</text>
+<text x="756" y="300" text-anchor="end" font-size="19" font-weight="700" fill="#102d46">15/29</text>
+<text x="868" y="300" text-anchor="end" font-size="19" font-weight="700" fill="#102d46">0</text>
+<text x="1010" y="300" text-anchor="end" font-size="19" font-weight="700" fill="#102d46">465.71 s</text>
+<text x="28" y="359" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">One pass after warm-up. Full = all connections made with no new design rule violations.</text>
+</g>
+</svg>

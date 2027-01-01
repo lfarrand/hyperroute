@@ -96,19 +96,19 @@ def aperture_signature(v):
 
 def classify_reimport_diff(base_violations, routed_a, routed_b):
     """Compare two DRC violation lists for the same routed copper across a SES re-import."""
-    u_a = Counter(kr.violation_signature(v) for v in routed_a)
-    u_b = Counter(kr.violation_signature(v) for v in routed_b)
+    u_a = Counter(kr.uuid_violation_signature(v) for v in routed_a)
+    u_b = Counter(kr.uuid_violation_signature(v) for v in routed_b)
     g_a = Counter(geometric_signature(v) for v in routed_a)
     g_b = Counter(geometric_signature(v) for v in routed_b)
     ap_a = Counter(aperture_signature(v) for v in routed_a)
     ap_b = Counter(aperture_signature(v) for v in routed_b)
-    base_u = Counter(kr.violation_signature(v) for v in base_violations)
+    base_u = Counter(kr.uuid_violation_signature(v) for v in base_violations)
 
     # New violations in A whose UUID signature already existed in baseline (multiplicity increase)
     rem = Counter(base_u)
     mult_inc = 0
     for v in routed_a:
-        s = kr.violation_signature(v)
+        s = kr.uuid_violation_signature(v)
         if rem[s] > 0:
             rem[s] -= 1
         elif base_u[s] > 0:
@@ -330,6 +330,9 @@ class OfflineEvidenceAndMatchers(unittest.TestCase):
         self.assertEqual(res["geometry"], {"only_a": 1, "only_b": 1})
         self.assertEqual(res["aperture_and_net"], {"only_a": 0, "only_b": 0})
         self.assertEqual(res["multiplicity_increases"], 1)
+        # Item 845 physical violation_signature stays geometry-based while uuid_violation_signature tracks UUIDs.
+        self.assertEqual(kr.violation_signature(routed_a[2]), kr.violation_signature(routed_b[2]))
+        self.assertNotEqual(kr.uuid_violation_signature(routed_a[2]), kr.uuid_violation_signature(routed_b[2]))
         gained = classify_reimport_diff(base, routed_a, routed_a + [base[0]])
         for identity in ("uuid", "geometry", "aperture_and_net"):
             self.assertEqual(gained[identity], {"only_a": 0, "only_b": 1})
@@ -463,7 +466,7 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
                 self.assertEqual(edges(vertices), edges(expected))
 
                 live = _run_drc(path, os.path.join(td, "probe.drc.json"))
-                hits = [(kr.violation_signature(v), v["description"]) for v in live["violations"]
+                hits = [(kr.uuid_violation_signature(v), v["description"]) for v in live["violations"]
                         if v["type"] == "clearance" and any(item["uuid"] == pad_id for item in v["items"])]
                 expected_hits = []
                 if name == "connected":

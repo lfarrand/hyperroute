@@ -1101,6 +1101,40 @@ void write_eye(std::ostream& out, const SerdesEye& eye) {
 }
 }  // namespace
 
+std::optional<SerdesClockReplay> IbisAmiEngine::replay_clock(
+        const RecoveryConfig& c, std::span<const DataTransition> edges) {
+    auto eye = replay_eye(c, edges);
+    if (!eye) return {};
+    SerdesClockReplay out{};
+    out.eye = std::move(*eye);
+    const auto origin = edges.front();
+    double low = std::numeric_limits<double>::infinity();
+    double high = -low;
+    for (std::size_t i = 0; i < out.eye.phase_error_s.size(); ++i) {
+        // The first edge sets the phase. Both references skip acquisition.
+        const auto j = i + out.eye.excluded + 1;
+        const auto edge = edges[j];
+        if (edge.bit - edges[j - 1].bit > 1) ++out.gaps;
+        const double elapsed = (edge.time_s - origin.time_s) * c.bit_rate_hz;
+        // A double loses half-cycle resolution at 2^52 cycles.
+        if (elapsed >= 0x1p52 || edge.bit - origin.bit >= (std::uint64_t{1} << 52))
+            return {};
+        const double offset = elapsed - static_cast<double>(edge.bit - origin.bit);
+        low = std::min(low, offset);
+        high = std::max(high, offset);
+        out.peak_error_s = std::max(out.peak_error_s, std::abs(out.eye.phase_error_s[i]));
+
+        // Even an ideal oscillator can correct at most this many cycles.
+        // The linear loop can follow a steady offset outside its capture range.
+        const double excess = std::abs(offset) - c.capture_fraction * elapsed;
+        const double slips = std::round(std::max(0., excess));
+        out.minimum_slips = std::max(out.minimum_slips, static_cast<std::uint64_t>(slips));
+    }
+    out.nominal_pp_ui = high - low;
+    out.nominal_eye_ui = std::max(0., 1 - out.nominal_pp_ui);
+    return out;
+}
+
 SerdesResult IbisAmiEngine::simulate(const SerdesChannel& c, const SerdesSettings& settings) {
     auto s = settings;
     return run(c, c.coupling_, s).eye;

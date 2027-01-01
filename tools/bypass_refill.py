@@ -67,7 +67,9 @@ def choose(control, trial, marked):
     missed = [i for i in marked if not control["loops"][i]["passed"]]
     if not missed:
         return False, "The control meets the limit of each marked loop"
-    added = rt.new_violations(trial, control)
+    added = rt.new_violations({"signatures": trial["signatures"]}, {"signatures": control["signatures"]})
+    if added is None:
+        return False, "KiCad DRC evidence was incomplete or reached a reporting limit"
     if added:
         return False, f"The trial adds {len(added)} violation(s) after the refill"
     if control["open_cut"] or trial["open_cut"]:

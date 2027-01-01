@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/capacitor_eol_aging.hpp"
+
 #include <map>
 #include <optional>
 #include <span>
@@ -46,6 +48,10 @@ struct StressRatings {
     std::optional<double> life_hours, life_min_c;
     std::vector<SoaLimit> soa;
     std::vector<EnergyLimit> energy_limits;
+    // Use the Panasonic rule unless the part requires the Chemi-Con rule.
+    RippleHeating ripple_heating = RippleHeating::HalvePer10C;
+    double seal_years = 15;
+    std::string manufacturer_qualification;
 };
 
 struct FosterStage {
@@ -107,6 +113,7 @@ struct ComponentStress {
     std::vector<TemperatureSample> trajectory;
     std::optional<TemperatureSample> peak_temperature;
     std::optional<double> life_hours, soa_margin_w, soa_width_margin_s;
+    std::optional<SealLife> seal;
     std::optional<double> worst_rated_percent, worst_derated_percent;
     std::vector<StressPulse> pulses;
     std::vector<StressCheck> checks;

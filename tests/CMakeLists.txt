@@ -99,6 +99,7 @@ add_executable(kr_tests
   test_pdn_cavity.cpp
   test_mlcc_charge.cpp
   test_sense_tap.cpp
+  test_shunt_spreading_audit.cpp
   test_bypass_reserve.cpp
   test_xsignal.cpp
   test_length_match.cpp
@@ -369,6 +370,7 @@ add_executable(kr_tests
   test_phase_cs_replay_tui_srj.cpp
   test_phase_cs_routing_p1.cpp
   test_phase_cs_zone_refiller.cpp
+  test_zone_refiller.cpp
   test_phase_ct_p0.cpp
   test_phase_cv_cx_ext_spice_sandbox.cpp
   test_phase_cv_p1_hdi_wca_padstack.cpp
@@ -401,6 +403,7 @@ add_executable(kr_tests
   test_phase_cf_si_screens_regional_stacks.cpp
   test_phase_cn_emc_pdn_magnetics.cpp
   test_phase_cn_hs_rf_thermal.cpp
+  test_specialty_power_rf.cpp
   test_phase_cn_power_protection.cpp
   test_phase_cn_sensing_leakage.cpp
   test_phase_cp_dru_author.cpp
@@ -427,6 +430,7 @@ add_executable(kr_tests
   test_metal_explain_unrouted.cpp
   test_metal_wave_tables.cpp
   test_phase_cf_chains_delay_stackup.cpp
+  test_native_chains.cpp
   test_phase_cr_intent_review_room.cpp
   test_phase_cs_placement_lb_closure.cpp
   test_phase_cu_pbr_post.cpp
@@ -674,6 +678,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_native_gpu_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_gpu_bench.py)
   add_test(NAME python_checks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_checks.py)
   set_tests_properties(python_checks PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_build_gui_guide_pdf COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_build_gui_guide_pdf.py)
+  add_test(NAME python_build_cli_guide_pdf COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_build_cli_guide_pdf.py)
+  add_test(NAME python_build_kicad_plugin_guide_pdf COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_build_kicad_plugin_guide_pdf.py)
+  add_test(NAME python_build_ai_guide_pdf COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_build_ai_guide_pdf.py)
   # Source archives do not have a Git index.
   if(EXISTS "${PROJECT_SOURCE_DIR}/.git")
     add_test(NAME check_local_paths COMMAND ${Python3_EXECUTABLE} "${PROJECT_SOURCE_DIR}/tools/check_local_paths.py")
@@ -686,6 +694,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_hig_a11y PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   # The counts, the order of work and the graph that tools/plan_graph.py writes from the plan's tables.
   add_test(NAME python_plan_graph COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plan_graph.py)
+  add_test(NAME python_qualification_graphs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_qualification_graphs.py)
   add_test(NAME python_gridless_extract COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_replay_extract.py)
   add_test(NAME python_gridless_timing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_timing.py)
   add_test(NAME python_dev_dashboard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_dev_dashboard.py)
@@ -845,6 +854,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_aperture_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_aperture_check.py)
   set_tests_properties(python_aperture_check PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_plugin_ai_copilot COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_ai_copilot.py)
+  set_tests_properties(python_plugin_ai_copilot PROPERTIES ENVIRONMENT
+    "KR_COPILOT_WORKER=$<TARGET_FILE:hyperroute-ai-worker>")
   # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
   add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
   set_tests_properties(python_plugin_tabs PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
@@ -1067,6 +1078,8 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_ai_dpo_synthetic PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_hrpack_registry COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hrpack_registry.py)
   add_test(NAME python_ai_model_pack COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_model_pack.py)
+  add_test(NAME python_native_chain_copy COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_chain_copy.py)
+  set_tests_properties(python_native_chain_copy PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   # Plan item 408: four-layer named xSignal tuning, audit, and live KiCad 10.0.9 DRC check.
   add_test(NAME python_xsignal_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_xsignal_kicad.py)
   set_tests_properties(python_xsignal_kicad PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
@@ -1085,6 +1098,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_easyeda_to_kicad PROPERTIES ENVIRONMENT "KR_EASYEDA_CONVERTER=$<TARGET_FILE:kr_easyeda_to_kicad>")
   add_test(NAME python_ai_model_qualify COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_model_qualify.py)
   set_tests_properties(python_ai_model_qualify PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
+  add_test(NAME python_ai_rlvr_distill COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_rlvr_distill.py)
   add_test(NAME python_ai_lora_trainer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_lora_trainer.py)
   add_test(NAME python_local_circuit_coreml COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_coreml.py)
   add_test(NAME python_local_circuit_gpu COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_gpu.py)

@@ -65,6 +65,24 @@ void check_result(const SpiceLUComparison<T>& result, bool available, [[maybe_un
 }
 }  // namespace
 
+TEST_CASE("Sparse Schur solves each port before the dense update", "[sparse_lu_accelerate][apple_wave]") {
+    const SpiceCsc<double> a(3, [](auto add) {
+        add(0, 0, 2);
+        add(0, 1, 1);
+        add(1, 1, 4);
+        add(2, 2, 8);
+    });
+    // A X = B. The rows of X are (1, 2), (3, 4) and (5, 6).
+    const std::vector<double> b{5, 8, 12, 16, 40, 48}, c{1, 2, 3, 0, -1, 1}, d{23, 27, 0, 7};
+    CHECK(spice_schur(a, 2, b, c, d) == std::vector<double>{1, -1, -2, 5});
+    CHECK_THROWS_AS(spice_schur(a, 0, {}, {}, {}), std::invalid_argument);
+    CHECK_THROWS_AS(spice_schur(a, 2, {}, c, d), std::invalid_argument);
+    CHECK_THROWS_AS(spice_schur(a, 2, b, {}, d), std::invalid_argument);
+    CHECK_THROWS_AS(spice_schur(a, 2, b, c, {}), std::invalid_argument);
+    const SpiceCsc<double> singular(3, [](auto) {});
+    CHECK_THROWS_AS(spice_schur(singular, 2, b, c, d), std::runtime_error);
+}
+
 TEST_CASE("Accelerate requires both a compatible SDK and runtime", "[sparse_lu_accelerate][lu_parity]") {
     auto expected = Support::unavailable;
 #if defined(KR_TEST_SPICE_ACCELERATE) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 150500

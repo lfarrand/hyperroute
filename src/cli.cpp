@@ -4,9 +4,11 @@
 #include "kr/gui_xray_view.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/cli.hpp"
+#include "kr/capacitor_aging_audit.hpp"
 #include "kr/estimate.hpp"
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
+#include "kr/cut_capacity.hpp"
 #include "kr/worker_protocol.hpp"
 #include "kr/ai_route_trace.hpp"
 #include "kr/ai_routing_guidance.hpp"
@@ -50,6 +52,7 @@
 #include "kr/bus_router.hpp"
 #include "kr/checkpoint.hpp"
 #include "kr/cross_format.hpp"
+#include "kr/hyp_export.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
@@ -90,6 +93,8 @@
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/power_planes.hpp"
+#include "kr/zone_refiller.hpp"
+#include "kr/dual_limit_drc.hpp"
 #include "kr/layout_checks.hpp"
 #include "kr/router.hpp"
 #include "kr/router_session_daemon.hpp"
@@ -302,6 +307,7 @@ Options:
   --obstacle-zones       treat pre-existing foreign copper pour zones as explicit hard copper
                          obstacles so signal tracks never slice through kept zones (default off)
   --save-hr FILE         convert --pcb-in to FILE.hr without routing
+  --export-hyp FILE      Export a checked .hyp file from a routed --pcb-in board. Review losses on stderr.
   --export-kicad FILE    export --pcb-in FILE.hr as a .kicad_pcb without routing
   --studio-render FILE   render a KiCad board to --output FILE.png
   --camera NAME          Studio (default), Iso, Top or Bottom
@@ -398,6 +404,8 @@ Options:
                          implies --passive-ratings)
   --passive-ind-margin N rated-to-operating current margin factor for inductors (assumed 2.0, >= 1.0;
                          implies --passive-ratings)
+  --aging-years N        Check nominal, Day-1 and Year-N rail limits. Use a positive integer.
+                         Supply a hyperroute.aging.NET board property and a PDN target.
   --pdn-cavity SPEC      analyse NET=LOAD:VRM[:FMAX_MHZ[:RISE_NS:HOLD_NS:VMIN:VMAX]]
                          with Ref.Pin ports and --plan pdn_rails (implies --pdn-impedance)
   --pdn-impedance        report lumped-element supply rail impedance from 1 kHz to plane quarter-wave limit
@@ -434,6 +442,7 @@ Options:
                          (manual costs take priority). A report can require a second route.
   --net-layers SPEC      per-net/class allowed copper layers PATTERN:L1,L2,... (repeatable,
                          e.g. CLK*:F.Cu,B.Cu or class:RF:F.Cu)
+  --protect-thermal-spokes  Reserve clear thermal spokes before routing. Requires --pcb-in.
   --protect-area ZONE=NET  protect a named keepout or KiCad zone on its layer(s) so only NET
                          may enter it (tracks, vias and generated pours; repeatable)
   --keep-away SPEC       symmetric pairwise keep-away GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]
@@ -817,6 +826,9 @@ Options:
   --spice-schematic FILE Read the circuit from a KiCad schematic.
   --spice-pex FILE       Connect the .subckt ports to the schematic pins.
   --spice-ibis FILE      Read local input and output buffers for native .tran with PEX.
+  --audit-cuts           check input copper without routing, or check the final route after --output
+                         or --pcb-out. Write cut_audit to --report or stdout. Samples are advisory.
+  --cut-max-gap-mm N     set the maximum gap for --audit-cuts in mm (default 2.0)
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -3997,6 +4009,31 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
+        if (a == "--export-hyp") {
+            const auto src = args.front() == a ? 2u : 0u;
+            const auto dst = 2u - src;
+            if (args.size() != 4 || args[src] != "--pcb-in" || args[dst] != a ||
+                !native_extension(args[src + 1]) || lower_extension(args[dst + 1]) != ".hyp" ||
+                same_file(args[src + 1], args[dst + 1])) {
+                err << "error: use --pcb-in BOARD --export-hyp FILE.hyp with distinct files\n";
+                return kExitUsage;
+            }
+            try {
+                const auto& path = args[src + 1];
+                const auto report = write_hyp_checked(read_kicad_pcb_file(path), args[dst + 1]);
+                for (const auto& loss : report.losses) {
+                    const auto kind = loss.disposition == HypDisposition::Refused ? "refused" :
+                                      loss.disposition == HypDisposition::Omitted ? "omitted" : "approximated";
+                    err << "hyp: " << kind << ' ' << loss.object_id << ": " << loss.reason << '\n';
+                }
+                if (!report.ok()) return kExitError;
+                if (job) job->artifacts["hyp"] = args[dst + 1];
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: --export-hyp: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
         if (a == "--inspect-hr" || a == "--save-hr" || a == "--export-kicad") {
             try {
                 if (a == "--inspect-hr") {
@@ -4218,6 +4255,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool autoroute = false;
     bool require_complete = false;
     bool estimate_only = false;
+    bool audit_cuts = false, cut_gap_set = false;
+    cuts::Options cut_options;
     bool portfolio_pareto = false;
     bool variant_portfolio = false;
     std::vector<std::string> guide_layers;
@@ -4251,6 +4290,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::optional<double> passive_res_margin;
     std::optional<double> passive_ind_margin;
     std::optional<PdnCavityRequest> pdn_cavity;
+    unsigned aging_years = 0;
     bool pdn_impedance_flag = false;
     std::vector<PdnRailTargetSpec> cli_pdn_targets;
     std::string audit_part_data_path;
@@ -4258,6 +4298,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
+    bool protect_thermal_spokes = false;
     bool ai_guide = false, guide_alpha_explicit = false;
     double guide_alpha = 0.35;
     std::vector<RuleFloor> floors;
@@ -5311,6 +5352,21 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             audit_board_flag = true;
             continue;
         }
+        if (a == "--aging-years") {
+            if (aging_years || ++i == args.size()) {
+                err << "error: specify one --aging-years N\n";
+                return kExitUsage;
+            }
+            const auto& value = args[i];
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, aging_years);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || !aging_years) {
+                err << "error: --aging-years needs a positive integer.\n";
+                return kExitUsage;
+            }
+            pdn_impedance_flag = audit_board_flag = true;
+            continue;
+        }
         if (a == "--pdn-cavity") {
             if (pdn_cavity || i + 1 >= args.size()) {
                 err << "error: specify one --pdn-cavity SPEC\n";
@@ -6157,6 +6213,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             opt.profile_endgame = true;
             continue;
         }
+        if (a == "--audit-cuts") {
+            audit_cuts = true;
+            continue;
+        }
+        if (a == "--cut-max-gap-mm") {
+            if (!need(v, 0, kMaxLength / 1000)) return kExitUsage;
+            cut_options.max_gap_nm = std::llround(v * 1'000'000);
+            cut_gap_set = true;
+            continue;
+        }
         if (a == "--profile-nets") {
             opt.profile_nets = true;
             continue;
@@ -6415,6 +6481,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             policy_flag_set = true;
             continue;
         }
+        if (a == "--protect-thermal-spokes") {
+            protect_thermal_spokes = true;
+            continue;
+        }
         if (a == "--protect-area") {
             const std::string spec = i + 1 < args.size() ? args[i + 1] : std::string();
             const std::size_t eq = spec.find('=');
@@ -6575,6 +6645,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
     }
+    if (cut_gap_set && !audit_cuts) {
+        err << "error: --cut-max-gap-mm requires --audit-cuts\n";
+        return kExitUsage;
+    }
+    const bool cuts_only = audit_cuts && output.empty() && pcb_out.empty();
+    if (audit_cuts && (estimate_only || audit_board_flag || !preview_net.empty() ||
+                       (cuts_only && (autoroute || !plan_file.empty() || !opt.initial_session.empty())))) {
+        err << "error: Use --audit-cuts alone or with a route output.\n";
+        return kExitUsage;
+    }
     if (placer_gpu) {
         if (place_only || !reuse_file.empty() || !layout_templates_file.empty() || opt.time_limit_s > 0 ||
             (place_rounds_set && place_rounds != 1) ||
@@ -6598,6 +6678,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                    "estimate, replay, checkpoint, power width fallback, --require-complete or --swap-was-is\n";
             return kExitUsage;
         }
+    }
+    if (protect_thermal_spokes && pcb_in.empty()) {
+        err << "error: --protect-thermal-spokes requires --pcb-in.\n";
+        return kExitUsage;
     }
     // The observer belongs to one GridRouter. The outer driver can run several,
     // or publish a final live snapshot after it selects the winning route.
@@ -8061,6 +8145,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: --sch-in and --sch-out require --sch-create, --sch-edit, or --sch-sync\n";
         return kExitUsage;
     }
+    const auto check_symbol_report = [&](const fs::path& root) {
+        if (report.empty()) return;
+        for (const auto& file : {root, fs::path(root).replace_extension(".kicad_pro"),
+                                 root.parent_path() / "sym-lib-table", root.parent_path() / "HyperRoute.kicad_sym"}) {
+            if (same_file(file, report) || same_output_name(file, report))
+                throw std::invalid_argument("Choose a report file outside the schematic outputs.");
+        }
+    };
     if (!sch_create.empty()) {
         if (sch_out.empty()) {
             err << "error: --sch-create requires --sch-out <dir>\n";
@@ -8077,7 +8169,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             is.close();
             const SchematicProjectSpec spec = parse_schematic_spec_json(ss.str());
             const auto files = generate_schematic_project(spec);
-            write_schematic_project_files(sch_out, files);
+            if (spec.register_symbol_library) check_symbol_report(fs::path(sch_out) / files.front().relative_path);
+            write_schematic_project_files(sch_out, files, spec.register_symbol_library);
             const std::string json = schematic_create_report_json(spec.project_name, files);
             if (!report.empty()) {
                 if (!write_atomic_bytes(fs::path(report), json, {fs::path(sch_create)},
@@ -8108,6 +8201,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             ss << is.rdbuf();
             is.close();
             const SchematicEditBatch batch = parse_schematic_edit_json(ss.str());
+            if (batch.register_symbol_library) {
+                const fs::path out_path(sch_out);
+                check_symbol_report(sch_out.empty() ? fs::path(sch_in) :
+                    (out_path.extension() == ".kicad_sch" ? out_path : out_path / fs::path(sch_in).filename()));
+            }
             const auto results = apply_schematic_project_edits(sch_in, batch, sch_out);
             const std::string json = schematic_edit_report_json(results);
             if (!report.empty()) {
@@ -9514,6 +9612,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             }
             if (add_teardrops) print_outline_warnings(pcb_doc, err);
             ures = run_unified_board_audit(pcb_doc, &design_rules, uopt);
+            if (aging_years) out << audit_capacitor_aging(pcb_doc, ures.board_audit.pdn_impedance.value(), aging_years);
             ures.kicad_rules = kicad_rules;
         } catch (const std::exception& e) {
             err << "error: audit failed: " << e.what() << "\n";
@@ -9603,8 +9702,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: --preview-conflicts requires routing with --report FILE.json\n";
         return kExitUsage;
     }
-    const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only);
-    if (!native_pcb_only && (input.empty() || (!estimate_only && preview_net.empty() && output.empty()))) {
+    const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only || cuts_only);
+    if (!native_pcb_only && (input.empty() || (!estimate_only && !cuts_only && preview_net.empty() && output.empty()))) {
         err << "error: --input and --output are required. See --help.\nTry hyperroute --input board.dsn --output board.ses or hyperroute --doctor.\n";
         return kExitUsage;
     }
@@ -10097,6 +10196,12 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 if (!native_pcb_only) native_design_rules = load_kicad_design_rules(pcb_in);
                 warn_net_class_below_minimums(board, native_design_rules, opt, err);
             }
+            if (protect_thermal_spokes) {
+                const auto project = parse_dual_limit_project(load_companion_project(pcb_in).value_or("{}"));
+                const auto trial = zone::trial_board(*pcb_in_doc, native_design_rules, project.min_resolved_spokes);
+                const auto count = zone::protect_spokes(board, trial);
+                err << "Reserved " << count << " thermal spokes. Check the final refill with KiCad.\n";
+            }
         } catch (const std::exception& e) {
             err << "error: cannot read the rules of '" << pcb_in << "': " << e.what() << "\n";
             return fail("preflight.rules", pcb_in, e.what());
@@ -10251,6 +10356,12 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                               (fab_profile->offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII" +
                               (fab_profile->via_protection_confirmed ? "" : " (no dated source confirms this)");
         }
+    }
+    if (cuts_only) {
+        const std::string json = "{\"cut_audit\":" + cuts::audit_json(board, {}, opt, cut_options) + "}\n";
+        if (report.empty()) out << json;
+        else if (!write_atomic_bytes(report, json, route_protected_inputs, "report", err)) return kExitError;
+        return kExitOk;
     }
     if (estimate_only) {
         try {
@@ -10942,6 +11053,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
 
                 if (add_teardrops) print_outline_warnings(routed_pcb, err);
                 UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
+                if (aging_years) out << audit_capacitor_aging(routed_pcb, ures.board_audit.pdn_impedance.value(), aging_years);
                 ures.kicad_rules = kicad_rules;
                 ures.pour_connections = res.pour_connections;
                 if (!board.pins_not_found.empty()) {
@@ -11137,6 +11249,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
     }
 
+    std::string cut_report;
+    if (audit_cuts) {
+        cut_report = cuts::audit_json(board, res, route_opt, cut_options);
+        if (report.empty()) out << "{\"cut_audit\":" << cut_report << "}\n";
+    }
     if (!report.empty()) {
         // The reference route can replace the last allocation statistics.
         const auto pages = large_pages_json(res.large_pages, page_diag);
@@ -11492,6 +11609,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (!via_spans.empty()) r << ",\n  \"via_spans\": " << board.via_span_rules.drill_pairs.size();
         r << ",\n  \"version\": " << json_str(KR_VERSION)
           << ",\n  \"commit\": " << json_str(KR_BUILD_COMMIT);
+        if (audit_cuts) r << ",\n  \"cut_audit\": " << cut_report;
         r << "\n}\n";
         if (!write_atomic_bytes(report, r.str(), route_protected_inputs, "report", err)) return kExitError;
         if (job) job->artifacts["report"] = report;

@@ -60,8 +60,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
-    KICAD_DEMO_ROOTS, _pcbnew, explain_rows, fab_exit, fab_request, file_sha256, portable_input_path, round_trip_share,
-    router_kind, run_hidden, run_tree, sanitize_provenance_command, sanitize_provenance_path,
+    KICAD_DEMO_ROOTS, _pcbnew, drc_comparison, explain_rows, fab_exit, fab_request, file_sha256, portable_input_path,
+    round_trip_share, router_kind, run_hidden, run_tree, sanitize_provenance_command, sanitize_provenance_path,
     split_command, split_label,
 )
 import compare_routes  # noqa: E402
@@ -579,6 +579,7 @@ def table(rows):
     out = ["| board | router | routed (KiCad) | % | time (s) | vias | track (mm) | new DRC violations |",
            "|---|---|---|---|---|---|---|---|"]
     board_conns, board_off = {}, {}
+    comparisons = []
     for r in rows:
         if "score" in r and "error" not in r:
             board_conns[r.get("board")] = max(board_conns.get(r.get("board"), 0), r["score"]["connections"])
@@ -601,15 +602,21 @@ def table(rows):
                        f"{r.get('route_seconds', 0):.1f} | | | |")
             continue
         sc, cu = r["score"], r.get("copper", {})
-        new = r.get("new_violations", [])
-        types = violation_types(new)
+        new, audit = drc_comparison(r)
+        if audit["reasons"]:
+            comparisons.append(f"- {board_name(r)} ({label}). UUID {audit['old_uuid_verdict']}. "
+                               f"Physical {audit['new_physical_verdict']}. {' '.join(audit['reasons'])}")
+        types = violation_types(new or [])
+        count = "unknown" if new is None else str(len(new))
+        if new is None:
+            t["unknown"] = True
         t["routed"] += sc["routed"]
         t["seconds"] += r.get("route_seconds", 0)
-        t["violations"] += len(new)
+        t["violations"] += len(new or [])
         cap = " (cap)" if r.get("timed_out") else " (limit)" if (r.get("router") or {}).get("stopped_early") else ""
         out.append(f"| {board_name(r)} | {label} | {routed_cell(r)} | {sc['percent']:.1f} | "
                    f"{r.get('route_seconds', 0):.2f}{cap} | {cu.get('vias', '')} | {cu.get('track_mm', '')} | "
-                   f"{len(new)}{' ' + json.dumps(types) if types else ''} |")
+                   f"{count}{' ' + json.dumps(types) if types else ''} |")
     out.append("")
     out.append("| router | boards scored | routed (KiCad) | total time (s) | new DRC violations |")
     out.append("|---|---|---|---|---|")
@@ -622,9 +629,11 @@ def table(rows):
             label += f" ({t['unaccepted']} failed or incomplete)"
         out.append(f"| {label} | {n - t['failed']}/{n} | {t['routed']}/{conns} "
                    f"({pct:.1f}%){f', {off} off-board not counted' if off else ''} | {t['seconds']:.1f} | "
-                   f"{t['violations']} |")
+                   f"{'unknown' if t.get('unknown') else t['violations']} |")
     out.append("")
     out.append("A board without a result counts as nothing routed; times count the boards with a result.")
+    if comparisons:
+        out.extend(["", "DRC comparison", "", *comparisons, ""])
     if any(board_off.values()):
         out.append("Off-board: a connection to a pad that is not wholly inside the board outline is not counted, "
                    "for any router (plan item 36); the count beside it is of the pads on the board.")

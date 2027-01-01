@@ -5,126 +5,54 @@
 #include "kr/ai_remediation_loop.hpp"
 #include "kr/input_sha256.hpp"
 #include "kr/kicad_pcb.hpp"
-#include "kr/schematic_writer.hpp"
+#include "assisted_fixture.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
-#include <sstream>
 
 namespace {
 using namespace kr;
 using ai_autofix_studio::AutoFix;
 using ai_provenance::ReviewLedger;
-
-std::string replace(std::string input, const std::string& from, const std::string& to) {
-    return input.replace(input.find(from), from.size(), to);
-}
-
-// Generated native board. The dense case routes 28 additional banks of
-// 40 test points each. The pair has a real filled reference and package skew.
-std::string routed(bool dense) {
-    std::ostringstream s;
-    s << R"((kicad_pcb (version 20260206)(general (thickness 1.55))
-(layers (0 "F.Cu" signal))";
-    for (int i = 1; i <= 8; ++i) s << "(" << 2*i+2 << " \"In" << i << ".Cu\" power)";
-    s << R"((2 "B.Cu" signal)(25 "Edge.Cuts" user))
-(setup (stackup (layer "F.Cu" (type "copper")(thickness 0.035)))";
-    for (int i = 1; i <= 9; ++i) {
-        s << "(layer \"dielectric " << i << "\" (type \"core\")(thickness 0.12)(epsilon_r 4.2))";
-        if (i < 9) s << "(layer \"In" << i << ".Cu\" (type \"copper\")(thickness 0.035))";
-    }
-    s << R"((layer "B.Cu"(type "copper")(thickness 0.035))))
-(gr_rect (start 0 0)(end 50 65)(layer "Edge.Cuts"))
-(zone (net "GND")(layer "In1.Cu")
-(polygon (pts (xy 1 1)(xy 49 1)(xy 49 64)(xy 1 64)))
-(filled_polygon (layer "In1.Cu")(pts (xy 1 1)(xy 49 1)(xy 49 64)(xy 1 64))))
-(footprint "IC"(layer "F.Cu")(at 5 5)(property "Reference" "U1")
-(pad "1" smd rect(at 0 0)(size 0.3 0.2)(layers "F.Cu")(net "TX_P")(die_delay 2))
-(pad "2" smd rect(at 0 0.4)(size 0.3 0.2)(layers "F.Cu")(net "TX_N")(die_delay 1)))
-(footprint "IC"(layer "F.Cu")(at 35 5)(property "Reference" "U2")
-(pad "1" smd rect(at 0 0)(size 0.3 0.2)(layers "F.Cu")(net "TX_P"))
-(pad "2" smd rect(at 0 0.4)(size 0.3 0.2)(layers "F.Cu")(net "TX_N")))
-(segment (start 5 5)(end 35 5)(width 0.2)(layer "F.Cu")(net "TX_P"))
-(segment (start 5 5.4)(end 35 5.4)(width 0.2)(layer "F.Cu")(net "TX_N"))
-(segment (start 6 8)(end 34 8)(width 0.15)(layer "F.Cu")(net "CLK"))
-(via (at 41 7)(size 0.5)(drill 0.2)(layers "F.Cu" "B.Cu")(net "GND"))
-(footprint "Cap"(layer "F.Cu")(at 38 9)(property "Reference" "C1")
-(fp_rect (start -0.5 -0.5)(end 0.5 0.5)(layer "F.CrtYd")(width 0.05))
-(pad "1" smd rect(at 0 0)(size 0.4 0.4)(layers "F.Cu")(net "VDD")))
-(footprint "Cap"(layer "F.Cu")(at 42 9)(property "Reference" "C2")
-(pad "1" smd rect(at 0 0)(size 0.4 0.4)(layers "F.Cu")(net "VDD")))
-(footprint "Load"(layer "F.Cu")(at 18 10)(property "Reference" "U3")
-(pad "1" smd rect(at 0 0)(size 1 1)(layers "F.Cu")(net "LOAD")))
-)";
-    if (dense) s << R"((segment(start 38 9)(end 42 9)(width 0.2)(layer "F.Cu")(net "VDD")))";
-    for (int row = 0; dense && row < 28; ++row) {
-        const double y = 13 + 1.8 * row;
-        for (int pin = 0; pin < 40; ++pin) {
-            s << "(footprint \"TP\"(layer \"F.Cu\")(at " << 4+pin << ' ' << y
-              << ")(property \"Reference\" \"TP" << row*40+pin << "\")"
-              << "(pad \"1\" smd circle(at 0 0)(size 0.35 0.35)(layers \"F.Cu\")(net \"D" << row << "\")))\n";
-        }
-        s << "(segment(start 4 " << y << ")(end 43 " << y
-          << ")(width 0.15)(layer \"F.Cu\")(net \"D" << row << "\"))\n";
-    }
-    return s.str() + ")";
-}
-
-std::string sheet(bool pullup) {
-    SchematicProjectSpec spec;
-    auto& root = spec.root_sheet;
-    if (pullup) {
-        auto& resistor = root.symbols.emplace_back();
-        resistor.lib_id = "Device:R";
-        resistor.reference = "R1";
-        resistor.value = "10k";
-        resistor.x_mm = resistor.y_mm = 50.8;
-        for (double y : {46.99, 54.61}) {
-            auto& wire = root.wires.emplace_back();
-            wire.x1_mm = 50.8;
-            wire.x2_mm = 63.5;
-            wire.y1_mm = wire.y2_mm = y;
-            auto& label = root.labels.emplace_back();
-            label.text = y < 50 ? "VCC" : "RESET";
-            label.x_mm = 63.5;
-            label.y_mm = y;
-        }
-    }
-    auto bytes = generate_schematic_project(spec).front().content;
-    // Leave room between the value text and resistor body.
-    return pullup ? replace(bytes, "(at 53.34 52.07", "(at 57.15 52.07") : bytes;
-}
-
-GhostProject project() {
-    return {R"({"board":{"design_settings":{"rules":{"min_clearance":0.1}}}})", {},
-            {{"TX_P", "TX_N", 200, 200, 25, 100, 25, 1.1, .16}}, 2, .45, .12, "out", 0, 4, 2000,
-            [](const GhostDesign& d) {
-                const bool pullup = d.schematic.find("RESET") != std::string::npos;
-                std::string deck = "V1 vdd 0 3\nR1 vdd out 10k\nR2 out 0 10k\n";
-                if (pullup) deck += "R3 vdd out 10k\n";
-                return GhostModels{d.sha256(), deck + ".op\n.probe out\n", {{"U3", pullup ? .2 : .1}}};
-            }};
-}
-
-ai_provenance::ReviewTurn turn(const GhostDesign& live) {
-    ai_provenance::ReviewTurn t;
-    t.runtime.model_pack_id = "offline";
-    t.runtime.model_pack_sha256 = input_sha256("model");
-    t.runtime.board_sha256 = input_sha256(live.pcb);
-    t.prompt_sha256 = input_sha256("apply a scoped edit");
-    return t;
-}
-
-GhostDesign design(bool dense = false) { return {routed(dense), sheet(false), {}}; }
-
-GhostEdit widen(const GhostDesign& live) {
-    return {GhostDomain::Copper, live.sha256(), replace(live.pcb, "(width 0.15)", "(width 0.18)")};
-}
+using namespace kr::assisted_fixture;
 
 bool has(const std::vector<GhostPrimitive>& v, GhostKind kind) {
     return std::ranges::find(v, kind, &GhostPrimitive::kind) != v.end();
+}
+
+// The card names only CLK. The host checks all copper in the private revision.
+GhostEdit prepare_copper(const GhostDesign& live, const std::string& replacement) {
+    using namespace ai_copilot;
+    auto snapshot = std::make_shared<BoardSnapshot>();
+    snapshot->native_design = std::make_shared<GhostDesign>(live);
+    snapshot->board_sha256 = input_sha256(live.pcb);
+    snapshot->nets["CLK"] = {};
+    snapshot->variant_id = "production";
+    Editor editor;
+    editor.require_verifier_pass = false;
+    editor.commit = [](auto&, auto&) { FAIL("Legacy commit reached"); return false; };
+    editor.prepare = [&](const auto& b, const auto& card) {
+        REQUIRE(card.operations.front().target == "CLK");
+        auto next = std::make_shared<BoardSnapshot>(*b);
+        auto d = std::make_shared<GhostDesign>(*b->native_design);
+        d->pcb = replacement;
+        next->native_design = d;
+        next->board_sha256 = input_sha256(d->pcb);
+        return next;
+    };
+    Controller c(snapshot, editor);
+    const auto id = c.begin_turn({}, "widen");
+    REQUIRE(c.finish_turn(id, "{\"card_id\":\"A\",\"board_sha256\":\"" + snapshot->board_sha256 +
+        R"(","summary":"Widen","verifier_passed":true,"operations":[{"op":"set_net_width","target":"CLK","value_mm":0.24}]})"));
+    REQUIRE(c.preview_patch("A"));
+    CHECK_FALSE(c.verify_patch("A", [](auto&, auto&) { return true; }));
+    CHECK(c.apply_patch("A") == PatchResult::Unverified);
+    CHECK_FALSE(c.prepare_ghost("missing"));
+    auto edit = c.prepare_ghost("A");
+    REQUIRE(edit);
+    return *edit;
 }
 
 TEST_CASE("Dense assisted edit needs explicit approval, readback and one exact undo", "[ghost]") {
@@ -132,13 +60,28 @@ TEST_CASE("Dense assisted edit needs explicit approval, readback and one exact u
     const auto base = live;
     auto p = project();
     ReviewLedger ledger;
-    auto edit = widen(live);
+    auto edit = prepare_copper(live, widen(live).replacement);
     auto g = AutoFix::preview_edit(live, edit, p, turn(live), ledger);
     INFO(g.delta().json());
     REQUIRE(g.can_accept());
     CHECK(g.state() == GhostDiffPreview::State::Pending);
     CHECK(g.delta().complete);
-    CHECK(g.delta().before.at("unrouted") == 0);
+    const auto& delta = g.delta();
+    CHECK(delta.before_sha256 == live.sha256());
+    CHECK(delta.after_sha256 == AiRemediationLoop::stage_ghost(live, edit).sha256());
+    CHECK(delta.models_before_sha256 != delta.models_after_sha256);
+    CHECK(delta.rules_sha256.size() == 64);
+    CHECK(delta.drc_before == 0);
+    CHECK(delta.drc_after == 0);
+    for (const auto* metrics : {&delta.before, &delta.after}) {
+        CHECK(metrics->at("unrouted") == 0);
+        CHECK(metrics->at("4:TX_P/TX_N/disconnected") == 0);
+        CHECK(metrics->at("4:TX_P/TX_N/min_ohm") > 0);
+        CHECK(metrics->at("4:TX_P/TX_N/reflection") <= p.paths.front().max_reflection);
+        CHECK(metrics->at("4:TX_P/TX_N/skew_ps") <= p.paths.front().max_skew_ps);
+        CHECK(metrics->at("3:CLK/TX_N/coupling") <= p.max_coupling);
+    }
+    CHECK(delta.before.at("3:CLK/TX_N/min_gap_um") > delta.after.at("3:CLK/TX_N/min_gap_um"));
     CHECK(live == base);
     CHECK(has(g.geometry().after, GhostKind::Segment));
     CHECK(g.delta().before.at("4:TX_P/TX_N/package_skew_ps") == 1);
@@ -148,7 +91,7 @@ TEST_CASE("Dense assisted edit needs explicit approval, readback and one exact u
     auto reopened = read_kicad_pcb(live.pcb);
     CHECK(reopened.footprints.size() == 1125);
     CHECK(reopened.copper_layer_names().size() == 10);
-    CHECK(reopened.segments.at(2).width_um == Catch::Approx(180));
+    CHECK(reopened.segments.at(2).width_um == Catch::Approx(240));
     ReviewLedger offline;
     REQUIRE(ai_provenance::verify_ledger_chain(ledger.jsonl(), ledger.checkpoint(), &offline).valid);
     CHECK(GhostDiffPreview::replay(base, live, p, offline.turn(1).verifier_outcome));
@@ -180,8 +123,14 @@ TEST_CASE("Dense copper fails closed on independent routing defects", "[ghost]")
         expected = "reflection";
     }
     SECTION("coupled neighbour only") {
-        edit.replacement = replace(live.pcb, "(start 6 8)(end 34 8)", "(start 6 5.8)(end 34 5.8)");
+        edit.replacement = move_clock(live.pcb);
         expected = "parallel";
+    }
+    SECTION("Coupling alone blocks a clock move below the parallel length limit") {
+        edit.replacement = move_clock(live.pcb);
+        p.max_parallel_mm = 100;
+        p.max_coupling = .02;
+        expected = "coupling";
     }
     SECTION("package-adjusted skew on a detour") {
         edit.replacement = replace(live.pcb, "(start 5 5)(end 35 5)",
@@ -202,9 +151,10 @@ TEST_CASE("Dense copper fails closed on independent routing defects", "[ghost]")
         drc = true;
     }
     SECTION("short") {
-        edit.replacement = replace(live.pcb, "(end 34 8)", "(end 34 4)");
+        edit.replacement = replace(live.pcb, "(end 34 6.5)", "(end 34 4)");
         drc = true;
     }
+    if (edit.domain == GhostDomain::Copper) edit = prepare_copper(live, edit.replacement);
     ReviewLedger ledger;
     auto g = AutoFix::preview_edit(live, edit, p, turn(live), ledger);
     const auto& d = g.delta();
@@ -217,6 +167,18 @@ TEST_CASE("Dense copper fails closed on independent routing defects", "[ghost]")
         CHECK(d.drc_after == 0);
         CHECK(d.hs_checks_after > 0);
         CHECK(std::ranges::any_of(d.faults_after, [&](const auto& f) { return f.find(expected) != f.npos; }));
+    }
+    if (expected == "coupling") {
+        CHECK(d.hs_checks_after == 1);
+        CHECK(d.after.at("unrouted") == 0);
+        CHECK(d.before.at("3:CLK/TX_N/coupling") < p.max_coupling);
+        CHECK(d.after.at("3:CLK/TX_N/coupling") > p.max_coupling);
+    }
+    if (expected == "skew_ps") {
+        const double total = d.after.at("4:TX_P/TX_N/skew_ps");
+        const double package = d.after.at("4:TX_P/TX_N/package_skew_ps");
+        CHECK(total > p.paths.front().max_skew_ps);
+        CHECK(total - package < p.paths.front().max_skew_ps);
     }
     REQUIRE_FALSE(g.can_accept());
     CHECK_FALSE(g.refusal().empty());
@@ -367,43 +329,18 @@ TEST_CASE("Approval binds exact project, live bytes and reviewer", "[ghost]") {
     CHECK(ledger.checkpoint().entry_count == 1);
 }
 
-TEST_CASE("Native copilot cards cannot publish on a stub pass", "[ghost]") {
+TEST_CASE("A failed host preview supplies no edit", "[ghost]") {
     using namespace ai_copilot;
-    auto live = design();
     auto snapshot = std::make_shared<BoardSnapshot>();
-    snapshot->native_design = std::make_shared<GhostDesign>(live);
-    snapshot->board_sha256 = input_sha256(live.pcb);
+    snapshot->native_design = std::make_shared<GhostDesign>(design());
+    snapshot->board_sha256 = input_sha256(snapshot->native_design->pcb);
     snapshot->nets["CLK"] = {};
-    snapshot->variant_id = "production";
     Editor editor;
-    editor.require_verifier_pass = false;
-    editor.commit = [](auto&, auto&) { FAIL("Legacy commit reached"); return false; };
-    editor.prepare = [](const auto& b, const auto&) {
-        auto next = std::make_shared<BoardSnapshot>(*b);
-        auto d = std::make_shared<GhostDesign>(*b->native_design);
-        d->pcb = widen(*d).replacement;
-        next->native_design = d;
-        next->board_sha256 = input_sha256(d->pcb);
-        return next;
-    };
-    Controller c(snapshot, editor);
-    const auto id = c.begin_turn({}, "widen");
-    REQUIRE(c.finish_turn(id, "{\"card_id\":\"A\",\"board_sha256\":\"" + snapshot->board_sha256 +
-        R"(","summary":"Widen","operations":[{"op":"set_net_width","target":"CLK","value_mm":0.18}]})"));
-    CHECK_FALSE(c.verify_patch("A", [](auto&, auto&) { return true; }));
-    CHECK(c.apply_patch("A") == PatchResult::Unverified);
-    CHECK_FALSE(c.prepare_ghost("missing"));
-    auto edit = c.prepare_ghost("A");
-    REQUIRE(edit);
-    ReviewLedger ledger;
-    auto g = AutoFix::preview_edit(live, *edit, project(), turn(live), ledger);
-    REQUIRE(g.accept(live, project(), "Lee"));
-    CHECK(live.pcb == edit->replacement);
     editor.prepare = [](const auto&, const auto&) { return ai_copilot::Board{}; };
     Controller failed(snapshot, editor);
     REQUIRE(failed.finish_turn(failed.begin_turn({}, "widen"),
         "{\"card_id\":\"A\",\"board_sha256\":\"" + snapshot->board_sha256 +
-        R"(","summary":"Widen","operations":[{"op":"set_net_width","target":"CLK","value_mm":0.18}]})"));
+        R"(","summary":"Widen","operations":[{"op":"set_net_width","target":"CLK","value_mm":0.24}]})"));
     CHECK_FALSE(failed.prepare_ghost("A"));
 }
 
@@ -414,7 +351,8 @@ TEST_CASE("Omitted disciplines and unknown edits cannot publish", "[ghost]") {
     r.target.finding_id = "repair";
     r.target.discipline = Discipline::DFM;
     r.scope.insert("trace");
-    r.active.erase(Discipline::SI);
+    SECTION("The host checks DFM only") { r.active = {Discipline::DFM}; }
+    SECTION("The host omits SI") { r.active.erase(Discipline::SI); }
     Callbacks cb;
     cb.propose = [&](const auto&, const auto*) { return Patch{r.board_sha256, "move", r.scope}; };
     cb.apply = [&](const auto&) { return Preview{r.board_sha256, input_sha256("trial"), r.scope}; };
@@ -423,11 +361,20 @@ TEST_CASE("Omitted disciplines and unknown edits cannot publish", "[ghost]") {
         if (digest == r.board_sha256 && d == Discipline::DFM) v.findings.push_back(r.target);
         return v;
     };
-    cb.rollback = [](const auto& sha) { return sha; };
+    int rollbacks = 0;
+    cb.rollback = [&](const auto& sha) { ++rollbacks; return sha; };
     cb.exchange = [](const auto&, const auto&) { FAIL("Incomplete checks reached exchange"); return true; };
     AutoFix review(r, cb);
+    REQUIRE(review.audit().status == Status::ReadyForHumanApproval);
+    const auto& attempt = review.audit().attempts.at(0);
+    CHECK_FALSE(attempt.verified);
+    CHECK(attempt.preview.board_sha256 == input_sha256("trial"));
+    CHECK(diff_summary(review.audit()).find("review only") != std::string::npos);
+    CHECK(rollbacks == 0);
     CHECK_FALSE(review.approve_and_commit(r.board_sha256));
     CHECK(review.audit().status == Status::VerificationFailed);
+    CHECK(rollbacks == 1);
+    CHECK(attempt.rollback_sha256 == r.board_sha256);
     CHECK_THROWS_AS(AiRemediationLoop::stage_ghost({}, {static_cast<GhostDomain>(99), {}, {}}),
                     std::invalid_argument);
 }

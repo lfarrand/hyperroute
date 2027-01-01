@@ -911,3 +911,157 @@ TEST_CASE("Refuse missing types, malformed rows and incomplete pad maps", "[item
     CHECK_THROWS_AS(kr::import_pin_table("IC", "bad", package, 1), std::invalid_argument);
     CHECK_THROWS_AS(kr::import_pin_table("bad:id", single, package, 1), std::invalid_argument);
 }
+
+TEST_CASE("Each editor symbol matches the standalone KiCad library", "[schematic_writer][item1044]") {
+    const auto& bytes = kr::companion_symbol_library();
+    CHECK(bytes.find('\r') == std::string::npos);
+    const auto library = kr::parse_kicad_sexpr(bytes);
+    REQUIRE(library.head() == "kicad_symbol_lib");
+    REQUIRE(library.find_all("symbol").size() == 30);
+    std::map<std::string, std::string> definitions;
+    for (const auto* node : library.find_all("symbol")) {
+        auto part = kr::read_schematic_library_symbol(*node, bytes);
+        REQUIRE_FALSE(part.pins.empty());
+        REQUIRE(part.lib_id.find(':') == std::string::npos);
+        auto text = part.source_symbol;
+        text.insert(text.find('"') + 1, "HyperRoute:");
+        REQUIRE(definitions.emplace("HyperRoute:" + part.lib_id, text).second);
+    }
+    kr::SchematicProjectSpec spec;
+    spec.register_symbol_library = true;
+    for (const auto& [id, part] : kr::builtin_schematic_symbols()) {
+        auto& symbol = spec.root_sheet.symbols.emplace_back();
+        symbol.lib_id = id;
+        symbol.reference = part.ref_prefix + std::to_string(spec.root_sheet.symbols.size());
+    }
+    const auto sheet = kr::generate_schematic_project(spec).front().content;
+    CHECK(sheet == kr::generate_schematic_project(spec).front().content);
+    CHECK(sheet == kr::use_companion_symbols(sheet));
+    CHECK(sheet.find('\r') == std::string::npos);
+    const auto root = kr::parse_kicad_sexpr(sheet);
+    const auto* libs = root.find("lib_symbols");
+    REQUIRE(libs);
+    REQUIRE(libs->find_all("symbol").size() == definitions.size());
+    for (const auto* node : libs->find_all("symbol")) {
+        const auto& expected = definitions.at(node->atom_at(1));
+        CHECK(sheet.substr(node->byte_start, node->byte_end - node->byte_start) == expected);
+    }
+    for (const auto* node : root.find_all("symbol")) {
+        REQUIRE(node->find("lib_id"));
+        CHECK(definitions.erase(node->find("lib_id")->atom_at(1)) == 1);
+    }
+    CHECK(definitions.empty());
+}
+
+TEST_CASE("Register the library once and preserve project data", "[schematic_writer][item1044]") {
+    ScopedTempDir tmp("register");
+    const auto table = tmp.dir / "sym-lib-table";
+    const auto library = tmp.dir / "HyperRoute.kicad_sym";
+    const auto settings = tmp.dir / "filter_demo.kicad_pro";
+    const auto spec = tmp.dir / "create.json";
+    const auto sheet = tmp.dir / "filter_demo.kicad_sch";
+    auto json = two_sheet_spec_json();
+    json.insert(1, R"("register_symbol_library":true,)");
+    const std::string start = R"("symbols": [)";
+    json.insert(json.find(start) + start.size(),
+                R"({"lib_id":"Custom:TestBuf","reference":"U42","x_mm":10,"y_mm":10},)");
+    write_all_text(spec, json);
+    const std::string user = R"((sym_lib_table (version 7)
+  # Keep this entry.
+  (lib (name "My Parts") (type "KiCad") (uri "${KIPRJMOD}/own.kicad_sym") (options "") (descr "a ) b"))
+)";
+    write_all_text(table, user + ")\n");
+    write_all_text(settings, R"({"board":{}})");
+    std::ostringstream out, err;
+    const auto create = [&](const fs::path& report) {
+        return kr::run_cli({"--sch-create", spec.string(), "--sch-out", tmp.dir.string(),
+                            "--report", report.string()}, out, err);
+    };
+    REQUIRE(create(table) != 0);
+    CHECK(read_all_text(table) == user + ")\n");
+    REQUIRE(create(tmp.dir / "first.json") == 0);
+    const auto saved = read_all_text(table);
+    CHECK(saved.starts_with(user));
+    CHECK(saved.find('\r') == std::string::npos);
+    CHECK(saved.find("${KIPRJMOD}/HyperRoute.kicad_sym") != std::string::npos);
+    CHECK(kr::parse_kicad_sexpr(saved).find_all("lib").size() == 2);
+    CHECK(read_all_text(library) == kr::companion_symbol_library());
+    CHECK(read_all_text(sheet).find("Custom:TestBuf") != std::string::npos);
+    REQUIRE(create(tmp.dir / "second.json") == 0);
+    CHECK(read_all_text(table) == saved);
+    CHECK(read_all_text(settings) == R"({"board":{}})");
+    CHECK(read_all_text(tmp.dir / "first.json") == read_all_text(tmp.dir / "second.json"));
+}
+
+TEST_CASE("A library conflict leaves the project intact", "[schematic_writer][item1044]") {
+    ScopedTempDir tmp("conflict");
+    const auto table = tmp.dir / "sym-lib-table";
+    const auto library = tmp.dir / "HyperRoute.kicad_sym";
+    const auto sheet = tmp.dir / "test.kicad_sch";
+    write_all_text(sheet, "original");
+    const auto save = [&] {
+        kr::write_schematic_project_files(tmp.dir.string(), {{"test.kicad_sch", "replacement", {}}}, true);
+    };
+    for (const auto* invalid : {"(sym_lib_table", "(fp_lib_table)", "(sym_lib_table (lib))",
+             R"((sym_lib_table (lib (name "HyperRoute") (type "KiCad") (uri "user.kicad_sym"))))",
+             R"((sym_lib_table (lib (name "HyperRoute") (type "KiCad") (uri "${KIPRJMOD}/HyperRoute.kicad_sym") (disabled))))"}) {
+        write_all_text(table, invalid);
+        CHECK_THROWS(save());
+        CHECK(read_all_text(table) == invalid);
+        CHECK_FALSE(fs::exists(library));
+        CHECK_FALSE(fs::exists(tmp.dir / "test.kicad_pro"));
+    }
+    const std::string entry = R"((lib (name "HyperRoute") (type "KiCad") (uri "${KIPRJMOD}/HyperRoute.kicad_sym")))";
+    const auto duplicate = "(sym_lib_table " + entry + entry + ")";
+    write_all_text(table, duplicate);
+    CHECK_THROWS(save());
+    CHECK(read_all_text(table) == duplicate);
+    CHECK_FALSE(fs::exists(library));
+    write_all_text(table, "(sym_lib_table)");
+    write_all_text(library, "user file");
+    CHECK_THROWS(save());
+    CHECK(read_all_text(library) == "user file");
+    CHECK(read_all_text(table) == "(sym_lib_table)");
+    CHECK(read_all_text(sheet) == "original");
+    CHECK_THROWS(kr::write_schematic_project_files(tmp.dir.string(), {{"sym-lib-table", {}, {}}}, true));
+}
+
+TEST_CASE("Only exact built-in definitions change on opt-in edits", "[schematic_writer][item1044]") {
+    const std::string custom = R"((kicad_sch (lib_symbols (symbol "Device:R" (property "Value" "Mine")))
+        (symbol (lib_id "Device:R"))))";
+    CHECK(kr::use_companion_symbols(custom) == custom);
+    CHECK(kr::use_companion_symbols("(kicad_sch)") == "(kicad_sch)");
+    CHECK_THROWS(kr::use_companion_symbols(R"((kicad_sch (lib_symbols (symbol "HyperRoute:R"))))"));
+    CHECK_THROWS(kr::use_companion_symbols(R"((kicad_sch (lib_symbols (symbol "A") (symbol "A"))))"));
+    ScopedTempDir tmp("edit");
+    const auto input = tmp.dir / "plain.kicad_sch";
+    const auto output = tmp.dir / "copy.kicad_sch";
+    const auto edit = tmp.dir / "edit.json";
+    const auto report = tmp.dir / "report.json";
+    kr::SchematicProjectSpec spec;
+    auto& symbol = spec.root_sheet.symbols.emplace_back();
+    symbol.lib_id = "Device:R";
+    symbol.reference = "R1";
+    symbol.value = "Device:R";
+    const auto text = kr::generate_schematic_project(spec).front().content;
+    write_all_text(input, text);
+    write_all_text(edit, R"({"schema_version":1,"register_symbol_library":true})");
+    std::ostringstream out, err;
+    const auto run = [&](const fs::path& target) {
+        return kr::run_cli({"--sch-edit", edit.string(), "--sch-in", input.string(), "--sch-out",
+                            output.string(), "--report", target.string()}, out, err);
+    };
+    REQUIRE(run(tmp.dir / "HyperRoute.kicad_sym") != 0);
+    REQUIRE(run(report) == 0);
+    const auto converted = read_all_text(output);
+    CHECK(converted.find(R"((lib_id "HyperRoute:R"))") != std::string::npos);
+    CHECK(converted.find(R"((property "Value" "Device:R")") != std::string::npos);
+    CHECK(read_all_text(report).find(kr::input_sha256(converted)) != std::string::npos);
+    CHECK(read_all_text(input) == text);
+    CHECK(read_all_text(tmp.dir / "copy.kicad_pro") == "{}\n");
+    const auto batch = kr::parse_schematic_edit_json(R"({"schema_version":1,"register_symbol_library":true,"sheets":[{}]})");
+    const auto results = kr::apply_schematic_project_edits(output.string(), batch);
+    REQUIRE(results.size() == 1);
+    CHECK_FALSE(results.front().modified);
+    CHECK(read_all_text(output) == converted);
+}

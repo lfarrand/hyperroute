@@ -69,7 +69,7 @@ def valid_commit(value):
 
 def valid_violation_types(types):
     return (isinstance(types, dict)
-            and all(isinstance(k, str) and bool(k) and count(n) and n < DRC_TYPE_CAP
+            and all(isinstance(k, str) and bool(k) and count(n) and n < kr.drc_limit(k)
                     for k, n in types.items()))
 
 
@@ -153,10 +153,10 @@ def from_bench(row, expected_commit=None):
                                              and large_pages.get("status") == "off"))
                 and row.get("pour_nets") in (None, [])
                 and (row.get("refill_baseline") is None or row.get("refill_baseline") is False)
-                and (row.get("refill_routed") is None or row.get("refill_routed") is False)
+                and row.get("refill_routed") is True
                 and commit_ok
                 and valid_drc(baseline) and valid_drc(routed)
-                and fresh == kr.new_violations(routed, baseline)
+                and isinstance(fresh, list) and fresh == kr.drc_comparison(row)[0]
                 and count(score.get("connections")) and count(score.get("unconnected")) and count(score.get("routed"))
                 and score["routed"] + score["unconnected"] == score["connections"])
     error = row.get("error")

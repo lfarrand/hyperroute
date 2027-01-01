@@ -44,6 +44,7 @@ struct BoardIndex {
         std::map<std::string, std::uint64_t> drop_uv;
     };
     std::optional<SolverCache> solver;
+    bool complete_connectivity = false; // A full editor capture can answer missing pins without inference.
 };
 
 enum class Route { Direct, EscalateToLocalAI };

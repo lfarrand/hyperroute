@@ -3,6 +3,8 @@
 #include "kr/rigid_flex_audit.hpp"
 #include "kr/regional_stack_si.hpp"
 
+#include "copper_connected.hpp"
+#include "existing.hpp"
 #include "strict_json.hpp"
 
 #include <algorithm>
@@ -589,19 +591,134 @@ RigidFlexReport audit_rigid_flex_file(const KiCadPcb& pcb, std::filesystem::path
     return audit_rigid_flex(pcb, std::string(std::istreambuf_iterator<char>(stream), {}));
 }
 
+namespace {
+
+void append(RegionalCheck& result, RegionalCheck check) {
+    std::move(check.pieces.begin(), check.pieces.end(), std::back_inserter(result.pieces));
+    std::move(check.violations.begin(), check.violations.end(), std::back_inserter(result.violations));
+}
+
+// The DSN Y axis points up. The sidecar uses the KiCad Y axis.
+Vec2 native_point(Vec2 p) { return {p.x, -p.y}; }
+
+KiCadSegment native_segment(const std::string& layer, Vec2 a, Vec2 b, double width) {
+    KiCadSegment segment;
+    segment.layer = layer;
+    segment.start_um = native_point(a);
+    segment.end_um = native_point(b);
+    segment.width_um = width;
+    return segment;
+}
+
+}  // namespace
+
+bool detail::regional_track_allowed(const RegionalStackMap& map, const std::string& layer,
+                                    Vec2 a, Vec2 b, double width) {
+    // The terminal probe has no length. Check the full copper on the first step.
+    if (a.x == b.x && a.y == b.y) {
+        const auto* zone = map.at(native_point(a));
+        return zone && zone->foils.contains(layer);
+    }
+    return map.check(native_segment(layer, a, b, width)).legal();
+}
+
 RegionalCheck audit_regional_stack(const KiCadPcb& pcb, const RegionalStackMap& map, double hz) {
     RegionalCheck result;
-    auto append = [&](RegionalCheck check) {
-        std::move(check.pieces.begin(), check.pieces.end(), std::back_inserter(result.pieces));
-        std::move(check.violations.begin(), check.violations.end(), std::back_inserter(result.violations));
-    };
-    for (const auto& segment : pcb.segments) append(map.check(segment, hz));
-    for (const auto& arc : pcb.arcs) append(map.check(arc, hz));
-    for (const auto& via : pcb.vias) append(map.check(via));
+    for (const auto& segment : pcb.segments) append(result, map.check(segment, hz));
+    for (const auto& arc : pcb.arcs) append(result, map.check(arc, hz));
+    for (const auto& via : pcb.vias) append(result, map.check(via));
     for (const auto& part : pcb.footprints)
         for (const auto& pad : part.pads)
-            if (!pad.copper_layers.empty() || pad.drill_um > 0) append(map.check(pad));
+            if (!pad.copper_layers.empty() || pad.drill_um > 0) append(result, map.check(pad));
     return result;
+}
+
+RegionalCheck RegionalStackMap::check(const Board& board, const Pad& pad) const {
+    // A DSN pad can have a different outline on each layer.
+    const Transform flip_y{{}, 180, true};
+    const auto net = pad.net < 0 ? "" : board.nets.at(pad.net).name;
+    RegionalCheck result;
+    for (const auto& cs : pad.copper) {
+        Strings layers;
+        if (cs.layer == -1) {
+            for (const auto& layer : board.layers) layers.push_back(layer.name);
+        } else {
+            layers.push_back(board.layers.at(cs.layer).name);
+        }
+        append(result, land(flip_y.apply(cs.shape), native_point(pad.pos), pad.ref + "." + pad.pin,
+                            net, layers, nullptr));
+    }
+    return result;
+}
+
+RegionalCheck audit_regional_stack(const Board& board, const RouteResult& route,
+                                   const RegionalStackMap& map, std::optional<double> hz) {
+    require(route.nets.size() == board.nets.size(), "Regional audit requires a route for each net.");
+    RegionalCheck result;
+    std::size_t segments = 0, vias = 0, arcs = 0;
+    auto wire = [&](int net, const auto& w) {
+        require(w.pts.size() >= 2, "Regional audit requires two track points.");
+        for (std::size_t i = 1; i < w.pts.size(); ++i) {
+            auto s = native_segment(board.layers.at(w.layer).name, w.pts[i - 1], w.pts[i], w.width);
+            if (net >= 0) s.net_name = board.nets.at(net).name;
+            s.uuid = id("segment", segments++);
+            append(result, map.check(s, hz));
+        }
+    };
+    for (const auto& pad : board.pads)
+        if (board.pad_place(pad) == PadPlace::OnBoard) append(result, map.check(board, pad));
+
+    const auto kept = detail::board_as_written(board, route);
+    for (const auto& w : kept.fixed_wires) wire(w.net, w);
+    for (const auto& v : kept.fixed_vias) {
+        auto via = make_kicad_via(board, v.net, v.padstack, v.pos);
+        via.uuid = id("via", vias++);
+        // A fixed via can override the span of its padstack.
+        const auto span = resolve_via_span(board, v);
+        require(span.valid(static_cast<int>(board.layers.size())), "Invalid fixed via span.");
+        via.via_type = via_kind_name(resolve_via_kind(board, v));
+        via.start_layer = board.layers[span.from].name;
+        via.end_layer = board.layers[span.to].name;
+        via.span_layers.clear();
+        const auto copper = effective_via_span(board, v);
+        for (int l = copper.from; l <= copper.to; ++l) via.span_layers.push_back(board.layers.at(l).name);
+        append(result, map.check(via));
+    }
+    for (std::size_t i = 0; i < route.nets.size(); ++i) {
+        const auto& net = route.nets[i];
+        for (const auto& w : net.wires) wire(static_cast<int>(i), w);
+        for (const auto& a : net.arcs) {
+            KiCadArc arc;
+            static_cast<KiCadSegment&>(arc) = native_segment(board.layers.at(a.layer).name, a.start, a.end, a.width);
+            arc.mid_um = native_point(a.mid);
+            arc.net_name = board.nets[i].name;
+            arc.uuid = id("arc", arcs++);
+            append(result, map.check(arc, hz));
+        }
+        for (const auto& v : net.vias) {
+            auto via = make_kicad_via(board, static_cast<int>(i), v.padstack, v.pos);
+            via.uuid = id("via", vias++);
+            append(result, map.check(via));
+        }
+    }
+    return result;
+}
+
+void detail::finish_regional_route(const Board& board, RouteResult& route, const RouterOptions& opt) {
+    const auto check = audit_regional_stack(board, route, *opt.regional_stacks);
+    if (!check.legal()) {
+        const auto& first = check.violations.front();
+        throw std::invalid_argument(first.code + " on " + first.element + " " + first.net_name);
+    }
+    require(verify_routes(board, route, opt).empty(), "Regional routing failed the clearance check.");
+    for (std::size_t i = 0; i < route.nets.size(); ++i) {
+        const auto& net = route.nets[i];
+        if (net.complete() && net.connections > 0 && !net.fanout)
+            require(copper_connected(board, route, static_cast<int>(i), true, true),
+                    "Regional routing left an open connection on " + board.nets[i].name);
+    }
+    if (std::ranges::find(route.notes, RegionalSidecar::native_loss) == route.notes.end())
+        route.notes.emplace_back(RegionalSidecar::native_loss);
 }
 
 }  // namespace kr

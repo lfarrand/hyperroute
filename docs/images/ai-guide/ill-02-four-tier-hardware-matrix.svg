@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 460" width="1120" height="460" role="img" aria-labelledby="title desc">
+  <title id="title">HyperRoute Four-Tier Local AI Models, Tier-2 GNN, and Hardware Accelerator Matrix</title>
+  <desc id="desc">Overview of HyperRoute's four language tiers (Lite 1.7B, Fast 4B, Pro 8B, Sparse MoE 30B-A3B), optional Tier-2 ONNX GNN priors, KV quantization, and GPU/NPU/CPU backends.</desc>
+  <defs>
+    <linearGradient id="bg-a2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111b2e"/>
+    </linearGradient>
+    <style>
+      .t-h1 { font: 700 20px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-sub { font: 400 15px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #94a3b8; }
+      .t-tier { font: 700 16px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-sub2 { font: 700 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #7dd3fc; }
+      .t-body { font: 400 13.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #cbd5e1; }
+      .t-mono { font: 600 12.5px Consolas, monospace; font-variant-ligatures: none; fill: #86efac; }
+      .t-pill { font: 700 11px system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="460" rx="14" fill="url(#bg-a2)"/>
+  <text x="32" y="40" class="t-h1">Match the model to the workstation</text>
+  <text x="32" y="61" class="t-sub">Language model capacity targets for planning. No Round 5 export qualified for release.</text>
+
+  <!-- 4 Tier cards -->
+  <rect x="28" y="82" width="254" height="196" rx="10" fill="#162542" stroke="#38bdf8" stroke-width="1.3"/>
+  <rect x="42" y="94" width="76" height="20" rx="10" fill="#0369a1"/>
+  <text x="80" y="108" text-anchor="middle" class="t-pill" fill="#e0f2fe">CPU</text>
+  <text x="42" y="135" class="t-tier">Lite 1.7B</text>
+  <text x="42" y="153" class="t-sub2">6–8 GB system RAM (CPU)</text>
+  <text x="42" y="175" class="t-body">• Quick selection Q&amp;A on laptops</text>
+  <text x="42" y="192" class="t-body">• No discrete GPU required</text>
+  <text x="42" y="209" class="t-body">• Leave room for the board</text>
+  <text x="42" y="226" class="t-body">• Round 5 score 247/338</text>
+  <text x="42" y="260" class="t-mono">GGUF · CPU target</text>
+
+  <rect x="298" y="82" width="254" height="196" rx="10" fill="#162542" stroke="#22c55e" stroke-width="1.3"/>
+  <rect x="312" y="94" width="94" height="20" rx="10" fill="#15803d"/>
+  <text x="359" y="108" text-anchor="middle" class="t-pill" fill="#dcfce7">INTERACTIVE</text>
+  <text x="312" y="135" class="t-tier">Fast 4B</text>
+  <text x="312" y="153" class="t-sub2">8–16 GB VRAM / 16 GB Apple</text>
+  <text x="312" y="175" class="t-body">• Interactive board reviews</text>
+  <text x="312" y="192" class="t-body">• Review the active selection</text>
+  <text x="312" y="209" class="t-body">• Check against the saved file</text>
+  <text x="312" y="226" class="t-body">• Round 5 score 322/338</text>
+  <text x="312" y="260" class="t-mono">GGUF · GPU / Metal</text>
+
+  <rect x="568" y="82" width="254" height="196" rx="10" fill="#162542" stroke="#a78bfa" stroke-width="1.3"/>
+  <rect x="582" y="94" width="84" height="20" rx="10" fill="#5b21b6"/>
+  <text x="624" y="108" text-anchor="middle" class="t-pill" fill="#ede9fe">LONG CONTEXT</text>
+  <text x="582" y="135" class="t-tier">Pro 8B</text>
+  <text x="582" y="153" class="t-sub2">16–24 GB VRAM / 32+ GB Apple</text>
+  <text x="582" y="175" class="t-body">• Longer multi-sheet reviews</text>
+  <text x="582" y="192" class="t-body">• Compare cited excerpts</text>
+  <text x="582" y="209" class="t-body">• Allow space for the KV cache</text>
+  <text x="582" y="226" class="t-body">• Round 5 score 305/338</text>
+  <text x="582" y="260" class="t-mono">GGUF · 16–24 GB GPU</text>
+
+  <rect x="838" y="82" width="254" height="196" rx="10" fill="#162542" stroke="#f59e0b" stroke-width="1.3"/>
+  <rect x="852" y="94" width="96" height="20" rx="10" fill="#b45309"/>
+  <text x="900" y="108" text-anchor="middle" class="t-pill" fill="#fef3c7">HYBRID</text>
+  <text x="852" y="135" class="t-tier">Sparse MoE (~30B-A3B)</text>
+  <text x="852" y="153" class="t-sub2">12–16 GB VRAM + 32–128 GB RAM</text>
+  <text x="852" y="175" class="t-body">• About 3B active per token</text>
+  <text x="852" y="192" class="t-body">• Offload experts if supported</text>
+  <text x="852" y="209" class="t-body">• Budget RAM for cold layers</text>
+  <text x="852" y="226" class="t-body">• Round 5 score 297/338</text>
+  <text x="852" y="260" class="t-mono">GGUF · GPU and RAM</text>
+
+  <!-- Bottom strip: Execution Backends + KV/Memory + Tier-2 ONNX -->
+  <rect x="28" y="296" width="356" height="140" rx="10" fill="#0f1b30" stroke="#334155" stroke-width="1.2"/>
+  <text x="44" y="320" class="t-tier">Execution options  /  622 and 641</text>
+  <text x="44" y="341" class="t-body">• Check the exact driver and runtime.</text>
+  <text x="44" y="358" class="t-body">• Compare output against the CPU.</text>
+  <text x="44" y="375" class="t-body">• GGUF skips neural accelerators.</text>
+  <text x="44" y="392" class="t-body">• Eligible ONNX tasks can use an NPU.</text>
+  <text x="44" y="416" class="t-mono">Inspect NPUs: hyperroute --ai-npus</text>
+
+  <rect x="400" y="296" width="332" height="140" rx="10" fill="#0f1b30" stroke="#334155" stroke-width="1.2"/>
+  <text x="416" y="320" class="t-tier">Memory and context</text>
+  <text x="416" y="341" class="t-body">• Start with the context you need.</text>
+  <text x="416" y="358" class="t-body">• Check quality after KV quantisation.</text>
+  <text x="416" y="375" class="t-body">• Try Q8_0 before Q4_0.</text>
+  <text x="416" y="392" class="t-body">• Monitor peak memory as context grows.</text>
+  <text x="416" y="416" class="t-mono">Offload experts with --n-cpu-moe</text>
+
+  <rect x="748" y="296" width="344" height="140" rx="10" fill="#0f1b30" stroke="#22c55e" stroke-width="1.2"/>
+  <text x="764" y="320" class="t-tier">Routing guidance  /  774</text>
+  <text x="764" y="341" class="t-body">• CLI demand comes from extra pads.</text>
+  <text x="764" y="358" class="t-body">• The library can accept fixed predictions.</text>
+  <text x="764" y="375" class="t-body">• A zero weight bypasses guidance.</text>
+  <text x="764" y="392" class="t-body">• The CPU still checks legality.</text>
+  <text x="764" y="416" class="t-mono">CLI opt-in: --ai-guide</text>
+</svg>

@@ -103,8 +103,9 @@ def run_trial(router, folder, name, trial, flags, baseline):
     proc = rt.run_hidden(cmd, capture_output=True, text=True)
     require(proc.returncode in (0, 2) and ses.is_file(), f"{name} {trial}: missing session or router error {proc.stderr}")
     rt.import_ses(stripped, str(ses), str(pcb))
-    drc = rt.drc(str(pcb))
-    require(drc["kicad_version"] == KICAD and not rt.new_violations(drc, baseline)
+    drc = rt.drc(str(pcb), refill=True)
+    new, _ = rt.drc_comparison({"drc": drc, "unrouted_baseline": baseline})
+    require(drc["kicad_version"] == KICAD and new == []
             and not rt.class_width_issues(str(pcb)), f"{name} {trial}: trial DRC or width error")
     return pcb, ses
 
@@ -196,7 +197,7 @@ def board_record(api, router, folder, row):
             and row["unrouted_baseline"]["kicad_version"] == KICAD
             and score["count_method"] == dict(connections="pcbnew", unconnected="pcbnew"),
             f"{name}: check KiCad version or reader")
-    require(row["new_violations"] == rt.new_violations(row["drc"], row["unrouted_baseline"]) == [],
+    require(row["new_violations"] == rt.drc_comparison(row)[0] == [],
             f"{name}: new DRC violations")
     require(row["session_sha256"] == rt.file_sha256(folder / (name + ".ses")),
             f"{name}: session mismatch")

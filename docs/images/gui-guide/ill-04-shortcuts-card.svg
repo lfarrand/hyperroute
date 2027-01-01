@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 490" role="img" aria-labelledby="t4 d4">
+  <title id="t4">HyperRoute GUI Keyboard Shortcuts and Canvas Gestures</title>
+  <desc id="d4">Global controls, board gestures and schematic keys. Command alternatives on macOS apply only to the global Ctrl shortcuts.</desc>
+  <defs>
+    <style>
+      .bg { fill: #0d1117; }
+      .col { fill: #161b22; stroke: #30363d; stroke-width: 1.5; rx: 10; }
+      .h1 { font: 700 20px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .h2 { font: 700 14px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #79c0ff; }
+      .sub { font: 400 11.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #8b949e; }
+      .act { font: 500 12px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #e6edf3; }
+      .key-bg { fill: #21262d; stroke: #484f58; stroke-width: 1.2; rx: 5; }
+      .key-txt { font: 700 11px "Cascadia Mono", "Consolas", monospace; fill: #f0f6fc; text-anchor: middle; dominant-baseline: central; }
+      .div { stroke: #262c36; stroke-width: 1; }
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="490" rx="14"/>
+  <text class="h1" x="28" y="38">Keyboard shortcuts and mouse gestures</text>
+  <text class="sub" x="28" y="58">On macOS, Cmd also works for the global Ctrl shortcuts in the first column. Use Ctrl in the schematic editor and for cross-probing.</text>
+
+  <!-- Column 1: Global Controls -->
+  <rect class="col" x="28" y="78" width="342" height="384" rx="10"/>
+  <text class="h2" x="46" y="106">Global controls</text>
+  <line class="div" x1="46" y1="118" x2="352" y2="118"/>
+
+  <rect class="key-bg" x="46" y="132" width="116" height="24"/><text class="key-txt" x="104" y="144">Ctrl+K</text>
+  <text class="act" x="174" y="148">Toggle Copilot</text>
+
+  <rect class="key-bg" x="46" y="168" width="116" height="24"/><text class="key-txt" x="104" y="180">Ctrl+F</text>
+  <text class="act" x="174" y="184">Search in All Options</text>
+
+  <rect class="key-bg" x="46" y="204" width="116" height="24"/><text class="key-txt" x="104" y="216">Ctrl+=</text>
+  <text class="act" x="174" y="220">Increase UI zoom</text>
+
+  <rect class="key-bg" x="46" y="240" width="116" height="24"/><text class="key-txt" x="104" y="252">Ctrl+-</text>
+  <text class="act" x="174" y="256">Decrease UI zoom</text>
+
+  <rect class="key-bg" x="46" y="276" width="116" height="24"/><text class="key-txt" x="104" y="288">Ctrl+0</text>
+  <text class="act" x="174" y="292">Reset UI zoom to 100%</text>
+
+  <rect class="key-bg" x="46" y="312" width="116" height="24"/><text class="key-txt" x="104" y="324">Ctrl+Scroll</text>
+  <text class="act" x="174" y="328">Step UI zoom (75–250%)</text>
+
+  <rect class="key-bg" x="46" y="348" width="116" height="24"/><text class="key-txt" x="104" y="360">Esc</text>
+  <text class="act" x="174" y="364">Stop AI or skip setup</text>
+
+  <rect x="46" y="392" width="306" height="54" rx="7" fill="#132238" stroke="#264773"/>
+  <text class="sub" x="58" y="413" fill="#a5d6ff">Zooming the interface changes the controls.</text>
+  <text class="sub" x="58" y="431" fill="#a5d6ff">Use the wheel alone to zoom a board.</text>
+
+  <!-- Column 2: 2D / 3D / X-Ray / Layer Grid -->
+  <rect class="col" x="389" y="78" width="342" height="384" rx="10"/>
+  <text class="h2" x="407" y="106">Board views</text>
+  <line class="div" x1="407" y1="118" x2="713" y2="118"/>
+
+  <rect class="key-bg" x="407" y="132" width="118" height="24"/><text class="key-txt" x="466" y="144">Left drag</text>
+  <text class="act" x="537" y="148">Pan 2D, X-Ray or grid</text>
+
+  <rect class="key-bg" x="407" y="168" width="118" height="24"/><text class="key-txt" x="466" y="180">Left drag (3D)</text>
+  <text class="act" x="537" y="184">Orbit in 3D</text>
+
+  <rect class="key-bg" x="407" y="204" width="118" height="24"/><text class="key-txt" x="466" y="216">Right drag (3D)</text>
+  <text class="act" x="537" y="220">Pan in 3D</text>
+
+  <rect class="key-bg" x="407" y="240" width="118" height="24"/><text class="key-txt" x="466" y="252">Wheel</text>
+  <text class="act" x="537" y="256">Zoom the board</text>
+
+  <rect class="key-bg" x="407" y="276" width="118" height="24"/><text class="key-txt" x="466" y="288">Shift+Scroll</text>
+  <text class="act" x="537" y="292">Scroll the grid rows</text>
+
+  <rect class="key-bg" x="407" y="312" width="118" height="24"/><text class="key-txt" x="466" y="324">Double-click</text>
+  <text class="act" x="537" y="328">Fit the Quick Start view</text>
+
+  <rect class="key-bg" x="407" y="348" width="118" height="24"/><text class="key-txt" x="466" y="360">Space + drag</text>
+  <text class="act" x="537" y="364">Pan Local Board or PCB</text>
+
+  <rect class="key-bg" x="407" y="384" width="118" height="24"/><text class="key-txt" x="466" y="396">Layer title</text>
+  <text class="act" x="537" y="400">Expand a grid tile</text>
+
+  <rect class="key-bg" x="407" y="420" width="118" height="24"/><text class="key-txt" x="466" y="432">Ctrl+Click</text>
+  <text class="act" x="537" y="436">Add a net in split view</text>
+
+  <!-- Column 3: Schematic Editor -->
+  <rect class="col" x="750" y="78" width="342" height="384" rx="10"/>
+  <text class="h2" x="768" y="106">Schematic Editor</text>
+  <line class="div" x1="768" y1="118" x2="1074" y2="118"/>
+
+  <!-- Two sub-columns of compact keys -->
+  <rect class="key-bg" x="768" y="132" width="52" height="24"/><text class="key-txt" x="794" y="144">Esc</text>
+  <text class="act" x="830" y="148">Select</text>
+  <rect class="key-bg" x="928" y="132" width="52" height="24"/><text class="key-txt" x="954" y="144">A</text>
+  <text class="act" x="990" y="148">Component</text>
+
+  <rect class="key-bg" x="768" y="166" width="52" height="24"/><text class="key-txt" x="794" y="178">W</text>
+  <text class="act" x="830" y="182">Wire</text>
+  <rect class="key-bg" x="928" y="166" width="52" height="24"/><text class="key-txt" x="954" y="178">B</text>
+  <text class="act" x="990" y="182">Bus</text>
+
+  <rect class="key-bg" x="768" y="200" width="52" height="24"/><text class="key-txt" x="794" y="212">P</text>
+  <text class="act" x="830" y="216">Power</text>
+  <rect class="key-bg" x="928" y="200" width="52" height="24"/><text class="key-txt" x="954" y="212">L</text>
+  <text class="act" x="990" y="216">Label</text>
+
+  <rect class="key-bg" x="768" y="234" width="52" height="24"/><text class="key-txt" x="794" y="246">G</text>
+  <text class="act" x="830" y="250">Global</text>
+  <rect class="key-bg" x="928" y="234" width="52" height="24"/><text class="key-txt" x="954" y="246">H</text>
+  <text class="act" x="990" y="250">Hier. Label</text>
+
+  <rect class="key-bg" x="768" y="268" width="52" height="24"/><text class="key-txt" x="794" y="280">J</text>
+  <text class="act" x="830" y="284">Junction</text>
+  <rect class="key-bg" x="928" y="268" width="52" height="24"/><text class="key-txt" x="954" y="280">Q</text>
+  <text class="act" x="990" y="284">No-connect</text>
+
+  <line class="div" x1="768" y1="306" x2="1074" y2="306"/>
+
+  <rect class="key-bg" x="768" y="318" width="52" height="24"/><text class="key-txt" x="794" y="330">R</text>
+  <text class="act" x="830" y="334">Rotate</text>
+  <rect class="key-bg" x="928" y="318" width="52" height="24"/><text class="key-txt" x="954" y="330">X / Y</text>
+  <text class="act" x="990" y="334">Mirror X / Y</text>
+
+  <rect class="key-bg" x="768" y="352" width="52" height="24"/><text class="key-txt" x="794" y="364">Space</text>
+  <text class="act" x="830" y="368">Flip bend</text>
+  <rect class="key-bg" x="928" y="352" width="52" height="24"/><text class="key-txt" x="954" y="364">Del</text>
+  <text class="act" x="990" y="368">Delete</text>
+
+  <rect class="key-bg" x="768" y="386" width="96" height="24"/><text class="key-txt" x="816" y="398">Ctrl+O / S</text>
+  <text class="act" x="876" y="402">Open / save sheet</text>
+
+  <rect class="key-bg" x="768" y="420" width="96" height="24"/><text class="key-txt" x="816" y="432">Ctrl+Z / Y</text>
+  <text class="act" x="876" y="436">Undo / redo (also Ctrl+Shift+Z)</text>
+</svg>

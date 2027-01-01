@@ -204,6 +204,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("save_hr", "--save-hr", "Save as .hr", C::QuickStart, "Board conversion", T::FilePath)
             .out_path().filter("HyperRoute (*.hr)").hint("board.hr")
             .desc("Convert --pcb-in to a HyperRoute board without routing."));
+    add(SpecBuilder("export_hyp", "--export-hyp", "Export to HyperLynx", C::QuickStart, "Board conversion", T::FilePath)
+            .out_path().filter("HyperLynx (*.hyp)").hint("board.hyp")
+            .desc("Export a checked .hyp file from a routed --pcb-in board without routing."));
     add(SpecBuilder("export_kicad", "--export-kicad", "Export to KiCad", C::QuickStart, "Board conversion", T::FilePath)
             .out_path().filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
             .desc("Export a HyperRoute board from --pcb-in without routing."));
@@ -664,6 +667,11 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     add(SpecBuilder("audit_board", "--audit-board", "Run Whole-Board Audit", C::AuditsSignoff, "Board Audit & Reports", T::BoolFlag)
             .desc("Run read-only impedance, SI, hygiene, fab-drill, open-pin, and decoupling audit on --pcb-in."));
+    add(SpecBuilder("audit_cuts", "--audit-cuts", "Audit Planar Cut Capacity", C::AuditsSignoff, "Board Audit & Reports", T::BoolFlag)
+            .desc("Check saved copper with --pcb-in or --input without routing, or check final copper after routing."));
+    add(SpecBuilder("cut_max_gap_mm", "--cut-max-gap-mm", "Cut Audit Max Gap", C::AuditsSignoff, "Board Audit & Reports", T::Double)
+            .unit("mm").def_dbl(2.0, 0.0, 1000.0)
+            .desc("Set the maximum gap between pad or via edges for --audit-cuts, in mm (default 2.0)."));
     add(SpecBuilder("audit_json", "--audit-json", "Unified Audit JSON Output", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
             .out_path().filter("JSON Report (*.json)").hint("audit.json")
             .desc("Write deterministic versioned unified audit JSON (implies --audit-board)."));
@@ -1123,6 +1131,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("passive_ind_margin", "--passive-ind-margin", "Inductor Current Margin", C::AuditsSignoff, "Passive Ratings", T::Double)
             .def_dbl(2.0, 1.0, 1000.0)
             .desc("Rated-to-operating current margin factor for inductors (assumed default 2.0, >= 1.0; implies --passive-ratings)."));
+    add(SpecBuilder("aging_years", "--aging-years", "Capacitor Aging Horizon", C::AuditsSignoff, "PDN Impedance", T::Int)
+            .unit("years").def_int(0, 0.0, 1000.0)
+            .desc("Check ripple, load-step droop and impedance at nominal values, Day 1 and year N (positive integer; implies --pdn-impedance)."));
     add(SpecBuilder("pdn_cavity", "--pdn-cavity", "PDN Cavity and Load Step", C::AuditsSignoff, "PDN Impedance", T::String)
             .hint("+3V3=U1.1:U2.1:1500:10:50:3.135:3.465")
             .desc("Specify NET=LOAD:VRM[:FMAX_MHZ[:RISE_NS:HOLD_NS:VMIN:VMAX]]. Supply the rail data in the plan."));
@@ -1193,6 +1204,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("relax_thermal_gap", "--relax-thermal-gap", "Relax Starved Thermal Gap", C::PowerPlanes, "Thermal Reliefs", T::BoolFlag)
             .adv()
             .desc("Try 80% and 65% thermal gap at full spoke width on starved outer pads while preserving clearances."));
+    add(SpecBuilder("protect_thermal_spokes", "--protect-thermal-spokes", "Protect Thermal Spokes", C::PowerPlanes, "Thermal Reliefs", T::BoolFlag)
+            .adv()
+            .desc("Use --pcb-in to reserve clear thermal spokes before routing. Other nets must avoid these lanes. Check the final fill with KiCad DRC."));
     add(SpecBuilder("lint_schematic", "--lint-schematic", "Lint Schematic", C::AuditsSignoff, "Schematic Checks", T::FilePath)
             .filter("KiCad Schematic (*.kicad_sch)")
             .desc("Check schematic geometry and connectivity errors on one standalone sheet."));
@@ -1854,7 +1868,8 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     }
 
     const bool inspect_hr = !state.value("inspect_hr").str_val.empty();
-    const bool convert_hr = !state.value("save_hr").str_val.empty() || !state.value("export_kicad").str_val.empty();
+    const bool convert_hr = !state.value("save_hr").str_val.empty() || !state.value("export_hyp").str_val.empty() ||
+                            !state.value("export_kicad").str_val.empty();
     if (inspect_hr && state.modified_count() != 1) add_err("inspect_hr", "Use --inspect-hr alone.");
     if (convert_hr && (pcb_in.empty() || state.modified_count() != 2))
         add_err("pcb_in", "Select --pcb-in and one conversion destination.");
@@ -1902,6 +1917,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     }
 
     const bool audit_implied = state.value("audit_board").bool_val ||
+                               state.value("aging_years").int_val > 0 ||
                                !state.value("audit_json").str_val.empty() ||
                                !state.value("report_html").str_val.empty() ||
                                !state.value("commutation_loops").str_val.empty() ||
@@ -1963,16 +1979,30 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  !state.value("without_parts").list_val.empty() ||
                                  state.value("without_dnp").bool_val;
 
+    if (state.is_modified("aging_years") && state.value("aging_years").int_val <= 0)
+        add_err("aging_years", "--aging-years requires a positive integer");
+    if (state.value("protect_thermal_spokes").bool_val && pcb_in.empty())
+        add_err("protect_thermal_spokes", "--protect-thermal-spokes requires --pcb-in.");
     const bool estimate_mode = state.value("estimate").bool_val;
+    const bool audit_cuts_mode = state.value("audit_cuts").bool_val;
+    const bool cuts_only = audit_cuts_mode && output.empty() && pcb_out.empty();
+    if (state.is_modified("cut_max_gap_mm") && !audit_cuts_mode)
+        add_err("cut_max_gap_mm", "--cut-max-gap-mm requires --audit-cuts");
+    if (audit_cuts_mode &&
+        (estimate_mode || state.value("audit_board").bool_val || !state.value("preview_conflicts").str_val.empty() ||
+         (cuts_only && (state.value("autoroute").bool_val || !state.value("plan").str_val.empty() ||
+                        !state.value("initial_session").str_val.empty()))))
+        add_err("audit_cuts", "Use --audit-cuts alone or with a route output.");
     if (!inspect_hr && !convert_hr && !doctor_mode && !version_mode && !help_mode && !facts_mode && !price_class && !triage_mode && !list_pairs && !live_board_mode &&
         !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !lint_model && !match_mode && !save_plan_only) {
-        if (estimate_mode && input.empty() && pcb_in.empty()) {
-            add_err("input", "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --estimate");
+        if ((estimate_mode || cuts_only) && input.empty() && pcb_in.empty()) {
+            add_err("input", cuts_only ? "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --audit-cuts"
+                                       : "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --estimate");
         } else if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {
             add_err("input", "Select --input board file for this native operation");
-        } else if (!estimate_mode && !audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
+        } else if (!estimate_mode && !cuts_only && !audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
                    !(input.empty() && !pcb_in.empty() && !pcb_out.empty())) {
             if (input.empty()) {
                 add_warn("input", "Select a Specctra .dsn file in --input before running a route");

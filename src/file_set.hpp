@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace kr::detail {
 
@@ -21,5 +22,9 @@ struct FileUpdate {
 };
 
 void publish_files(std::span<const FileUpdate> files, const std::function<bool()>& cancel);
+
+// Publish the sheets and the project files in one transaction.
+void publish_with_symbol_library(const std::filesystem::path& root,
+                                 std::vector<FileUpdate> files);
 
 }  // namespace kr::detail

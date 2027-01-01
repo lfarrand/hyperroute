@@ -185,7 +185,7 @@ def check_report(report, board):
     if report.get("truncated") or report.get("unconnected_truncated"):
         raise TruncatedReport("Truncated DRC report")
     for kind, count in counts.items():
-        if count >= rt.DRC_TYPE_CAP:
+        if count >= rt.drc_limit(kind):
             raise TruncatedReport(f"Truncated DRC report ({count} {kind} violations)")
     opens = report["unconnected_items"]
     if rt._noswig().open_count(opens) is None:
@@ -199,7 +199,7 @@ def referee(path, pcb, components=None):
     stage(path, copy)
     out = copy.with_suffix(".json")
     require(not out.exists() and not out.is_symlink(), "Stale referee report")
-    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
+    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--severity-warning",
            "--refill-zones", "--save-board", "--all-track-errors", "--output", str(out), str(copy)]
     code, stdout, stderr = rt.run_tree(cmd, 1200)
     write(copy.with_suffix(".log"), dict(command=cmd, exit=code, stdout=stdout, stderr=stderr))
@@ -207,7 +207,7 @@ def referee(path, pcb, components=None):
     report = check_report(json.loads(out.read_bytes()), copy)
     rules, original = hashes(copy), hashes(path)
     require(all(rules.get(ext) == original.get(ext) for ext in RULES), "Referee rules changed")
-    require(report["included_severities"] == ["error"], "Unexpected referee severity filter")
+    require(set(report["included_severities"]) == {"error", "warning"}, "Unexpected referee severity filter")
     board = pcb.LoadBoard(str(copy))
     board.BuildConnectivity()
     pads = list(board.GetPads())
@@ -276,8 +276,9 @@ def validate_result(result, report, code, version):
 
 
 def identities(items, labels):
-    return sorted(rt.violation_signature(dict(v, items=[
-        dict(i, uuid=labels.get(i.get("uuid"), i.get("uuid"))) for i in v["items"]])) for v in items)
+    # KiCad can choose any endpoint on the same connected component.
+    return sorted(v["type"] + "|" + "|".join(sorted(labels.get(i["uuid"], i["uuid"]) for i in v["items"]))
+                  if v["type"] == "unconnected_items" else rt.violation_signature(v) for v in items)
 
 
 def evaluate(row, result, baseline, final, labels, components=None):
@@ -288,12 +289,14 @@ def evaluate(row, result, baseline, final, labels, components=None):
 
     require(membership(final["groups"]) == membership(baseline["groups"]), "Pad membership changed")
     require(report["ignored_checks"] == baseline["report"]["ignored_checks"], "Ignored checks changed")
-    require(result["routing_errors"] + result["other_errors"] == len(report["violations"])
+    errors = sum(v["severity"] == "error" for v in report["violations"])
+    require(result["routing_errors"] + result["other_errors"] == errors
             and all(result[k] == final[k] for k in ("tracks", "vias"))
             and result["unconnected"] == len(report["unconnected_items"])
             and result["open_before"] == len(baseline["report"]["unconnected_items"]),
             "Result and referee counts disagree")
-    new = score.new_drc_violations(report, baseline["report"])
+    new, comparison = rt.drc_comparison({"drc": report, "unrouted_baseline": baseline["report"]}, records=True)
+    require(new is not None, "Incomplete referee reports. " + " ".join(comparison["reasons"]))
 
     row.update({k: v for k, v in final.items() if k not in ("report", "pad_via_ids")})
     row.update(violations=identities(report["violations"], labels), new_violations=identities(new, labels),
@@ -308,7 +311,7 @@ def score_output(out, row, result, report, baseline, fixed, pcb):
     final = referee(out, pcb, components)
     labels = audit(fixed, inventory(out), row)
     reported = Counter(rt.violation_signature(v) for v in report["violations"] if v["severity"] == "error")
-    checked = Counter(rt.violation_signature(v) for v in final["report"]["violations"])
+    checked = Counter(rt.violation_signature(v) for v in final["report"]["violations"] if v["severity"] == "error")
     require(reported == checked, "Final DRC and referee violations disagree")
     require(identities(report["unconnected_items"], components) ==
             identities(final["report"]["unconnected_items"], components),
