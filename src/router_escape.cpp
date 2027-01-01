@@ -1537,8 +1537,7 @@ void trim_lane_copper(const Board& b, std::size_t own_wires, std::size_t own_via
             const FixedVia& v = b.fixed_vias[i];
             if (v.net != lc.net) continue;
             const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
-            const bool own_span = v.layer_from >= 0 || v.layer_to >= 0 || v.kind != ViaKind::Through;
-            contacts.push_back({own_span ? resolve_via_span(b, v) : effective_via_span(b, vp),
+            contacts.push_back({effective_via_span(b, v),
                                 {{}, 0, Shape::circle(v.pos, vp.diameter / 2)}});
         }
         for (const auto& pl : b.planes)

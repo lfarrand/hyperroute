@@ -104,28 +104,6 @@ struct SpanRItem {
     bool plugged_or_capped = false;
 };
 
-// Only the layers that the tool enters have the larger hole.
-LayerSpan backdrill_span(const ViaPadstack& vp) {
-    return normalize_span(vp.backdrill_from, vp.backdrill_to);
-}
-
-double drill_on(const ViaPadstack& vp, LayerSpan span) {
-    const auto bd = backdrill_span(vp);
-    if (!bd.well_formed() || !spans_overlap(bd, span) || !valid_length_um(vp.backdrill_diameter)) return vp.drill;
-    return std::max(vp.drill, vp.backdrill_diameter);
-}
-
-double hole_pitch(const Board& board, const SpanRItem& a, const SpanRItem& b) {
-    const auto& pa = board.vias[static_cast<std::size_t>(a.padstack)];
-    const auto& pb = board.vias[static_cast<std::size_t>(b.padstack)];
-    const double da = drill_on(pa, b.drill_span);
-    const double db = drill_on(pb, a.drill_span);
-    // Opposite backdrills can both enter the common span without sharing a layer.
-    if (da > a.drill && db > b.drill && !spans_overlap(backdrill_span(pa), backdrill_span(pb)))
-        return std::max(da + b.drill, a.drill + db) / 2;
-    return (da + db) / 2;
-}
-
 std::vector<SpanStaticItem> build_span_static_items(const Board& b, const RouterOptions& opt) {
     std::vector<SpanStaticItem> items;
     const int nl = static_cast<int>(b.layers.size());
@@ -221,7 +199,10 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
             items.push_back(it);
         };
         add_hole(it.span, vp.drill);
-        if (feff != fraw) add_hole(backdrill_span(vp), drill_on(vp, fraw));
+        if (feff != fraw) {
+            for (const auto& cut : vp.cuts())
+                if (cut.span.valid(nl)) add_hole(cut.span, vp.drill_on(cut.span));
+        }
     }
     const auto holes = opt.edge_pad_windows ? detail::classify_boundary_holes(b) : std::vector<uint8_t>{};
     for (std::size_t bi = 0; bi < b.boundaries.size(); ++bi) {
@@ -326,7 +307,7 @@ void verify_routed_arcs(const Board& b, const RouteResult& r, const RouterOption
     for (const auto& s : statics) max_c = std::max({max_c, s.clearance, s.mask_via_clearance});
     max_c = std::max(max_c, b.default_clearance);
     double max_drill = 0.0;
-    for (const auto& v : b.vias) max_drill = std::max(max_drill, drill_on(v, all_layers));
+    for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill_on(all_layers));
     max_c = std::max(max_c, opt.hole_clearance_um + max_drill * 0.5);
     if (pol_on) {
         max_c = std::max(max_c, std::max(pol->global_max_hard_ka, pol->global_max_dru_clearance) +
@@ -470,7 +451,7 @@ void verify_routed_arcs(const Board& b, const RouteResult& r, const RouterOption
                 const WireViaItem& o = ritems[static_cast<std::size_t>(ri)];
                 if (o.net == ae.net) return;
                 const bool copper_hit = spans_overlap(asp, o.copper_span);
-                const double drill = o.padstack ? drill_on(*o.padstack, asp) : 0;
+                const double drill = o.padstack ? o.padstack->drill_on(asp) : 0;
                 const bool drill_hit = drill > 0 && spans_overlap(asp, o.drill_span);
                 if (!copper_hit && !drill_hit) return;
                 if (drill_hit) {
@@ -625,7 +606,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
         for (const auto& s : statics) max_c = std::max({max_c, s.clearance, s.mask_via_clearance});
         max_c = std::max(max_c, b.default_clearance);
         double max_drill = 0;
-        for (const auto& v : b.vias) max_drill = std::max(max_drill, drill_on(v, all_layers));
+        for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill_on(all_layers));
         max_c = std::max({max_c, opt.hole_clearance_um + max_drill / 2, opt.hole_gap(false) + max_drill});
         for (const auto& s : statics)
             if (s.pad_floor > 0) max_c = std::max(max_c, s.clearance + max_drill / 2);
@@ -675,7 +656,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                         std::max(it.drill_span.from, s.span.from), std::min(it.drill_span.to, s.span.to)};
                     return scope.minimum(*pol, it.net == s.net, base, opt.clearance_margin_um);
                 };
-                const double drill = it.via ? drill_on(b.vias[static_cast<std::size_t>(it.padstack)], s.span) : 0;
+                const double drill = it.via ? b.vias[static_cast<std::size_t>(it.padstack)].drill_on(s.span) : 0;
                 double need = 0;
                 switch (s.kind) {
                     case StaticItem::Kind::Edge:
@@ -804,7 +785,8 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 if (a.via && o.via && a.net == o.net && a.kind == ViaKind::Micro && o.kind == ViaKind::Micro &&
                     spans_adjacent(a.drill_span, o.drill_span)) return;
                 if (drill_hit && a.via && o.via && a.drill > 0 && o.drill > 0 &&
-                    norm(a.shape.a - o.shape.a) < hole_pitch(b, a, o) + hole_gap() - kTol) {
+                    norm(a.shape.a - o.shape.a) < b.vias[a.padstack].hole_pitch(
+                        a.drill_span, b.vias[o.padstack], o.drill_span) + hole_gap() - kTol) {
                     out.push_back({describe(b, "via holes too close", a.net, o.net), a.net, o.net, a.shape.a});
                     return;
                 }
@@ -816,7 +798,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 }
                 auto hole_hit = [&](const SpanRItem& v, const SpanRItem& other) {
                     if (!v.via || !spans_overlap(v.drill_span, other.span)) return false;
-                    const double drill = drill_on(b.vias[static_cast<std::size_t>(v.padstack)], other.span);
+                    const double drill = b.vias[static_cast<std::size_t>(v.padstack)].drill_on(other.span);
                     return drill > 0 && dist_point_shape(v.shape.a, other.shape) < drill / 2 + opt.hole_clearance_um - kTol;
                 };
                 if (hole_hit(a, o) || hole_hit(o, a)) {

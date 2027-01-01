@@ -1617,8 +1617,9 @@ bool GridRouter::partial_via_pair_conflicts(int net, int x1, int y1, const Parti
     // Finding #14: enforce both copper-annulus separation and hole-to-hole separation for overlapping
     // same-net ordinary vias so search agrees with verify_routes().
     if (dist <= align_tol) return true;
-    if (dist < 0.5 * (a.diameter + b.diameter) - 1e-3 + 1e-6) return true;
-    if (a.drill > 0.0 && b.drill > 0.0 && dist < 0.5 * (a.drill + b.drill) + hole_gap + 1e-6) return true;
+    if (spans_overlap(a.eff_span, b.eff_span) && dist < 0.5 * (a.diameter + b.diameter) - 1e-3 + 1e-6) return true;
+    const double pitch = b_.vias[a.padstack].hole_pitch(a.raw_span, b_.vias[b.padstack], b.raw_span);
+    if (a.drill > 0.0 && b.drill > 0.0 && dist < pitch + hole_gap + 1e-6) return true;
     return false;
 }
 
@@ -1681,8 +1682,10 @@ bool GridRouter::partial_transition_own_conflict(const Ctx& cx, int net, int cur
     // same-net tracks on layers removed by backdrilling (`backdrill_cuts_copper`).
     for (int hpvi : tr.hops) {
         const PartialViaInfo& pv = p.partial_vias[static_cast<std::size_t>(hpvi)];
-        if (!pv.backdrill_span.well_formed()) continue;
-        const double bd_r = pv.diameter * 0.5 + p.w * 0.5 + 1e-3 + 1e-6;
+        if (pv.raw_span == pv.eff_span) continue;
+        auto cut_radius = [&](int layer) {
+            return (std::max(pv.diameter, b_.vias[pv.padstack].drill_on({layer, layer})) + p.w) * 0.5 + 1e-3 + 1e-6;
+        };
         const Vec2 vpos = center(x, y);
         const NetState& nst = state_of(&cx, net);
         for (const auto& oc : nst.conns) {
@@ -1690,7 +1693,8 @@ bool GridRouter::partial_transition_own_conflict(const Ctx& cx, int net, int cur
             for (std::size_t j = 0; j < sz; ++j) {
                 int ul, ux, uy;
                 decode(oc.nodes[j], ul, ux, uy);
-                if (!pv.backdrill_span.contains(ul)) continue;
+                if (!pv.raw_span.contains(ul) || pv.eff_span.contains(ul)) continue;
+                const double bd_r = cut_radius(ul);
                 const Vec2 a = center(ux, uy);
                 if (j + 1 < sz && node_l(oc.nodes[j + 1]) == ul) {
                     const Vec2 b = center(node_x(oc.nodes[j + 1]), node_y(oc.nodes[j + 1]));
@@ -1707,10 +1711,10 @@ bool GridRouter::partial_transition_own_conflict(const Ctx& cx, int net, int cur
             const int par = nr.parent;
             if (par < 0) break;
             const int pl = node_l(pc);
-            if (nr.dir != kDirVia && pv.backdrill_span.contains(pl)) {
+            if (nr.dir != kDirVia && pv.raw_span.contains(pl) && !pv.eff_span.contains(pl)) {
                 const Vec2 a = center(node_x(pc), node_y(pc));
                 const Vec2 b = center(node_x(par), node_y(par));
-                if (dist_point_segment(vpos, a, b) <= bd_r) return true;
+                if (dist_point_segment(vpos, a, b) <= cut_radius(pl)) return true;
             }
             pc = par;
             ++pguard;
@@ -1798,10 +1802,10 @@ void GridRouter::mark_own_partial_vias(Ctx& cx, int net, const std::vector<int>&
         const int pvi = p.partial_via_idx(ps);
         if (pvi >= 0) {
             const PartialViaInfo& pv = p.partial_vias[static_cast<std::size_t>(pvi)];
-            if (pv.backdrill_span.well_formed()) {
-                cx.own_backdrills.push_back({x, y, static_cast<int8_t>(pv.backdrill_span.from),
-                                             static_cast<int8_t>(pv.backdrill_span.to),
-                                             pv.diameter * 0.5 + p.w * 0.5 + 1e-3 + 1e-6});
+            for (const auto& cut : b_.vias[ps].cuts()) {
+                if (!cut.span.well_formed()) continue;
+                cx.own_backdrills.push_back({x, y, static_cast<int8_t>(cut.span.from), static_cast<int8_t>(cut.span.to),
+                                             (std::max(pv.diameter, cut.diameter) + p.w) * 0.5 + 1e-3 + 1e-6});
             }
         }
         const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(y)) << 32) ^
@@ -6042,7 +6046,7 @@ static void protect_sense_branch(const Board& board, const detail::ExistingCoppe
         if (existing.via_group[i] != group) continue;
         const auto& fv = vias[i];
         if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= board.vias.size()) continue;
-        const auto span = resolve_via_span(board, fv);
+        const auto span = effective_via_span(board, fv);
         if (span.valid(layers))
             pieces.push_back({span, Shape::circle(fv.pos, 0.5 * board.vias[fv.padstack].diameter)});
     }
@@ -6355,7 +6359,7 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         }
         auto bar_via = [&](const FixedVia& fv) {
             if (fv.net != net || fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b_.vias.size()) return;
-            const auto span = resolve_via_span(b_, fv);
+            const auto span = effective_via_span(b_, fv);
             if (!span.valid(nl_)) return;
             const Shape disk = Shape::circle(fv.pos, 0.5 * b_.vias[fv.padstack].diameter);
             for (int l = span.from; l <= span.to; ++l) bar_shape(l, disk, true);

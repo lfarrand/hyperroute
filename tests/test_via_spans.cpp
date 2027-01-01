@@ -17,11 +17,15 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/bus_router.hpp"
+#include "kr/live_view.hpp"
+#include "kr/native_board_model.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/via_spans.hpp"
 #include "existing.hpp"
+#include "native_plan.hpp"
 #include "obstacles.hpp"
 #include "region_oracle.hpp"
 #include "route_checks.hpp"
@@ -3440,5 +3444,319 @@ TEST_CASE("PR #246 Round-2b review regressions: incremental spans, backdrill spa
         CHECK(verify_routes(b, r, opt).empty());
         CHECK(validate_via_span_rules(b, r).empty());
         CHECK(krtest::copper_connected(b, r, 0));
+    }
+}
+
+namespace {
+void check_drilled_board(const std::string& text, const std::string& name) {
+    static const auto cli = find_kicad_cli();
+    if (cli.empty()) {
+        CHECK_FALSE(require_live_kicad());
+        return;
+    }
+    const auto dir = std::filesystem::temp_directory_path() / ("hr_item1047_" + name);
+    std::filesystem::create_directories(dir);
+    const auto board_file = dir / "routed.kicad_pcb";
+    const auto report = dir / "drc.json";
+    std::ofstream file(board_file, std::ios::binary);
+    file << text;
+    file.close();
+    REQUIRE(file.good());
+    const auto command = "\"" + cli + "\" pcb drc --format json --output \"" + report.string() + "\" \"" +
+                         board_file.string() + "\"";
+    REQUIRE(run_hidden_command(command) == 0);
+    std::ifstream stream(report);
+    std::ostringstream json;
+    json << stream.rdbuf();
+    INFO(json.str());
+    CHECK(json.str().find("\"violations\": []") != std::string::npos);
+    CHECK(json.str().find("\"unconnected_items\": []") != std::string::npos);
+    stream.close();
+    std::filesystem::remove(report);
+    std::filesystem::remove(board_file);
+    std::filesystem::remove(dir / "routed.kicad_prl");
+    std::error_code ec;
+    std::filesystem::remove(dir, ec);
+}
+}  // namespace
+
+TEST_CASE("Native routing keeps the two drill operations on the same via", "[item1047][via_spans]") {
+    const auto pcb = read_kicad_pcb_file(KR_SOURCE_DIR "/tests/fixtures/two_face_backdrill.kicad_pcb");
+    const auto model = make_native_board_for_routing(read_kicad_input(pcb.raw_text, "two_face.kicad_pcb"));
+    const Board& b = model.board;
+    REQUIRE(b.fixed_vias.size() == 1);
+    const auto& via = b.fixed_vias.front();
+    const int sig = b.net_index("SIG"), link = b.net_index("LINK");
+    REQUIRE(sig >= 0);
+    REQUIRE(link >= 0);
+    const auto& stack = b.vias.at(via.padstack);
+    CHECK(stack.backdrill_from == 0);
+    CHECK(stack.backdrill_to == 1);
+    CHECK(stack.backdrill_diameter == 700);
+    CHECK(stack.tertiary_from == 5);
+    CHECK(stack.tertiary_to == 4);
+    CHECK(stack.tertiary_diameter == 800);
+    CHECK(effective_via_span(b, via) == LayerSpan{2, 3});
+    REQUIRE(validate_via_span_rules(b).empty());
+    KiCadEditSet remove;
+    remove.remove_top_level_indices.push_back(pcb.vias.front().top_level_index);
+    for (const auto& segment : pcb.segments) remove.remove_top_level_indices.push_back(segment.top_level_index);
+    const auto bare = read_kicad_pcb(pcb.write_with_edits(remove));
+    const InputCopper existing(pcb);
+    CHECK(existing.removed_by(remove, pcb) == "SIG");
+    CHECK(existing.has(pcb.vias.front()));
+    CHECK(existing.has(pcb.segments.front()));
+    CHECK(existing.removed_by({}, pcb).empty());
+
+    auto opt = model.options();
+    opt.grid_um = 250;
+    opt.allow_partial_vias = true;
+    opt.incremental = 1;
+    auto round_trip = [&](int threads) {
+        opt.threads = threads;
+        auto result = route_board(b, opt);
+        REQUIRE_FALSE(result.nets.at(link).wires.empty());
+        CHECK(verify_routes(b, result, opt).empty());
+        CHECK(krtest::copper_connected(b, result, sig, true));
+        CHECK(krtest::copper_connected(b, result, link, true));
+        CHECK(compute_stage_metrics(b, result, opt).drc_violations == 0);
+
+        // Rebuild SIG from the native records. The output starts with no tracks or vias.
+        Board routed = b;
+        routed.fixed_vias.clear();
+        routed.fixed_wires.clear();
+        PlanStageContext ctx{routed, opt, result};
+        import_tracks(ctx, pcb, InputCopper(bare), {"SIG"}, true);
+        REQUIRE(result.nets.at(sig).vias.size() == 1);
+        CHECK(result.nets.at(sig).vias.front().padstack == via.padstack);
+        CHECK(verify_routes(routed, result, opt).empty());
+        CHECK(krtest::copper_connected(routed, result, sig));
+        CHECK(krtest::copper_connected(routed, result, link));
+        return write_routed_kicad_pcb(routed, result, bare, true);
+    };
+    LiveViewServer view;
+    opt.live_view = &view;
+    const auto text = round_trip(1);
+    const auto state = view.state_json();
+    CHECK(state.find(",600,2,3]") != std::string::npos);
+    opt.live_view = nullptr;
+    CHECK(text == round_trip(4));
+    const auto output = read_kicad_pcb(text);
+    REQUIRE(output.vias.size() == 1);
+    CHECK(existing.has(output.vias.front()));
+    CHECK(read_via_cuts(output, 0) == ViaCuts{1, 4, 0.7, 0.8});
+    CHECK(output.vias.front().span_layers == std::vector<std::string>{"In2.Cu", "In3.Cu"});
+
+    check_drilled_board(text, "routed");
+}
+
+TEST_CASE("Track import distinguishes drill slots and tools on otherwise identical vias", "[item1047][via_spans]") {
+    const auto input = read_kicad_pcb_file(KR_SOURCE_DIR "/tests/fixtures/two_face_backdrill.kicad_pcb");
+    auto body = input.raw_text.substr(0, input.raw_text.find("  (via"));
+    const auto bare = read_kicad_pcb(body + ")");
+    const std::string top = "(backdrill (size 0.7) (layers F.Cu In1.Cu))";
+    const std::string bottom = "(backdrill (size 0.8) (layers B.Cu In4.Cu))";
+    const std::vector<std::string> cuts{
+        "", top, bottom, top + "(tertiary_drill (size 0.8) (layers B.Cu In4.Cu))",
+        top + "(tertiary_drill (size 0.9) (layers B.Cu In4.Cu))",
+        bottom + "(tertiary_drill (size 0.7) (layers In1.Cu F.Cu))",
+        top + "(tertiary_drill (size 0.8) (layers B.Cu B.Cu))",
+        "(backdrill (size 0.7) (layers In1.Cu F.Cu))(tertiary_drill (size 0.8) (layers B.Cu In4.Cu))"};
+    int x = 4;
+    for (const auto& cut : cuts) {
+        body += "(via (at " + std::to_string(x) + " 7) (size 0.6) (drill 0.3) (layers F.Cu B.Cu) (net SIG)" + cut + ")";
+        x += 2;
+    }
+    const auto model = make_native_board_for_routing(read_kicad_input(body + ")", "slots.kicad_pcb"));
+    const auto& b = model.board;
+    const auto& pcb = model.pcb;
+    const int net = b.net_index("SIG");
+    REQUIRE(net >= 0);
+    REQUIRE(b.fixed_vias.size() == cuts.size());
+    auto opt = model.options();
+    RouteResult result;
+    PlanStageContext ctx{b, opt, result};
+    import_tracks(ctx, pcb, InputCopper(bare), {"SIG"}, true);
+    const auto& vias = result.nets.at(net).vias;
+    REQUIRE(vias.size() == cuts.size());
+    std::set<int> distinct;
+    for (std::size_t i = 0; i < cuts.size(); ++i) {
+        CHECK(vias[i].padstack == b.fixed_vias[i].padstack);
+        const auto& stack = b.vias.at(vias[i].padstack);
+        CHECK(stack.has_tertiary() == (i >= 3));
+        CHECK(effective_via_span(b, stack) == pcb.vias[i].drill_geometry(pcb.copper_layer_names()).second);
+        distinct.insert(vias[i].padstack);
+    }
+    CHECK(distinct.size() == cuts.size());
+    const auto written = read_kicad_pcb(write_routed_kicad_pcb(b, result, bare, true));
+    REQUIRE(written.vias.size() == cuts.size());
+    for (std::size_t i = 0; i < cuts.size(); ++i)
+        CHECK(read_via_cuts(written, i) == read_via_cuts(pcb, i));
+
+    auto changed = pcb;
+    changed.vias[3].tertiary_drill_size_um = 850;
+    CHECK_FALSE(InputCopper(pcb).has(changed.vias[3]));
+    CHECK_THROWS_AS(import_tracks(ctx, changed, InputCopper(pcb), {"SIG"}, true), std::invalid_argument);
+    REQUIRE(vias.size() == cuts.size());
+    CHECK(vias[3].padstack == b.fixed_vias[3].padstack);
+    import_tracks(ctx, changed, InputCopper(pcb), {"SIG"}, false);
+    CHECK(vias.size() == cuts.size());
+    changed = pcb;
+    changed.vias[1].backdrill_size_um = 750;
+    CHECK_THROWS_AS(import_tracks(ctx, changed, InputCopper(pcb), {"SIG"}, true), std::invalid_argument);
+    body.replace(body.find("size 0.9"), 8, "size 0.1");
+    CHECK_THROWS_AS(make_native_board_for_routing(read_kicad_input(body + ")", "bad")), std::invalid_argument);
+}
+
+TEST_CASE("Two backdrills leave one plated interval and two independent hole envelopes", "[item1047][via_spans]") {
+    auto b = make_multilayer_board(6);
+    const int sig = add_net(b, "SIG"), other = add_net(b, "OTHER");
+    const int ps = add_via_padstack(b, "two", 400, 200, ViaKind::Through, 0, 5, false, 0, 1);
+    auto& stack = b.vias.at(ps);
+    stack.backdrill_diameter = 500;
+    stack.tertiary_from = 5;
+    stack.tertiary_to = 4;
+    stack.tertiary_diameter = 900;
+    b.via_span_rules.backdrill_allowed = true;
+    b.nets[sig].via = ps;
+    auto opt = clean_opts();
+    opt.allow_partial_vias = true;
+    opt.grid_um = 250;
+    RouteResult result;
+    result.nets.resize(2);
+    const Vec2 pos{10000, 6000};
+    result.nets[sig].vias.push_back({ps, pos});
+    CHECK(stack.drill_on({0, 1}) == 500);
+    CHECK(stack.drill_on({2, 3}) == 200);
+    CHECK(stack.drill_on({4, 5}) == 900);
+    CHECK(stack.drill_on({1, 4}) == 900);
+    SECTION("Each face has a separate clearance boundary for fixed and routed holes") {
+        for (int layer : {0, 1, 4, 5}) {
+            CAPTURE(layer);
+            const double limit = layer < 2 ? 500 : 700;
+            for (bool fixed : {false, true}) {
+                CAPTURE(fixed);
+                b.fixed_vias.clear();
+                result.nets[sig].vias.clear();
+                if (fixed) b.fixed_vias.push_back({sig, ps, pos, ViaKind::Through, 0, 5});
+                else result.nets[sig].vias.push_back({ps, pos});
+                auto& wires = result.nets[other].wires;
+                wires = {{layer, 100, {{9000, pos.y + limit}, {11000, pos.y + limit}}}};
+                CHECK(verify_routes(b, result, opt).empty());
+                for (auto& pt : wires.front().pts) pt.y -= 1;
+                CHECK_FALSE(verify_routes(b, result, opt).empty());
+            }
+        }
+    }
+    SECTION("Only tools on a common layer contribute to the hole pitch") {
+        auto reversed = stack;
+        std::swap(reversed.backdrill_diameter, reversed.tertiary_diameter);
+        CHECK(stack.hole_pitch({0, 5}, reversed, {0, 5}) == 700);
+        b.vias.push_back(reversed);
+        result.nets[other].vias.push_back({1, {10950, 6000}});
+        CHECK(verify_routes(b, result, opt).empty());
+        result.nets[other].vias.front().pos.x -= 1;
+        CHECK(has_violation(verify_routes(b, result, opt), "via holes too close"));
+    }
+    SECTION("Count the residual stub on each side") {
+        b.via_span_rules.max_stub_layers = 0;
+        for (int layer : {2, 3}) {
+            result.nets[sig].wires = {{layer, 100, {pos, {12000, 6000}}}};
+            CHECK(has_issue_code(validate_via_span_rules(b, result), "stub_span"));
+        }
+        result.nets[sig].wires.push_back({2, 100, {pos, {8000, 6000}}});
+        CHECK(validate_via_span_rules(b, result).empty());
+        for (int layer : {0, 1, 4, 5}) {
+            result.nets[sig].wires.front().layer = layer;
+            CHECK(has_issue_code(validate_via_span_rules(b, result), "backdrill_cuts_copper"));
+        }
+    }
+    SECTION("Route between the two surviving layers") {
+        add_smd_pad(b, sig, "J1", "1", 2, {3000, 6000});
+        add_smd_pad(b, sig, "J2", "1", 3, {17000, 6000});
+        for (int threads : {1, 4}) {
+            opt.threads = threads;
+            const auto routed = route_board(b, opt);
+            REQUIRE(routed.connections_routed == 1);
+            REQUIRE_FALSE(routed.nets[sig].vias.empty());
+            CHECK(routed.nets[sig].vias.front().padstack == ps);
+            CHECK(verify_routes(b, routed, opt).empty());
+            CHECK(krtest::copper_connected(b, routed, sig));
+            for (int layer : {1, 4}) {
+                auto disconnected = routed;
+                disconnected.nets[sig].wires.front().layer = layer;
+                CHECK_FALSE(krtest::copper_connected(b, disconnected, sig));
+            }
+        }
+    }
+    SECTION("Reject a missing end, a duplicate face, an internal cut, an overlap or a single surviving foil") {
+        const auto valid = stack;
+        auto reject = [&] {
+            CHECK_FALSE(effective_via_span(b, stack).valid(6));
+            CHECK_FALSE(via_touches_layer(b, stack, 2));
+            CHECK_FALSE(spans_overlap(effective_via_span(b, stack), {2, 3}));
+            CHECK(has_issue_code(validate_via_span_rules(b, result), "invalid_backdrill"));
+            CHECK_THROWS_AS(make_kicad_via(b, sig, ps, pos), std::invalid_argument);
+            stack = valid;
+        };
+        for (const auto cut : {LayerSpan{-1, 5}, {0, 1}, {2, 4}, {1, 5}, {2, 5}, {3, 5}, {4, 6}}) {
+            stack.tertiary_from = cut.from;
+            stack.tertiary_to = cut.to;
+            reject();
+        }
+        for (double tool : {0., 199., 700.0001, std::numeric_limits<double>::infinity()}) {
+            stack.tertiary_diameter = tool;
+            reject();
+        }
+        stack.backdrill_from = -1;
+        stack.backdrill_to = -1;
+        reject();
+        stack.kind = ViaKind::Blind;
+        CHECK_FALSE(effective_via_span(b, stack).valid(6));
+        stack = valid;
+        b.via_span_rules.backdrill_allowed = false;
+        CHECK(has_issue_code(validate_via_span_rules(b), "backdrill_forbidden"));
+    }
+}
+
+TEST_CASE("Imported copper reaches only the inner layers that still have plating", "[item1047][native_plan][verify]") {
+    const auto source = read_kicad_pcb_file(KR_SOURCE_DIR "/tests/fixtures/two_face_backdrill.kicad_pcb");
+    const auto header = source.raw_text.substr(0, source.raw_text.find("  (via"));
+    const auto bare = read_kicad_pcb(header + ")");
+    const std::string top = R"((backdrill (size 0.7) (layers "F.Cu" "In1.Cu")))";
+    const std::string bottom = R"((backdrill (size 0.8) (layers "B.Cu" "In4.Cu")))";
+    const std::string both = top + R"((tertiary_drill (size 0.8) (layers "B.Cu" "In4.Cu")))";
+    for (const auto& cut : {top, bottom, both}) {
+        for (int layer = 1; layer <= 4; ++layer) {
+            CAPTURE(cut, layer);
+            const bool plated = (layer != 1 || cut == bottom) && (layer != 4 || cut == top);
+            const std::string probe = "In" + std::to_string(layer) + ".Cu";
+            const std::string reference = layer == 2 ? "In3.Cu" : "In2.Cu";
+            const auto text = header +
+                R"((via (at 12 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") )" + cut + R"( (net "SIG"))
+                (segment (start 5 10) (end 12 10) (width 0.2) (layer ")" + probe + R"(") (net "SIG"))
+                (segment (start 12 10) (end 20 10) (width 0.2) (layer ")" + reference + R"(") (net "SIG"))
+                (segment (start 5 20) (end 20 20) (width 0.2) (layer "F.Cu") (net "LINK"))))";
+            auto model = make_native_board_for_routing(read_kicad_input(text, "probe.kicad_pcb"));
+            auto& board = model.board;
+            const int sig = board.net_index("SIG");
+            REQUIRE(sig >= 0);
+            auto options = model.options();
+            RouteResult copper;
+            copper.nets.resize(board.nets.size());
+            CHECK(copper_connected(board, copper, sig, true) == plated);
+            board.fixed_vias.clear();
+            board.fixed_wires.clear();
+            PlanStageContext context{board, options, copper};
+            import_tracks(context, model.pcb, InputCopper(bare), {"SIG", "LINK"}, true);
+            REQUIRE(copper.nets.at(sig).vias.size() == 1);
+            CHECK(copper_connected(board, copper, sig) == plated);
+            CHECK(verify_routes(board, copper, options).empty() == plated);
+            if (!plated) continue;
+            const auto output = write_routed_kicad_pcb(board, copper, bare, true);
+            CHECK(read_via_cuts(read_kicad_pcb(output), 0) == read_via_cuts(model.pcb, 0));
+            const std::string face = cut == top ? "top" : cut == bottom ? "bottom" : "both";
+            check_drilled_board(output, face + probe);
+        }
     }
 }

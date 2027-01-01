@@ -52,7 +52,9 @@ int via_index(Board& b, double diameter, double drill, int top, int bot, ViaKind
         const auto& v = b.vias[i];
         if (v.diameter == diameter && v.drill == drill && v.top == top && v.bot == bot && v.kind == kind &&
             v.plugged_or_capped == stack.plugged_or_capped && v.backdrill_from == stack.backdrill_from &&
-            v.backdrill_to == stack.backdrill_to && v.backdrill_diameter == stack.backdrill_diameter)
+            v.backdrill_to == stack.backdrill_to && v.backdrill_diameter == stack.backdrill_diameter &&
+            v.tertiary_from == stack.tertiary_from && v.tertiary_to == stack.tertiary_to &&
+            v.tertiary_diameter == stack.tertiary_diameter)
             return static_cast<int>(i);
     }
     stack.name = "Via[" + std::to_string(top) + "-" + std::to_string(bot) + "]_" +
@@ -587,6 +589,14 @@ void add_kept_copper(Board& b, const KiCadPcb& pcb) {
             spec.backdrill_from = b.layer_index(v.backdrill_start_layer);
             spec.backdrill_to = b.layer_index(v.backdrill_end_layer);
             spec.backdrill_diameter = v.backdrill_size_um;
+            if (v.has_tertiary_drill()) {
+                spec.tertiary_from = b.layer_index(v.tertiary_drill_start_layer);
+                spec.tertiary_to = b.layer_index(v.tertiary_drill_end_layer);
+                spec.tertiary_diameter = v.tertiary_drill_size_um;
+                spec.drill = v.drill_um;
+                if (!spec.two_face_span({a, z}, static_cast<int>(b.layers.size())).well_formed())
+                    throw std::invalid_argument("input.spans: Invalid backdrill on via " + v.uuid);
+            }
             const auto span = normalize_span(spec.backdrill_from, spec.backdrill_to);
             if (span.from < a || span.to > z || (span.from == a) == (span.to == z) ||
                 !valid_length_um(spec.backdrill_diameter) || spec.backdrill_diameter < v.drill_um)

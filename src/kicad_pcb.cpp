@@ -5760,7 +5760,17 @@ KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 po
         v.via_type = "through";
     }
     LayerSpan eff = sp;
-    if (vp.backdrill_from >= 0 || vp.backdrill_to >= 0) {
+    if (vp.has_tertiary()) {
+        eff = vp.two_face_span(sp, nl);
+        if (!eff.valid(nl) || vp.backdrill_diameter < v.drill_um || vp.tertiary_diameter < v.drill_um)
+            throw std::invalid_argument("make_kicad_via: invalid two-face backdrill");
+        v.backdrill_start_layer = canonical_layer(vp.backdrill_from);
+        v.backdrill_end_layer = canonical_layer(vp.backdrill_to);
+        v.backdrill_size_um = vp.backdrill_diameter;
+        v.tertiary_drill_start_layer = canonical_layer(vp.tertiary_from);
+        v.tertiary_drill_end_layer = canonical_layer(vp.tertiary_to);
+        v.tertiary_drill_size_um = vp.tertiary_diameter;
+    } else if (vp.backdrill_from >= 0 || vp.backdrill_to >= 0) {
         const LayerSpan bd = normalize_span(vp.backdrill_from, vp.backdrill_to);
         const bool valid_bd = sp.valid(nl) && bd.valid(nl) && bd.from >= sp.from && bd.to <= sp.to &&
                               (bd.from == sp.from || bd.to == sp.to) && !(bd.from == sp.from && bd.to == sp.to);

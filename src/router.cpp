@@ -240,8 +240,8 @@ void append_fixed_wire_segments(const FixedWire& fw, LiveSnapshot& snap) {
 LayerSpan resolved_fixed_via_span(const Board& board, const FixedVia& fv) {
     const bool valid_ps = fv.padstack >= 0 && static_cast<std::size_t>(fv.padstack) < board.vias.size();
     const bool has_override = fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
-    if (has_override) return resolve_via_span(board, fv);
-    return valid_ps ? effective_via_span(board, board.vias[static_cast<std::size_t>(fv.padstack)]) : LayerSpan{-1, -1};
+    if (valid_ps) return effective_via_span(board, fv);
+    return has_override ? resolve_via_span(board, fv) : LayerSpan{-1, -1};
 }
 
 LayerSpan resolved_padstack_via_span(const Board& board, int padstack) {

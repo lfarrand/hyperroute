@@ -65,43 +65,18 @@ double um(double mm) {
     return value;
 }
 
-// The tracks and vias of the input board. No stage changes them, and the DSN already has them.
-class InputCopper {
-public:
-    explicit InputCopper(const KiCadPcb& pcb) {
-        for (const auto& s : pcb.segments) tracks_.insert(key(s));
-        for (const auto& v : pcb.vias) vias_.insert(key(v));
-        for (const auto& a : pcb.arcs) ++arcs_[a.net_name];
-    }
-    bool has(const KiCadSegment& s) const { return tracks_.count(key(s)) > 0; }
-    bool has(const KiCadVia& v) const { return vias_.count(key(v)) > 0; }
-    std::size_t arcs(const std::string& net) const {
-        const auto it = arcs_.find(net);
-        return it == arcs_.end() ? 0 : it->second;
-    }
-    // Give the net of an input track or via that the edits remove. Empty if there is none.
-    std::string removed_by(const KiCadEditSet& edits, const KiCadPcb& pcb) const {
-        const std::set<std::size_t> out(edits.remove_top_level_indices.begin(), edits.remove_top_level_indices.end());
-        for (const auto& s : pcb.segments)
-            if (out.count(s.top_level_index) && has(s)) return s.net_name;
-        for (const auto& v : pcb.vias)
-            if (out.count(v.top_level_index) && has(v)) return v.net_name;
-        return {};
-    }
-
-private:
-    using Track = std::tuple<std::string, std::string, double, double, double, double, double>;
-    using Via = std::tuple<std::string, std::string, std::string, double, double, double, double>;
-    static Track key(const KiCadSegment& s) {
-        return {s.net_name, s.layer, s.start_um.x, s.start_um.y, s.end_um.x, s.end_um.y, s.width_um};
-    }
-    static Via key(const KiCadVia& v) {
-        return {v.net_name, v.start_layer, v.end_layer, v.position_um.x, v.position_um.y, v.size_um, v.drill_um};
-    }
-    std::set<Track> tracks_;
-    std::set<Via> vias_;
-    std::map<std::string, std::size_t> arcs_;
-};
+// Single-cut padstacks historically write their layer pair in board order.
+// With two operations, preserve both the slot and the direction of each pair.
+bool same_drill_operations(const KiCadVia& a, const KiCadVia& b) {
+    if (a.backdrill_size_um != b.backdrill_size_um) return false;
+    if (!a.has_tertiary_drill() && !b.has_tertiary_drill())
+        return std::minmax(a.backdrill_start_layer, a.backdrill_end_layer) ==
+               std::minmax(b.backdrill_start_layer, b.backdrill_end_layer);
+    return a.backdrill_start_layer == b.backdrill_start_layer && a.backdrill_end_layer == b.backdrill_end_layer &&
+           a.tertiary_drill_start_layer == b.tertiary_drill_start_layer &&
+           a.tertiary_drill_end_layer == b.tertiary_drill_end_layer &&
+           a.tertiary_drill_size_um == b.tertiary_drill_size_um;
+}
 
 // The part of the line a-b that is at most r from the line c-d, as distances from a. Empty if first > second.
 std::pair<double, double> part_near(Vec2 a, Vec2 b, Vec2 c, Vec2 d, double r) {
@@ -226,7 +201,7 @@ std::string copper_difference(const Board& board, const KiCadPcb& pcb, double cl
         const auto& stack = board.vias.at(f.padstack);
         const auto d = make_kicad_via(board, f.net, f.padstack, f.pos, true, &pcb);
         // A DSN of a different tool can have no drill.
-        return std::minmax(d.start_layer, d.end_layer) == std::minmax(v.start_layer, v.end_layer) &&
+        return same_drill_operations(d, v) && std::minmax(d.start_layer, d.end_layer) == std::minmax(v.start_layer, v.end_layer) &&
                std::abs(d.size_um - v.size_um) <= kSizeTol && (stack.drill <= 0 || std::abs(d.drill_um - v.drill_um) <= kSizeTol);
     };
     for (const auto& v : pcb.vias) {
@@ -250,16 +225,24 @@ std::string copper_difference(const Board& board, const KiCadPcb& pcb, double cl
     return {};
 }
 
+}  // namespace
+
 // Import only the nets that the native operation owns. Keep the route records
 // and via padstacks of all other nets, including their original wire order.
 void import_tracks(PlanStageContext& ctx, const KiCadPcb& pcb, const InputCopper& input, const Names& nets, bool import_vias) {
     const auto layers = pcb.copper_layer_names();
-    ctx.result.nets.resize(ctx.board.nets.size());
+    // Check all requested nets before replacing any copper.
+    struct Tracks {
+        int net;
+        std::vector<RoutedWire> wires;
+        std::vector<RoutedVia> vias;
+    };
+    std::vector<Tracks> pending;
+    pending.reserve(nets.size());
     for (const auto& name : nets) {
         const int net = ctx.board.net_index(name);
         if (net < 0) throw std::invalid_argument("No DSN net for " + name);
-        auto& dst = ctx.result.nets.at(net);
-        dst.wires.clear();
+        auto& dst = pending.emplace_back(Tracks{net, {}, {}});
         for (const auto* seg : pcb.segments_on_net(name)) {
             if (input.has(*seg)) continue;
             const auto it = std::find(layers.begin(), layers.end(), seg->layer);
@@ -270,16 +253,14 @@ void import_tracks(PlanStageContext& ctx, const KiCadPcb& pcb, const InputCopper
         if (pcb.arcs_on_net(name).size() != input.arcs(name))
             throw std::invalid_argument("The session cannot represent arcs on " + name);
         if (!import_vias) continue;
-        dst.vias.clear();
         for (const auto* via : pcb.vias_on_net(name)) {
             if (input.has(*via)) continue;
             int index = -1;
             for (std::size_t i = 0; i < ctx.board.vias.size(); ++i) {
                 const auto v = make_kicad_via(ctx.board, net, static_cast<int>(i), {}, true, &pcb);
                 if (v.start_layer == via->start_layer && v.end_layer == via->end_layer &&
-                    v.via_type == via->via_type && v.backdrill_start_layer == via->backdrill_start_layer &&
-                    v.backdrill_end_layer == via->backdrill_end_layer && std::abs(v.size_um - via->size_um) < 0.001 &&
-                    std::abs(v.drill_um - via->drill_um) < 0.001) {
+                    v.via_type == via->via_type && std::abs(v.size_um - via->size_um) < 0.001 &&
+                    same_drill_operations(v, *via) && std::abs(v.drill_um - via->drill_um) < 0.001) {
                     index = static_cast<int>(i);
                     break;
                 }
@@ -288,7 +269,15 @@ void import_tracks(PlanStageContext& ctx, const KiCadPcb& pcb, const InputCopper
             dst.vias.push_back({index, flip(via->position_um)});
         }
     }
+    ctx.result.nets.resize(ctx.board.nets.size());
+    for (auto& tracks : pending) {
+        auto& dst = ctx.result.nets.at(tracks.net);
+        dst.wires = std::move(tracks.wires);
+        if (import_vias) dst.vias = std::move(tracks.vias);
+    }
 }
+
+namespace {
 
 // Add routed copper of one net to the native board.
 void add_tracks(KiCadEditSet& edits, const Board& board, const KiCadPcb& pcb, int net, const NetRoute& copper) {

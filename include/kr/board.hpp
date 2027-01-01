@@ -4,6 +4,7 @@
 // In-memory board model built from a Specctra DSN file. All lengths in micrometres,
 // coordinates in the DSN frame (y up). Layer index 0 is the top copper layer.
 
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -81,21 +82,41 @@ struct Keepout {
     bool is_hole = false;
 };
 
+struct ViaDrillCut {
+    LayerSpan span;
+    double diameter;  // um
+};
+
 struct ViaPadstack {
     std::string name;
     double diameter = 0;  // copper diameter
     double drill = 0;     // drill diameter if known (parsed from KiCad's name), else 0
     int top = 0, bot = 0; // Legacy 0/0 means through. Use layer_from/to for a single layer.
     // Plan item 66: optional via classification, explicit inclusive layer span [layer_from, layer_to],
-    // via-in-pad fill/cap flag, and optional backdrill span [backdrill_from, backdrill_to].
+    // via-in-pad fill/cap flag and optional drill operations.
     // Default (-1, -1) with ViaKind::Through means full-stackup through-via (0 .. num_layers - 1).
     ViaKind kind = ViaKind::Through;
     int layer_from = -1;
     int layer_to = -1;
     bool plugged_or_capped = false;
+    // Keep KiCad operation order and layer direction. Either tool can enter from either face.
+    // The stop foil is removed. Each pair of endpoints gives the depth in copper layers.
     int backdrill_from = -1;
     int backdrill_to = -1;
-    double backdrill_diameter = 0;  // Physical hole diameter in um on the backdrilled layers. 0 means unknown.
+    double backdrill_diameter = 0;  // um
+    int tertiary_from = -1;
+    int tertiary_to = -1;
+    double tertiary_diameter = 0;  // um
+
+    bool has_tertiary() const { return tertiary_from != -1 || tertiary_to != -1 || tertiary_diameter != 0; }
+    bool has_backdrill() const { return backdrill_from >= 0 || backdrill_to >= 0 || has_tertiary(); }
+    std::array<ViaDrillCut, 2> cuts() const {
+        return {{{normalize_span(backdrill_from, backdrill_to), backdrill_diameter},
+                 {normalize_span(tertiary_from, tertiary_to), tertiary_diameter}}};
+    }
+    double drill_on(LayerSpan span) const;
+    double hole_pitch(LayerSpan raw, const ViaPadstack& other, LayerSpan other_raw) const;
+    LayerSpan two_face_span(LayerSpan raw, int num_layers) const;
 };
 
 // Copper already present in the DSN `wiring` section.

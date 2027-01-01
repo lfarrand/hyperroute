@@ -3086,7 +3086,7 @@ void expand_net_patterns(const Board& board, const std::vector<std::string>& pat
 LayerSpan resolved_fixed_via_span(const Board& board, const FixedVia& fv) {
     const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
     const bool has_override = fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
-    return has_override ? resolve_via_span(board, fv) : effective_via_span(board, vp);
+    return has_override && !vp.has_tertiary() ? resolve_via_span(board, fv) : effective_via_span(board, fv);
 }
 
 // The route verifier compares new copper with pads. Check each pair of static pads once.
@@ -3187,7 +3187,10 @@ std::vector<Violation> check_retained_existing_violations(const Board& board, co
         }
         int padstack_idx = fv.padstack;
         const bool has_override = fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
-        if (has_override) {
+        if (written.vias[static_cast<std::size_t>(fv.padstack)].has_tertiary()) {
+            // The verifier needs both tools and the plated interval on the original padstack.
+            base.via_span_rules.backdrill_allowed = true;
+        } else if (has_override) {
             ViaPadstack vp = written.vias[static_cast<std::size_t>(fv.padstack)];
             const LayerSpan fspan = resolve_via_span(written, fv);
             vp.layer_from = fspan.from;

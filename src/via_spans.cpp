@@ -129,7 +129,7 @@ bool check_kind_and_span(ViaKind kind, LayerSpan sp, int nl, int max_micro_step,
 
 bool check_backdrill_spec(const ViaPadstack& vp, LayerSpan raw_span, int nl, bool allowed,
                           std::string& code, std::string& msg) {
-    if (vp.backdrill_from < 0 && vp.backdrill_to < 0) return true;
+    if (!vp.has_backdrill()) return true;
     if (vp.backdrill_from < 0 || vp.backdrill_to < 0) {
         code = "invalid_backdrill";
         msg = "via backdrill span must specify both backdrill_from and backdrill_to";
@@ -138,6 +138,11 @@ bool check_backdrill_spec(const ViaPadstack& vp, LayerSpan raw_span, int nl, boo
     if (!allowed) {
         code = "backdrill_forbidden";
         msg = "backdrill declared on via padstack '" + vp.name + "' where backdrilling is not allowed";
+        return false;
+    }
+    if (vp.has_tertiary() && !vp.two_face_span(raw_span, nl).valid(nl)) {
+        code = "invalid_backdrill";
+        msg = "two backdrills need valid tools, opposite faces and two surviving copper layers";
         return false;
     }
     const LayerSpan bd = normalize_span(vp.backdrill_from, vp.backdrill_to);
@@ -190,13 +195,22 @@ void collect_net_connected_layers(const Board& board, const RouteResult* result,
             conn_max = std::max(conn_max, l);
         }
     };
-    const double touch_r = v.radius + kSpanTol;
+    const auto touch_radius = [&](int layer) {
+        if (!v.has_backdrill) return v.radius + kSpanTol;
+        const auto& stack = board.vias[v.padstack];
+        const double tool = stack.drill_on(layer < 0 ? v.raw_span : LayerSpan{layer, layer});
+        return std::max(v.radius, tool / 2) + kSpanTol;
+    };
+    const double touch_r = touch_radius(-1);
     if (v.net >= 0 && v.net < static_cast<int>(board.nets.size())) {
         // Use the other via's remaining copper. Check our full span to detect a cut connection.
         index.query(Shape::circle(v.pos, touch_r).bbox(), [&](int i) {
             const auto& other = vias[static_cast<std::size_t>(i)];
             if (&other == &v || other.net != v.net || !other.eff_span.valid(nl) ||
-                !spans_overlap(v.raw_span, other.eff_span) || norm(v.pos - other.pos) > touch_r + other.radius)
+                !spans_overlap(v.raw_span, other.eff_span)) return;
+            const double radius = v.has_backdrill
+                ? std::max(v.radius, board.vias[v.padstack].drill_on(other.eff_span) / 2) + kSpanTol : touch_r;
+            if (norm(v.pos - other.pos) > radius + other.radius)
                 return;
             mark(std::max(v.raw_span.from, other.eff_span.from));
             mark(std::min(v.raw_span.to, other.eff_span.to));
@@ -204,7 +218,7 @@ void collect_net_connected_layers(const Board& board, const RouteResult* result,
         for (int pi : board.nets[static_cast<std::size_t>(v.net)].pads) {
             const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
             for (const auto& cs : pad.copper) {
-                if (dist_point_shape(v.pos, cs.shape) > touch_r) continue;
+                if (dist_point_shape(v.pos, cs.shape) > touch_radius(cs.layer)) continue;
                 if (cs.layer < 0) {
                     mark(v.raw_span.from);
                     mark(v.raw_span.to);
@@ -216,7 +230,7 @@ void collect_net_connected_layers(const Board& board, const RouteResult* result,
     }
     auto scan_wire = [&](int layer, double width, const std::vector<Vec2>& pts) {
         if (!v.raw_span.contains(layer)) return;
-        const double r = width / 2.0 + touch_r;
+        const double r = width / 2.0 + touch_radius(layer);
         if (pts.size() == 1) {
             if (norm(v.pos - pts[0]) <= r) mark(layer);
             return;
@@ -489,7 +503,7 @@ void validate_rules_and_padstacks(const Board& board, const ViaSpanRules& rules,
     // 2. Validate board ViaPadstack definitions (only non-default / partial-span, or when rules enforce).
     for (const auto& vp : board.vias) {
         const bool explicit_span = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.kind != ViaKind::Through ||
-                                   vp.backdrill_from >= 0 || vp.backdrill_to >= 0;
+                                   vp.has_backdrill();
         if (!explicit_span && !rules.enforce_drill_pairs) continue;
         const LayerSpan sp = resolve_via_span(vp, nl);
         // A library padstack has no net class. Check the actual class on each instance.
@@ -681,7 +695,39 @@ ViaCuts read_via_cuts(const KiCadPcb& pcb, std::size_t index) {
     return via.drill_geometry(pcb.copper_layer_names()).first;
 }
 
+double ViaPadstack::drill_on(LayerSpan span) const {
+    double tool = drill;
+    for (const auto& cut : cuts())
+        if (cut.span.well_formed() && spans_overlap(span, cut.span) && valid_length_um(cut.diameter))
+            tool = std::max(tool, cut.diameter);
+    return tool;
+}
+
+// The largest tools on two vias can enter from opposite faces. Compare only shared layers.
+double ViaPadstack::hole_pitch(LayerSpan raw, const ViaPadstack& other, LayerSpan other_raw) const {
+    double pitch = drill + other.drill_on(raw);
+    for (const auto& cut : cuts())
+        if (cut.span.well_formed() && spans_overlap(cut.span, other_raw))
+            pitch = std::max(pitch, cut.diameter + other.drill_on(cut.span));
+    return pitch / 2;
+}
+
+LayerSpan ViaPadstack::two_face_span(LayerSpan raw, int num_layers) const {
+    if (kind != ViaKind::Through || !raw.is_full_through(num_layers)) return {-1, 0};
+    auto [top_cut, bottom_cut] = cuts();
+    if (top_cut.span.from != raw.from) std::swap(top_cut, bottom_cut);
+    const auto valid = [&](const ViaDrillCut& cut) {
+        const double nm = cut.diameter * 1000;
+        return cut.span.valid(num_layers) && valid_length_um(cut.diameter) && cut.diameter > 0 &&
+               cut.diameter >= drill && std::abs(nm - std::round(nm)) <= 0.0001;
+    };
+    if (!valid(top_cut) || !valid(bottom_cut) || top_cut.span.from != raw.from ||
+        bottom_cut.span.to != raw.to || bottom_cut.span.from - top_cut.span.to < 3) return {-1, 0};
+    return {top_cut.span.to + 1, bottom_cut.span.from - 1};
+}
+
 static LayerSpan subtract_backdrill(const ViaPadstack& via, LayerSpan raw, int num_layers) {
+    if (via.has_tertiary()) return via.two_face_span(raw, num_layers);
     if (via.backdrill_from < 0 || via.backdrill_to < 0 || !raw.valid(num_layers)) return raw;
     const LayerSpan bd = normalize_span(via.backdrill_from, via.backdrill_to);
     if (!bd.valid(num_layers) || bd.from < raw.from || bd.to > raw.to) return raw;
@@ -717,7 +763,7 @@ bool is_through_only_board(const Board& board) {
     if (board.via_span_rules.enabled()) return false;
     const int nl = static_cast<int>(board.layers.size());
     for (const auto& vp : board.vias) {
-        if (vp.kind != ViaKind::Through || vp.backdrill_from >= 0 || vp.backdrill_to >= 0) return false;
+        if (vp.kind != ViaKind::Through || vp.has_backdrill()) return false;
         if (!resolve_via_span(vp, nl).is_full_through(nl)) return false;
     }
     for (const auto& fv : board.fixed_vias) {
@@ -866,7 +912,7 @@ static std::vector<ViaSpanIssue> validate_written(const Board& board, const Rout
         const LayerSpan raw = resolve_via_span(board, fv);
         all_vias.push_back({fv.net, fv.padstack, fv.pos, vp.diameter / 2.0, vp.drill, kind, raw,
                             effective_via_span(board, fv), vp.plugged_or_capped,
-                            vp.backdrill_from >= 0 || vp.backdrill_to >= 0});
+                            vp.has_backdrill()});
     }
     const std::size_t fixed_count = all_vias.size();
     for (std::size_t ni = 0; result && ni < result->nets.size() && ni < board.nets.size(); ++ni) {
@@ -880,7 +926,7 @@ static std::vector<ViaSpanIssue> validate_written(const Board& board, const Rout
             const LayerSpan raw = resolve_via_span(vp, nl);
             const LayerSpan eff = effective_via_span(vp, nl);
             all_vias.push_back({static_cast<int>(ni), rv.padstack, rv.pos, vp.diameter / 2.0, vp.drill, vp.kind, raw,
-                                eff, vp.plugged_or_capped, vp.backdrill_from >= 0 || vp.backdrill_to >= 0});
+                                eff, vp.plugged_or_capped, vp.has_backdrill()});
         }
     }
     validate_instances(board, result, rules, all_vias, fixed_count, same_net_hole_gap, issues);

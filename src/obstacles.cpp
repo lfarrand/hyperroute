@@ -250,11 +250,11 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.net = v.net;
             it.clearance = opt.hole_clearance_um;
             it.multilayer = true;
-            it.drill = vp.drill;
+            it.drill = layer < 0 ? vp.drill : vp.drill_on({layer, layer});
             it.via_radius = vp.diameter / 2;
             it.drill_first = layer < 0 ? 0 : raw_span.from;
             it.drill_last = layer < 0 ? nl - 1 : raw_span.to;
-            it.shape = Shape::circle(v.pos, vp.drill / 2);
+            it.shape = Shape::circle(v.pos, it.drill / 2);
             items.push_back(std::move(it));
         };
         const bool eff_partial = eff_span.valid(nl) && !eff_span.is_full_through(nl);
@@ -264,7 +264,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         } else {
             for (int l = eff_span.from; l <= eff_span.to; ++l) emit_copper(l);
         }
-        if (!raw_partial) {
+        if (!raw_partial && !vp.has_backdrill()) {
             emit_drill(-1);
         } else {
             for (int l = raw_span.from; l <= raw_span.to; ++l) emit_drill(l);

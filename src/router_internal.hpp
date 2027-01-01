@@ -247,7 +247,6 @@ struct PartialViaInfo {
     ViaKind kind = ViaKind::Through;
     LayerSpan raw_span;
     LayerSpan eff_span;
-    LayerSpan backdrill_span;  // removed layers when backdrilled ({-1, -1} if none)
     double diameter = 0.0;
     double drill = 0.0;
     bool plugged_or_capped = false;
@@ -959,8 +958,8 @@ private:
     bool partial_item_hits_vertex(const PartialExactVia& it, int l, int x, int y, double g, double pc,
                                          double hw, double vd_half, double vdrill, bool is_via, bool check_track,
                                          double extra_margin, double hole_c) const;
-    static bool partial_item_hits_seg(const PartialExactVia& it, int l, int x0, int y0, const Vec2& seg_b, double g,
-                                      double pc, double hw, double hole_c);
+    bool partial_item_hits_seg(const PartialExactVia& it, int l, int x0, int y0, const Vec2& seg_b, double g,
+                               double pc, double hw, double hole_c) const;
     void partial_exact_via_reset();
     void partial_exact_via_add(int net, const Conn& c, std::size_t j, int ux, int uy, int ul, double qhw);
     void partial_exact_via_remove(int net);

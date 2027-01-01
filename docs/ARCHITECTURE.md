@@ -7152,6 +7152,38 @@ the optional original table. The verifier regenerates the schedule. It accepts t
 emitted absolute metric format, either line ending and any hit order. A different
 face, depth, tool, mode, coordinate or hit count stops the check.
 
+### Native routing with two backdrills (item 1047)
+
+KiCad 10 stores the first cut in `backdrill` and the second in `tertiary_drill`.
+Either operation can start at the top face. For two cuts, `ViaPadstack` keeps
+the layer order and tool diameter of each operation. The native board reader
+creates a separate padstack for each combination. The routing plan uses
+`import_tracks()` to match both operations to an existing padstack.
+If a via has no matching padstack, the import stops before it changes any net.
+The file `tests/fixtures/two_face_backdrill.kicad_pcb` supplies a six-layer
+board for the routing, connectivity and KiCad DRC checks in
+`tests/test_via_spans.cpp`.
+
+Use a through via across the full stack of at least four copper layers.
+Enable backdrilling in the board rules or in the drill pair rule. Specify
+one cut from each face. Give each tool diameter in whole nanometres.
+The range is 1 to 2,147,483,647 nm. Each tool must be at least as wide
+as the original drill.
+
+Each cut removes its stop foil. Leave at least two copper layers between
+the stops. The bottom stop index minus the top stop index must be at least
+3. Index 0 is F.Cu. On a six-layer board, cuts through In1.Cu and In4.Cu
+leave a plated connection from In2.Cu to In3.Cu.
+
+The router checks the hole diameter on each cut layer. It checks copper
+connections only on the remaining barrel. It measures each residual stub
+from the end of that barrel to the nearest connection. The longer stub
+controls the limit. The stop layers specify depth in the routing model.
+The fabrication job supplies the physical depth tolerances.
+
+Use native KiCad output to keep both cuts. Specctra SES cannot store them.
+The drill planner does not add a second cut to an existing operation.
+
 ## Gerber and drill reader (item 167)
 
 `include/kr/gerber_reader.hpp` and `src/gerber_reader.cpp` read RS-274X copper and
