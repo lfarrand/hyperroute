@@ -44,12 +44,12 @@ struct Workspace {
     ImGuiIO& io = ImGui::GetIO();
     kr::GuiApp app;
 
-    Workspace() {
+    explicit Workspace(const std::string& prefs = {}) {
         io.IniFilename = nullptr;
         io.DisplaySize = {1440, 920};
         io.Fonts->AddFontDefault();
         io.Fonts->Build();
-        app.initialize({}, {}, false);
+        app.initialize({}, prefs, !prefs.empty());
         app.set_app_mode(kr::GuiAppMode::AllOptions);
     }
     ~Workspace() { ImGui::DestroyContext(context); }
@@ -165,18 +165,19 @@ TEST_CASE_METHOD(Keyboard, "Chord hints appear immediately and clear without ano
     frame();
     CHECK(app.keymap().prefix(now()) == "P");
     CHECK(app.keymap().hints(now()).size() == 3);
-    const int vertices = ImGui::GetForegroundDrawList()->VtxBuffer.Size;
+    // Render has ended. The docking backend has no current window here.
+    const int vertices = ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.Size;
     CHECK(vertices > 0);
     io.AddKeyEvent(ImGuiKey_P, false);
     key(ImGuiKey_Escape);
     CHECK(app.keymap().hints(now()).empty());
-    CHECK(ImGui::GetForegroundDrawList()->VtxBuffer.Size < vertices);
+    CHECK(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.Size < vertices);
     key(ImGuiKey_P);
     io.DeltaTime = 1.3f;
     frame();
     io.DeltaTime = 1.f / 60;
     CHECK(app.keymap().prefix(now()).empty());
-    CHECK(ImGui::GetForegroundDrawList()->VtxBuffer.Size < vertices);
+    CHECK(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.Size < vertices);
     key(ImGuiKey_P);
     io.AddFocusEvent(false);
     frame();
@@ -474,6 +475,201 @@ struct WorkspaceTemp {
     WorkspaceTemp() { REQUIRE(std::filesystem::create_directory(dir)); }
     ~WorkspaceTemp() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
 };
+
+struct Desktop : Workspace {
+    explicit Desktop(const std::string& prefs = {}) : Workspace(prefs) {
+        io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+        app.suppress_setup();
+        app.enable_desktop();
+        settle();
+    }
+    void settle() { frame(); frame(); frame(); }
+    ImGuiWindow* pane(const char* name) {
+        auto* window = ImGui::FindWindowByName(name);
+        REQUIRE(window);
+        return window;
+    }
+};
+
+TEST_CASE_METHOD(Desktop, "Desktop tabs split, detach, dock again and reset", "[gui_workspace][item1048]") {
+    auto* pcb = pane("2D PCB");
+    auto* sheet = pane("Schematic");
+    auto* studio = pane("3D");
+    REQUIRE(pcb->DockId != 0);
+    CHECK(sheet->DockId == pcb->DockId);
+    CHECK(studio->DockId == pcb->DockId);
+    CHECK(pane("Explorer")->Pos.x < pcb->Pos.x);
+    CHECK(pane("Inspector")->Pos.x > pcb->Pos.x);
+    app.desktop().focus = "3D";
+    settle();
+    CHECK(studio->DockTabIsVisible);
+    app.desktop().focus = "Schematic";
+    settle();
+    CHECK(app.desktop().sheet_properties);
+    CHECK(find_pane("Sheet properties"));
+    app.desktop().layout = kr::GuiDesktop::Layout::Split;
+    settle();
+    CHECK(sheet->DockId != pcb->DockId);
+    CHECK(sheet->DockTabIsVisible);
+    CHECK(pcb->DockTabIsVisible);
+    CHECK_FALSE(app.desktop().sheet_properties);
+    auto* tools = find_pane("##BoardTools");
+    CHECK(tools->ScrollMax.x > 0);
+    CHECK(tools->Size.y < pcb->Size.y / 2);
+    CHECK(tools->ScrollMax.y == 0);
+    auto* explorer = pane("Explorer");
+    ImGui::DockContextQueueUndockWindow(context, explorer);
+    settle();
+    CHECK(explorer->DockId == 0);
+    ImGui::DockContextQueueDock(context, pcb, nullptr, explorer, ImGuiDir_None, .5f, false);
+    settle();
+    CHECK(explorer->DockId == pcb->DockId);
+    app.desktop().layout = kr::GuiDesktop::Layout::Tabs;
+    settle();
+    CHECK(sheet->DockId == pcb->DockId);
+    CHECK(explorer->DockId != pcb->DockId);
+    CHECK(explorer->DockId != 0);
+}
+
+TEST_CASE("Desktop restores only its layout and preset in a new context", "[gui_workspace][item1048]") {
+    const WorkspaceTemp temp;
+    const auto prefs = kr::gui_path_text(temp.dir / "prefs.json");
+    {
+        Desktop first(prefs);
+        first.app.desktop().layout = kr::GuiDesktop::Layout::Split;
+        first.app.desktop().query = "private-board";
+        first.app.keymap().select(kr::KeymapPreset::KiCad10);
+        first.settle();
+        first.app.save_desktop();
+    }
+    {
+        Desktop next(prefs);
+        CHECK(next.pane("Schematic")->DockId != next.pane("2D PCB")->DockId);
+        CHECK(next.app.keymap().preset() == kr::KeymapPreset::KiCad10);
+        CHECK(next.app.desktop().query.empty());
+        next.app.desktop().layout = kr::GuiDesktop::Layout::Tabs;
+        next.settle();
+        next.app.save_desktop();
+    }
+    Desktop reset(prefs);
+    CHECK(reset.pane("Schematic")->DockId == reset.pane("2D PCB")->DockId);
+    CHECK(kr::GuiDesktop::layout_settings("[Window][private-board]\nPos=1,2\n").empty());
+}
+
+TEST_CASE_METHOD(Desktop, "Desktop changes command keys and layer colors together", "[gui_workspace][item1048]") {
+    using Preset = kr::KeymapPreset;
+    using kr::GuiDesktop;
+    std::string menus;
+    for (auto name : GuiDesktop::menus) menus += std::string(name) + "|";
+    CHECK(menus == "File|Edit|View|Place|Route|Inspect|Tools|Preferences|Help|");
+    auto& keys = app.keymap();
+    REQUIRE(keys.preset() == Preset::AltiumTwoKeyChords);
+    CHECK(keys.press("P", 1).consumed);
+    CHECK(keys.press("T", 2).command_id == "route");
+    const auto front = GuiDesktop::color(keys.preset(), "F.Cu", 0, 1);
+    CHECK(front == IM_COL32(255, 49, 58, 255));
+    CHECK(GuiDesktop::color(keys.preset(), "B.Cu", 1, 1) != front);
+    keys.press("P", 3);
+    keys.select(Preset::KiCad10);
+    CHECK(keys.prefix(4).empty());
+    CHECK(keys.press("X", 5).command_id == "route");
+    CHECK(GuiDesktop::color(keys.preset(), "F.Cu", 0, 1) != front);
+    keys.select(Preset::HyperRouteDefault);
+    CHECK(keys.press("R", 6).command_id == "route");
+    CHECK(GuiDesktop::color(keys.preset(), "F.Cu", 0, 1) == 1);
+    keys.select(Preset::EagleAliases);
+    CHECK(keys.prefix(7).empty());
+}
+
+TEST_CASE_METHOD(Desktop, "Desktop filters project files and keeps the saved design intact", "[gui_workspace][item1048]") {
+    namespace fs = std::filesystem;
+    const WorkspaceTemp temp;
+    const auto first = temp.dir / "First";
+    const auto second = temp.dir / "Second";
+    for (const auto& folder : {first, second}) {
+        REQUIRE(fs::create_directory(folder));
+        REQUIRE(std::ofstream(folder / "demo.kicad_pro") << "{}");
+        REQUIRE(std::ofstream(folder / "demo.kicad_dru") << "(version 1)");
+        fs::copy_file("native-front.kicad_pcb", folder / "demo.kicad_pcb");
+        fs::copy_file("lan-894.kicad_sch", folder / "circuit.kicad_sch");
+        app.open_desktop_file(folder / "demo.kicad_pro");
+    }
+    auto& desktop = app.desktop();
+    app.open_desktop_file(first / "demo.kicad_pro");
+    REQUIRE(desktop.projects.size() == 2);
+    const auto& project = desktop.projects.front();
+    CHECK(project.files.size() == 3);
+    CHECK(project.matches("DEMO"));
+    CHECK(project.matches("circuit"));
+    CHECK_FALSE(project.matches("missing"));
+    for (const auto& entry : project.files)
+        CHECK(project.matches("SCH", &entry) == (entry.kind == kr::ProjectFileKind::Schematic));
+    const auto bytes = [](const fs::path& path) {
+        std::ifstream file(path, std::ios::binary);
+        REQUIRE(file);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    std::map<fs::path, std::string> original;
+    for (const auto& entry : fs::recursive_directory_iterator(temp.dir))
+        if (entry.is_regular_file()) original.emplace(entry.path(), bytes(entry.path()));
+    app.open_desktop_file(first / "circuit.kicad_sch");
+    REQUIRE(desktop.message.empty());
+    REQUIRE(app.sheet().path() == first / "circuit.kicad_sch");
+    app.open_desktop_file(first / "demo.kicad_pcb");
+    REQUIRE(desktop.message.empty());
+    app.open_desktop_file(first / "demo.kicad_dru");
+    CHECK(desktop.rules.find("(version 1)") != std::string::npos);
+    desktop.layout = kr::GuiDesktop::Layout::Split;
+    desktop.focus = "2D PCB";
+    settle();
+    const auto& pcb = app.pcb();
+    const auto info = kr::GuiDesktop::information(pcb);
+    CHECK(info.layers == pcb.layers().size());
+    CHECK(info.nets == pcb.board().nets.size());
+    CHECK(info.components == 2);
+    CHECK(info.pads == 4);
+    CHECK(info.tracks == 1);
+    CHECK(info.vias == 0);
+    CHECK(info.polygons == 0);
+    desktop.focus = "3D";
+    settle();
+    CHECK(pane("3D")->DockTabIsVisible);
+    REQUIRE(find_pane("##Quick3DPane"));
+    desktop.focus = "2D PCB";
+    settle();
+    const auto pixel = pcb.camera().screen({5000, 7000});
+    const auto pad = 1u << static_cast<unsigned>(kr::GuiPcbKind::Pad);
+    const auto part = 1u << static_cast<unsigned>(kr::GuiPcbKind::Part);
+    const auto hit = pcb.hover(pixel, pad);
+    REQUIRE(hit);
+    CHECK(pcb.object(*hit).kind == kr::GuiPcbKind::Pad);
+    const auto behind = pcb.hover(pixel, part);
+    REQUIRE(behind);
+    CHECK(pcb.object(*behind).kind == kr::GuiPcbKind::Part);
+    CHECK_FALSE(pcb.hover(pixel, 0));
+    app.show_options();
+    settle();
+    app.show_local_board();
+    settle();
+    CHECK(pane("Schematic")->DockId != pane("2D PCB")->DockId);
+    app.sheet().activate(kr::GuiSchematicEditor::Tool::Junction);
+    app.sheet().click({90, 90});
+    REQUIRE(app.sheet().dirty());
+    app.open_desktop_file(second / "demo.kicad_pcb");
+    CHECK_FALSE(desktop.message.empty());
+    CHECK(app.board_document().path() == first / "demo.kicad_pcb");
+    app.open_desktop_file(second / "circuit.kicad_sch");
+    CHECK_FALSE(desktop.message.empty());
+    CHECK(app.sheet().path() == first / "circuit.kicad_sch");
+    app.sheet().undo();
+    REQUIRE_FALSE(app.sheet().dirty());
+    app.open_desktop_file(second / "demo.kicad_pcb");
+    REQUIRE(app.board_document().path() == second / "demo.kicad_pcb");
+    app.open_desktop_file(first / "missing.kicad_pcb");
+    CHECK_FALSE(desktop.message.empty());
+    CHECK(app.board_document().path() == second / "demo.kicad_pcb");
+    for (const auto& [path, data] : original) CHECK(bytes(path) == data);
+}
 
 TEST_CASE_METHOD(Workspace, "Quick Start draws the DSN triangle and picks only its copper", "[gui_workspace][item1045]") {
     const WorkspaceTemp temp;

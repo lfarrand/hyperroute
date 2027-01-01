@@ -407,6 +407,8 @@ std::string serialize_gui_user_prefs_json(const GuiUserPrefs& prefs) {
       << "  \"theme_mode\": " << json_escape_str(gui_theme_mode_label(prefs.theme_mode)) << ",\n"
       << "  \"show_advanced\": " << (prefs.show_advanced ? "true" : "false") << ",\n"
       << "  \"ui_zoom\": " << zoom_buf << ",\n"
+      << "  \"desktop_layout\": " << json_escape_str(prefs.desktop_layout) << ",\n"
+      << "  \"desktop_preset\": " << json_escape_str(prefs.desktop_preset) << ",\n"
       << "  \"onboarding\": " << json_escape_str(prefs.onboarding) << ",\n"
       << "  \"router_binary\": " << json_escape_str(prefs.router_binary) << ",\n"
       << "  \"recent_inputs\": [";
@@ -459,6 +461,12 @@ bool parse_gui_user_prefs_json(std::string_view json_text, GuiUserPrefs& out, st
                 return false;
             }
             parsed.ui_zoom = gui_clamp_zoom(static_cast<float>(v.num_val));
+        } else if (k == "desktop_layout" || k == "desktop_preset") {
+            if (v.kind != detail::JsonValue::Kind::String) {
+                error = "Desktop preferences must be strings.";
+                return false;
+            }
+            (k == "desktop_layout" ? parsed.desktop_layout : parsed.desktop_preset) = v.str_val;
         } else if (k == "onboarding") {
             if (v.kind != detail::JsonValue::Kind::String) {
                 error = "onboarding must be a string";

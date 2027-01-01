@@ -56,6 +56,10 @@ struct GuiQuickCallbacks {
     std::function<void(ImDrawList*, ImVec2, float)> draw_brand_icon;
 };
 
+void gui_render_3d_pane(GuiQuickViewState& state, const GuiQuickCallbacks& callbacks,
+                        const GuiThemeTokens& tokens, const GuiFonts& fonts, float scale,
+                        float width, float height);
+
 void gui_draw_3d_items(ImDrawList* dl, const std::vector<GuiQuick3DDrawItem>& draw_items);
 
 void gui_render_quick_start_body(

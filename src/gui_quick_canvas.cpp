@@ -287,7 +287,9 @@ void render_quick_2d_pane(GuiQuickViewState& qstate, const GuiQuickCallbacks& cb
     ImGui::PopStyleColor();
 }
 
-void render_quick_3d_pane(GuiQuickViewState& qstate, const GuiQuickCallbacks& cb,
+}  // namespace
+
+void gui_render_3d_pane(GuiQuickViewState& qstate, const GuiQuickCallbacks& cb,
                           const GuiThemeTokens& tokens,
                           const GuiFonts& fonts,
                           float s,
@@ -438,8 +440,6 @@ void render_quick_3d_pane(GuiQuickViewState& qstate, const GuiQuickCallbacks& cb
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
 }
-
-}  // namespace
 
 void gui_draw_3d_items(ImDrawList* dl, const std::vector<GuiQuick3DDrawItem>& draw_items) {
     std::vector<ImVec2> scratch;
@@ -847,17 +847,17 @@ void gui_render_quick_start_body(
                 const float pane_h = std::max(min_canvas_h, std::floor((canvas_h - split_gap) * 0.5f));
                 render_quick_2d_pane(qstate, cb, tokens, fonts, s, avail_w, pane_h);
                 ImGui::Dummy(ImVec2(0, split_gap));
-                render_quick_3d_pane(qstate, cb, tokens, fonts, s, avail_w, pane_h);
+                gui_render_3d_pane(qstate, cb, tokens, fonts, s, avail_w, pane_h);
             } else {
                 const float half_w = std::floor((avail_w - split_gap) * 0.5f);
                 render_quick_2d_pane(qstate, cb, tokens, fonts, s, half_w, canvas_h);
                 ImGui::SameLine(0.0f, split_gap);
-                render_quick_3d_pane(qstate, cb, tokens, fonts, s, avail_w - half_w - split_gap, canvas_h);
+                gui_render_3d_pane(qstate, cb, tokens, fonts, s, avail_w - half_w - split_gap, canvas_h);
             }
         } else if (qstate.split_mode == GuiQuickSplitMode::Only2D) {
             render_quick_2d_pane(qstate, cb, tokens, fonts, s, avail_w, canvas_h);
         } else if (qstate.split_mode == GuiQuickSplitMode::Only3D) {
-            render_quick_3d_pane(qstate, cb, tokens, fonts, s, avail_w, canvas_h);
+            gui_render_3d_pane(qstate, cb, tokens, fonts, s, avail_w, canvas_h);
         } else {
             GuiLayerGridCallbacks lg_cb;
             lg_cb.on_export_png = cb.on_export_layers_png;

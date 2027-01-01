@@ -379,7 +379,7 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
         return;
     }
 
-    app.set_app_mode(kr::GuiAppMode::AllOptions);
+    app.show_options();
     if (task.stage == CaptureTask::Stage::Dark) {
         app.set_theme_mode(kr::GuiThemeMode::Dark);
         st.reset_all();
@@ -675,7 +675,8 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
+    io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_dx.device, g_dx.ctx);
@@ -701,6 +702,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     };
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&app));
     app.initialize({}, {}, !args.automated_mode());
+    app.enable_desktop();
     if (args.no_onboarding) app.suppress_setup();
     if (args.has_theme_override) app.set_theme_mode(args.theme_override);
     if (args.has_zoom_override) app.set_ui_zoom(args.zoom_override, false, false);
@@ -774,6 +776,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         draw_bom(active_bom, app);
 
         ImGui::Render();
+        if (io.WantSaveIniSettings) app.save_desktop();
         const auto& bg = app.tokens().canvas_bg;
         const float clear_col[4] = {bg.r, bg.g, bg.b, 1.0f};
         g_dx.ctx->OMSetRenderTargets(1, &g_dx.rtv, nullptr);
@@ -817,6 +820,10 @@ int run_platform_gui(const GuiLaunchArgs& args) {
             app.notify_export_png_result(exp_ok, exp_path, exp_err);
         }
 
+        if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
+            ImGui::UpdatePlatformWindows();
+            ImGui::RenderPlatformWindowsDefault();
+        }
         g_dx.swap_chain->Present(args.automated_mode() ? 0 : 1, 0);
         ++frame_count;
 
@@ -830,6 +837,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         }
     }
 
+    app.save_desktop();
     if (studio_view) studio_view->Release();
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
@@ -905,7 +913,8 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
+    io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
@@ -941,6 +950,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         return studio_texture;
     };
     app.initialize({}, {}, !args.automated_mode());
+    app.enable_desktop();
     if (args.no_onboarding) app.suppress_setup();
     if (args.has_theme_override) app.set_theme_mode(args.theme_override);
     if (args.has_zoom_override) app.set_ui_zoom(args.zoom_override, false, false);
@@ -1012,6 +1022,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         draw_bom(active_bom, app);
 
         ImGui::Render();
+        if (io.WantSaveIniSettings) app.save_desktop();
         int fb_w = 0;
         int fb_h = 0;
         glfwGetFramebufferSize(window, &fb_w, &fb_h);
@@ -1056,12 +1067,19 @@ int run_platform_gui(const GuiLaunchArgs& args) {
             app.notify_export_png_result(exp_ok, exp_path, exp_err);
         }
 
+        if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
+            auto* previous = glfwGetCurrentContext();
+            ImGui::UpdatePlatformWindows();
+            ImGui::RenderPlatformWindowsDefault();
+            glfwMakeContextCurrent(previous);
+        }
         glfwSwapBuffers(window);
         ++frame_count;
         if (!captures.empty() && capture_idx >= captures.size()) break;
         if (args.exit_after_frames > 0 && frame_count >= args.exit_after_frames && captures.empty()) break;
     }
 
+    app.save_desktop();
     if (studio_texture) glDeleteTextures(1, &studio_texture);
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();

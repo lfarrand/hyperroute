@@ -1207,16 +1207,26 @@ At high zoom, scroll the board toolbar for more actions. Choose **All Options** 
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
 
+### Use the desktop workspace
+
+1. In **Explorer**, select **Add project** for each local `.kicad_pro` file. Type a project or file name in the search box.
+2. Open a board or a sheet under **Source Documents**. Select a rule file under **Settings** to read it in **Rules & Violations**.
+3. Select **View > Split view** to put the schematic beside the board. Use **3D** to orbit the board. Drag a tab outside the main window to detach it. Drop it on a dock target to attach it.
+4. Use **Selection Filter** in **Inspector** to select the types of objects that a click can pick. Use **Document** to save or discard board edits before you change boards.
+5. Select **View > Reset layout** to restore the panels. HyperRoute saves your layout and preset in user preferences. Add the projects again after a restart.
+
+Use **Tools** to open **Quick Start**, **All Options** or **Studio Render**.
+
 ### Change keyboard shortcuts
 
-1. Select **All Options**.
-2. Scroll to **Keyboard shortcuts...** in the sidebar.
-3. Select **HyperRoute**, **KiCad 10**, **Altium two-key chords** or **EAGLE aliases**.
+1. Select **Preferences**.
+2. Select **HyperRoute Classic**, **KiCad 10**, **Altium two-key chords** or **EAGLE aliases**. The desktop starts with Altium two-key chords and saturated layer colors. A preset change clears custom bindings.
+3. Select **Keyboard shortcuts...**.
 4. Set the time between keys from 100 to 5000 ms. The default is 1200 ms.
 5. Close the menu. Press the first key to see the next keys. Press **Esc** to cancel.
 
-In Altium mode, press **P** then **T** for routing options. Use **P** then **V** for
-via options. Use **E** then **M** for Fast Placement. Use **D** then **R** for
+In Altium mode, press **P** then **T** to start a track. Use **P** then **V** to
+select the via tool. Use **E** then **M** for Fast Placement. Use **D** then **R** for
 clearance options. In EAGLE mode, type `route` outside a text field.
 These commands open tools. They do not change copper.
 

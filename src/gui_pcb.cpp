@@ -178,19 +178,19 @@ const GuiPcbObject* GuiPcb::selected() const {
     return selection_ ? &objects_[*selection_] : nullptr;
 }
 
-void GuiPcb::pick(Vec2 pixel) {
+void GuiPcb::pick(Vec2 pixel, unsigned filter) {
     if (!camera_.contains(pixel) || pending_) return;
-    selection_ = hover(pixel);
+    selection_ = hover(pixel, filter);
 }
 
-std::optional<std::size_t> GuiPcb::hover(Vec2 pixel) const {
+std::optional<std::size_t> GuiPcb::hover(Vec2 pixel, unsigned filter) const {
     if (!camera_.contains(pixel)) return {};
     std::optional<std::size_t> hit;
     const auto world = camera_.world(pixel);
     double best = 3.0;
     for (auto id : order_) {
         const auto& obj = objects_[id];
-        if (obj.kind == GuiPcbKind::Edge) continue;
+        if (obj.kind == GuiPcbKind::Edge || !(filter & (1u << static_cast<unsigned>(obj.kind)))) continue;
         double distance = dist_point_shape(world, obj.shape) * camera_.scale;
         if (obj.kind == GuiPcbKind::Part) distance = std::max(0.0, distance - 3.0);
         if (obj.kind == GuiPcbKind::Zone) {

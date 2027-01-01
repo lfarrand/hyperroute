@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gui_board_search.hpp"
+#include "gui_desktop.hpp"
 #include "gui_history_panel.hpp"
 #include "gui_project_files_panel.hpp"
 #include "gui_visual_time_machine.hpp"
@@ -112,6 +113,7 @@ public:
     GuiProcessRunner& runner() { return runner_; }
     GuiAppMode app_mode() const { return app_mode_; }
     void set_app_mode(GuiAppMode mode) { app_mode_ = mode; }
+    void show_options() { app_mode_ = GuiAppMode::AllOptions; board_view_ = false; }
     void set_quick_split_mode(GuiQuickSplitMode mode) {
         quick_view_.split_mode = mode;
         quick_view_.needs_fit = true;
@@ -146,13 +148,31 @@ public:
 
     // Render full window frame; fills the entire main viewport.
     void render_frame();
+    void enable_desktop();
+    void save_desktop();
+    void open_desktop_file(const std::filesystem::path& path);
+    GuiDesktop& desktop() { return desktop_; }
     bool confirm_close() {
+        if (desktop_.enabled && (document_.dirty() || document_.preview())) {
+            show_local_board();
+            desktop_.focus = "Inspector";
+            document_error_ = "Save or discard the board changes before you close the window.";
+            return false;
+        }
         if (!schematic_.dirty()) return true;
+        if (desktop_.enabled) show_local_board();
         schematic_.request_close();
         return false;
     }
 
 private:
+    GuiDesktop desktop_;
+    void desktop_menu();
+    void desktop_windows();
+    void desktop_explorer();
+    void desktop_inspector();
+    void desktop_projects();
+    void desktop_list(bool nets);
     void save_prefs_if_enabled();
     float compute_quick_header_height(float width, int& rows) const;
     float compute_header_height(float width, float sidebar_w, bool& two_row) const;

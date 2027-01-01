@@ -1390,6 +1390,7 @@ if(KR_BUILD_GUI)
     src/gui_main.cpp
     src/gui_app.cpp
     src/gui_keymap.cpp
+    src/gui_desktop.cpp
     src/gui_history_panel.cpp
     src/gui_hazard_explorer_panel.cpp
     src/gui_padstack_panel.cpp
@@ -1772,6 +1773,7 @@ if(KR_BUILD_TESTS)
   if(TARGET kr_gui_tests)
     target_sources(kr_gui_tests PRIVATE
       src/gui_keymap.cpp
+      src/gui_desktop.cpp
       src/gui_padstack_panel.cpp
       tests/test_gui_padstack_panel.cpp
       src/gui_daily_ergonomics_panel.cpp

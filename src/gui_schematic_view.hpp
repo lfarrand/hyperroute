@@ -36,7 +36,9 @@ struct GuiSchematicCoach {
 class GuiSchematicView {
 public:
     gui_ai::VisualLasso* lasso = nullptr;
-    void render(const GuiThemeTokens& theme);
+    void render(const GuiThemeTokens& theme, bool docked = false);
+    void open_file(const std::filesystem::path& path);
+    void dock_properties() { if (!split_) inspector(); }
     std::function<void(std::string)> review_sheet;
     GuiCommandBar commands;
     GuiGhostReview* review = nullptr;
@@ -69,6 +71,8 @@ private:
     void dialogs();
     void save_document(bool save_as);
     void replace_document();
+    void reset_view();
+    bool docked_ = false;
     template<class F> void attempt(F action) {
         try {
             error_.clear();

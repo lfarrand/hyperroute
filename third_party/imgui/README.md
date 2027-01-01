@@ -1,8 +1,8 @@
 # Dear ImGui (vendored)
 
 - Project: Dear ImGui (`https://github.com/ocornut/imgui`)
-- Tag: `v1.91.9`
-- Commit: `97428e8ac99e339ce05eee531cf55b77b29ea709`
+- Tag: `v1.91.9-docking`
+- Commit: `126d004f9e1eef062bf4b044b3b2faaf58d48c51`
 - License: MIT (see `LICENSE.txt` in this folder)
 
 This folder contains only the core Dear ImGui sources, the `misc/cpp/imgui_stdlib`

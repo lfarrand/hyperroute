@@ -351,6 +351,25 @@ void GuiSchematicView::activate(Tool tool) {
     if (is_label(tool)) inspect_ = true;
 }
 
+void GuiSchematicView::reset_view() {
+    split_ = false;
+    drag_.reset();
+    subsheet_nav_ = {};
+    subsheet_dialog_ = {};
+    coach_ = {};
+    sync_.clear();
+    search_.clear();
+    draft_.id.clear();
+}
+
+void GuiSchematicView::open_file(const std::filesystem::path& path) {
+    if (dirty() || editor_.pending()) throw std::logic_error("Finish the schematic edits first.");
+    editor_.open(path);
+    reset_view();
+    error_.clear();
+    focus_ = true;
+}
+
 void GuiSchematicView::replace_document() {
     const auto request = std::exchange(request_, Request::None);
     attempt([&] {
@@ -365,14 +384,7 @@ void GuiSchematicView::replace_document() {
             }
         } else if (request == Request::Reload) editor_.open(editor_.path());
         else if (request == Request::New || editor_.dirty()) editor_.new_schematic();
-        split_ = false;
-        drag_.reset();
-        subsheet_nav_ = {};
-        subsheet_dialog_ = {};
-        coach_ = {};
-        sync_.clear();
-        search_.clear();
-        draft_.id.clear();
+        reset_view();
         if (request == Request::Discard) visible_ = false;
     });
 }
@@ -519,10 +531,12 @@ void GuiSchematicView::toolbar() {
         place(button_width("Constraint Matrix"), true);
         if (ImGui::Button("Constraint Matrix")) matrix_->open(MatrixView::Schematic);
     }
-    place(button_width("Close"), true);
-    if (ImGui::Button("Close")) {
-        if (e.dirty()) request_ = Request::Discard;
-        else visible_ = false;
+    if (!docked_) {
+        place(button_width("Close"), true);
+        if (ImGui::Button("Close")) {
+            if (e.dirty()) request_ = Request::Discard;
+            else visible_ = false;
+        }
     }
     if (!split_ && keys && !io.KeyCtrl && !io.KeySuper && !io.KeyAlt) {
         for (const auto& t : tools) if (pressed(t.key)) attempt([&] { activate(t.tool); });
@@ -534,12 +548,14 @@ void GuiSchematicView::toolbar() {
     }
     ImGui::BeginDisabled(split_);
     if (ImGui::Button(drawer_open_ ? "Hide library" : "Library")) drawer_open_ = !drawer_open_;
-    const bool fits = inspector_fits(toolbar_width, drawer_open_);
-    const char* inspector = !fits ? "Inspector (narrow)" : inspect_ ? "Hide inspector" : "Show inspector";
-    place(button_width(inspector));
-    ImGui::BeginDisabled(!fits);
-    if (ImGui::Button(inspector)) inspect_ = !inspect_;
-    ImGui::EndDisabled();
+    if (!docked_) {
+        const bool fits = inspector_fits(toolbar_width, drawer_open_);
+        const char* inspector = !fits ? "Inspector (narrow)" : inspect_ ? "Hide inspector" : "Show inspector";
+        place(button_width(inspector));
+        ImGui::BeginDisabled(!fits);
+        if (ImGui::Button(inspector)) inspect_ = !inspect_;
+        ImGui::EndDisabled();
+    }
     ImGui::EndDisabled();
     place(button_width(split_ ? "Edit schematic" : "Split PCB Cross-Probe"), true);
     const bool unsaved = e.path().empty() || e.dirty();
@@ -757,7 +773,7 @@ void GuiSchematicView::drawer() {
 
 void GuiSchematicView::inspector() {
     auto& e = editor_;
-    ImGui::SeparatorText("Properties");
+    if (!docked_) ImGui::SeparatorText("Properties");
     ImGui::PushItemWidth(-ImGui::GetFontSize() * 5.4f);
     if (const auto* selected = e.selected()) {
         if (draft_.id != selected->id || revision_ != e.document().revision()) {
@@ -1017,13 +1033,14 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     list.PopClipRect();
 }
 
-void GuiSchematicView::render(const GuiThemeTokens& theme) {
-    constexpr auto title = "Schematic Editor";
-    if (ImGui::Button("Schematic Editor") || closing_) {
+void GuiSchematicView::render(const GuiThemeTokens& theme, bool docked) {
+    docked_ = docked;
+    const auto title = docked ? "Schematic" : "Schematic Editor";
+    if ((!docked && ImGui::Button("Schematic Editor")) || closing_) {
         visible_ = true;
         focus_ = true;
     }
-    if (!visible_) {
+    if (!docked && !visible_) {
         if (review) commands.close(*review);
         return;
     }
@@ -1036,9 +1053,9 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
     ImGui::SetNextWindowSize({viewport->WorkSize.x * 0.98f, viewport->WorkSize.y * 0.96f}, ImGuiCond_FirstUseEver);
     const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {2 * gap, 2 * gap});
-    const bool open = ImGui::Begin(title, &visible_, ImGuiWindowFlags_HorizontalScrollbar);
+    const bool open = ImGui::Begin(title, docked ? nullptr : &visible_, ImGuiWindowFlags_HorizontalScrollbar);
     ImGui::PopStyleVar();
-    if (!visible_ && editor_.dirty()) visible_ = closing_ = true;
+    if (!docked && !visible_ && editor_.dirty()) visible_ = closing_ = true;
     if ((!open || split_) && review) commands.close(*review);
     if (!open) {
         ImGui::End();
@@ -1085,7 +1102,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         const float inset = 2 * style.WindowPadding.x + style.ScrollbarSize + 4;
         const float side = std::min(schematic_side_width(region.x), region.x * 0.38f);
         const bool compact = region.x < em * 72;
-        const bool right = inspect_ && inspector_fits(region.x, drawer_open_);
+        const bool right = !docked && inspect_ && inspector_fits(region.x, drawer_open_);
         const float rail = ImGui::CalcTextSize("Esc").x + 2 * style.FramePadding.x + inset;
         ImGui::BeginChild("##Tools", {compact ? std::max(rail, 4.5f * em) : std::max(rail, 11 * em), height},
                           ImGuiChildFlags_Borders, ImGuiWindowFlags_AlwaysVerticalScrollbar);

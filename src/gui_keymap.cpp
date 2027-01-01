@@ -42,7 +42,7 @@ void draw_hints(Keymap& map, std::uint64_t now) {
 void GuiApp::render_keymap_settings() {
     if (ImGui::Button("Keyboard shortcuts...")) ImGui::OpenPopup("Keyboard shortcuts");
     if (!ImGui::BeginPopup("Keyboard shortcuts")) return;
-    const char* names[] = {"HyperRoute", "KiCad 10", "Altium two-key chords", "EAGLE aliases"};
+    const auto& names = GuiDesktop::presets;
     int preset = static_cast<int>(keymap_.preset());
     ImGui::TextUnformatted("Switching presets clears custom bindings.");
     if (ImGui::Combo("Preset", &preset, names, IM_ARRAYSIZE(names))) {
@@ -93,7 +93,11 @@ void GuiApp::render_keymap(bool blocked) {
     int mods = previous_mods_;
     previous_mods_ = io.KeyMods;
     // Check both sides of widget submission. A field can gain or lose focus this frame.
-    if (blocked || keymap_blocked()) {
+    const auto* nav = ImGui::GetCurrentContext()->NavWindow;
+    const bool sheet_focus = nav && nav->RootWindow &&
+        (std::string_view(nav->RootWindow->Name) == "Schematic" ||
+         std::string_view(nav->RootWindow->Name) == "Schematic Editor");
+    if (blocked || keymap_blocked() || (desktop_.enabled && sheet_focus)) {
         keymap_.cancel();
         return;
     }
@@ -115,6 +119,7 @@ void GuiApp::render_keymap(bool blocked) {
             continue;
         if (key == ImGuiKey_F) {
             app_mode_ = GuiAppMode::AllOptions;
+            if (desktop_.enabled) board_view_ = false;
             focus_search_next_frame_ = true;
         } else if (key == ImGuiKey_0) reset_ui_zoom(true);
         else if (key == ImGuiKey_K && io.ConfigMacOSXBehaviors && mods == ImGuiMod_Super &&
@@ -125,6 +130,22 @@ void GuiApp::render_keymap(bool blocked) {
 }
 
 void GuiApp::run_keymap_command(std::string_view command) {
+    if (desktop_.enabled && (command == "route" || command == "via")) {
+        show_local_board();
+        desktop_.focus = "2D PCB";
+        if (document_.path().empty() || document_.preview() || document_.view_only()) return;
+        document_.activate(command == "route" ? GuiPcbTool::Route : GuiPcbTool::Via);
+        sync_tool_layer();
+        routing_ = command == "route";
+        trunk_mode_ = false;
+        route_.reset();
+        route_request_.corners.clear();
+        return;
+    }
+    if (desktop_.enabled && command == "grid" && board_view_ && app_mode_ == GuiAppMode::AllOptions) {
+        desktop_.grid = !desktop_.grid;
+        return;
+    }
     if (command == "palette") local_ai_.toggle();
     else if (command == "fit") {
         if (!quick_view_.scene.loaded && document_.path().empty()) reset_ui_zoom(true);

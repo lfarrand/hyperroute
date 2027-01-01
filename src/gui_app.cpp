@@ -559,10 +559,13 @@ void GuiApp::render_frame() {
     }
 
     const float s = ui_scale();
+    if (desktop_.enabled) desktop_menu();
+    const bool desktop = desktop_.enabled && app_mode_ == GuiAppMode::AllOptions && board_view_;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowViewport(vp->ID);
     ImGui::SetNextWindowPos(vp->WorkPos);
     ImGui::SetNextWindowSize(vp->WorkSize);
-    const ImGuiWindowFlags root_flags =
+    const ImGuiWindowFlags root_flags = ImGuiWindowFlags_NoDocking |
         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus |
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
@@ -584,7 +587,9 @@ void GuiApp::render_frame() {
         : compute_header_height(total_w, sidebar_w, header_two_row);
     const float body_h = std::max(1.0f, total_h - header_h - ImGui::GetStyle().ItemSpacing.y);
 
-    if (app_mode_ == GuiAppMode::QuickStart) {
+    if (desktop) {
+        desktop_windows();
+    } else if (app_mode_ == GuiAppMode::QuickStart) {
         bool synced_changed = false;
         if (!document_.dirty() && !document_.preview()) {
             const bool ok = gui_quick_sync_from_options(state_, quick_view_.scene, quick_view_.filter,
@@ -612,14 +617,15 @@ void GuiApp::render_frame() {
         render_header_bar(total_w, header_h, sidebar_w, header_two_row);
     }
 
-    // Horizontal hairline under header
-    {
+    // Keep the dock tree when Quick Start or All Options covers the workspace.
+    if (!desktop) {
+        if (desktop_.enabled) ImGui::DockSpace(ImGui::GetID("HyperRoute workspace"), {}, ImGuiDockNodeFlags_KeepAliveOnly);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 p = ImGui::GetCursorScreenPos();
         dl->AddLine(p, ImVec2(p.x + total_w, p.y), to_imu32(tokens_.border_default), 1.0f);
     }
 
-    if (app_mode_ == GuiAppMode::QuickStart) {
+    if (!desktop && app_mode_ == GuiAppMode::QuickStart) {
         GuiQuickCallbacks cb;
         if (!pcb_.layers().empty() && pcb_.board_hash() == quick_view_.scene.board_sha256) {
             cb.lasso = &local_ai_.lasso();
@@ -700,7 +706,7 @@ void GuiApp::render_frame() {
 
         gui_render_quick_start_body(quick_view_, tokens_, fonts_, s, total_w, body_h,
                                     prefs_.recent_inputs, runner_.snapshot(), cb);
-    } else {
+    } else if (!desktop) {
         const bool compact = body_h < 580 * s;
         const float min_dock_h = std::min(std::round(165.0f * s), body_h * 0.24f);
         const float max_dock_h = compact ? body_h * 0.30f : std::max(min_dock_h, body_h - 160 * s);
@@ -1636,7 +1642,10 @@ void GuiApp::render_document() {
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(staged || document_.dirty() || board_path_input_.empty());
-    if (ImGui::Button("Open")) document_action([&] { document_.open(input_path()); }, true);
+    if (ImGui::Button("Open")) {
+        if (desktop_.enabled) open_desktop_file(input_path());
+        else document_action([&] { document_.open(input_path()); }, true);
+    }
     ImGui::EndDisabled();
     if (!document_.path().empty()) {
         const auto path = document_.path().u8string();
@@ -1883,6 +1892,12 @@ void GuiApp::render_layers(float width, float height) {
             }
         }
         ImGui::SameLine();
+        if (desktop_.enabled) {
+            const auto swatch = GuiDesktop::color(keymap_.preset(), layers[i], i, to_imu32(tokens_.accent_primary));
+            ImGui::ColorButton("##LayerColor", ImGui::ColorConvertU32ToFloat4(swatch),
+                               ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop);
+            ImGui::SameLine();
+        }
         const bool affected = rule_preview_ && rule_preview_->impact().affected_layers.contains(layers[i]);
         if (affected) ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.accent_secondary_fg));
         if (ImGui::Selectable(layers[i].c_str(), i == pcb_.active(), 0, ImVec2(0, ImGui::GetFrameHeight())))
@@ -2189,6 +2204,12 @@ void GuiApp::render_canvas(float width, float height) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.canvas_bg));
     ImGui::BeginChild("##Board2D", ImVec2(width, height), ImGuiChildFlags_Borders,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    if (desktop_.enabled) {
+        const float rows = trunk_mode_ ? 4.f : routing_ ? 2.f : 1.f;
+        const float tools_height = rows * ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ScrollbarSize;
+        ImGui::BeginChild("##BoardTools", {0, std::min(tools_height, height * .45f)}, 0,
+                          ImGuiWindowFlags_HorizontalScrollbar);
+    }
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("2D");
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
@@ -2212,8 +2233,10 @@ void GuiApp::render_canvas(float width, float height) {
         board_hit_.reset();
         commands_.properties = true;
     }
-    ImGui::SameLine();
-    ImGui::Checkbox("Properties", &commands_.properties);
+    if (!desktop_.enabled) {
+        ImGui::SameLine();
+        ImGui::Checkbox("Properties", &commands_.properties);
+    }
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Shift-click to select more objects. Press Enter to apply a field.");
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
@@ -2336,6 +2359,7 @@ void GuiApp::render_canvas(float width, float height) {
         else if (trunk_.sketch) ImGui::TextUnformatted("Select sources. Draw the root, then branches. Leave space at each end.");
         else ImGui::TextUnformatted("Click source contacts. Drag to the target front. Esc clears.");
     }
+    if (desktop_.enabled) ImGui::EndChild();
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
     if (size.x > 0 && size.y > 0) pcb_.resize({size.x, size.y});
@@ -2364,13 +2388,13 @@ void GuiApp::render_canvas(float width, float height) {
             !pcb_.value_pending() && ((!io.KeyShift && canvas_clicked) || shift_click);
         if (pick) {
             board_hit_.reset();
-            pcb_.pick(pixel);
+            pcb_.pick(pixel, desktop_.filter);
             select_canvas_object(io.KeyShift);
         }
 
         auto* draw = ImGui::GetWindowDrawList();
         draw->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
-        draw_grid(*draw, origin, pcb_.camera(), 1000, to_imu32(tokens_.border_subtle));
+        if (desktop_.grid) draw_grid(*draw, origin, pcb_.camera(), 1000, to_imu32(tokens_.border_subtle));
         const auto point = [&](Vec2 p) {
             const auto xy = pcb_.camera().screen(p);
             return ImVec2(origin.x + static_cast<float>(xy.x), origin.y + static_cast<float>(xy.y));
@@ -2389,7 +2413,7 @@ void GuiApp::render_canvas(float width, float height) {
         };
         const auto* selected = pcb_.selected();
         if (on_canvas && !lasso.owns(view)) {
-            if (auto id = pcb_.hover(pixel)) {
+            if (auto id = pcb_.hover(pixel, desktop_.filter)) {
                 const auto& item = pcb_.object(*id);
                 const auto text = local_ai_.explain(pcb_, item, selected, load_item_ == &item ? trace_load_ : std::nullopt);
                 if (!text.empty()) ImGui::SetTooltip("%s", text.c_str());
@@ -2406,8 +2430,15 @@ void GuiApp::render_canvas(float width, float height) {
                                 (selected && obj.kind == selected->kind && obj.index == selected->index && obj.pad == selected->pad);
             const bool affected = rule_preview_ && rule_preview_->highlights(pcb_.board(), obj);
             const bool match = matrix_.highlights(pcb_, obj);
-            const auto color = to_imu32(affected || match ? tokens_.status_warn_border : chosen ? tokens_.accent_secondary_fg :
-                                        active ? tokens_.accent_primary : tokens_.text_muted);
+            auto color = to_imu32(affected || match ? tokens_.status_warn_border : chosen ? tokens_.accent_secondary_fg :
+                                  active ? tokens_.accent_primary : tokens_.text_muted);
+            if (desktop_.enabled && !affected && !match && !chosen) {
+                for (auto layer : obj.layers) {
+                    if (!pcb_.visible(layer) || (active && layer != pcb_.active())) continue;
+                    color = GuiDesktop::color(keymap_.preset(), pcb_.layers()[layer], layer, color);
+                    break;
+                }
+            }
             if (obj.kind == GuiPcbKind::Zone) {
                 ring(s.pts, color, chosen ? 3.0f : 1.5f);
                 for (const auto& hole : s.holes) ring(hole.pts, color, chosen ? 3.0f : 1.5f);
@@ -2790,7 +2821,7 @@ void GuiApp::render_inspector(float width, float height) {
         ImGui::SetWindowFocus();
         ImGui::SetKeyboardFocusHere();
     }
-    ImGui::TextColored(to_imvec4(tokens_.text_muted), "PROPERTIES");
+    if (!desktop_.enabled) ImGui::TextColored(to_imvec4(tokens_.text_muted), "PROPERTIES");
     tdr_.render(pcb_);
     ImGui::Separator();
     const auto& board = pcb_.board();
@@ -2893,7 +2924,7 @@ void GuiApp::render_inspector(float width, float height) {
         const auto why = local_ai_.explain(pcb_, *obj, nullptr, trace_load_);
         if (!why.empty()) ImGui::TextWrapped("%s", why.c_str());
     }
-    render_rules();
+    if (!desktop_.enabled) render_rules();
     ImGui::PopStyleVar();
     ImGui::EndChild();
 }
@@ -3887,7 +3918,10 @@ void GuiApp::render_onboarding_wizard() {
         auto extension = gui_path_text(file.extension());
         for (auto& ch : extension)
             if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
-        if (extension == ".kicad_pro") file.replace_extension(".kicad_pcb");
+        if (extension == ".kicad_pro") {
+            if (desktop_.enabled) desktop_.add_project(file);
+            file.replace_extension(".kicad_pcb");
+        }
         const auto path = gui_path_text(fs::absolute(file));
         if (!open_quick_board(path)) throw std::runtime_error(document_error_.empty() ? board_error() : document_error_);
         return path;
@@ -3915,7 +3949,10 @@ void GuiApp::render_onboarding_wizard() {
         probe_deadline_ = 0;
         prefs_.onboarding = onboarding_wizard_.save_state_json();
         save_prefs_if_enabled();
-        if (onboarding_wizard_.completed()) app_mode_ = GuiAppMode::QuickStart;
+        if (onboarding_wizard_.completed()) {
+            if (desktop_.enabled && !document_.path().empty()) show_local_board();
+            else app_mode_ = GuiAppMode::QuickStart;
+        }
     }
 }
 
