@@ -1,0 +1,90 @@
+Item 1053. Retained 2D board display. 1 January 2027.
+
+The test used the Release build at 069c08975eef79fc082ad6e844ddef6fa65f4e87.
+Apple Clang 21 compiled the renderer with -O3 and -ffp-contract=off.
+The input was the synthetic board in tests/test_gui_gpu_2d_renderer.cpp.
+It had 10 layers, 20,000 tracks, 4,862 pads, 3,235 vias and 125 polygons.
+Each polygon had two triangles. The image had 1,600 by 900 pixels.
+
+Run kr_gui_tests '[gpu2d]' --rng-seed 1053 with caffeinate -dims.
+Discard one complete run. Then run the same test three times.
+Use tools/bench.py --check-env before and after the runs.
+
+Frame includes the camera update and the wait for Metal to complete the draw.
+Frame and readback also includes the copy from the texture to CPU memory.
+Desktop texture includes the transfer to OpenGL. It excludes window presentation.
+Update measures the uniform write. The test draws each updated frame separately.
+Drag includes the hit test, net selection and the search for nearby objects.
+The first two images in each round are the default and dimmed Metal images.
+The 48 by 48 image tests layer 63. The last two images use OpenGL on macOS.
+
+Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2
+CPU: Apple M1 Max
+Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2
+Memory: 64.0 GiB
+Slot: exclusive=yes, load_avg=2.35/5.07/9.35
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=apsd,caffeinate,Amphetamine
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+069c08975eef79fc082ad6e844ddef6fa65f4e87
+Round 1
+Filters: [gpu2d]
+Randomness seeded to: 1053
+pixels 1440000 occupied 827012 coverage mismatch 0 non-identical 0 max channel error 0
+pixels 1440000 occupied 767436 coverage mismatch 0 non-identical 22926 max channel error 1
+geometry uploads during switches 0
+Frame ms n=31 min 0.891375 median 0.964125 max 1.17775
+Frame and readback ms n=31 min 3.24625 median 3.50988 max 3.90125
+Update ms n=121 min 0.00025 median 0.000333 max 0.001334
+Drag ms n=121 min 0.000792 median 0.000958 max 0.003208
+pixels 2304 occupied 68 coverage mismatch 0 non-identical 0 max channel error 0
+pixels 1440000 occupied 827012 coverage mismatch 0 non-identical 0 max channel error 0
+pixels 1440000 occupied 827012 coverage mismatch 0 non-identical 0 max channel error 0
+Desktop texture ms n=15 min 4.64783 median 4.8175 max 5.11742
+===============================================================================
+All tests passed (28921 assertions in 5 test cases)
+
+Round 2
+Filters: [gpu2d]
+Randomness seeded to: 1053
+pixels 1440000 occupied 827012 coverage mismatch 0 non-identical 0 max channel error 0
+pixels 1440000 occupied 767436 coverage mismatch 0 non-identical 22926 max channel error 1
+geometry uploads during switches 0
+Frame ms n=31 min 0.86125 median 0.97125 max 1.20175
+Frame and readback ms n=31 min 3.29083 median 3.52304 max 3.84287
+Update ms n=121 min 0.000291 median 0.000375 max 0.0015
+Drag ms n=121 min 0.000791 median 0.000959 max 0.003084
+pixels 2304 occupied 68 coverage mismatch 0 non-identical 0 max channel error 0
+pixels 1440000 occupied 827012 coverage mismatch 0 non-identical 0 max channel error 0
+pixels 1440000 occupied 827012 coverage mismatch 0 non-identical 0 max channel error 0
+Desktop texture ms n=15 min 4.58129 median 4.94054 max 5.31375
+===============================================================================
+All tests passed (28921 assertions in 5 test cases)
+
+Round 3
+Filters: [gpu2d]
+Randomness seeded to: 1053
+pixels 1440000 occupied 827012 coverage mismatch 0 non-identical 0 max channel error 0
+pixels 1440000 occupied 767436 coverage mismatch 0 non-identical 22926 max channel error 1
+geometry uploads during switches 0
+Frame ms n=31 min 0.551875 median 0.945709 max 1.16846
+Frame and readback ms n=31 min 3.26138 median 3.5075 max 3.86975
+Update ms n=121 min 0.000291 median 0.000333 max 0.0015
+Drag ms n=121 min 0.000875 median 0.000959 max 0.003625
+pixels 2304 occupied 68 coverage mismatch 0 non-identical 0 max channel error 0
+pixels 1440000 occupied 827012 coverage mismatch 0 non-identical 0 max channel error 0
+pixels 1440000 occupied 827012 coverage mismatch 0 non-identical 0 max channel error 0
+Desktop texture ms n=15 min 4.59525 median 4.92017 max 5.18425
+===============================================================================
+All tests passed (28921 assertions in 5 test cases)
+
+Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2
+CPU: Apple M1 Max
+Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2
+Memory: 64.0 GiB
+Slot: exclusive=yes, load_avg=2.41/5.03/9.32
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=apsd,caffeinate,Amphetamine
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
