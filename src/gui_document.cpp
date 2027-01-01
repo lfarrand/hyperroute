@@ -406,7 +406,7 @@ void GuiDocument::accept() {
 }
 
 void GuiDocument::push(Entry entry) {
-    history_.reserve(cursor_ + 2);
+    if (history_.capacity() < cursor_ + 2) history_.reserve(2 * history_.size());
     history_.resize(cursor_ + 1);
     if (!entry.keeps_indices) selection_.clear();
     history_.push_back(std::move(entry));

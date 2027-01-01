@@ -1462,18 +1462,23 @@ void GuiApp::render_sidebar(float width, float height) {
     ImGui::PopStyleColor();
 }
 
-void GuiApp::sync_document_view(bool reset) {
-    commands_.close(ghost_);
-    board_hit_.reset();
-    const auto snapshot = document_.snapshot();
-    pcb_.load(snapshot, reset);
+void GuiApp::sync_tool_layer() {
     if (document_.tool() != GuiPcbTool::Select) {
         const auto& layer = document_.settings().layer;
         const auto it = std::ranges::find(pcb_.layers(), layer);
         pcb_.activate(it == pcb_.layers().end() ? 0 : static_cast<std::size_t>(it - pcb_.layers().begin()));
     }
+}
+
+void GuiApp::sync_document_view(bool reset) {
+    commands_.close(ghost_);
+    board_hit_.reset();
+    const auto snapshot = document_.snapshot();
+    pcb_.load(snapshot, reset);
+    sync_tool_layer();
     board_search_.load(snapshot);
     const auto* obj = pcb_.selected();
+    if (obj && document_.selection().empty()) inspector_.select(GuiInspector::record(pcb_, *obj), false);
     part_value_ = obj ? pcb_.board().footprints.at(obj->index).value : "";
     property_name_.clear();
     property_value_.clear();
@@ -1785,11 +1790,7 @@ void GuiApp::render_canvas(float width, float height) {
     ImGui::SetNextItemWidth(6 * ImGui::GetFontSize());
     if (ImGui::Combo("##PcbTool", &tool, tools, IM_ARRAYSIZE(tools))) {
         document_.activate(static_cast<GuiPcbTool>(tool));
-        if (document_.tool() != GuiPcbTool::Select) {
-            const auto& layer = document_.settings().layer;
-            const auto it = std::ranges::find(pcb_.layers(), layer);
-            pcb_.activate(it == pcb_.layers().end() ? 0 : static_cast<std::size_t>(it - pcb_.layers().begin()));
-        }
+        sync_tool_layer();
         pcb_.clear_selection();
         board_hit_.reset();
         commands_.properties = true;
@@ -1884,12 +1885,15 @@ void GuiApp::render_canvas(float width, float height) {
             if (document_.tool() == GuiPcbTool::Via) {
                 draw->AddCircle(p, scale * settings.diameter_nm / 2, ink);
                 draw->AddCircle(p, scale * settings.drill_nm / 2, ink);
+                draw->AddText({p.x + scale * settings.diameter_nm / 2 + 4, p.y}, ink, settings.via.c_str());
             } else {
                 const bool pair = document_.tool() == GuiPcbTool::Pair;
                 const float radius = document_.tool() == GuiPcbTool::Place ? 4 : scale * settings.width_nm / 2;
                 const float offset = pair ? radius + scale * settings.gap_nm / 2 : 0;
                 draw->AddCircle({p.x, p.y-offset}, radius, ink);
                 if (pair) draw->AddCircle({p.x, p.y+offset}, radius, ink);
+                if (document_.tool() != GuiPcbTool::Place)
+                    draw->AddText({p.x + radius + 4, p.y}, ink, settings.angle.c_str());
             }
         }
         if (board_hit_ && board_hit_->target.has_position) {
@@ -1952,9 +1956,32 @@ void GuiApp::inspector_fields() {
         else ImGui::TextWrapped("%s (%zu)", field.c_str(), row.targets.size());
         if (field == "Net class") ImGui::TextWrapped("This changes all objects on each target net.");
         auto value = row.value;
+        const auto id = "##" + field;
         ImGui::SetNextItemWidth(-1);
-        if (ImGui::InputText(("##" + field).c_str(), &value,
-                             ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll)) {
+        bool apply = false;
+        if (field == "Angle" || field == "Via structure" || field == "Locked") {
+            if (ImGui::BeginCombo(id.c_str(), value.c_str())) {
+                const auto option = [&](const char* name) {
+                    if (ImGui::Selectable(name, value == name)) {
+                        value = name;
+                        apply = true;
+                    }
+                };
+                if (field == "Angle") {
+                    for (auto name : {"45", "90", "Free"}) option(name);
+                } else if (field == "Via structure") {
+                    for (auto name : {"Through", "Blind", "Buried", "Micro"}) option(name);
+                } else {
+                    option("yes");
+                    option("no");
+                }
+                ImGui::EndCombo();
+            }
+        } else {
+            apply = ImGui::InputText(id.c_str(), &value,
+                                     ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+        }
+        if (apply) {
             document_action([&] { inspector_.edit(field, value); });
             break;
         }

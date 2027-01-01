@@ -170,6 +170,7 @@ private:
     std::string inspector_context_;
     void inspector_fields();
     void select_canvas_object(bool extend);
+    void sync_tool_layer();
     bool sync_quick_document(const std::string& path);
     bool opening_quick_board_ = false;
     GuiLocalAiPanel local_ai_;
