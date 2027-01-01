@@ -1550,6 +1550,10 @@ Set `KR_LIVE_NO_OPEN=1` to print the URL without starting a browser.
 Use `--live-port N` to select a loopback port. Use **Stop** or Ctrl+C to stop the server.
 Closing a tab keeps the server available for a new tab.
 
+To inspect a rejected path, add `--live-record run.log` to an untimed DSN route.
+Use **Inspect** in the 2D viewer. Select **Catch up** to dismiss a freeze.
+See [Inspect a routing attempt](../README.md#inspect-a-routing-attempt) for replay controls.
+
 To keep a routing job on the screen, add `--live-hold` to `--live`.
 Open the URL in the terminal. For the finished scene, supply both KiCad file options.
 Use the same board that supplied the DSN.

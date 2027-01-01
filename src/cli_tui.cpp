@@ -5,6 +5,12 @@
 #include "strict_json.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 #include <climits>
 #include <filesystem>
 #include <fstream>
@@ -246,6 +252,11 @@ int run_tui(const std::vector<std::string>& args, std::istream& in, std::ostream
     // with progress. The command loop and refresh thread share only this UI.
     std::mutex mutex;
     std::string previous;
+#ifdef _WIN32
+    const bool ansi = &out == &std::cout && _isatty(_fileno(stdout));
+#else
+    const bool ansi = &out == &std::cout && isatty(STDOUT_FILENO);
+#endif
     auto refresh = [&] {
         for (const auto& [pid, name] : logs) {
             const std::filesystem::path path(std::u8string(name.begin(), name.end()));
@@ -265,7 +276,7 @@ int run_tui(const std::vector<std::string>& args, std::istream& in, std::ostream
             while (std::getline(lines, line) && !lines.eof())
                 if (line.starts_with('{')) ui.progress(pid, name, line);
         }
-        auto screen = ui.render(&out == &std::cout);
+        auto screen = ui.render(ansi);
         if (screen != previous) {
             out << screen << "/search  j/k  tab  =value  reset  args  json  q\n" << std::flush;
             previous = std::move(screen);

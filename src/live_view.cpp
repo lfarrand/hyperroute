@@ -1822,6 +1822,7 @@ header,#bar3d{max-height:40vh;overflow:auto}
         <select id="event-heat" aria-label="Heat overlay">
           <option value="off">No heat</option><option>expansions</option><option>history</option>
         </select>
+        <label>Open replay JSONL <input type="file" id="event-file" accept=".jsonl"></label>
         <div id="event-status" aria-live="polite"></div>
         <strong id="event-warning" role="alert" style="color:#ffbe36"></strong>
         <div><input type="number" min="1" id="event-seq" aria-label="Event number" style="width:5em">
@@ -2452,9 +2453,41 @@ function cameraButtons(host, action, threeD) {
     setTimeout(pollEvents, 250);
   }
   eventEl('start').onclick = () => {
-    eventEl('start').disabled = true;
+    eventEl('file').disabled = eventEl('start').disabled = true;
     eventEl('status').textContent = 'Waiting for --live-record';
     pollEvents();
+  };
+  // Open the checked JSONL locally. Never send the user's file to the server.
+  eventEl('file').onchange = async function() {
+    const file = this.files[0];
+    if (!file) return;
+    this.disabled = eventEl('start').disabled = true;
+    try {
+      if (file.size > 16 * 1024 * 1024) throw Error('Use CLI replay above 16 MiB.');
+      const text = await file.text();
+      const lines = text.split('\n');
+      const cut = lines.pop() !== '';
+      if (lines.length > 4096) throw Error('Use CLI replay above 4096 frames.');
+      for (const line of lines) {
+        const e = JSON.parse(line);
+        if (!Number.isSafeInteger(e.seq) || e.seq <= lastEvent || frames.at(-1)?.e.kind === 'End' ||
+            !Array.isArray(e.path) || !e.path.every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isSafeInteger)))
+          throw Error('Invalid event.');
+        if (e.kind === 'PassSnapshot') {
+          const [w,h] = e.heat;
+          if (e.path.length !== 2 || !Number.isInteger(w) || !Number.isInteger(h) ||
+              w < 1 || h < 1 || w > 128 || h > 128 || e.heat.length !== 2 + 2*w*h)
+            throw Error('Invalid heat grid.');
+        }
+        receiveEvent(e, line.length);
+      }
+      if (cut || frames.at(-1)?.e.kind !== 'End') throw Error('Missing end frame.');
+      seekEvent(frames[0].e.seq);
+    } catch (error) {
+      lost = 'Incomplete playback. ' + error.message;
+      eventEl('warning').textContent = lost;
+      showEvent();
+    }
   };
   function drawEvents() {
     if (!shown) return;
