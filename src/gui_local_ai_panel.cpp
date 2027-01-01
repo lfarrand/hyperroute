@@ -1093,9 +1093,9 @@ void GuiLocalAiPanel::State::start() {
                         if (*request.cancelled || !snapshot->components.contains(ref)) break;
                         const auto& part = snapshot->components.at(ref);
                         string label = "[ref:" + ref + "] " + part.value;
-                        int links = 0;
+                        int shown_nets = 0;
                         for (const auto& net : part.nets) {
-                            if (++links > 12) { label += " ..."; break; }
+                            if (++shown_nets > 12) { label += " ..."; break; }
                             label += "  [net:" + net + "]";
                         }
                         facts("component", ref, FactKind::Component, "connected nets", static_cast<double>(part.nets.size()), label);
@@ -1501,12 +1501,12 @@ void GuiLocalAiPanel::State::show_index() {
                 const auto record = std::ranges::find(datasheets->records, f.filename, &ai_memory::DatasheetSpec::filename);
                 if (record == datasheets->records.end()) throw std::runtime_error("No cited PDF.");
                 auto doc = std::make_shared<rag::Index>(rag::read_pdf(workspace / gui_path(f.filename)));
-                const auto row = std::ranges::find_if(doc->chunks, [&](const auto& r) {
+                const auto cited_row = std::ranges::find_if(doc->chunks, [&](const auto& r) {
                     return r.citation.pdf_sha256 == record->pdf_sha256 && r.citation.page == f.page &&
                            r.baseline == f.baseline;
                 });
-                if (row == doc->chunks.end()) throw std::runtime_error("PDF missing or changed. Index the project again.");
-                reveal(doc, row->citation);
+                if (cited_row == doc->chunks.end()) throw std::runtime_error("PDF missing or changed. Index the project again.");
+                reveal(doc, cited_row->citation);
             } catch (const std::exception& e) { message = e.what(); }
         }
         ImGui::PopID();
@@ -1610,12 +1610,12 @@ bool GuiLocalAiPanel::open_citation(const rag::CitationAnchor& anchor) {
     return state_->reveal(state_->library, anchor);
 }
 
-bool GuiLocalAiPanel::State::reveal(Snapshot index, const rag::CitationAnchor& anchor) {
+bool GuiLocalAiPanel::State::reveal(Snapshot index, const rag::CitationAnchor& target) {
     if (!index) {
         message = "Datasheet index unavailable.";
         return false;
     }
-    auto checked = rag::resolve(*index, anchor, 1024, 1024);
+    auto checked = rag::resolve(*index, target, 1024, 1024);
     if (!checked.error.empty()) {
         page.reset();
         message = checked.error == "unknown_citation" ? "This PDF row is no longer in the index." :
@@ -1623,7 +1623,7 @@ bool GuiLocalAiPanel::State::reveal(Snapshot index, const rag::CitationAnchor& a
                   "The cited PDF is missing or unreadable.";
         return false;
     }
-    const auto row = std::ranges::find(index->chunks, anchor, &rag::Chunk::citation);
+    const auto row = std::ranges::find(index->chunks, target, &rag::Chunk::citation);
     page.emplace(*row, std::move(checked), std::move(index));
     open_page = drawer = true;
     return true;
@@ -1711,14 +1711,14 @@ void GuiLocalAiPanel::State::show_pdf() {
                     if (line.pdf_path != a.pdf_path || line.page != a.page) continue;
                     auto [x, y, right, bottom] = zoom->project(line);
                     if (bottom < 0 || y >= height || right < 0 || x >= width || line.excerpt.size() > 4096) continue;
-                    const float size = static_cast<float>(std::min(96., bottom - y));
-                    if (size < 1) continue;
+                    const float font_px = static_cast<float>(std::min(96., bottom - y));
+                    if (font_px < 1) continue;
                     auto* font = ImGui::GetFont();
-                    const auto extent = font->CalcTextSizeA(size, FLT_MAX, 0, line.excerpt.c_str());
+                    const auto extent = font->CalcTextSizeA(font_px, FLT_MAX, 0, line.excerpt.c_str());
                     const double factor = (right - x) / std::max(1.f, extent.x);
                     const auto start = point(x, y);
                     const auto first = draw->VtxBuffer.Size;
-                    draw->AddText(font, size, start, IM_COL32_BLACK, line.excerpt.c_str());
+                    draw->AddText(font, font_px, start, IM_COL32_BLACK, line.excerpt.c_str());
                     for (int i = first; i < draw->VtxBuffer.Size; ++i) {
                         auto& px = draw->VtxBuffer[i].pos.x;
                         px = start.x + static_cast<float>((px - start.x) * factor);
