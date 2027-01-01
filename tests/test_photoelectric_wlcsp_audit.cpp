@@ -17,7 +17,7 @@ const std::vector<Bin> half{{{380, 1100}, {500000, 500000}}};
 
 // Keep the calibration fixed when the assembly or the light path changes.
 Calibration calibration(const Experiment& e, Observable fault) {
-    return {e.target, e.pulse, clear, fault, 4000};
+    return {e.target, e.pulse, clear, fault, 4000, {{-1, 150}, {-1, 1}}};
 }
 
 Experiment window_unit(State state, int nm = 850) {
@@ -60,13 +60,28 @@ void check_json(const Report& r) {
 }
 
 TEST_CASE("Held-out assemblies reproduce each state fault and clear after a shadow", "[1034]") {
-    for (const auto& [state, fault] : {std::pair{State::Advertising, Observable::LostAdvertising},
-                                       std::pair{State::DeepSleep, Observable::LeakageCurrent},
-                                       std::pair{State::DirectTestMode, Observable::Reset},
-                                       std::pair{State::DirectTestMode, Observable::ClockGlitch}}) {
+    // Freeze the two synthetic trial records before the audit. Keep the trip point
+    // and response independent of the readings and the location of the openings.
+    struct Sample {
+        State state;
+        Observable fault;
+        Reading window_on, board_on, off, blocked;
+    };
+    const Sample samples[]{
+        {State::Advertising, Observable::LostAdvertising,
+         {120, 0, 0, 0, 25020}, {123, 0, 0, 0, 25015}, {118, 0, 52, 0, 25000}, {119, 0, 51, 0, 25010}},
+        {State::DeepSleep, Observable::LeakageCurrent,
+         {125, 0, 0, 0, 25100}, {113, 0, 0, 0, 25060}, {100, 0, 0, 0, 25000}, {102, 0, 0, 0, 25080}},
+        {State::DirectTestMode, Observable::Reset,
+         {400, 2, 0, 0, 25070}, {410, 1, 0, 0, 25090}, {400, 0, 0, 0, 25050}, {400, 0, 0, 0, 25005}},
+        {State::DirectTestMode, Observable::ClockGlitch,
+         {401, 0, 0, 1, 25020}, {400, 0, 0, 3, 25025}, {400, 0, 0, 0, 25015}, {400, 0, 0, 0, 25020}},
+    };
+    for (const auto& [state, fault, window_on, board_on, off, blocked_reading] : samples) {
         for (auto e : {window_unit(state), board_unit(state)}) {
             const auto c = calibration(e, fault);
-            const auto trial = comparison(e, fault);
+            const auto& on = e.target.package == Package::Wlcsp ? window_on : board_on;
+            const Trial trial{e, on, off, blocked_reading, true, true, 100, 5};
             const auto r = audit(e, c, trial);
             REQUIRE(r.verdict == Verdict::Predicted);
             CHECK(r.fault == fault);
@@ -76,6 +91,13 @@ TEST_CASE("Held-out assemblies reproduce each state fault and clear after a shad
             CHECK(r.photocurrent_pa == r.total.irradiance_nw_cm2);
             check_json(r);
             CHECK(audit(e, c, trial).json() == r.json());
+            CHECK(r.json().find("measured_slope_nm_per_um") != std::string::npos);
+            auto control = trial;
+            control.light_on = off;
+            CHECK(audit(e, c, control).verdict == Verdict::GeometryOnly);
+            control = trial;
+            control.opaque_baffle = on;
+            CHECK(audit(e, c, control).verdict == Verdict::GeometryOnly);
             auto& path = e.paths.front();
             if (path.through_board) {
                 CHECK(r.json().find("Copper shadow pour") != std::string::npos);
@@ -186,6 +208,15 @@ TEST_CASE("Reject missing, invalid or mismatched evidence without a partial pred
     SECTION("No calibration") { c.response.clear(); }
     SECTION("Unknown stray light") { e.all_paths_bounded = false; }
     SECTION("Unknown angle") { p.slope_nm_per_um.x = {2, 1}; }
+    SECTION("No angle calibration") { c.measured_slope_nm_per_um = Calibration{}.measured_slope_nm_per_um; }
+    SECTION("Part of the beam exceeds the measured angle") { p.slope_nm_per_um.x.lo = -2; }
+    SECTION("Only the reflected path exceeds the measured angle") {
+        Path bounce = p;
+        bounce.id = "side";
+        bounce.planes.push_back({"mirror", Specular, 960, {wide}, 0, half});
+        bounce.slope_nm_per_um.y.hi = 2;
+        e.paths.push_back(bounce);
+    }
     SECTION("Unbounded path") { p.bounded = false; }
     SECTION("Unknown alignment") { p.planes[1].alignment_nm = -1; }
     SECTION("Unknown spectrum outside visible") { p.planes[1].transfer.resize(1); }
@@ -237,6 +268,12 @@ TEST_CASE("Trial disagreement or heat leaves only the exposure geometry", "[1034
         t.opaque_baffle.resets = 1;
     }
     SECTION("Light has no effect") { t.light_on.packets = 50; }
+    SECTION("The current change equals the noise limit") {
+        e = board_unit(State::DeepSleep);
+        c = calibration(e, Observable::LeakageCurrent);
+        t = comparison(e, c.observable);
+        t.light_on.current_na = t.light_off.current_na + t.current_noise_na;
+    }
     SECTION("Wrong geometry") { t.experiment.paths[0].origin_nm.x.lo = -99; }
     SECTION("Below threshold") { c.trip_ac = 12001; }
     SECTION("Baffle does not restore sleep current") {

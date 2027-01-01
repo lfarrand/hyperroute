@@ -85,7 +85,9 @@ struct Calibration {
     // Bounds on the photoelectric response in millionths of pA per (nW/cm^2).
     std::vector<Bin> response;
     Observable observable = Observable::Unknown;
-    std::int64_t trip_ac = 0; // attoCoulombs
+    std::int64_t trip_ac = 0; // attocoulombs
+    // The response bounds apply to all slopes in this box in the unfolded frame.
+    Box measured_slope_nm_per_um{{0, -1}, {0, -1}};
 };
 
 struct Reading {

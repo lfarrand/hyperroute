@@ -228,6 +228,10 @@ void validate(const Experiment& e, const Calibration& c) {
 
 Exposure expose(const Experiment& e, const Calibration& c, const Path& path, Range& current) {
     validate(path);
+    const auto& measured = c.measured_slope_nm_per_um;
+    require(within(path.slope_nm_per_um.x, measured.x.lo, measured.x.hi) &&
+            within(path.slope_nm_per_um.y, measured.y.lo, measured.y.hi),
+            "Ray angle outside the calibration");
     require(path.incident_nw_cm2.size() == e.pulse.bands_nm.size(), "Missing incident irradiance");
     Trace trace{path, e.target.die_nm, {{0, path.origin_nm}}};
     const bool possible = trace.reaches(0, Slopes(path.slope_nm_per_um.x), Slopes(path.slope_nm_per_um.y));
@@ -416,7 +420,8 @@ std::string Report::json() const {
         out << '}';
     }
     if (calibration) {
-        out << ",\"response\":";
+        out << ",\"measured_slope_nm_per_um\":" << calibration->measured_slope_nm_per_um
+            << ",\"observable\":\"" << faults[static_cast<int>(calibration->observable)] << "\",\"response\":";
         array(out, calibration->response, emit);
         out << ",\"trip_ac\":" << calibration->trip_ac << ",\"photocurrent_pa\":" << photocurrent_pa.value()
             << ",\"charge_ac\":" << charge_ac.value();
