@@ -9322,9 +9322,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (include_router_defaults || hole_to_hole_set) {
             raise_opt(dr.board_rules.min_hole_to_hole_um, opt.hole_to_hole_um);
         }
-        if (clearance_margin_set) {
-            uopt.teardrops.clearance_margin_um = opt.clearance_margin_um;
-        } else if (include_router_defaults) {
+        if (clearance_margin_set || include_router_defaults) {
             uopt.teardrops.clearance_margin_um =
                 std::max(uopt.teardrops.clearance_margin_um, opt.clearance_margin_um);
         }

@@ -6884,3 +6884,28 @@ TEST_CASE("Item 92 RoutingPlanRunner forwards bus_corridors and User.* guide pol
     REQUIRE(rep.stages.size() == 1);
     CHECK(rep.stages[0].executed);
 }
+
+TEST_CASE("Teardrop settings survive native and plugin plan exchange", "[862][routing_plan]") {
+    const auto plan = [](const std::string& settings) {
+        return parse_routing_plan_json(R"({"schema_version":1,"stages":[{"stage":"route"},
+            {"stage":"cleanup_hygiene","params":{"teardrops":true,"teardrop_options":)" + settings + "}}]}");
+    };
+    const auto parsed = plan(R"({"style":"Arc","adjust_to_fit":true,"net_allowlist":["A","B"],
+                                 "region_bbox_um":[1,2,3,4],"best_width_ratio":0.9})");
+    REQUIRE(parsed.ok);
+    const auto options = std::get<CleanupHygieneStageParams>(parsed.plan.stages.back().params).teardrop_options;
+    for (const auto& text : {serialize_routing_plan_json(parsed.plan), serialize_plugin_routing_plan_json(parsed.plan)}) {
+        auto replay = parse_routing_plan_json(text);
+        REQUIRE(replay.ok);
+        bool found = false;
+        for (const auto& stage : replay.plan.stages)
+            if (const auto* cp = std::get_if<CleanupHygieneStageParams>(&stage.params)) {
+                CHECK(cp->teardrop_options == options);
+                found = true;
+            }
+        CHECK(found);
+    }
+    for (const auto* bad : {R"({"unknown":1})", R"({"style":null})", R"({"style":"arc,allow_on_high_speed=yes"})",
+                            R"({"net_allowlist":[{}]})", R"({"a=b":true})", "true"})
+        CHECK_FALSE(plan(bad).ok);
+}

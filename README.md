@@ -260,6 +260,38 @@ The binary board retains comments, original number spellings and unedited record
 Project and custom rule files stay separate. Keep the same directory and stem to reuse
 them. The wire layout and reader limits are in `docs/HR_FORMAT.md` in the repository.
 
+### Teardrop properties
+
+Use a separate output board. For example, this command adds circular fillets on the outer layers.
+
+```sh
+hyperroute --pcb-in routed.kicad_pcb --pcb-out checked.kicad_pcb --add-teardrops --teardrop-style arc --teardrop-layer-scope outer_only
+```
+
+Use `--teardrop-operation update` to replace unlocked fillets or `remove` to strip them.
+The default style is `zone`. KiCad 10 keeps the checked polygons on refill when
+`legacy_teardrops` is on. The zone operation sets this board option. Remove leaves it on.
+Use Undo in the desktop editor to restore all original bytes, including that option.
+
+You can also use `--teardrop-options style=track,sizing=absolute_dimension,width_mm=30mil`.
+In the IPC plugin, select **Matching/Audit > Add teardrops** and enter the same list in
+**Teardrop settings**. Use the names in the option table. Separate list members with
+a semicolon. Use exact names and UUIDs. Coordinates in `region_bbox_um` are in micrometres.
+
+A routing plan can use the same list or a JSON object in the cleanup stage.
+
+```json
+{"stage":"cleanup_hygiene","params":{"teardrops":true,"teardrop_options":{
+  "style":"zone","curved_edges":true,"adjust_to_fit":true,"net_allowlist":["VIN","VOUT"]
+}}}
+```
+
+In **Local Board**, select **Teardrop Properties**. Check the outlines before you select
+**Apply**. **Cancel** discards the preview. Refill the output board and run KiCad DRC.
+Keep high-speed nets out of the operation unless the signal design permits a change.
+Use `impedance_classes`, `differential_nets`, `length_matched_nets` and `delay_matched_nets`
+for design intent that the board and project do not specify.
+
 ### Check a project before a KiCad save
 
 ```bash

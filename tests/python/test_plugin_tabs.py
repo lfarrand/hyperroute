@@ -893,6 +893,7 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
             matching_audit=pt.MatchingAuditTabSettings(
                 impedance_audit=True,
                 add_teardrops=True,
+                teardrop_options="style=arc,adjust_to_fit=yes",
                 max_drill_mm=6.0,
                 html_audit_report="/tmp/audit.html",
             ),
@@ -947,6 +948,8 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
             "--audit-json",
             "--report-html",
             "--add-teardrops",
+            "--teardrop-options",
+            "style=arc,adjust_to_fit=yes",
             "--repair-hygiene",
             "--max-drill-mm",
             "--report",

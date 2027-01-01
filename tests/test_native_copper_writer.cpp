@@ -382,3 +382,29 @@ TEST_CASE("native copper: preserve Altium v4 directory and stream data", "[nativ
     CHECK(after.streams.at("Rules6/Data") == read_altium_cfb(v4).streams.at("Rules6/Data"));
     CHECK(f.load(image).fixed_wires.size() == f.board.fixed_wires.size() + 8);
 }
+
+TEST_CASE("PcbDoc keeps a marked copper fillet once when it appends routing", "[862][native_copper_writer]") {
+    NativeCase f(true);
+    // Reuse the compact fixture's region allocation. Set TopLayer, locked, net 0 and copper kind.
+    const auto pos = f.bytes.find("|UNIQUEID=ALT-CUTOUT-1|");
+    REQUIRE(pos != std::string::npos);
+    const std::string flag = "|ISTEARDROP=TRUE|ID=01|";
+    REQUIRE(flag.size() == 23);
+    f.bytes.replace(pos, flag.size(), flag);
+    f.bytes[pos - 21] = 1;
+    f.bytes[pos - 20] = 0;
+    f.bytes[pos - 18] = f.bytes[pos - 17] = 0;
+    f.bytes[pos - 8] = 0;
+    f.board = f.load(f.bytes);
+    const auto image = f.write();
+    const auto before = read_altium_cfb(f.bytes);
+    const auto after = read_altium_cfb(image);
+    CHECK(after.streams.at("Regions6/Data") == before.streams.at("Regions6/Data"));
+    const auto records = read_altium_pcbdoc(image);
+    REQUIRE(records.regions.size() == 1);
+    CHECK(records.regions.front().is_teardrop);
+    CHECK(records.regions.front().locked);
+    CHECK(records.regions.front().kind == AltiumRegionKind::Copper);
+    CHECK(std::count_if(f.board.keepouts.begin(), f.board.keepouts.end(),
+                        [](const auto& ko) { return ko.name == "Altium teardrop"; }) == 1);
+}

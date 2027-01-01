@@ -486,6 +486,8 @@ constexpr FindingGroupRow kGroups[] = {
     {"npth_pad", G::QualityOrCost, "more-drc-errors"},
     {"pth_pad", G::QualityOrCost, "more-drc-errors"},
     {"pad", G::QualityOrCost, "blocked-pad-entry"},
+    {"tee", G::QualityOrCost, "blocked-pad-entry"},
+    {"width_change", G::QualityOrCost, "blocked-pad-entry"},
     {"via", G::QualityOrCost, "more-drc-errors"},
     {"power", G::QualityOrCost, "more-drc-errors"},
     {"sense", G::QualityOrCost, "more-drc-errors"},

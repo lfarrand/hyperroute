@@ -637,3 +637,20 @@ TEST_CASE("Studio output requires an independent render and bounded PNG", "[gui_
     state.set_string("input", "board.dsn");
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
 }
+
+TEST_CASE("Teardrop settings validate before the desktop starts the CLI", "[862][gui_model]") {
+    kr::GuiOptionState state;
+    state.set_string("input", "test.dsn");
+    state.set_string("output", "test.ses");
+    state.set_string("pcb_in", "test.kicad_pcb");
+    state.set_string("pcb_out", "result.kicad_pcb");
+    state.set_string("teardrop_style", "arc");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_bool("add_teardrops", true);
+    state.set_string("teardrop_options", "curved_edges=yes");
+    CHECK_FALSE(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    const auto args = kr::gui_build_cli_args(state);
+    CHECK(std::count(args.begin(), args.end(), "--teardrop-style") == 1);
+    state.set_string("teardrop_style", "bad");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+}

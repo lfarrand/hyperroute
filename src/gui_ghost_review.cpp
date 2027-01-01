@@ -321,11 +321,11 @@ void GuiGhostReview::teardrop_dialog() {
         changed |= ImGui::Combo("Style", &drop_style_, styles, 3);
         ImGui::TextUnformatted("Settings (key=value,key=value)");
         ImGui::SetNextItemWidth(-1);
-        changed |= ImGui::InputTextWithHint("##Settings", "adjust_to_fit=yes,net=VIN", &drop_settings_);
+        changed |= ImGui::InputTextWithHint("##Settings", "adjust_to_fit=yes,net_allowlist=VIN", &drop_settings_);
         if (changed || (!drops_ && drop_error_.empty()) || (drops_ && drop_revision_ != board_.revision())) {
             try {
-                preview_teardrops(std::string("operation=") + actions[drop_action_] + ",style=" + styles[drop_style_] +
-                                  (drop_settings_.empty() ? "" : "," + drop_settings_));
+                const auto extra = drop_settings_.empty() ? "" : drop_settings_ + ",";
+                preview_teardrops(extra + "operation=" + actions[drop_action_] + ",style=" + styles[drop_style_]);
             } catch (const std::exception& e) {
                 drop_error_ = e.what();
             }

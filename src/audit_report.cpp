@@ -1625,7 +1625,19 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
                                      si.reference_splits.size() +
                                      si.return_via_findings.size() +
                                      si.gate_loop_hazards.size());
-    g.objective_score = compute_board_objective(pcb, &si, &hy, &overlap);
+    const auto members = opt.apply_teardrops ? teardrop_members(pcb) : std::set<std::string>{};
+    if (members.empty()) {
+        g.objective_score = compute_board_objective(pcb, &si, &hy, &overlap);
+    } else {
+        // A fillet flank is not a route stub. Score route length and hygiene
+        // without those flanks. Check all copper for clearance and connectivity.
+        auto routes = pcb;
+        auto flank = [&](const auto& track) { return members.contains(track.uuid); };
+        std::erase_if(routes.segments, flank);
+        std::erase_if(routes.arcs, flank);
+        const auto routing_hygiene = audit_board_hygiene(routes, rules, opt.board_audit.hygiene);
+        g.objective_score = compute_board_objective(routes, &si, &routing_hygiene, &overlap);
+    }
 
     if (opt.board_audit.verdict_input) {
         g.drc_violations += std::max(0, opt.board_audit.verdict_input->drc_violations);
@@ -2166,13 +2178,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                     }
                     checking_after_partition = true;
                 },
-                [&](const AuditPcbState& st) {
-                    auto grade = grade_fn(st);
-                    // Fillet arcs and chords add length by design. Compare the other
-                    // costs. Keep the full copper in all rule and connectivity checks.
-                    grade.objective_score -= grade.total_wirelength_um / 1000;
-                    return grade;
-                });
+                grade_fn);
             checking_after_partition = false;
 
             if (rec.accepted && !rec.rolled_back) {
