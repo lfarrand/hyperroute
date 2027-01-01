@@ -49,6 +49,7 @@ struct Pad {
     bool plated = false;
     Ring core{}; // Rotated land before the corner radius.
     bool quarter_turn = false; // Rotate a two-spoke pair by 90 degrees.
+    bool own_count = false, own_angle = false;
     bool operator==(const Pad&) const = default;
 };
 
@@ -81,6 +82,7 @@ struct Zone {
     std::uint64_t min_area_nm2 = 0;
     Connection connection = Connection::Thermal;
     std::size_t source = 0; // Index in KiCadPcb::zones.
+    int spokes = 0, angle_deg = -1; // Use the land pattern if these are unset.
     bool operator==(const Zone&) const = default;
 };
 

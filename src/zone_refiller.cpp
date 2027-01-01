@@ -173,9 +173,6 @@ Ring land(const Pad& p, Nm clearance) {
     return expand({lo, {hi.x, lo.y}, hi, {lo.x, hi.y}}, radius + clearance);
 }
 
-// Vertical decomposition of a Boolean expression over sets of simple rings.
-// Inside a slab the order of the edges is fixed. Use rational midpoint heights
-// for ordering and snap only output vertices and intersection x cuts to nm.
 }  // namespace
 namespace sweep {
 Bounds bounds(const Ring& ring) {
@@ -209,6 +206,8 @@ struct Line {
     Nm y(Nm x) const { return nearest(height(2 * x), 2 * (b.x - a.x)); }
 };
 
+// Use rational midpoint heights for the order inside each slab.
+// Round only the x coordinates of intersections and the output vertices.
 template <class Predicate, class Emit>
 void sweep_masks(const Masks& masks, Predicate inside, Emit emit) {
     std::vector<Line> lines;
@@ -218,7 +217,8 @@ void sweep_masks(const Masks& masks, Predicate inside, Emit emit) {
         Point a = masks[i].group == Offset ? ring.front() : ring.back();
         std::size_t vertex = 0;
         for (Point b : ring) {
-            if (a.x != b.x) lines.push_back({std::min(a, b), std::max(a, b), i, masks[i].group, a.x < b.x ? 1 : -1, vertex});
+            if (a.x != b.x)
+                lines.push_back({std::min(a, b), std::max(a, b), i, masks[i].group, a.x < b.x ? 1 : -1, vertex});
             ++vertex;
             cuts.push_back(b.x);
             a = b;
@@ -664,7 +664,17 @@ Fill fill_zone(const Board& b, const Zone& z, ZoneCache* cache = nullptr) {
         anchors.push_back(land(p, 0));
         candidates.emplace_back();
         if (connection(p, z) == Connection::Thermal) {
-            candidates.back() = lanes(raw, copper, p, z);
+            if (z.spokes || z.angle_deg >= 0) {
+                auto pattern = p;
+                if (z.spokes && !p.own_count) pattern.spokes = z.spokes;
+                if (z.angle_deg >= 0 && !p.own_angle) {
+                    pattern.diagonal = z.angle_deg % 90 != 0;
+                    pattern.quarter_turn = z.angle_deg >= 90;
+                }
+                candidates.back() = lanes(raw, copper, pattern, z);
+            } else {
+                candidates.back() = lanes(raw, copper, p, z);
+            }
             const auto width = p.spoke_width_nm ? p.spoke_width_nm : z.spoke_width_nm;
             if (width < z.min_thickness_nm) {
                 Masks local{{Outline, z.outline}, {Probe, anchors.back()}};
@@ -774,6 +784,8 @@ void validate(const Board& b) {
         size(z.min_thickness_nm);
         size(z.thermal_gap_nm);
         size(z.spoke_width_nm);
+        require(z.spokes == 0 || z.spokes == 2 || z.spokes == 4);
+        require(z.angle_deg == -1 || (z.angle_deg >= 0 && z.angle_deg < 180 && z.angle_deg % 45 == 0));
         require(z.spoke_width_nm > 0 && z.min_spokes >= 0 && z.min_spokes <= 4);
     }
     ids.clear();
@@ -913,6 +925,7 @@ Pad read_pad(const KiCadPad& pad, const KiCadFootprint& fp, const KiCadSExpr* no
         p.core = hull(std::move(p.core));
     }
     const auto* angle = node ? node->find("thermal_bridge_angle") : nullptr;
+    p.own_angle = angle != nullptr;
     const double offset = angle ? angle->number_at(1) : p.shape == Shape::Circle ? 45 : 0;
     p.diagonal = std::llround((pad.rotation_deg + offset) / 45) % 2 != 0;
     return p;

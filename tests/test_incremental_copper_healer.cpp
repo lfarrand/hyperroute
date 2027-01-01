@@ -142,8 +142,60 @@ TEST_CASE("Instance rules keep floors and change only the selected lands", "[hea
     REQUIRE(h.update(b, rules) == refill_zones(resolve_instances(b, rules)));
     CHECK_FALSE(h.fills()[0].contacts[0].connected);
     CHECK(h.board().pads[1].diagonal);
+    b.strokes[0].diameter_nm = 1000001;
+    rules[2].connection = Connection::Solid;
+    REQUIRE(h.update(b, rules) == refill_zones(resolve_instances(b, rules)));
+    CHECK(h.board().pads.back().width_nm == 1000002);
+    CHECK(h.fills()[0].contacts[1].connected);
+    CHECK(h.fills()[0].contacts[1].lanes.empty());
     rules[2].connection = Connection::Isolated;
     CHECK(h.update(b, rules)[0].islands.empty());
+}
+
+TEST_CASE("Zone and pad patterns have separate limits", "[heal878]") {
+    auto b = planes();
+    b.zones.resize(1);
+    b.pads.resize(1);
+    b.pads[0].connection = Connection::Inherit;
+    b.strokes.clear();
+    IncrementalCopperHealer h(4);
+    std::vector<InstanceRule> rules{{Kind::Zone, 0, {}, Connection::Thermal, 2, 500000, -90, 320000}};
+    REQUIRE(h.update(b, rules) == refill_zones(resolve_instances(b, rules)));
+    const auto& c = h.fills()[0].contacts[0];
+    REQUIRE(c.resolved_spokes == 2);
+    CHECK(c.lanes[0][0].x == c.lanes[0][1].x);
+    CHECK(std::abs(c.lanes[0][2].x - c.lanes[0][1].x) == 500000);
+    rules.push_back({Kind::Pad, 0, {}, Connection::Thermal, 4, 300000, 0});
+    REQUIRE(h.update(b, rules) == refill_zones(resolve_instances(b, rules)));
+    REQUIRE(h.fills()[0].contacts[0].resolved_spokes == 4);
+    CHECK(h.fills()[0].contacts[0].lanes[0][0].y == h.fills()[0].contacts[0].lanes[0][1].y);
+    rules[1].spoke_width_nm = 0;
+    CHECK_THROWS_AS(h.update(b, rules), std::invalid_argument);
+    b.strokes.push_back({"GND", "F.Cu", {0, 0}, {mm, mm}, 200000});
+    CHECK_THROWS_AS(h.update(b, {{Kind::Stroke, 0, {}, Connection::Thermal}}), std::invalid_argument);
+}
+
+TEST_CASE("Cuts on either side of a tile edge preserve angled copper and priority", "[heal878]") {
+    auto b = planes();
+    b.zones.resize(2);
+    b.pads.resize(2);
+    b.zones[0].outline = {{-3 * mm, 0}, {25 * mm, mm}, {30 * mm, 20 * mm}, {-4 * mm, 22 * mm}};
+    b.zones[0].cutouts = {{{4 * mm, mm}, {6 * mm, 3 * mm}, {4 * mm, 3 * mm}}};
+    b.zones[1].priority = 2;
+    b.strokes.clear();
+    IncrementalCopperHealer h(4);
+    for (Nm dx : {-1, 0, 1}) {
+        for (Nm k = 0; k < 7; ++k) {
+            const Nm x = 4 * mm * k + dx;
+            b.strokes = {{"D", "F.Cu", {x, 3000001}, {x + 7 * mm, 18000001}, 293001},
+                         {"D", "F.Cu", {x - 2 * mm, 6000000}, {x + 9 * mm, 2000001}, 910013}};
+            REQUIRE(h.update(b) == refill_zones(b));
+        }
+    }
+    std::swap(b.zones.front(), b.zones.back());
+    CHECK(h.update(b) == refill_zones(b));
+    b.zones.clear();
+    CHECK(h.update(b).empty());
 }
 
 TEST_CASE("Measure each copper edit on the four split layers", "[.][heal878_latency]") {
@@ -160,6 +212,9 @@ TEST_CASE("Measure each copper edit on the four split layers", "[.][heal878_late
             if (pass) times.push_back(std::chrono::duration<double, std::milli>(stop - start).count());
         }
     }
+    std::cout << "round,step,ms\n";
+    for (std::size_t i = 0; i < times.size(); ++i)
+        std::cout << 1 + i / 54 << ',' << i % 54 << ',' << times[i] << '\n';
     std::sort(times.begin(), times.end());
     std::cout << "Copper edits (ms) min " << times.front() << " median " << times[times.size() / 2]
               << " max " << times.back() << " over 16 ms " << std::count_if(times.begin(), times.end(),

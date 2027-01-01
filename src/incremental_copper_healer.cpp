@@ -21,14 +21,22 @@ template <class Job> void parallel(std::size_t jobs, unsigned threads, Job job) 
     for (auto& worker : workers) worker.get();
 }
 
+int angle_of(int degrees) {
+    if (degrees % 45) throw std::invalid_argument("Use a multiple of 45 degrees.");
+    return (degrees % 180 + 180) % 180;
+}
+
 void apply_rule(Pad& p, const InstanceRule& r) {
     if (r.connection) p.connection = *r.connection;
-    if (r.spokes) p.spokes = *r.spokes;
+    if (r.spokes) {
+        p.spokes = *r.spokes;
+        p.own_count = true;
+    }
     if (r.spoke_width_nm) p.spoke_width_nm = *r.spoke_width_nm;
     if (r.thermal_gap_nm) p.thermal_gap_nm = *r.thermal_gap_nm;
     if (r.angle_deg) {
-        if (*r.angle_deg % 45) throw std::invalid_argument("Use a multiple of 45 degrees.");
-        const int angle = (*r.angle_deg % 180 + 180) % 180;
+        const int angle = angle_of(*r.angle_deg);
+        p.own_angle = true;
         p.diagonal = angle % 90 != 0;
         p.quarter_turn = angle >= 90;
     }
@@ -54,7 +62,9 @@ Ring outline(const Island& island) {
     };
     // A positive count on the right end of a slab gives a downward edge.
     std::map<Nm, std::map<Nm, std::array<int, 2>>> cuts;
+    if (island.tiles.empty()) throw std::invalid_argument("Empty copper island.");
     for (const auto& t : island.tiles) {
+        if (t.size() != 4) throw std::invalid_argument("Invalid copper tile.");
         edge(t[0], t[1]);
         edge(t[2], t[3]);
         ++cuts[t[1].x][t[1].y][0];
@@ -93,6 +103,8 @@ Ring outline(const Island& island) {
             out.pop_back();
         }
     }
+    if (std::ranges::any_of(edges, [](const auto& entry) { return !entry.second.empty(); }))
+        throw std::invalid_argument("The copper island is disconnected.");
     ring.pop_back();
     std::reverse(ring.begin(), ring.end());
     return ring;
@@ -113,8 +125,13 @@ Board layer_board(const Board& b, const std::string& layer) {
 Board resolve_instances(Board board, const std::vector<InstanceRule>& rules) {
     std::set<std::pair<InstanceRule::Kind, std::size_t>> used;
     std::set<std::size_t> lands;
+    if (!rules.empty()) sweep::validate_board(board);
     const auto pad_count = board.pads.size();
     for (const auto& r : rules) {
+        if (r.spokes && *r.spokes != 2 && *r.spokes != 4)
+            throw std::invalid_argument("Select two or four spokes.");
+        if (r.spoke_width_nm && *r.spoke_width_nm <= 0)
+            throw std::invalid_argument("Use a positive spoke width.");
         if (!used.emplace(r.kind, r.index).second) throw std::invalid_argument("Duplicate copper rule.");
         auto tighten = [&](Nm& floor) {
             if (!r.clearance_nm) return;
@@ -127,7 +144,8 @@ Board resolve_instances(Board board, const std::vector<InstanceRule>& rules) {
             if (r.connection) z.connection = *r.connection;
             if (r.spoke_width_nm) z.spoke_width_nm = *r.spoke_width_nm;
             if (r.thermal_gap_nm) z.thermal_gap_nm = *r.thermal_gap_nm;
-            if (r.angle_deg || r.spokes) throw std::invalid_argument("Select a pad or via for the spoke pattern.");
+            if (r.spokes) z.spokes = *r.spokes;
+            if (r.angle_deg) z.angle_deg = angle_of(*r.angle_deg);
         } else if (r.kind == InstanceRule::Kind::Pad) {
             if (r.index >= pad_count) throw std::out_of_range("Unknown pad.");
             auto& p = board.pads[r.index];
@@ -137,11 +155,13 @@ Board resolve_instances(Board board, const std::vector<InstanceRule>& rules) {
             auto& s = board.strokes.at(r.index);
             tighten(s.clearance_nm);
             if (!r.connection && !r.spokes && !r.spoke_width_nm && !r.angle_deg && !r.thermal_gap_nm) continue;
-            if (s.drill || (s.a != s.b && r.connection != Connection::Isolated))
-                throw std::invalid_argument("Select a via land for a thermal connection.");
+            if (s.drill) throw std::invalid_argument("A drill cannot have a connection.");
             if (s.a != s.b) {
+                if (r.spokes || r.spoke_width_nm || r.angle_deg || r.thermal_gap_nm ||
+                    (r.connection != Connection::Isolated && r.connection != Connection::Solid))
+                    throw std::invalid_argument("Select a via land for a thermal connection.");
                 // A track with no connection must block copper on its own net.
-                s.net.clear();
+                if (r.connection == Connection::Isolated) s.net.clear();
                 continue;
             }
             lands.insert(r.index);
@@ -150,7 +170,8 @@ Board resolve_instances(Board board, const std::vector<InstanceRule>& rules) {
             p.net = s.net;
             p.layer = s.layer;
             p.at = s.a;
-            p.width_nm = p.height_nm = s.diameter_nm;
+            // Match the outward radius of a stroke with an odd diameter.
+            p.width_nm = p.height_nm = s.diameter_nm + s.diameter_nm % 2;
             p.shape = Shape::Circle;
             p.plated = true;
             p.clearance_nm = s.clearance_nm;
@@ -267,9 +288,9 @@ const std::vector<Fill>& IncrementalCopperHealer::update(Board board, const std:
         cache.workers = dirty.size() == 1 ? next->threads : 1;
         next->fills[i] = sweep::heal(next->board, z, cache);
     });
-    for (const auto& [id, cache] : next->caches) {
-        next->counts.rebuilt += cache.counts.rebuilt;
-        next->counts.reused += cache.counts.reused;
+    for (const auto& entry : next->caches) {
+        next->counts.rebuilt += entry.second.counts.rebuilt;
+        next->counts.reused += entry.second.counts.reused;
     }
     state_.swap(next);
     return state_->fills;
@@ -298,7 +319,7 @@ void append_healed_fills(const KiCadPcb& source, const Board& board, const std::
         text.append(source.raw_text, pos, node.byte_end - pos - 1);
         if (!zone.filled_polygons.empty()) {
             const auto formatted = format_kicad_zone(zone);
-            text += "\n" + formatted.substr(formatted.find("(filled_polygon"));
+            text += formatted.substr(formatted.find("\n\t\t(filled_polygon"));
         } else {
             text += ")";
         }
