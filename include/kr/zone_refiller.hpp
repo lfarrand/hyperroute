@@ -48,6 +48,8 @@ struct Pad {
     Nm thermal_gap_nm = 0, spoke_width_nm = 0; // zero inherits the zone setting
     bool plated = false;
     Ring core{}; // Rotated land before the corner radius.
+    bool quarter_turn = false; // Rotate a two-spoke pair by 90 degrees.
+    bool operator==(const Pad&) const = default;
 };
 
 // Track, via or drill. Coincident ends make a disk. Supply drills separately
@@ -57,12 +59,14 @@ struct Stroke {
     Point a, b;
     Nm diameter_nm = 0, clearance_nm = 0;
     bool drill = false;
+    bool operator==(const Stroke&) const = default;
 };
 
 struct Cutout {
     std::string layer;
     Ring outline;
     Nm clearance_nm = 0;
+    bool operator==(const Cutout&) const = default;
 };
 
 struct Zone {
@@ -77,6 +81,7 @@ struct Zone {
     std::uint64_t min_area_nm2 = 0;
     Connection connection = Connection::Thermal;
     std::size_t source = 0; // Index in KiCadPcb::zones.
+    bool operator==(const Zone&) const = default;
 };
 
 struct Board {
@@ -89,6 +94,7 @@ struct Board {
     std::vector<Ring> other_edges{};
     Nm hole_clearance_nm = 0;
     std::vector<std::string> layers{};
+    bool operator==(const Board&) const = default;
 };
 
 struct Island {
@@ -128,6 +134,7 @@ std::vector<Reservation> compute_thermal_spoke_corridors(const Board& board, int
 // Use these functions for trials only. Run KiCad DRC before final acceptance.
 // Read the current pad positions. Ignore saved fill polygons.
 Board trial_board(const KiCadPcb& pcb, const KiCadDesignRules& rules, int min_spokes = 2);
+void add_trial_track(Board& trial, const KiCadSegment& segment, Nm clearance);
 void add_route(Board& trial, const kr::Board& board, const RouteResult& route);
 void apply_fills(KiCadPcb& pcb, const Board& trial, const std::vector<Fill>& fills);
 

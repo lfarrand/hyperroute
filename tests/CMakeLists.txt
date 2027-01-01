@@ -371,6 +371,7 @@ add_executable(kr_tests
   test_phase_cs_routing_p1.cpp
   test_phase_cs_zone_refiller.cpp
   test_zone_refiller.cpp
+  test_incremental_copper_healer.cpp
   test_phase_ct_p0.cpp
   test_phase_cv_cx_ext_spice_sandbox.cpp
   test_phase_cv_p1_hdi_wca_padstack.cpp
@@ -511,7 +512,8 @@ set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_SCENE_CLI=\"$<TARGET_FILE:kr_scene_cli>\""
   "KR_SCENE_DECOY=\"$<TARGET_FILE:kr_scene_decoy>\"")
-kr_link_core(kr_tests Catch2::Catch2WithMain kr_spice_regimes)
+target_link_libraries(kr_tests PRIVATE kr_spice_regimes)
+kr_link_core(kr_tests Catch2::Catch2WithMain)
 if(KR_BUILD_GUI)
   target_sources(kr_tests PRIVATE ../src/gui_xray_canvas.cpp ../src/gui_dialogs.cpp)
   target_link_libraries(kr_tests PRIVATE kr_imgui)

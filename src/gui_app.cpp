@@ -1871,7 +1871,7 @@ void GuiApp::render_canvas(float width, float height) {
             try {
                 if (!pcb_.visible(pcb_.active())) throw std::invalid_argument("Show the active layer.");
                 if (!route_ && route_click && anchor)
-                    route_.emplace(document_.snapshot(), *anchor, route_pair_);
+                    route_.emplace(document_.snapshot(), *anchor, route_pair_, 4);
                 if (route_) {
                     const auto size_um = route_->dimensions(layer);
                     std::ostringstream status;
@@ -1888,6 +1888,20 @@ void GuiApp::render_canvas(float width, float height) {
                             if (route_click) route_request_.corners.push_back(cursor);
                         } else {
                             const auto& edit = route_->preview(layer, target, route_request_);
+                            if (const auto* copper = route_->copper()) {
+                                const auto tint = to_imu32(tokens_.accent_primary, 0.25f);
+                                for (std::size_t i = 0; i < copper->fills().size(); ++i) {
+                                    if (copper->board().zones[i].layer != layer) continue;
+                                    for (const auto& island : copper->fills()[i].islands) {
+                                        for (const auto& tile : island.tiles) {
+                                            auto vertex = [&](std::size_t k) {
+                                                return point({tile[k].x / 1000.0, tile[k].y / 1000.0});
+                                            };
+                                            draw->AddQuadFilled(vertex(0), vertex(1), vertex(2), vertex(3), tint);
+                                        }
+                                    }
+                                }
+                            }
                             auto paint = [&](const KiCadSegment& s) {
                                 capsule(Shape::capsule(s.start_um, s.end_um, s.width_um / 2), color);
                             };

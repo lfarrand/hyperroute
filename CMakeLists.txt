@@ -550,6 +550,7 @@ add_library(kr_core STATIC
   src/z_axis_clearance.cpp
   src/zen5_avx512_accel.cpp
   src/zone_refiller.cpp
+  src/incremental_copper_healer.cpp
   src/ai_autopilot_setup.cpp
   src/ai_bench_bringup_copilot.cpp
   src/ai_dru_rule_author.cpp

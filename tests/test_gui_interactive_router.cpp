@@ -56,10 +56,39 @@ struct Files {
     }
 };
 
-std::string fixture() {
-    std::ifstream file("interactive-866.kicad_pcb");
+std::string fixture(const char* path = "interactive-866.kicad_pcb") {
+    std::ifstream file(path);
     REQUIRE(file.good());
     return {std::istreambuf_iterator<char>(file), {}};
+}
+
+TEST_CASE_METHOD(Files, "Heal both copper layers and commit the route in one step", "[canvas866][heal878]") {
+    const auto text = fixture("interactive-878.kicad_pcb");
+    open(text);
+    GuiInteractiveRouter router(doc.snapshot(), start, false, 4);
+    CHECK_FALSE(router.copper());
+    CanvasRoute q;
+    q.copper_rules.push_back({zone::InstanceRule::Kind::Zone, 0, 1000});
+    CHECK_THROWS(router.preview("F.Cu", finish, q));
+    CHECK_FALSE(router.copper());
+    CHECK_THROWS(router.commit(doc));
+    q.copper_rules[0].clearance_nm = 350000;
+    router.preview("F.Cu", {12000, 4500}, q);
+    REQUIRE(router.copper());
+    const auto partial = router.copper()->fills();
+    router.preview("F.Cu", finish, q);
+    const auto& h = *router.copper();
+    CHECK(h.fills() == zone::refill_zones(h.board()));
+    REQUIRE(h.fills().size() == 2);
+    CHECK(partial[0] != h.fills()[0]);
+    CHECK(partial[1].islands == h.fills()[1].islands);
+    CHECK_FALSE(doc.can_undo());
+    router.commit(doc);
+    CHECK_FALSE(router.copper());
+    const auto after = read_kicad_pcb(doc.snapshot().design->board);
+    REQUIRE(after.zones.size() == 1);
+    for (const auto* layer : {"F.Cu", "B.Cu"}) CHECK_FALSE(after.filled_polygons_on_layer(layer).empty());
+    check(text);
 }
 
 TEST_CASE_METHOD(Files, "The canvas commits the run, Gloss and pruning in one step", "[canvas866]") {
