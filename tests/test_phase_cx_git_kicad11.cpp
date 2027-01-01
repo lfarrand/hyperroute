@@ -158,7 +158,7 @@ TEST_CASE("Preview data retains byte spans and denies unsupported edits", "[kica
       (gr_ellipse (center 1 2) (radius 3 4) (stroke (end_cap round)))
       (zone (thieving (spacing 0.2) (array 4 6)))
       (footprint "a" (uuid f) (property "Reference" "J1")
-        (fp_ellipse (stroke (end_cap flat)))
+        (fp_ellipse (center 0 0) (radius 2 1) (stroke (end_cap flat)))
         (pin_to_pad_map (entry "A" "1") (entry "B" "2"))
         (scale 2 0.5) (pad "1" smd rect (uuid P)))
       (gr_line (stroke (end_cap square)))
@@ -194,6 +194,33 @@ TEST_CASE("Preview data retains byte spans and denies unsupported edits", "[kica
     CHECK(schema.save() == source);
 }
 
+TEST_CASE("A refused preview save leaves the file intact", "[kicad11][item916]") {
+    Workspace w;
+    const auto path = (w.root / "board.kicad_pcb").string();
+    const std::string text = R"((kicad_pcb (version 20270101)
+      (gr_ellipse (center 0 0) (radius 1 2) (stroke (cap flat)))
+      (zone (thieving (array 2 3)))
+      (footprint "F" (uuid f) (pin_to_pad A 1) (scale 2))
+      (constraint (locked yes) (target f))
+    ))";
+    constexpr auto policy = UnknownBoardToken::Preview;
+    const auto pcb = read_kicad_pcb(text, policy);
+    write_kicad_pcb_file(path, pcb);
+    CHECK(w.get("board.kicad_pcb") == text);
+    KiCadEditSet edits;
+    edits.append_raw_elements.push_back(
+        R"((segment (start 4 4) (end 5 5) (layer "F.Cu") (width 0.2) (net "free")))");
+    write_kicad_pcb_file(path, pcb, edits);
+    const auto saved = w.get("board.kicad_pcb");
+    const auto after = read_kicad_pcb(saved, policy);
+    REQUIRE(after.segments.size() == 1);
+    REQUIRE(after.preview->primitives.size() == 6);
+    edits = {};
+    edits.remove_top_level_indices.push_back(after.footprints.at(0).top_level_index);
+    CHECK_THROWS_AS(write_kicad_pcb_file(path, after, edits), std::invalid_argument);
+    CHECK(w.get("board.kicad_pcb") == saved);
+}
+
 TEST_CASE("KiCad 10 model scale is unrelated to instance scaling", "[kicad11]") {
     Workspace w;
     const std::string text =
@@ -214,6 +241,9 @@ TEST_CASE("KiCad 10 model scale is unrelated to instance scaling", "[kicad11]") 
         REQUIRE(live.version() == board.version());
         CHECK(live.primitives().empty());
         CHECK(KiCad11Schema(live.save()).save() == bytes);
+        const auto native = read_kicad_pcb(bytes);
+        CHECK_FALSE(native.preview);
+        CHECK(native.write_with_edits({}) == bytes);
     }
     CHECK_THROWS_AS(KiCad11Schema("(symbol)"), ParseError);
     CHECK_THROWS_AS(KiCad11Schema("(kicad_pcb"), ParseError);

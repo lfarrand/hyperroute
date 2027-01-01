@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/kicad_pcb.hpp"
 #include "kr/hr_format.hpp"
+#include "kr/kicad11_schema_preserve.hpp"
 #include "native_records.hpp"
 
 #include <algorithm>
@@ -2100,7 +2101,7 @@ std::vector<const KiCadFilledPolygon*> KiCadPcb::filled_polygons_on_layer(
 
 namespace {
 
-int board_version(const KiCadSExpr& field) {
+int board_version(const KiCadSExpr& field, UnknownBoardToken policy) {
     if (field.size() != 2 || field.items[1].is_list || field.items[1].quoted) {
         throw ParseError("invalid board version", field.line);
     }
@@ -2111,6 +2112,7 @@ int board_version(const KiCadSExpr& field) {
     if (result.ptr != end || result.ec == std::errc::invalid_argument || version < 0) {
         throw ParseError("invalid board version '" + text + "'", field.line);
     }
+    if (result.ec == std::errc{} && detail::preview_version(version, policy)) return version;
     if (result.ec == std::errc{} && version == kKiCad1099NightlyBoardVersion) {
         throw ParseError(
             "unsupported board version " + text + " (KiCad 10.99 nightly or 11.0.0-rc1; maximum " +
@@ -2143,7 +2145,8 @@ void check_board_records(const KiCadSExpr& root, UnknownBoardToken policy) {
         if (!item.is_list || item.head().empty() || item.items[0].quoted) {
             throw ParseError("invalid board token '" + (item.is_list ? item.head() : item.atom) + "'", item.line);
         }
-        if (policy == UnknownBoardToken::Reject &&
+        if (policy != UnknownBoardToken::Preserve &&
+            !(policy == UnknownBoardToken::Preview && detail::preview_record(item.head())) &&
             std::find(std::begin(records), std::end(records), item.head()) == std::end(records)) {
             throw ParseError("unknown board token '" + item.head() + "'", item.line);
         }
@@ -2175,8 +2178,9 @@ KiCadPcb detail::board_from_records(KiCadPcb pcb, UnknownBoardToken policy) {
     if (versions.size() > 1) {
         throw ParseError("duplicate board version", versions[1]->line);
     }
-    if (!versions.empty()) pcb.format_version = board_version(*versions.front());
+    if (!versions.empty()) pcb.format_version = board_version(*versions.front(), policy);
     check_board_records(pcb.root, policy);
+    inspect_preview(pcb, policy);
     if (const auto* gen = pcb.root.find("generator"); gen && gen->size() >= 2 && !gen->items[1].is_list) {
         pcb.generator = gen->items[1].atom;
     }
@@ -3222,6 +3226,7 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
         cursor = p.end;
     }
     out.append(raw_text, cursor, raw_text.size() - cursor);
+    if (preview) detail::check_preview_output(*this, out);
     return out;
 }
 
