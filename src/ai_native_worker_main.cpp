@@ -937,7 +937,8 @@ struct ExpertPlacement {
 };
 
 using Weights = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
-using File = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
+// Keep the glibc attributes on fclose out of the template argument.
+using File = std::unique_ptr<std::FILE, int (*)(std::FILE*)>;
 File verified_file(const std::string& path, const std::string& digest) {
     auto file = pack_file(path, digest);
     Sha256 sha;

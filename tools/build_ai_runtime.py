@@ -38,10 +38,27 @@ def configure(source, build, system):
         flags = f'"-ffile-prefix-map={source}=llama" "-ffile-prefix-map={build}=build"'
         options += ["-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
                     "-DCMAKE_INSTALL_RPATH=" + ("@loader_path" if system == "Darwin" else "$ORIGIN")]
+    if system == "Linux":
+        # Search $ORIGIN before LD_LIBRARY_PATH for direct and indirect dependencies.
+        options += ["-DCMAKE_EXE_LINKER_FLAGS=-Wl,--disable-new-dtags",
+                    "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--disable-new-dtags"]
     options += ["-DCMAKE_C_FLAGS=" + flags, "-DCMAKE_CXX_FLAGS=" + flags]
     options += (["-DGGML_METAL=ON", "-DGGML_METAL_EMBED_LIBRARY=ON"] if system == "Darwin"
                 else ["-DGGML_VULKAN=ON"])
     return ["cmake", "-S", source, "-B", build, "-G", "Ninja", *options]
+
+
+def stage_binaries(root, build, system):
+    (root/"bin").mkdir()
+    for path in (build/"bin").iterdir():
+        if system == "Linux" and path.name == "ggml-vulkan-test-shaderc":
+            continue
+        tool = path.name in TOOLS
+        dest = "bin" if system == "Windows" or (tool and system != "Linux") else "lib"
+        shutil.copy2(path, root/dest/path.name, follow_symlinks=False)
+        if system == "Linux" and tool:
+            # The ELF loader resolves $ORIGIN from the real executable path.
+            (root/"bin"/path.name).symlink_to(Path("../lib")/path.name)
 
 
 def build_sdk(root, jobs):
@@ -72,10 +89,7 @@ def build_sdk(root, jobs):
         for header in folder.glob("*.h"):
             shutil.copy2(header, root/"include")
     shutil.copytree(ort/"lib", root/"lib", symlinks=True)
-    (root/"bin").mkdir()
-    for path in (build/"bin").iterdir():
-        dest = "bin" if system == "Windows" or path.name in TOOLS else "lib"
-        shutil.copy2(path, root/dest/path.name, follow_symlinks=False)
+    stage_binaries(root, build, system)
     if system == "Windows":
         for path in (build/"lib").glob("*.lib"):
             shutil.copy2(path, root/"lib")
