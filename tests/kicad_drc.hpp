@@ -55,6 +55,9 @@ inline std::string find_kicad_cli() {
 #ifdef _WIN32
         "C:/Program Files/KiCad/10.0/bin/kicad-cli.exe",
 #else
+#ifdef __APPLE__
+        "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
+#endif
         "/usr/bin/kicad-cli",
         "/usr/local/bin/kicad-cli",
 #endif

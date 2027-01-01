@@ -712,6 +712,7 @@ Trial attempt(Gesture& g, Vec2 delta, PnsMode mode, bool insert = false) {
             detour = true;
             continue;
         }
+        detour = false;
         if (!copper(seed) || (insert && scene.at(seed).front().net == scene.at(g.root).front().net))
             return reject(why.kind);
         if (g.blocked.contains(seed)) return reject(g.blocked.at(seed));

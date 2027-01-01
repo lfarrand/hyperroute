@@ -1437,6 +1437,32 @@ TEST_CASE_METHOD(Workspace, "The Properties dock follows canvas tools and select
     key(ImGuiKey_Escape);
 }
 
+TEST_CASE_METHOD(Workspace, "Route from the local board canvas and undo once", "[gui_workspace][canvas866]") {
+    frame();
+    click(60, 110);
+    tap("##SidebarScroll", "##BoardFile");
+    io.AddInputCharactersUTF8("interactive-866.kicad_pcb");
+    frame();
+    tap("##SidebarScroll", "Open");
+    const auto& view = app.pcb();
+    const auto original = view.board().raw_text;
+    REQUIRE(view.board().segments.size() == 3);
+    tap("##Board2D", "Route");
+    auto route_click = [&](kr::Vec2 p) {
+        const auto canvas = find_pane("##Board2D")->WorkRect;
+        const auto pixel = view.camera().screen(p);
+        click(canvas.Min.x + float(pixel.x), canvas.Max.y + float(pixel.y - view.camera().size.y));
+    };
+    route_click({3000, 5000});
+    route_click({18000, 5000});
+    REQUIRE(view.board().segments.size() == 1);
+    const auto edited = view.board().raw_text;
+    tap("##SidebarScroll", "Undo");
+    CHECK(view.board().raw_text == original);
+    tap("##SidebarScroll", "Redo");
+    CHECK(view.board().raw_text == edited);
+}
+
 }  // namespace
 
 TEST_CASE_METHOD(Workspace, "Studio dock shows only the latest revision and cancels a still", "[873][gui_workspace]") {

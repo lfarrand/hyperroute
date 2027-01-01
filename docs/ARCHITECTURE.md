@@ -9360,6 +9360,48 @@ changing the board.
 
 **Pair and part drag** (`include/kr/pair_part_drag.hpp`, `src/pair_part_drag.cpp`). `PairPartDrag` moves one footprint or two coupled spans on a preview board. Supply pad and part locks, pair limits and propagation data. The command checks clearance and connections before it accepts a position. One undo restores the pads and wires.
 
+**Local Board routing (Item 866).**
+Select **Route** in the 2D view. Select a pad, a via or a track end on
+the active layer. Click to add corners. Select an end on the same net to
+finish. For **Arc**, select the midpoint before the end. Press Esc to
+cancel. **Gloss** can simplify the new polyline. Switch it off to keep
+the corners. The canvas shows the proposed copper in the accent color.
+
+`include/kr/gui_interactive_router.hpp` and `src/gui_interactive_router.cpp`
+use the open document and its project and rule files. `src/gui_app.cpp`
+sends the cursor and active layer to this controller. For a new run with
+fixed ends, Walkaround tries a detour. Push and Shove moves eligible
+tracks along the normal to the run. Hug and Push tries the detour first,
+then a push. Vias and arcs stay fixed during a push. A new arc needs a
+clear path. The controller reads back the proposed board at file precision.
+It checks clearance, pad connectivity and open ends before it sends one
+command to `GuiDocument`. Undo and Redo restore the complete file bytes.
+A net with pads that remain disconnected cannot pass this check.
+
+`include/kr/loop_removal.hpp` and `src/loop_removal.cpp` find the old path
+between the two new ends on the same net and layer. Each old track or
+arc is one edge. Internal nodes must have degree two. A second path,
+a lock, a side contact, an internal pad or a via can prevent removal.
+Keep the whole net with a board property named `KeepLoop` whose value
+is the net name, or use `KeepLoop.<net name>`. Plane nets, power layers
+and names or classes with RF, power, ground or shield tags also prevent
+removal. The algorithm does not split a track at a point in its interior.
+
+For each signal layer, set a board property with a unique name that starts
+with `RoutingProfile.`. Use the JSON from `RoutingProfile::to_json()` as
+its value. The Item 741 workbook checks the stack and the rules. It solves
+the width and edge gap for each class and layer. The active layer selects
+the dimensions during the gesture. A missing layer in a bound class stops
+the route. Without a profile a single trace uses the project width.
+Change layers at a start pad or via that spans both layers. The tool does
+not insert a via. For **Pair**, start on the positive net of a named pair.
+Both legs need a profile, a straight clear path and contacts at the solved
+pitch. A layer change updates the pitch before the next preview.
+
+`tests/test_loop_removal.cpp`, `tests/test_gui_interactive_router.cpp`
+and `tests/test_gui_workspace.cpp` check the graph, the file transaction
+and the canvas controls. The batch router does not call this controller.
+
 **Interactive shove** (`include/kr/pns_shove.hpp`, `src/pns_shove.cpp`).
 `PnsShoveEngine` owns the board and a parallel list of true circular arcs.
 Select a fixed wire, arc or via by kind and index. Each preview starts at

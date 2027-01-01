@@ -24,6 +24,7 @@
 #include "kr/keymap_presets.hpp"
 #include "kr/gui_rule_lens.hpp"
 #include "kr/gui_inspector.hpp"
+#include "kr/gui_interactive_router.hpp"
 #include <future>
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_fast_placement_panel.hpp"
@@ -251,6 +252,11 @@ private:
     std::optional<double> trace_load_;
     const GuiPcbObject* load_item_ = nullptr;
     void render_rules();
+    bool routing_ = false, route_pair_ = false;
+    int route_mode_ = 0;
+    CanvasRoute route_request_;
+    std::optional<GuiInteractiveRouter> route_;
+    std::string route_status_;
     bool board_view_ = false;
     std::string part_value_;
     std::string board_path_input_;

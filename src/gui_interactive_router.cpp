@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2027 Lee Farrand
+#include "kr/gui_interactive_router.hpp"
+
+#include "kr/constraint_workbook.hpp"
+#include "kr/copper_connected.hpp"
+#include "kr/interactive_gloss.hpp"
+#include "kr/loop_removal.hpp"
+
+#include <cmath>
+#include <stdexcept>
+
+namespace kr {
+namespace {
+Vec2 flip(Vec2 p) { return {p.x, -p.y}; }
+Vec2 snap(Vec2 p) { return {std::round(p.x * 1000) / 1000, std::round(p.y * 1000) / 1000}; }
+
+NativeBoardModel load(const GuiDesign& d) {
+    auto rules = d.project ? parse_kicad_project_rules(*d.project) : KiCadDesignRules{};
+    if (d.rules) rules.custom_rules = parse_kicad_dru_rules(*d.rules, &rules.warnings);
+    return make_native_board_for_routing(read_kicad_input(d.board, "canvas.kicad_pcb"), rules, d.rules.value_or(""));
+}
+
+bool protected_track(const KiCadPcb& pcb, const KiCadSegment& s) {
+    const auto& item = pcb.root.items.at(s.top_level_index);
+    if (s.locked || item.find("KeepLoop")) return true;
+    for (const auto* p : item.find_all("property"))
+        if (p->atom_at(1) == "KeepLoop") return true;
+    return false;
+}
+
+void append(KiCadEditSet& edits, const Board& b, int net, const RoutedWire& w) {
+    for (std::size_t i = 1; i < w.pts.size(); ++i) {
+        auto& s = edits.add_segments.emplace_back();
+        s.start_um = flip(w.pts[i - 1]);
+        s.end_um = flip(w.pts[i]);
+        s.width_um = w.width;
+        s.net_name = b.nets.at(net).name;
+        s.layer = b.layers.at(w.layer).name;
+    }
+}
+}  // namespace
+
+std::optional<RouteAnchor> route_anchor(const KiCadPcb& pcb, const std::string& layer, Vec2 cursor,
+                                        double radius, const std::string& net) {
+    std::optional<RouteAnchor> hit;
+    auto consider = [&](const std::string& name, Vec2 point) {
+        const double distance = norm(point - cursor);
+        if (name.empty() || (!net.empty() && name != net) || distance > radius || (hit && distance == radius)) return;
+        hit = {name, point};
+        radius = distance;
+    };
+    for (const auto& fp : pcb.footprints)
+        for (const auto& pad : fp.pads)
+            if (pad.on_layer(layer)) consider(pad.net_name, pad.position_um);
+    for (const auto& v : pcb.vias)
+        if (v.spans_layer(layer)) consider(v.net_name, v.position_um);
+    auto track = [&](const KiCadSegment& s) {
+        if (s.layer != layer) return;
+        consider(s.net_name, s.start_um);
+        consider(s.net_name, s.end_um);
+    };
+    for (const auto& s : pcb.segments) track(s);
+    for (const auto& a : pcb.arcs) track(a);
+    return hit;
+}
+
+GuiInteractiveRouter::GuiInteractiveRouter(const GuiSnapshot& snapshot, RouteAnchor start, bool pair, int threads)
+    : revision_(snapshot.revision), source_(snapshot.design), start_(std::move(start)), model_(load(*snapshot.design)), threads_(threads) {
+    const auto& pcb = model_.pcb;
+    auto& b = layout_.board;
+    b = model_.board;
+    const auto layers = pcb.copper_layer_names();
+    for (std::size_t i = 0; i < layers.size(); ++i) b.layers.at(i).name = layers[i];
+    if (b.net_index(start_.net) < 0) throw std::invalid_argument("Select a net.");
+    // Use real arcs in the contact graph. The native model uses enclosing chords.
+    b.fixed_wires.resize(pcb.segments.size());
+    for (std::size_t i = 0; i < pcb.segments.size(); ++i)
+        b.fixed_wires[i].locked = protected_track(pcb, pcb.segments[i]);
+    for (const auto& a : pcb.arcs)
+        layout_.arcs.push_back({b.net_index(a.net_name), {b.layer_index(a.layer), a.width_um, flip(a.start_um),
+                                flip(a.mid_um), flip(a.end_um)}, protected_track(pcb, a)});
+
+    std::optional<DiffPairIntent> intent;
+    if (pair) {
+        for (const auto& candidate : discover_diff_pairs_by_name(pcb))
+            if (candidate.net_p == start_.net) intent = candidate;
+        if (!intent) throw std::invalid_argument("Start on the positive net of a pair.");
+        mate_ = intent->net_n;
+    }
+    std::vector<RoutingProfile> profiles;
+    for (const auto& p : pcb.properties) {
+        if (p.key == "KeepLoop" || p.key.starts_with("KeepLoop.")) {
+            for (auto& n : b.nets)
+                if (p.value == n.name || p.key == "KeepLoop." + n.name || p.value == "*") n.class_name += ",KeepLoop";
+        }
+        if (p.key.starts_with("RoutingProfile.")) profiles.push_back(RoutingProfile::from_json(p.value));
+    }
+    if (profiles.empty() && !pair) return;
+    ConstraintWorkbook book(pcb, model_.rules);
+    for (const auto& profile : profiles) {
+        const auto preview = book.preview_profile(profile);
+        if (!book.commit(preview)) throw std::invalid_argument(preview.error);
+    }
+    for (const auto& profile : profiles) {
+        const auto& layer = profile.layer;
+        const auto classes = model_.rules.net_classes_for_net(start_.net);
+        if (std::ranges::find(classes, profile.net_class) == classes.end() &&
+            !(classes.empty() && profile.net_class == "Default")) continue;
+        // The binder restricts the output intent to this layer.
+        auto leg = intent;
+        const auto rates = book.bind_profile(start_.net, layer, profile.stack, leg ? &*leg : nullptr);
+        const auto& rate = rates.at({start_.net, layer});
+        const auto g = book.profile(start_.net, layer, profile.stack);
+        auto& reading = bindings_[layer];
+        reading.status = impedance::Status::Pass;
+        reading.width_um = rate.width_um;
+        if (pair) reading.gap_um = rate.gap_um;
+        reading.ohms = (pair ? g.pair : g.single).impedance_ohm;
+    }
+}
+
+impedance::Reading GuiInteractiveRouter::dimensions(const std::string& layer) const {
+    const auto& b = layout_.board;
+    if (b.layer_index(layer) < 0) throw std::invalid_argument("Select a copper layer.");
+    if (bindings_.contains(layer)) return bindings_.at(layer);
+    if (!bindings_.empty() || !mate_.empty()) throw std::invalid_argument("No routing profile for this layer.");
+    impedance::Reading reading;
+    reading.width_um = b.nets.at(b.net_index(start_.net)).width;
+    return reading;
+}
+
+const KiCadEditSet& GuiInteractiveRouter::preview(const std::string& layer, Vec2 end, const CanvasRoute& request) {
+    draft_.reset();
+    const auto& pcb = model_.pcb;
+    const auto& b = layout_.board;
+    const auto size = dimensions(layer);
+    const int li = b.layer_index(layer);
+    auto options = model_.options();
+    options.threads = threads_;
+    auto old = layout_;
+    for (auto& v : old.board.fixed_vias) v.locked = true;
+    for (auto& a : old.arcs) a.locked = true;
+    for (auto& w : old.board.fixed_wires)
+        if (w.net < 0 || keep_loop(b, w.net)) w.locked = true;
+
+    KiCadEditSet edits;
+    auto remove = [&](PnsId id) {
+        const KiCadSegment& s = id.kind == PnsKind::Track ? pcb.segments.at(id.index) : pcb.arcs.at(id.index);
+        edits.remove_top_level_indices.push_back(s.top_level_index);
+    };
+    auto leg = [&](const std::string& name, Vec2 from, Vec2 to) {
+        const int net = b.net_index(name);
+        if (net < 0 || !route_anchor(pcb, layer, from, 0.0001, name) || norm(from - to) < 0.001)
+            throw std::invalid_argument("Start on copper on the active layer.");
+        NetRoute added;
+        if (request.arc) {
+            if (request.corners.size() != 1 || size.gap_um) throw std::invalid_argument("Select one arc midpoint.");
+            auto& arc = edits.add_arcs.emplace_back();
+            arc.start_um = from;
+            arc.mid_um = snap(request.corners.front());
+            arc.end_um = to;
+            arc.net_name = name;
+            arc.layer = layer;
+            arc.width_um = size.width_um;
+            if (cross(arc.mid_um - from, to - from) == 0) throw std::invalid_argument("Invalid arc.");
+            added.arcs.push_back({li, arc.width_um, flip(from), flip(arc.mid_um), flip(to)});
+        } else {
+            FixedWire wire{net, li, size.width_um, {flip(from)}};
+            for (auto p : request.corners) wire.pts.push_back(flip(snap(p)));
+            wire.pts.push_back(flip(to));
+            PnsShoveEngine engine(old, {}, options);
+            const auto sample = engine.preview_insert(wire, request.mode);
+            if (!sample.legal()) throw std::invalid_argument("The route is blocked.");
+            const auto& shown = engine.shown().board.fixed_wires;
+            for (auto id : sample.moved) {
+                if (id.index == b.fixed_wires.size()) continue;
+                const auto& w = shown.at(id.index);
+                if (size.gap_um) throw std::invalid_argument("The pair needs a clear path.");
+                remove(id);
+                append(edits, b, w.net, {w.layer, w.width, w.pts});
+                old.board.fixed_wires.at(id.index) = w;
+            }
+            added.wires.push_back({li, wire.width, shown.back().pts});
+            if (size.gap_um && shown.back().pts.size() != 2) throw std::invalid_argument("Keep the pair straight.");
+            if (request.gloss && !size.gap_um && !keep_loop(b, net)) {
+                RouteResult trial;
+                trial.nets.resize(b.nets.size());
+                trial.nets[net] = added;
+                for (const auto& a : old.arcs) trial.nets.at(a.net).arcs.push_back(a.arc);
+                InteractiveGlossEngine gloss(old.board, trial, options, {}, &pcb);
+                GlossSelection selection;
+                selection.tracks.insert({net, 0});
+                if (gloss.apply_gloss(selection).accepted) added.wires = gloss.routes().nets[net].wires;
+            }
+            append(edits, b, net, added.wires.front());
+        }
+        for (auto id : redundant_path(layout_, net, added)) remove(id);
+    };
+
+    end = snap(end);
+    leg(start_.net, start_.point, end);
+    if (size.gap_um) {
+        const auto axis = end - start_.point;
+        const double pitch = size.width_um + *size.gap_um;
+        const Vec2 offset = Vec2{-axis.y, axis.x} * (pitch / norm(axis));
+        auto shift = snap(offset);
+        if (!route_anchor(pcb, layer, start_.point + shift, 0.0001, mate_)) shift = shift * -1;
+        if (std::abs(cross(axis, shift)) / norm(axis) + 1e-6 < pitch)
+            throw std::invalid_argument("The rounded gap is too small.");
+        leg(mate_, start_.point + shift, end + shift);
+    }
+    draft_ = std::move(edits);
+    return *draft_;
+}
+
+void GuiInteractiveRouter::commit(GuiDocument& document) {
+    const auto current = document.snapshot().design;
+    if (!draft_ || document.revision() != revision_ || current->board != source_->board ||
+        current->project != source_->project || current->rules != source_->rules)
+        throw std::logic_error("Start the route again.");
+    auto edits = std::move(*draft_);
+    draft_.reset();
+    const auto& b = layout_.board;
+    const auto& pcb = model_.pcb;
+    // Verify the actual file coordinates. Check changed runs against the
+    // old copper and against each other, including all shove victims.
+    const auto readback = read_kicad_pcb(pcb.write_with_edits(edits), UnknownBoardToken::Preserve);
+    RouteResult before, trial;
+    before.nets.resize(b.nets.size());
+    for (const auto& a : layout_.arcs) before.nets.at(a.net).arcs.push_back(a.arc);
+    trial.nets.resize(b.nets.size());
+    trial.fixed_wire_removed.resize(b.fixed_wires.size());
+    std::set<int> changed;
+    for (std::size_t i = 0; i < pcb.segments.size(); ++i)
+        if (std::ranges::find(edits.remove_top_level_indices, pcb.segments[i].top_level_index) != edits.remove_top_level_indices.end())
+            trial.fixed_wire_removed[i] = 1;
+    for (std::size_t i = readback.segments.size() - edits.add_segments.size(); i < readback.segments.size(); ++i) {
+        const auto& s = readback.segments[i];
+        const int n = b.net_index(s.net_name);
+        trial.nets.at(n).wires.push_back({b.layer_index(s.layer), s.width_um, {flip(s.start_um), flip(s.end_um)}});
+        changed.insert(n);
+    }
+    for (const auto& a : readback.arcs) {
+        const int n = b.net_index(a.net_name);
+        trial.nets.at(n).arcs.push_back({b.layer_index(a.layer), a.width_um, flip(a.start_um), flip(a.mid_um), flip(a.end_um)});
+    }
+    changed.insert(b.net_index(start_.net));
+    auto options = model_.options();
+    options.threads = threads_;
+    auto check = b;
+    for (const auto& plane : b.planes) {
+        auto& area = check.keepouts.emplace_back();
+        area.allowed_net = plane.net;
+        area.layer = plane.layer;
+        area.shape = Shape::polygon(plane.outline, plane.windows);
+    }
+    const auto violations = verify_routes(check, trial, options);
+    if (!violations.empty()) throw std::invalid_argument(violations.front().what);
+    for (int n : changed)
+        if (!route_tidy_connectivity_preserved(b, before, trial, n) || !copper_connected(b, trial, n, true))
+            throw std::invalid_argument("The net has an open connection.");
+    GuiCommand command;
+    command.base_revision = revision_;
+    command.edits = std::move(edits);
+    document.stage(command);
+    try {
+        document.accept();
+    } catch (...) {
+        document.cancel();
+        throw;
+    }
+}
+}  // namespace kr
