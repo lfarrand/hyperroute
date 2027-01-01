@@ -8922,6 +8922,62 @@ and a bijection between source and output nets, allowing renames. Library-only
 documents have no placed pins. The importer also checks the pin numbers in the standalone
 library against the source definitions.
 
+## Whole-route TDR (item 802)
+
+`src/xsignal.cpp` retains the ordered path only when the audit requests it.
+Each step identifies the native copper, the pads, the direction and the layer.
+Arc chords retain the arc UUID and the arc length.
+`src/tdr_inspector.cpp` builds the model for the CLI and the panel in `src/gui_tdr.hpp`.
+The panel clears the result after a board change or a failed reload.
+`tests/tdr_fixture.hpp` supplies the same board and capture to both tests.
+
+The inspector uses one physical stack region and explicit reference planes.
+For a plain stack, the request supplies the material reference frequency.
+The model uses the board values for Dk and Df.
+A missing loss tangent means zero dielectric loss.
+
+For each trace, `src/stackup_dispersion.cpp` supplies the impedance and loss at 0.35 divided by the 10–90% rise time in seconds.
+The slope of phase at that frequency gives the group delay.
+These values stay constant across the inversion band.
+A differential path needs aligned parallel tracks of equal width and identical via and component steps.
+The selected leg supplies the coordinates.
+The inspector rejects asymmetric paths and ambiguous branches.
+
+The model uses the delay of each via gap and the declared delay of each series part.
+A pad or via has no additional parasitic impedance without a block.
+A series part without a delay or fixture acts as an ideal connection.
+The model excludes package transit time.
+
+Use the entry pad UUID for a series fixture.
+Supply only the extra delay outside the fixture.
+A block applies once at the first occurrence of its UUID.
+A trace offset must fit in that first step.
+A slot uses the specified inductance at the center of the specified span.
+The model does not infer a slot or its inductance from a polygon.
+
+`src/cascaded_tdr_correlator.cpp` terminates each section in the downstream network.
+The inverse transform includes multiple reflections.
+Fixtures use full Touchstone 1.x matrices with the header `# GHz S RI R` and the port resistance.
+The four ports are input +, input −, output + and output −.
+The common mode has a matched load.
+Use half the differential reference resistance per physical port.
+
+Supply fixture and S11 data from DC through the filter band.
+For a 10–90% rise time in ns, 4 divided by that time gives sufficient GHz for a Gaussian edge.
+Use 10 divided by that time for a raised cosine edge.
+The inspector rejects incomplete bandwidth and a time window above 65,536 samples.
+
+The time axis uses round-trip delay from the launch pad.
+The sample location follows the accumulated group delay.
+A sample within half a cell of a landmark shows its coordinates and UUID.
+The cell width equals the specified rise time divided by twice the local delay per millimeter.
+
+The distance error equals the path distance times the specified velocity uncertainty fraction.
+Use a fraction above zero and below one.
+The map assumes a direct echo.
+Multiple reflections and unmodeled fixture delay can move an apparent echo away from its cause.
+The map cannot identify a unique fault.
+
 ## Merge Train 30 engines (items 95, 137, 202, 217, 263, 295, 641, and Phases CF, CN–DD)
 
 - **Portable parsing, transport, and large-board scaling:** `portable_from_chars.cpp`

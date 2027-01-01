@@ -695,6 +695,9 @@ struct XGraphEdge {
     std::string net_name;
     int layer_idx = -1;
     Vec2 via_pos;
+    Vec2 a, b;
+    double width_um = 0;
+    std::string_view uuid;
     std::string series_ref;
     std::string series_kind;
     std::string in_pin;
@@ -934,6 +937,7 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
             Vec2 b;
             double len_scale = 1.0;
             bool is_arc = false;
+            std::string_view uuid;
         };
         std::vector<RawSeg> raw_segs;
         std::map<int, std::vector<Vec2>> raw_pts;
@@ -943,7 +947,7 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
             if (seg->length_um() <= 1e-3) continue;
             auto lit = layer_to_idx.find(seg->layer);
             if (lit == layer_to_idx.end()) continue;
-            raw_segs.push_back({lit->second, seg->width_um, seg->start_um, seg->end_um, 1.0, false});
+            raw_segs.push_back({lit->second, seg->width_um, seg->start_um, seg->end_um, 1.0, false, seg->uuid});
             raw_pts[lit->second].push_back(seg->start_um);
             raw_pts[lit->second].push_back(seg->end_um);
         }
@@ -958,7 +962,7 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
                 if (ch.length_um() <= 1e-3) continue;
                 if (&ch != &chords.front())
                     arc_interiors.emplace(lit->second, ch.start_um.x, ch.start_um.y);
-                raw_segs.push_back({lit->second, ch.width_um, ch.start_um, ch.end_um, sc, true});
+                raw_segs.push_back({lit->second, ch.width_um, ch.start_um, ch.end_um, sc, true, arc->uuid});
                 raw_pts[lit->second].push_back(ch.start_um);
                 raw_pts[lit->second].push_back(ch.end_um);
             }
@@ -1018,6 +1022,8 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
                             ve.net_name = net_name;
                             ve.layer_idx = l - 1;
                             ve.via_pos = via->position_um;
+                            ve.a = ve.b = via->position_um;
+                            ve.uuid = via->uuid;
                             g.add_edge(std::move(ve));
                         }
                     }
@@ -1077,6 +1083,7 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
         }
 
         struct Acc {
+            std::string_view uuid;
             double width_um = 0.0;
             double len_scale = 1.0;
             bool is_arc = false;
@@ -1105,6 +1112,7 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
                 if (norm(pts[ib] - pts[ia]) <= 1e-3) continue;
                 const auto lo_hi = std::minmax(ia, ib);
                 auto& acc = intervals[{s.layer_idx, lo_hi.first, lo_hi.second}];
+                if (s.width_um > acc.width_um) acc.uuid = s.uuid;
                 acc.width_um = std::max(acc.width_um, s.width_um);
                 acc.len_scale = s.len_scale;
                 acc.is_arc = acc.is_arc || s.is_arc;
@@ -1134,6 +1142,10 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
             }
 
             XGraphEdge ce;
+            ce.a = kept_pts[layer][ia];
+            ce.b = kept_pts[layer][ib];
+            ce.width_um = acc.width_um;
+            ce.uuid = acc.uuid;
             ce.u = na;
             ce.v = nb;
             ce.kind = acc.is_arc ? XEdgeKind::ArcChord : XEdgeKind::Segment;
@@ -1273,6 +1285,22 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
 
     for (const auto& [from_node, eid] : node_edge_seq) {
         const auto& e = g.edges[eid];
+        if (options.retain_path) {
+            const bool forward = e.u == from_node;
+            const bool via = e.kind == XEdgeKind::Via;
+            const bool bridge = e.kind == XEdgeKind::SeriesBridge;
+            const auto pad = [&](std::size_t node) {
+                return node < g.pads.size() ? g.pads[node].pad->uuid : std::string{};
+            };
+            const auto layer = [&](bool upper) {
+                return bridge ? std::string{} : delay_model.copper_layers.at(e.layer_idx + (via && upper));
+            };
+            using Kind = XSignalStep::Kind;
+            meas.path.push_back({bridge ? Kind::Bridge : via ? Kind::Via : Kind::Trace,
+                                 forward ? e.a : e.b, forward ? e.b : e.a,
+                                 layer(!forward), layer(forward), std::string(e.uuid), e.width_um,
+                                 e.length_um / 1000, e.delay_ps, pad(from_node), pad(forward ? e.v : e.u)});
+        }
         if (!e.net_name.empty()) push_unique_str(net_order, e.net_name);
 
         if (e.kind == XEdgeKind::Via) {

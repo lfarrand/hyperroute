@@ -555,6 +555,7 @@ add_library(kr_core STATIC
   src/canvas_3d_collision.cpp
   src/capacitor_eol_aging.cpp
   src/cascaded_tdr_correlator.cpp
+  src/tdr_inspector.cpp
   src/component_rules.cpp
   src/connector_esd_corridor.cpp
   src/context_properties_dock.cpp

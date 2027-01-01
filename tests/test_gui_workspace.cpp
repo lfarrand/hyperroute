@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
+#include "tdr_fixture.hpp"
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
@@ -508,6 +509,30 @@ TEST_CASE_METHOD(Workspace, "Keyboard activation reaches a boolean in compact se
         frame();
         CHECK(app.state().value("verbose").bool_val != before);
     }
+}
+
+TEST_CASE_METHOD(Workspace, "802 TDR plot selects a calibrated echo and clears failed reloads", "[802][gui_workspace]") {
+    krtest::TdrFiles files;
+    REQUIRE(app.open_quick_board(files.board.string()));
+    frame();
+    click(60, 110);
+    tap("##Inspector", "TDR");
+    app.state().set_string("tdr_net", files.request.string());
+    app.state().set_string("xsignals", files.paths.string());
+    frame();
+    tap("##Inspector", "Load TDR");
+    const auto plot = item("##Inspector", "##TDRPlot");
+    click(plot.Min.x + plot.GetWidth() * .25f, plot.GetCenter().y);
+    tap("##Inspector", "Center on echo");
+    CHECK(std::abs(app.pcb().camera().center.x - 10140) < 220);
+    CHECK(std::abs(app.pcb().camera().center.y - 5000) < 100);
+    std::ofstream(files.request) << "{}";
+    tap("##Inspector", "Load TDR");
+    auto* pane = find_pane("##Inspector");
+    context->NavWindow = pane;
+    context->NavId = pane->GetID("Center on echo");
+    frame();
+    CHECK_FALSE(context->NavIdIsAlive);
 }
 
 TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the pointer", "[gui_workspace][item416]") {

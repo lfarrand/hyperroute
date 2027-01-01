@@ -26,7 +26,8 @@ bool valid(const TdrRoute& route) {
     for (auto& s : route.sections) {
         if (!point_ok(s.start) || !nonnegative(s.length_mm) || !pos(s.ps_mm) || !pos(s.z_ohm) ||
             !nonnegative(s.shunt_pf) || !nonnegative(s.series_nh) || !nonnegative(s.open_stub_ps) ||
-            !nonnegative(s.attenuation_db))
+            !nonnegative(s.attenuation_db) || !nonnegative(s.component_ps) ||
+            (s.trace_end && !point_ok(*s.trace_end)))
             return false;
         if (!s.fixture) continue;
         if (s.fixture->empty()) return false;
@@ -44,18 +45,22 @@ std::optional<TdrLocation> locate(const TdrRoute& route, double time, double ris
     double distance = 0;
     for (size_t i = 0; i < route.sections.size(); ++i) {
         auto& s = route.sections[i];
-        const double duration = 2 * s.length_mm * s.ps_mm;
+        const double duration = 2 * (s.length_mm * s.ps_mm + s.component_ps);
         if ((duration == 0 && time == 0) || time < duration ||
             (i + 1 == route.sections.size() && time <= duration + rise / 2)) {
             auto p = s.start;
             auto& end = i + 1 == route.sections.size() ? route.end : route.sections[i + 1].start;
             double u = duration > 0 ? std::clamp(time / duration, 0., 1.) : 0;
             double measured = distance + u * s.length_mm;
-            if (duration - time <= rise / 2 && time > duration / 2)
+            if (duration - time <= rise / 2 && time > duration / 2) {
                 p = end;
-            else if (time > rise / 2) {
-                p.x_mm = std::lerp(p.x_mm, end.x_mm, u);
-                p.y_mm = std::lerp(p.y_mm, end.y_mm, u);
+            } else if (time <= rise / 2 && i && route.sections[i - 1].length_mm == 0 &&
+                       route.sections[i - 1].component_ps == 0) {
+                p = route.sections[i - 1].start;
+            } else if (time > rise / 2 && s.length_mm > 0) {
+                const auto& tip = s.trace_end ? *s.trace_end : end;
+                p.x_mm = std::lerp(p.x_mm, tip.x_mm, u);
+                p.y_mm = std::lerp(p.y_mm, tip.y_mm, u);
             }
             return TdrLocation{p, measured, rise / (2 * s.ps_mm),
                                measured * *route.velocity_uncertainty_fraction};
@@ -82,7 +87,7 @@ C reflection(const TdrRoute& route, double ghz) {
     for (auto it = route.sections.rbegin(); it != route.sections.rend(); ++it) {
         auto& s = *it;
         C rho = (z - s.z_ohm) / (z + s.z_ohm);
-        rho *= std::polar(std::pow(10., -s.attenuation_db / 10), -2 * w * s.length_mm * s.ps_mm);
+        rho *= std::polar(std::pow(10., -s.attenuation_db / 10), -2 * w * (s.length_mm * s.ps_mm + s.component_ps));
         z = s.z_ohm * (1. + rho) / (1. - rho);
         z = 1. / (1. / z + C(0, w * s.shunt_pf + std::tan(w * s.open_stub_ps) / s.z_ohm));
         z += C(0, w * 1000 * s.series_nh);
@@ -151,6 +156,7 @@ bool read_capture(TdrCapture cap, CaptureData& data) {
                 return false;
             data.frequency.push_back({x, {y, z}, {}, {}, {}});
         } else {
+            if (x < 0) return false;
             x -= cap.plane_offset_ps;
             if (!pos(y) || !std::isfinite(x) || (!data.time.empty() && x <= data.time.back().first))
                 return false;
@@ -209,7 +215,7 @@ TdrProfile profile_tdr(const TdrRoute& route, TdrEdge edge, std::optional<TdrCap
     r.edge = edge;
     double rise = r.rise_10_90_ps = edge.rise_ps * (edge.levels == TdrEdge::Levels::TwentyEighty ? 1.52 : 1.);
     double dt = rise / 20, duration = 0;
-    for (auto& s : route.sections) duration += 2 * (s.length_mm * s.ps_mm + s.open_stub_ps);
+    for (auto& s : route.sections) duration += 2 * (s.length_mm * s.ps_mm + s.component_ps + s.open_stub_ps);
     size_t n = 512;
     while (n < 65536 && n * dt < 4 * duration + 32 * rise) n *= 2;
     if (!pos(n * dt) || n * dt < 4 * duration + 32 * rise) return {};
@@ -257,7 +263,7 @@ TdrProfile profile_tdr(const TdrRoute& route, TdrEdge edge, std::optional<TdrCap
                 auto [x, y] = it[-1];
                 sample.measured_ohm = std::lerp(y, it->second, (t - x) / (it->first - x));
             }
-            overlap |= sample.measured_ohm.has_value();
+            overlap |= sample.measured_ohm.has_value() && sample.location.has_value();
             r.samples.push_back(sample);
         }
     }

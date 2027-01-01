@@ -302,6 +302,7 @@ bool GuiApp::sync_quick_document(const std::string& path) {
     }
     if (!document_.path().empty()) document_.close();
     pcb_ = {};
+    tdr_ = {};
     board_hit_.reset();
     board_path_input_.clear();
     schematic_.set_board(nullptr);
@@ -1461,6 +1462,7 @@ void GuiApp::sync_document_view(bool reset) {
     board_hit_.reset();
     const auto snapshot = document_.snapshot();
     pcb_.load(snapshot, reset);
+    tdr_ = {};
     board_search_.load(snapshot);
     const auto* obj = pcb_.selected();
     part_value_ = obj ? pcb_.board().footprints.at(obj->index).value : "";
@@ -1845,6 +1847,7 @@ void GuiApp::render_inspector(float width, float height) {
     ImGui::BeginChild("##Inspector", ImVec2(width, height), ImGuiChildFlags_Borders);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImGui::GetStyle().ItemInnerSpacing);
     ImGui::TextColored(to_imvec4(tokens_.text_muted), "INSPECTOR");
+    tdr_.render(pcb_, state_.value("tdr_net").str_val, state_.value("xsignals").str_val);
     ImGui::Separator();
     const auto& board = pcb_.board();
     const auto* obj = pcb_.selected();
