@@ -12,6 +12,7 @@
 #include <numbers>
 #include <set>
 #include <stdexcept>
+#include <utility>
 
 namespace kr::pdn {
 namespace {
@@ -126,6 +127,18 @@ std::vector<Bounce> shared_return(const Network& net, const std::vector<Return>&
         Vector v(net.nodes + 1);
         v[load.node] = load.amps;
         circuit.solve(v);
+        // A positive pivot alone cannot detect a lost current split.
+        // Check KCL from branch voltage differences before reporting mV.
+        Vector residual(net.nodes + 1);
+        residual[load.node] = load.amps;
+        for (const auto& b : net.branches) {
+            if (b.farad) continue;
+            const double amps = (v[b.a] - v[b.b]) / b.ohm;
+            residual[b.a] -= amps;
+            residual[b.b] += amps;
+        }
+        for (std::size_t i = 1; i <= net.nodes; ++i)
+            require(std::abs(residual[i]) <= 1e-12 + 1e-8 * load.amps, "unstable DC current split");
         for (std::size_t i = 0; i < loads.size(); ++i) {
             const double mv = 1000 * v[loads[i].node];
             result[i].contribution_mv[load.rail] = mv;
@@ -211,12 +224,12 @@ Droop transient(const Network& net, const std::vector<Port>& ports, double dt, s
         const double nearest = std::round(index);
         if (std::abs(index - nearest) <= 8 * std::numeric_limits<double>::epsilon() * index)
             index = nearest;
+        require(valid(index) && index <= steps, "ramp outside sweep");
         restarts.insert(static_cast<std::size_t>(index) + 1);
         restarts.insert(static_cast<std::size_t>(std::ceil(index)) + 1);
     };
     for (const auto& p : ports) {
-        require(valid(p.amps) && valid(p.rise_s) && p.rise_s >= dt && valid(p.start_s) &&
-                    p.start_s + p.rise_s <= dt * steps,
+        require(valid(p.amps) && valid(p.rise_s) && p.rise_s >= dt && valid(p.start_s),
                 "invalid load ramp");
         corner(p.start_s);
         corner(p.start_s + p.rise_s);
@@ -288,7 +301,7 @@ Trial compare(const Budget& total, const std::vector<Section>& path,
         limit("impedance_error_ohm", std::abs(z - b.impedance_ohm), b.tolerance_ohm);
     };
     for (const auto& s : path) {
-        require(!s.id.empty() && ids.insert(s.id).second && s.impedance_ohm > 0, "invalid section");
+        require(named(s.id) && ids.insert(s.id).second && s.impedance_ohm > 0, "invalid section");
         auto it = allocations.find(s.id);
         check(s.id, it == allocations.end() ? total : it->second, s.loss_db, s.delay_ps, s.signed_skew_ps,
               s.impedance_ohm);
@@ -307,7 +320,9 @@ Trial compare(const Budget& total, const std::vector<Section>& path,
 
 namespace {
 void scale_route(const RoutedPairLeg& leg, std::vector<Section>& models) {
-    require(leg.complete && !leg.has_branches && leg.errors.empty(), "unresolved route");
+    require(leg.complete && !leg.has_branches && leg.errors.empty() &&
+                !leg.unused_segment_count && !leg.unused_via_count,
+            "unresolved route");
     std::map<std::string, double> lengths;
     for (const auto& span : leg.spans) {
         require(valid(span.length_um) && span.length_um > 0, "invalid routed length");
@@ -368,8 +383,9 @@ LayoutTrial compare_layout(const Budget& budget, const std::vector<PlannedSectio
     for (std::size_t i = 0; i < plan.size(); ++i) {
         const auto& id = models[i].id;
         const auto& slot = plan[i];
-        require(named(slot.layer) && (slot.to_layer.empty() ||
-                    (named(slot.to_layer) && slot.to_layer != slot.layer)), "invalid planned layers");
+        require(named(slot.layer) &&
+                    (slot.to_layer.empty() || (named(slot.to_layer) && slot.to_layer != slot.layer)),
+                "invalid planned layers");
         allocations.emplace(id, slot.budget);
         out.routed_order.push_back(order[i].second);
         out.order_changed |= order[i].second != id;
