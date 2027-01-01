@@ -50,11 +50,17 @@ def test_fdtd(tmp_path):
     assert digest == "6fe150cd764b12d46608328c3c90877ed845df977bf18586b72240fdc64d1668"
     assert unpack(field_dump(path, **settings(), absorbing=[1]))[2][2] == 3
     assert unpack(field_dump(path, **settings(), calibrated=[0]))[2][2] == 0
+    # A second mask must never clear a PML cell or restore calibration.
+    np.savez(path, **data, PML=[[[1]]], Calibrated=[[[0]]])
+    assert unpack(field_dump(path, **settings(), absorbing=[0], calibrated=[1]))[2][2] == 2
     for k in "EHJ":
         data[k] = data[k][:1, :1, :1]
     data["absorbing"] = [[[1]]]
     np.savez(path, **data)
     assert unpack(field_dump(path, **settings(), absorbing=[0]))[2][:3] == bytes([2, 1, 3])
+    del data["J"]
+    np.savez(path, **data)
+    assert unpack(field_dump(path, **settings()))[1]["has_j"] is False
 
 
 def test_palace(tmp_path):

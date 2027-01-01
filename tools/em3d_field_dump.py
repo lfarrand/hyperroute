@@ -51,6 +51,7 @@ def _cartesian(path):
         for axis in axes:
             _check(axis.ndim == 1 and len(axis) > 1 and np.isrealobj(axis)
                    and np.all(axis[1:] > axis[:-1]), "Bad FDTD axis")
+
         # Use X as the first index that changes in both cells and corners.
         def grid(offset):
             xyz = np.meshgrid(*(a[offset:] if offset else a[:-1] for a in axes), indexing="ij")
@@ -72,8 +73,8 @@ def _cartesian(path):
                 nodes = np.lib.stride_tricks.sliding_window_view(field, (2, 2, 2), axis=(0, 1, 2))
                 fields[k] = np.moveaxis(nodes, 3, -1).reshape(-1, 8, 3)
         masks = {}
-        for k in ("calibrated", "absorbing"):
-            if k in data:
+        for k in data:
+            if k.lower() in ("calibrated", "absorbing", "pml"):
                 mask = data[k]
                 _check(mask.shape == cells, "Bad FDTD mask")
                 masks[k] = mask.ravel()
@@ -109,7 +110,11 @@ def field_dump(path, *, pose_id, run_id, board_sha256, frequency_hz, domains, ma
            and all(np.isfinite(a).all() for a in (materials, corners, values)), "Bad SI values")
 
     def flag(name, extra):
-        parts = [np.asarray(m) for m in (masks.get(name), extra) if m is not None]
+        parts = [np.asarray(m) for k, m in masks.items() if k.lower() == name]
+        if extra is not None:
+            parts.append(np.asarray(extra))
+        if name == "absorbing":
+            parts.extend(np.asarray(m) for k, m in masks.items() if k.lower() == "pml")
         _check(parts and all(m.shape == (count,) and np.isin(m, [0, 1]).all() for m in parts),
                "Missing or invalid " + name + " mask")
         return np.all(parts, axis=0) if name == "calibrated" else np.any(parts, axis=0)
