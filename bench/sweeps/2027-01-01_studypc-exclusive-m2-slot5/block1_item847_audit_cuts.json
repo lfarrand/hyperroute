@@ -1,0 +1,1004 @@
+{
+  "block": "block1_item847_audit_cuts",
+  "plan_item": 847,
+  "page_mode": "ordinary",
+  "warmup_rounds": 1,
+  "timed_rounds": 5,
+  "boundary_before": {
+    "label": "block1_before",
+    "utc": "2027-01-01T08:53:25.241184+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "boundary_after": {
+    "label": "block1_after",
+    "utc": "2027-01-01T08:53:35.138179+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "bg_cpu_before": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.672,
+    "PctOf32Threads": 1.4,
+    "Top": [
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.203
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.094
+      },
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "powershell",
+        "Id": 31272,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "GoogleDriveFS",
+        "Id": 27832,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "bg_cpu_after": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.719,
+    "PctOf32Threads": 1.5,
+    "Top": [
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.125
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.094
+      },
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "explorer",
+        "Id": 15368,
+        "CpuSec": 0.062
+      },
+      {
+        "Name": "powershell",
+        "Id": 22348,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "pwsh",
+        "Id": 50900,
+        "CpuSec": 0.031
+      },
+      {
+        "Name": "firefox",
+        "Id": 1272,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "all_8_demos_pass": true,
+  "max_demo_median_ms": 344.53000000000003,
+  "max_demo_max_ms": 354.283,
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "path": "Program Files/KiCad/10.0/share/kicad/demos\\ecc83/ecc83-pp.kicad_pcb",
+      "is_core_demo": true,
+      "status": "ok",
+      "overfull": 0,
+      "no_room": 0,
+      "probe_count": 0,
+      "wires": 12,
+      "features": 38,
+      "all_5_identical": true,
+      "json_sha256": "143efa5417a7baa7c9d49d047bee834ba77f5acc016ea00ab17077eda60e4fc8",
+      "sha256_1t": "143efa5417a7baa7c9d49d047bee834ba77f5acc016ea00ab17077eda60e4fc8",
+      "sha256_4t": "143efa5417a7baa7c9d49d047bee834ba77f5acc016ea00ab17077eda60e4fc8",
+      "parity_1t_4t_default": true,
+      "under_1s_all_rounds": true,
+      "stats_s": {
+        "n": 5,
+        "values": [
+          0.020516,
+          0.019939,
+          0.019661,
+          0.01852,
+          0.020528
+        ],
+        "min": 0.01852,
+        "median": 0.019939,
+        "mean": 0.0198328,
+        "max": 0.020528,
+        "spread": 0.10070715682832655,
+        "spread_pct": 10.070715682832656
+      },
+      "stats_ms": {
+        "n": 5,
+        "values": [
+          20.516,
+          19.939,
+          19.661,
+          18.52,
+          20.528000000000002
+        ],
+        "min": 18.52,
+        "median": 19.939,
+        "mean": 19.8328,
+        "max": 20.528000000000002,
+        "spread": 0.10070715682832652,
+        "spread_pct": 10.070715682832653
+      },
+      "max_clock_drift_s": 2e-06,
+      "runs": [
+        {
+          "round": -1,
+          "warmup": true,
+          "mono_s": 0.021889,
+          "wall_s": 0.021892,
+          "clock_drift_s": 2e-06,
+          "json_sha256": "143efa5417a7baa7c9d49d047bee834ba77f5acc016ea00ab17077eda60e4fc8"
+        },
+        {
+          "round": 0,
+          "warmup": false,
+          "mono_s": 0.020516,
+          "wall_s": 0.020517,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "143efa5417a7baa7c9d49d047bee834ba77f5acc016ea00ab17077eda60e4fc8"
+        },
+        {
+          "round": 1,
+          "warmup": false,
+          "mono_s": 0.019939,
+          "wall_s": 0.01994,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "143efa5417a7baa7c9d49d047bee834ba77f5acc016ea00ab17077eda60e4fc8"
+        },
+        {
+          "round": 2,
+          "warmup": false,
+          "mono_s": 0.019661,
+          "wall_s": 0.019662,
+          "clock_drift_s": 0.0,
+          "json_sha256": "143efa5417a7baa7c9d49d047bee834ba77f5acc016ea00ab17077eda60e4fc8"
+        },
+        {
+          "round": 3,
+          "warmup": false,
+          "mono_s": 0.01852,
+          "wall_s": 0.018521,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "143efa5417a7baa7c9d49d047bee834ba77f5acc016ea00ab17077eda60e4fc8"
+        },
+        {
+          "round": 4,
+          "warmup": false,
+          "mono_s": 0.020528,
+          "wall_s": 0.020529,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "143efa5417a7baa7c9d49d047bee834ba77f5acc016ea00ab17077eda60e4fc8"
+        }
+      ]
+    },
+    {
+      "board": "interf_u",
+      "path": "Program Files/KiCad/10.0/share/kicad/demos\\interf_u/interf_u.kicad_pcb",
+      "is_core_demo": true,
+      "status": "ok",
+      "overfull": 0,
+      "no_room": 0,
+      "probe_count": 0,
+      "wires": 243,
+      "features": 478,
+      "all_5_identical": true,
+      "json_sha256": "5b8f762ac8ff0f765122570a027d0aa29f7fa106dc9a8643d1847c5684c290c7",
+      "sha256_1t": "5b8f762ac8ff0f765122570a027d0aa29f7fa106dc9a8643d1847c5684c290c7",
+      "sha256_4t": "5b8f762ac8ff0f765122570a027d0aa29f7fa106dc9a8643d1847c5684c290c7",
+      "parity_1t_4t_default": true,
+      "under_1s_all_rounds": true,
+      "stats_s": {
+        "n": 5,
+        "values": [
+          0.039482,
+          0.040416,
+          0.037423,
+          0.034793,
+          0.035925
+        ],
+        "min": 0.034793,
+        "median": 0.037423,
+        "mean": 0.0376078,
+        "max": 0.040416,
+        "spread": 0.1502551906581515,
+        "spread_pct": 15.025519065815148
+      },
+      "stats_ms": {
+        "n": 5,
+        "values": [
+          39.482000000000006,
+          40.416000000000004,
+          37.422999999999995,
+          34.793,
+          35.925
+        ],
+        "min": 34.793,
+        "median": 37.422999999999995,
+        "mean": 37.6078,
+        "max": 40.416000000000004,
+        "spread": 0.15025519065815154,
+        "spread_pct": 15.025519065815155
+      },
+      "max_clock_drift_s": 1e-06,
+      "runs": [
+        {
+          "round": -1,
+          "warmup": true,
+          "mono_s": 0.034485,
+          "wall_s": 0.034487,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "5b8f762ac8ff0f765122570a027d0aa29f7fa106dc9a8643d1847c5684c290c7"
+        },
+        {
+          "round": 0,
+          "warmup": false,
+          "mono_s": 0.039482,
+          "wall_s": 0.039484,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "5b8f762ac8ff0f765122570a027d0aa29f7fa106dc9a8643d1847c5684c290c7"
+        },
+        {
+          "round": 1,
+          "warmup": false,
+          "mono_s": 0.040416,
+          "wall_s": 0.040416,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "5b8f762ac8ff0f765122570a027d0aa29f7fa106dc9a8643d1847c5684c290c7"
+        },
+        {
+          "round": 2,
+          "warmup": false,
+          "mono_s": 0.037423,
+          "wall_s": 0.037424,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "5b8f762ac8ff0f765122570a027d0aa29f7fa106dc9a8643d1847c5684c290c7"
+        },
+        {
+          "round": 3,
+          "warmup": false,
+          "mono_s": 0.034793,
+          "wall_s": 0.034794,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "5b8f762ac8ff0f765122570a027d0aa29f7fa106dc9a8643d1847c5684c290c7"
+        },
+        {
+          "round": 4,
+          "warmup": false,
+          "mono_s": 0.035925,
+          "wall_s": 0.035925,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "5b8f762ac8ff0f765122570a027d0aa29f7fa106dc9a8643d1847c5684c290c7"
+        }
+      ]
+    },
+    {
+      "board": "pic_programmer",
+      "path": "Program Files/KiCad/10.0/share/kicad/demos\\pic_programmer/pic_programmer.kicad_pcb",
+      "is_core_demo": true,
+      "status": "ok",
+      "overfull": 0,
+      "no_room": 0,
+      "probe_count": 0,
+      "wires": 89,
+      "features": 394,
+      "all_5_identical": true,
+      "json_sha256": "11cf3701f177143c843dde073b8a7539ae6b4164d1378859904f082987516f4c",
+      "sha256_1t": "11cf3701f177143c843dde073b8a7539ae6b4164d1378859904f082987516f4c",
+      "sha256_4t": "11cf3701f177143c843dde073b8a7539ae6b4164d1378859904f082987516f4c",
+      "parity_1t_4t_default": true,
+      "under_1s_all_rounds": true,
+      "stats_s": {
+        "n": 5,
+        "values": [
+          0.035039,
+          0.038753,
+          0.030546,
+          0.038927,
+          0.037917
+        ],
+        "min": 0.030546,
+        "median": 0.037917,
+        "mean": 0.0362364,
+        "max": 0.038927,
+        "spread": 0.22103541946883992,
+        "spread_pct": 22.103541946883993
+      },
+      "stats_ms": {
+        "n": 5,
+        "values": [
+          35.039,
+          38.753,
+          30.546,
+          38.92700000000001,
+          37.917
+        ],
+        "min": 30.546,
+        "median": 37.917,
+        "mean": 36.2364,
+        "max": 38.92700000000001,
+        "spread": 0.22103541946884,
+        "spread_pct": 22.103541946884
+      },
+      "max_clock_drift_s": 1e-06,
+      "runs": [
+        {
+          "round": -1,
+          "warmup": true,
+          "mono_s": 0.043125,
+          "wall_s": 0.043126,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "11cf3701f177143c843dde073b8a7539ae6b4164d1378859904f082987516f4c"
+        },
+        {
+          "round": 0,
+          "warmup": false,
+          "mono_s": 0.035039,
+          "wall_s": 0.03504,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "11cf3701f177143c843dde073b8a7539ae6b4164d1378859904f082987516f4c"
+        },
+        {
+          "round": 1,
+          "warmup": false,
+          "mono_s": 0.038753,
+          "wall_s": 0.038754,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "11cf3701f177143c843dde073b8a7539ae6b4164d1378859904f082987516f4c"
+        },
+        {
+          "round": 2,
+          "warmup": false,
+          "mono_s": 0.030546,
+          "wall_s": 0.030547,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "11cf3701f177143c843dde073b8a7539ae6b4164d1378859904f082987516f4c"
+        },
+        {
+          "round": 3,
+          "warmup": false,
+          "mono_s": 0.038927,
+          "wall_s": 0.038928,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "11cf3701f177143c843dde073b8a7539ae6b4164d1378859904f082987516f4c"
+        },
+        {
+          "round": 4,
+          "warmup": false,
+          "mono_s": 0.037917,
+          "wall_s": 0.037918,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "11cf3701f177143c843dde073b8a7539ae6b4164d1378859904f082987516f4c"
+        }
+      ]
+    },
+    {
+      "board": "StickHub",
+      "path": "Program Files/KiCad/10.0/share/kicad/demos\\stickhub/StickHub.kicad_pcb",
+      "is_core_demo": true,
+      "status": "ok",
+      "overfull": 0,
+      "no_room": 0,
+      "probe_count": 0,
+      "wires": 597,
+      "features": 365,
+      "all_5_identical": true,
+      "json_sha256": "88a34144afa6e273d07081f90e2d23fe5b0ce0e5ae281a5ee224bee951f8f94f",
+      "sha256_1t": "88a34144afa6e273d07081f90e2d23fe5b0ce0e5ae281a5ee224bee951f8f94f",
+      "sha256_4t": "88a34144afa6e273d07081f90e2d23fe5b0ce0e5ae281a5ee224bee951f8f94f",
+      "parity_1t_4t_default": true,
+      "under_1s_all_rounds": true,
+      "stats_s": {
+        "n": 5,
+        "values": [
+          0.148003,
+          0.144319,
+          0.149353,
+          0.155082,
+          0.138106
+        ],
+        "min": 0.138106,
+        "median": 0.148003,
+        "mean": 0.1469726,
+        "max": 0.155082,
+        "spread": 0.11470037769504667,
+        "spread_pct": 11.470037769504666
+      },
+      "stats_ms": {
+        "n": 5,
+        "values": [
+          148.003,
+          144.31900000000002,
+          149.353,
+          155.082,
+          138.106
+        ],
+        "min": 138.106,
+        "median": 148.003,
+        "mean": 146.9726,
+        "max": 155.082,
+        "spread": 0.11470037769504672,
+        "spread_pct": 11.470037769504673
+      },
+      "max_clock_drift_s": 0.0,
+      "runs": [
+        {
+          "round": -1,
+          "warmup": true,
+          "mono_s": 0.140866,
+          "wall_s": 0.140866,
+          "clock_drift_s": 0.0,
+          "json_sha256": "88a34144afa6e273d07081f90e2d23fe5b0ce0e5ae281a5ee224bee951f8f94f"
+        },
+        {
+          "round": 0,
+          "warmup": false,
+          "mono_s": 0.148003,
+          "wall_s": 0.148003,
+          "clock_drift_s": 0.0,
+          "json_sha256": "88a34144afa6e273d07081f90e2d23fe5b0ce0e5ae281a5ee224bee951f8f94f"
+        },
+        {
+          "round": 1,
+          "warmup": false,
+          "mono_s": 0.144319,
+          "wall_s": 0.144319,
+          "clock_drift_s": 0.0,
+          "json_sha256": "88a34144afa6e273d07081f90e2d23fe5b0ce0e5ae281a5ee224bee951f8f94f"
+        },
+        {
+          "round": 2,
+          "warmup": false,
+          "mono_s": 0.149353,
+          "wall_s": 0.149353,
+          "clock_drift_s": 0.0,
+          "json_sha256": "88a34144afa6e273d07081f90e2d23fe5b0ce0e5ae281a5ee224bee951f8f94f"
+        },
+        {
+          "round": 3,
+          "warmup": false,
+          "mono_s": 0.155082,
+          "wall_s": 0.155082,
+          "clock_drift_s": 0.0,
+          "json_sha256": "88a34144afa6e273d07081f90e2d23fe5b0ce0e5ae281a5ee224bee951f8f94f"
+        },
+        {
+          "round": 4,
+          "warmup": false,
+          "mono_s": 0.138106,
+          "wall_s": 0.138106,
+          "clock_drift_s": 0.0,
+          "json_sha256": "88a34144afa6e273d07081f90e2d23fe5b0ce0e5ae281a5ee224bee951f8f94f"
+        }
+      ]
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "path": "Program Files/KiCad/10.0/share/kicad/demos\\multichannel/multichannel_mixer-unrouted.kicad_pcb",
+      "is_core_demo": true,
+      "status": "ok",
+      "overfull": 0,
+      "no_room": 0,
+      "probe_count": 0,
+      "wires": 28,
+      "features": 408,
+      "all_5_identical": true,
+      "json_sha256": "dae5da1e29a54914d3a5ca706505c254fc39a1d83acb5a62000fcbfafe644215",
+      "sha256_1t": "dae5da1e29a54914d3a5ca706505c254fc39a1d83acb5a62000fcbfafe644215",
+      "sha256_4t": "dae5da1e29a54914d3a5ca706505c254fc39a1d83acb5a62000fcbfafe644215",
+      "parity_1t_4t_default": true,
+      "under_1s_all_rounds": true,
+      "stats_s": {
+        "n": 5,
+        "values": [
+          0.079541,
+          0.08102,
+          0.062093,
+          0.06469,
+          0.067574
+        ],
+        "min": 0.062093,
+        "median": 0.067574,
+        "mean": 0.0709836,
+        "max": 0.08102,
+        "spread": 0.2800929351525734,
+        "spread_pct": 28.00929351525734
+      },
+      "stats_ms": {
+        "n": 5,
+        "values": [
+          79.541,
+          81.02,
+          62.093,
+          64.69,
+          67.574
+        ],
+        "min": 62.093,
+        "median": 67.574,
+        "mean": 70.9836,
+        "max": 81.02,
+        "spread": 0.2800929351525734,
+        "spread_pct": 28.00929351525734
+      },
+      "max_clock_drift_s": 1e-06,
+      "runs": [
+        {
+          "round": -1,
+          "warmup": true,
+          "mono_s": 0.083325,
+          "wall_s": 0.083325,
+          "clock_drift_s": 0.0,
+          "json_sha256": "dae5da1e29a54914d3a5ca706505c254fc39a1d83acb5a62000fcbfafe644215"
+        },
+        {
+          "round": 0,
+          "warmup": false,
+          "mono_s": 0.079541,
+          "wall_s": 0.079542,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "dae5da1e29a54914d3a5ca706505c254fc39a1d83acb5a62000fcbfafe644215"
+        },
+        {
+          "round": 1,
+          "warmup": false,
+          "mono_s": 0.08102,
+          "wall_s": 0.081021,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "dae5da1e29a54914d3a5ca706505c254fc39a1d83acb5a62000fcbfafe644215"
+        },
+        {
+          "round": 2,
+          "warmup": false,
+          "mono_s": 0.062093,
+          "wall_s": 0.062093,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "dae5da1e29a54914d3a5ca706505c254fc39a1d83acb5a62000fcbfafe644215"
+        },
+        {
+          "round": 3,
+          "warmup": false,
+          "mono_s": 0.06469,
+          "wall_s": 0.06469,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "dae5da1e29a54914d3a5ca706505c254fc39a1d83acb5a62000fcbfafe644215"
+        },
+        {
+          "round": 4,
+          "warmup": false,
+          "mono_s": 0.067574,
+          "wall_s": 0.067575,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "dae5da1e29a54914d3a5ca706505c254fc39a1d83acb5a62000fcbfafe644215"
+        }
+      ]
+    },
+    {
+      "board": "complex_hierarchy",
+      "path": "Program Files/KiCad/10.0/share/kicad/demos\\complex_hierarchy/complex_hierarchy.kicad_pcb",
+      "is_core_demo": true,
+      "status": "ok",
+      "overfull": 0,
+      "no_room": 0,
+      "probe_count": 0,
+      "wires": 107,
+      "features": 236,
+      "all_5_identical": true,
+      "json_sha256": "c669025641e9d01b7ecf8d55d54eea5ada92dafda5dbd764b99c445d487ba027",
+      "sha256_1t": "c669025641e9d01b7ecf8d55d54eea5ada92dafda5dbd764b99c445d487ba027",
+      "sha256_4t": "c669025641e9d01b7ecf8d55d54eea5ada92dafda5dbd764b99c445d487ba027",
+      "parity_1t_4t_default": true,
+      "under_1s_all_rounds": true,
+      "stats_s": {
+        "n": 5,
+        "values": [
+          0.035869,
+          0.035924,
+          0.045268,
+          0.041398,
+          0.045485
+        ],
+        "min": 0.035869,
+        "median": 0.041398,
+        "mean": 0.0407888,
+        "max": 0.045485,
+        "spread": 0.23228175274167834,
+        "spread_pct": 23.228175274167835
+      },
+      "stats_ms": {
+        "n": 5,
+        "values": [
+          35.869,
+          35.924,
+          45.268,
+          41.397999999999996,
+          45.485
+        ],
+        "min": 35.869,
+        "median": 41.397999999999996,
+        "mean": 40.7888,
+        "max": 45.485,
+        "spread": 0.23228175274167837,
+        "spread_pct": 23.228175274167835
+      },
+      "max_clock_drift_s": 1e-06,
+      "runs": [
+        {
+          "round": -1,
+          "warmup": true,
+          "mono_s": 0.042094,
+          "wall_s": 0.042095,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "c669025641e9d01b7ecf8d55d54eea5ada92dafda5dbd764b99c445d487ba027"
+        },
+        {
+          "round": 0,
+          "warmup": false,
+          "mono_s": 0.035869,
+          "wall_s": 0.035871,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "c669025641e9d01b7ecf8d55d54eea5ada92dafda5dbd764b99c445d487ba027"
+        },
+        {
+          "round": 1,
+          "warmup": false,
+          "mono_s": 0.035924,
+          "wall_s": 0.035925,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "c669025641e9d01b7ecf8d55d54eea5ada92dafda5dbd764b99c445d487ba027"
+        },
+        {
+          "round": 2,
+          "warmup": false,
+          "mono_s": 0.045268,
+          "wall_s": 0.045269,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "c669025641e9d01b7ecf8d55d54eea5ada92dafda5dbd764b99c445d487ba027"
+        },
+        {
+          "round": 3,
+          "warmup": false,
+          "mono_s": 0.041398,
+          "wall_s": 0.041399,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "c669025641e9d01b7ecf8d55d54eea5ada92dafda5dbd764b99c445d487ba027"
+        },
+        {
+          "round": 4,
+          "warmup": false,
+          "mono_s": 0.045485,
+          "wall_s": 0.045486,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "c669025641e9d01b7ecf8d55d54eea5ada92dafda5dbd764b99c445d487ba027"
+        }
+      ]
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "path": "Program Files/KiCad/10.0/share/kicad/demos\\kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+      "is_core_demo": true,
+      "status": "ok",
+      "overfull": 0,
+      "no_room": 0,
+      "probe_count": 0,
+      "wires": 683,
+      "features": 1191,
+      "all_5_identical": true,
+      "json_sha256": "b2b175a940180d1cd079532bcdb5d606a8a81481c23aa7eefe9460c614c104d3",
+      "sha256_1t": "b2b175a940180d1cd079532bcdb5d606a8a81481c23aa7eefe9460c614c104d3",
+      "sha256_4t": "b2b175a940180d1cd079532bcdb5d606a8a81481c23aa7eefe9460c614c104d3",
+      "parity_1t_4t_default": true,
+      "under_1s_all_rounds": true,
+      "stats_s": {
+        "n": 5,
+        "values": [
+          0.14003,
+          0.127811,
+          0.128472,
+          0.139673,
+          0.128342
+        ],
+        "min": 0.127811,
+        "median": 0.128472,
+        "mean": 0.1328656,
+        "max": 0.14003,
+        "spread": 0.09511021856902656,
+        "spread_pct": 9.511021856902655
+      },
+      "stats_ms": {
+        "n": 5,
+        "values": [
+          140.03,
+          127.811,
+          128.472,
+          139.673,
+          128.342
+        ],
+        "min": 127.811,
+        "median": 128.472,
+        "mean": 132.8656,
+        "max": 140.03,
+        "spread": 0.09511021856902666,
+        "spread_pct": 9.511021856902666
+      },
+      "max_clock_drift_s": 1e-06,
+      "runs": [
+        {
+          "round": -1,
+          "warmup": true,
+          "mono_s": 0.141972,
+          "wall_s": 0.141972,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "b2b175a940180d1cd079532bcdb5d606a8a81481c23aa7eefe9460c614c104d3"
+        },
+        {
+          "round": 0,
+          "warmup": false,
+          "mono_s": 0.14003,
+          "wall_s": 0.14003,
+          "clock_drift_s": 0.0,
+          "json_sha256": "b2b175a940180d1cd079532bcdb5d606a8a81481c23aa7eefe9460c614c104d3"
+        },
+        {
+          "round": 1,
+          "warmup": false,
+          "mono_s": 0.127811,
+          "wall_s": 0.12781,
+          "clock_drift_s": 0.0,
+          "json_sha256": "b2b175a940180d1cd079532bcdb5d606a8a81481c23aa7eefe9460c614c104d3"
+        },
+        {
+          "round": 2,
+          "warmup": false,
+          "mono_s": 0.128472,
+          "wall_s": 0.128472,
+          "clock_drift_s": 0.0,
+          "json_sha256": "b2b175a940180d1cd079532bcdb5d606a8a81481c23aa7eefe9460c614c104d3"
+        },
+        {
+          "round": 3,
+          "warmup": false,
+          "mono_s": 0.139673,
+          "wall_s": 0.139673,
+          "clock_drift_s": 0.0,
+          "json_sha256": "b2b175a940180d1cd079532bcdb5d606a8a81481c23aa7eefe9460c614c104d3"
+        },
+        {
+          "round": 4,
+          "warmup": false,
+          "mono_s": 0.128342,
+          "wall_s": 0.128342,
+          "clock_drift_s": 0.0,
+          "json_sha256": "b2b175a940180d1cd079532bcdb5d606a8a81481c23aa7eefe9460c614c104d3"
+        }
+      ]
+    },
+    {
+      "board": "video",
+      "path": "Program Files/KiCad/10.0/share/kicad/demos\\video/video.kicad_pcb",
+      "is_core_demo": true,
+      "status": "ok",
+      "overfull": 0,
+      "no_room": 0,
+      "probe_count": 0,
+      "wires": 1471,
+      "features": 3028,
+      "all_5_identical": true,
+      "json_sha256": "c193f9c2d2b14a1cb080139f93fc2f13c050b83db9eb5fb25b5672c8cb3c7af4",
+      "sha256_1t": "c193f9c2d2b14a1cb080139f93fc2f13c050b83db9eb5fb25b5672c8cb3c7af4",
+      "sha256_4t": "c193f9c2d2b14a1cb080139f93fc2f13c050b83db9eb5fb25b5672c8cb3c7af4",
+      "parity_1t_4t_default": true,
+      "under_1s_all_rounds": true,
+      "stats_s": {
+        "n": 5,
+        "values": [
+          0.320034,
+          0.34453,
+          0.321692,
+          0.351144,
+          0.354283
+        ],
+        "min": 0.320034,
+        "median": 0.34453,
+        "mean": 0.3383366,
+        "max": 0.354283,
+        "spread": 0.09940788900821418,
+        "spread_pct": 9.940788900821417
+      },
+      "stats_ms": {
+        "n": 5,
+        "values": [
+          320.034,
+          344.53000000000003,
+          321.69199999999995,
+          351.144,
+          354.283
+        ],
+        "min": 320.034,
+        "median": 344.53000000000003,
+        "mean": 338.3366,
+        "max": 354.283,
+        "spread": 0.09940788900821415,
+        "spread_pct": 9.940788900821415
+      },
+      "max_clock_drift_s": 2e-06,
+      "runs": [
+        {
+          "round": -1,
+          "warmup": true,
+          "mono_s": 0.34381,
+          "wall_s": 0.343809,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "c193f9c2d2b14a1cb080139f93fc2f13c050b83db9eb5fb25b5672c8cb3c7af4"
+        },
+        {
+          "round": 0,
+          "warmup": false,
+          "mono_s": 0.320034,
+          "wall_s": 0.320033,
+          "clock_drift_s": 2e-06,
+          "json_sha256": "c193f9c2d2b14a1cb080139f93fc2f13c050b83db9eb5fb25b5672c8cb3c7af4"
+        },
+        {
+          "round": 1,
+          "warmup": false,
+          "mono_s": 0.34453,
+          "wall_s": 0.344528,
+          "clock_drift_s": 2e-06,
+          "json_sha256": "c193f9c2d2b14a1cb080139f93fc2f13c050b83db9eb5fb25b5672c8cb3c7af4"
+        },
+        {
+          "round": 2,
+          "warmup": false,
+          "mono_s": 0.321692,
+          "wall_s": 0.321691,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "c193f9c2d2b14a1cb080139f93fc2f13c050b83db9eb5fb25b5672c8cb3c7af4"
+        },
+        {
+          "round": 3,
+          "warmup": false,
+          "mono_s": 0.351144,
+          "wall_s": 0.351141,
+          "clock_drift_s": 2e-06,
+          "json_sha256": "c193f9c2d2b14a1cb080139f93fc2f13c050b83db9eb5fb25b5672c8cb3c7af4"
+        },
+        {
+          "round": 4,
+          "warmup": false,
+          "mono_s": 0.354283,
+          "wall_s": 0.354281,
+          "clock_drift_s": 2e-06,
+          "json_sha256": "c193f9c2d2b14a1cb080139f93fc2f13c050b83db9eb5fb25b5672c8cb3c7af4"
+        }
+      ]
+    },
+    {
+      "board": "multichannel_mixer",
+      "path": "Program Files\\KiCad\\10.0\\share\\kicad\\demos\\multichannel\\multichannel_mixer.kicad_pcb",
+      "is_core_demo": false,
+      "status": "ok",
+      "overfull": 0,
+      "no_room": 0,
+      "probe_count": 0,
+      "wires": 118,
+      "features": 418,
+      "all_5_identical": true,
+      "json_sha256": "f61dbfc3b0402ab5774e6a5da48d742752c0fdd46def20aa15faf78d70105b68",
+      "sha256_1t": "f61dbfc3b0402ab5774e6a5da48d742752c0fdd46def20aa15faf78d70105b68",
+      "sha256_4t": "f61dbfc3b0402ab5774e6a5da48d742752c0fdd46def20aa15faf78d70105b68",
+      "parity_1t_4t_default": true,
+      "under_1s_all_rounds": true,
+      "stats_s": {
+        "n": 5,
+        "values": [
+          0.07666,
+          0.087974,
+          0.077542,
+          0.086516,
+          0.077515
+        ],
+        "min": 0.07666,
+        "median": 0.077542,
+        "mean": 0.0812414,
+        "max": 0.087974,
+        "spread": 0.1459080240385854,
+        "spread_pct": 14.590802403858541
+      },
+      "stats_ms": {
+        "n": 5,
+        "values": [
+          76.66000000000001,
+          87.97399999999999,
+          77.542,
+          86.51599999999999,
+          77.515
+        ],
+        "min": 76.66000000000001,
+        "median": 77.542,
+        "mean": 81.2414,
+        "max": 87.97399999999999,
+        "spread": 0.14590802403858527,
+        "spread_pct": 14.590802403858527
+      },
+      "max_clock_drift_s": 1e-06,
+      "runs": [
+        {
+          "round": -1,
+          "warmup": true,
+          "mono_s": 0.088239,
+          "wall_s": 0.08824,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "f61dbfc3b0402ab5774e6a5da48d742752c0fdd46def20aa15faf78d70105b68"
+        },
+        {
+          "round": 0,
+          "warmup": false,
+          "mono_s": 0.07666,
+          "wall_s": 0.076661,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "f61dbfc3b0402ab5774e6a5da48d742752c0fdd46def20aa15faf78d70105b68"
+        },
+        {
+          "round": 1,
+          "warmup": false,
+          "mono_s": 0.087974,
+          "wall_s": 0.087974,
+          "clock_drift_s": 0.0,
+          "json_sha256": "f61dbfc3b0402ab5774e6a5da48d742752c0fdd46def20aa15faf78d70105b68"
+        },
+        {
+          "round": 2,
+          "warmup": false,
+          "mono_s": 0.077542,
+          "wall_s": 0.077543,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "f61dbfc3b0402ab5774e6a5da48d742752c0fdd46def20aa15faf78d70105b68"
+        },
+        {
+          "round": 3,
+          "warmup": false,
+          "mono_s": 0.086516,
+          "wall_s": 0.086517,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "f61dbfc3b0402ab5774e6a5da48d742752c0fdd46def20aa15faf78d70105b68"
+        },
+        {
+          "round": 4,
+          "warmup": false,
+          "mono_s": 0.077515,
+          "wall_s": 0.077515,
+          "clock_drift_s": 1e-06,
+          "json_sha256": "f61dbfc3b0402ab5774e6a5da48d742752c0fdd46def20aa15faf78d70105b68"
+        }
+      ]
+    }
+  ]
+}

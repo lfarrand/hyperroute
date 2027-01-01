@@ -1,0 +1,83 @@
+{
+  "captured_utc": "2027-01-01T08:48:52.950623+00:00",
+  "git_branch": "merge-train-32",
+  "git_head": "10268c88165750446c5b9781e82be553dbe8c72a",
+  "git_status": "?? bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/",
+  "host_info": {
+    "OS": "Microsoft Windows 11 Pro",
+    "OSVersion": "10.0.26300",
+    "LastBoot": "2026-12-29T07:23:53.5000000+00:00",
+    "UptimeSeconds": 264301.1,
+    "TotalVisibleMemoryKB": 131716448,
+    "FreePhysicalMemoryKB": 84723416,
+    "CPU": "AMD Ryzen 9 9950X3D2 16-Core Processor         ",
+    "Cores": 16,
+    "LogicalProcessors": 32,
+    "GPUs": [
+      "AMD Radeon RX 9070 XT (32.0.33002.161)",
+      "AMD Radeon(TM) Graphics (32.0.21042.62)"
+    ],
+    "BatteryCount": 0
+  },
+  "kicad_cli_version": "10.0.9",
+  "pcbnew_version": "10.0.9",
+  "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+  "standby_idle_ac_sec": 0,
+  "hibernate_idle_ac_sec": 0,
+  "forbidden_processes": [],
+  "binaries": {
+    "hyperroute.exe": {
+      "path": "hyperroute.exe",
+      "size": 28393472,
+      "sha256": "1048e3895c5b785462e0d9e61675406ddefc4564c4007edb03d5a252afc9e82b"
+    },
+    "kr_tests.exe": {
+      "path": "tests/kr_tests.exe",
+      "size": 129211392,
+      "sha256": "9043d809e0bb99ec401cf74a78247448c954145e808abe0b5db49f10c74301c3"
+    },
+    "kr_gui_tests.exe": {
+      "path": "tests/kr_gui_tests.exe",
+      "size": 28238336,
+      "sha256": "c709f1dc5f31c9005aae73e1680193f159c264c9b971750642ec8e202199ca80"
+    }
+  },
+  "power_sleep_raw": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n",
+  "bg_cpu_before": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 1.406,
+    "PctOf32Threads": 2.93,
+    "Top": [
+      {
+        "Name": "git",
+        "Id": 55620,
+        "CpuSec": 1.031
+      },
+      {
+        "Name": "firefox",
+        "Id": 25904,
+        "CpuSec": 0.109
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.062
+      },
+      {
+        "Name": "powershell",
+        "Id": 45920,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "ProcessLasso",
+        "Id": 42748,
+        "CpuSec": 0.031
+      }
+    ]
+  }
+}

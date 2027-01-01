@@ -1,0 +1,7 @@
+target,scene_bytes,missing_models,fps_min,fps_med,fps_max,fps_spread_pct,low1_med_fps,rel96_min_ms,rel96_med_ms,rel96_max_ms,rel96_spread_pct,gpu_match,pass
+ecc83-pp,1779928,4,104.84,105.15,105.43,0.56,93.46,905.2,905.6,908.4,0.35,True,True
+StickHub,8316180,8,104.72,105.03,105.15,0.41,94.64,908.0,909.5,910.0,0.22,True,True
+pic_programmer,15064256,7,104.64,105.02,105.09,0.43,93.75,907.7,910.3,910.8,0.34,True,True
+item402-16parts,6306692,0,104.98,105.02,105.29,0.30,94.94,908.3,910.9,916.0,0.85,True,True
+BGA-64.glb,1059288,0,104.82,105.37,105.43,0.58,93.75,907.1,911.0,911.9,0.53,True,True
+QFN-24.glb,23568,0,104.89,105.23,105.30,0.40,93.75,905.5,909.4,911.0,0.60,True,True

@@ -1,0 +1,271 @@
+{
+  "block": "block3_item984_net_drag",
+  "plan_item": 984,
+  "page_mode": "ordinary",
+  "frames_per_round": 480,
+  "missing_material_cadence": "every 12th frame (40 of 480 frames)",
+  "budget_p95_ms": 16.7,
+  "warmup_rounds": 1,
+  "timed_rounds": 5,
+  "boundary_before": {
+    "label": "block3_before",
+    "utc": "2027-01-01T08:55:25.615745+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "boundary_after": {
+    "label": "block3_after",
+    "utc": "2027-01-01T08:55:32.790746+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "bg_cpu_before": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 1.891,
+    "PctOf32Threads": 3.94,
+    "Top": [
+      {
+        "Name": "git",
+        "Id": 75728,
+        "CpuSec": 1.094
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.188
+      },
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.109
+      },
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.094
+      },
+      {
+        "Name": "agy",
+        "Id": 51188,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "powershell",
+        "Id": 40252,
+        "CpuSec": 0.062
+      },
+      {
+        "Name": "firefox",
+        "Id": 20924,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 77440,
+        "CpuSec": 0.047
+      }
+    ]
+  },
+  "bg_cpu_after": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.812,
+    "PctOf32Threads": 1.69,
+    "Top": [
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.328
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 77440,
+        "CpuSec": 0.109
+      },
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "agy",
+        "Id": 26612,
+        "CpuSec": 0.062
+      },
+      {
+        "Name": "powershell",
+        "Id": 70308,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.031
+      },
+      {
+        "Name": "firefox",
+        "Id": 73616,
+        "CpuSec": 0.031
+      },
+      {
+        "Name": "ProcessLasso",
+        "Id": 42748,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "p50_ms": {
+    "n": 5,
+    "values": [
+      0.2611,
+      0.2396,
+      0.2282,
+      0.235,
+      0.2144
+    ],
+    "min": 0.2144,
+    "median": 0.235,
+    "mean": 0.23566,
+    "max": 0.2611,
+    "spread": 0.19872340425531912,
+    "spread_pct": 19.872340425531913
+  },
+  "p95_ms": {
+    "n": 5,
+    "values": [
+      0.3368,
+      0.3068,
+      0.3001,
+      0.2995,
+      0.333
+    ],
+    "min": 0.2995,
+    "median": 0.3068,
+    "mean": 0.31524,
+    "max": 0.3368,
+    "spread": 0.12157757496740547,
+    "spread_pct": 12.157757496740548
+  },
+  "p99_ms": {
+    "n": 5,
+    "values": [
+      0.447,
+      0.3456,
+      0.3538,
+      0.3465,
+      0.454
+    ],
+    "min": 0.3456,
+    "median": 0.3538,
+    "mean": 0.38938,
+    "max": 0.454,
+    "spread": 0.3063877897117015,
+    "spread_pct": 30.63877897117015
+  },
+  "max_ms": {
+    "n": 5,
+    "values": [
+      0.6761,
+      0.8004,
+      0.6261,
+      0.7046,
+      0.8906
+    ],
+    "min": 0.6261,
+    "median": 0.7046,
+    "mean": 0.73956,
+    "max": 0.8906,
+    "spread": 0.37539029236446203,
+    "spread_pct": 37.539029236446204
+  },
+  "all_rounds_p95_le_16_7ms": true,
+  "all_rounds_max_le_16_7ms": true,
+  "headroom_factor_p95_median": 54.4328552803129,
+  "full_core_item984_rc": 0,
+  "full_core_item984_summary": [
+    "Item 984 rail drag (480 frames, ms) p50 0.1622 p95 0.2715 p99 0.2883 max 0.3852",
+    "===============================================================================",
+    "All tests passed (692 assertions in 7 test cases)"
+  ],
+  "replay_sha256": "2be9c4792935a65a5e5a3a9b306faa2fa511b618645f9076c0a2b0a771a57d76",
+  "full_gui_item984_kicad_drc_rc": 0,
+  "full_gui_item984_summary": [
+    "Randomness seeded to: 1304939320",
+    "===============================================================================",
+    "All tests passed (104 assertions in 1 test case)"
+  ],
+  "max_clock_drift_s": 2e-06,
+  "runs": [
+    {
+      "round": -1,
+      "warmup": true,
+      "mono_s": 0.148436,
+      "wall_s": 0.148438,
+      "clock_drift_s": 2e-06,
+      "p50_ms": 0.2662,
+      "p95_ms": 0.3288,
+      "p99_ms": 0.4395,
+      "max_ms": 0.764
+    },
+    {
+      "round": 0,
+      "warmup": false,
+      "mono_s": 0.146479,
+      "wall_s": 0.146479,
+      "clock_drift_s": 0.0,
+      "p50_ms": 0.2611,
+      "p95_ms": 0.3368,
+      "p99_ms": 0.447,
+      "max_ms": 0.6761
+    },
+    {
+      "round": 1,
+      "warmup": false,
+      "mono_s": 0.138234,
+      "wall_s": 0.138235,
+      "clock_drift_s": 1e-06,
+      "p50_ms": 0.2396,
+      "p95_ms": 0.3068,
+      "p99_ms": 0.3456,
+      "max_ms": 0.8004
+    },
+    {
+      "round": 2,
+      "warmup": false,
+      "mono_s": 0.129024,
+      "wall_s": 0.129024,
+      "clock_drift_s": 0.0,
+      "p50_ms": 0.2282,
+      "p95_ms": 0.3001,
+      "p99_ms": 0.3538,
+      "max_ms": 0.6261
+    },
+    {
+      "round": 3,
+      "warmup": false,
+      "mono_s": 0.138217,
+      "wall_s": 0.138217,
+      "clock_drift_s": 0.0,
+      "p50_ms": 0.235,
+      "p95_ms": 0.2995,
+      "p99_ms": 0.3465,
+      "max_ms": 0.7046
+    },
+    {
+      "round": 4,
+      "warmup": false,
+      "mono_s": 0.131527,
+      "wall_s": 0.131526,
+      "clock_drift_s": 0.0,
+      "p50_ms": 0.2144,
+      "p95_ms": 0.333,
+      "p99_ms": 0.454,
+      "max_ms": 0.8906
+    }
+  ]
+}

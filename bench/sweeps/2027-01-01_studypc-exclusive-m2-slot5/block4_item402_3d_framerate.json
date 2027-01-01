@@ -1,0 +1,1420 @@
+{
+  "block": "block4_item402_3d_framerate",
+  "plan_item": 402,
+  "page_mode": "ordinary",
+  "resolution": "1920x1080",
+  "warmup_rounds": 1,
+  "timed_rounds": 3,
+  "motion_warmup_frames": 12,
+  "motion_measured_frames": 300,
+  "limits": {
+    "min_mean_fps": 30.0,
+    "max_release_to_96_ms": 3000.0
+  },
+  "item378_reference": {
+    "ecc83-pp": {
+      "meanFps": 58.61,
+      "releaseTo96Ms": 1683.2
+    },
+    "StickHub": {
+      "meanFps": 58.93,
+      "releaseTo96Ms": 1630.9
+    },
+    "pic_programmer": {
+      "meanFps": 58.72,
+      "releaseTo96Ms": 1708.6
+    },
+    "synthetic-1024": {
+      "meanFps": 58.23,
+      "releaseTo96Ms": 1632.6
+    }
+  },
+  "item402_assets": {
+    "family_count": 16,
+    "step_16parts_bytes": 13653517,
+    "step_16parts_warnings": 0
+  },
+  "boundary_before": {
+    "label": "block4_before",
+    "utc": "2027-01-01T08:58:02.227751+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "boundary_after": {
+    "label": "block4_after",
+    "utc": "2027-01-01T09:01:52.000728+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "bg_cpu_before": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.859,
+    "PctOf32Threads": 1.79,
+    "Top": [
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 77440,
+        "CpuSec": 0.328
+      },
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "powershell",
+        "Id": 18528,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "ProcessLasso",
+        "Id": 42748,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "bg_cpu_after": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.641,
+    "PctOf32Threads": 1.33,
+    "Top": [
+      {
+        "Name": "agy",
+        "Id": 26612,
+        "CpuSec": 0.156
+      },
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.094
+      },
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.062
+      },
+      {
+        "Name": "powershell",
+        "Id": 19644,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "explorer",
+        "Id": 15368,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "Superhuman.AppsManager.CoreServices.Service",
+        "Id": 35624,
+        "CpuSec": 0.031
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.031
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 77440,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "all_targets_pass": true,
+  "item402_zero_missing_models": true,
+  "targets": [
+    {
+      "target": "ecc83-pp",
+      "path": "Program Files\\KiCad\\10.0\\share\\kicad\\demos\\ecc83\\ecc83-pp.kicad_pcb",
+      "scene_bytes": 1779928,
+      "scene_sha256": "e21096c9803615268cf6ef4d34761fa9161fb844a3492e7dfc33738559b48dce",
+      "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "gpu_match_rx9070xt_d3d11": true,
+      "width": 1920,
+      "height": 1080,
+      "missing_models": 4,
+      "package_mode": false,
+      "mean_fps": {
+        "n": 3,
+        "values": [
+          105.15247108307045,
+          104.84011881880133,
+          105.43333099037044
+        ],
+        "min": 104.84011881880133,
+        "median": 105.15247108307045,
+        "mean": 105.1419736307474,
+        "max": 105.43333099037044,
+        "spread": 0.005641447751622205,
+        "spread_pct": 0.5641447751622205
+      },
+      "slowest_1pct_fps": {
+        "n": 3,
+        "values": [
+          93.45794392523258,
+          93.45794392523258,
+          93.16770186335194
+        ],
+        "min": 93.16770186335194,
+        "median": 93.45794392523258,
+        "mean": 93.36119657127237,
+        "max": 93.45794392523258,
+        "spread": 0.0031055900621229622,
+        "spread_pct": 0.3105590062122962
+      },
+      "release_to_96_ms": {
+        "n": 3,
+        "values": [
+          908.4000000059605,
+          905.2000000178814,
+          905.5999999940395
+        ],
+        "min": 905.2000000178814,
+        "median": 905.5999999940395,
+        "mean": 906.4000000059605,
+        "max": 908.4000000059605,
+        "spread": 0.003533568891453327,
+        "spread_pct": 0.3533568891453327
+      },
+      "motion_pass_ge_30fps": true,
+      "still_pass_le_3000ms": true,
+      "pass": true,
+      "rounds": [
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 920.5,
+          "meanFps": 104.96483677967883,
+          "slowestOnePercentFps": 94.0438871473338,
+          "tailCount": 3,
+          "releaseTo96Ms": 910.1999999880791,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            55,
+            56,
+            57,
+            255
+          ],
+          "motionPixel": [
+            37,
+            38,
+            41,
+            255
+          ],
+          "stillPixel": [
+            39,
+            41,
+            43,
+            255
+          ],
+          "missingModels": 4,
+          "missingList": [
+            "P5",
+            "P6",
+            "P7",
+            "P8"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": -1,
+          "warmup": true
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 915.0999999940395,
+          "meanFps": 105.15247108307045,
+          "slowestOnePercentFps": 93.45794392523258,
+          "tailCount": 3,
+          "releaseTo96Ms": 908.4000000059605,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            55,
+            56,
+            57,
+            255
+          ],
+          "motionPixel": [
+            37,
+            38,
+            41,
+            255
+          ],
+          "stillPixel": [
+            39,
+            41,
+            43,
+            255
+          ],
+          "missingModels": 4,
+          "missingList": [
+            "P5",
+            "P6",
+            "P7",
+            "P8"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 0,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 922,
+          "meanFps": 104.84011881880133,
+          "slowestOnePercentFps": 93.45794392523258,
+          "tailCount": 3,
+          "releaseTo96Ms": 905.2000000178814,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            55,
+            56,
+            57,
+            255
+          ],
+          "motionPixel": [
+            37,
+            38,
+            41,
+            255
+          ],
+          "stillPixel": [
+            39,
+            41,
+            43,
+            255
+          ],
+          "missingModels": 4,
+          "missingList": [
+            "P5",
+            "P6",
+            "P7",
+            "P8"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 1,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 916.4000000059605,
+          "meanFps": 105.43333099037044,
+          "slowestOnePercentFps": 93.16770186335194,
+          "tailCount": 3,
+          "releaseTo96Ms": 905.5999999940395,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            55,
+            56,
+            57,
+            255
+          ],
+          "motionPixel": [
+            37,
+            38,
+            41,
+            255
+          ],
+          "stillPixel": [
+            39,
+            41,
+            43,
+            255
+          ],
+          "missingModels": 4,
+          "missingList": [
+            "P5",
+            "P6",
+            "P7",
+            "P8"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 2,
+          "warmup": false
+        }
+      ]
+    },
+    {
+      "target": "StickHub",
+      "path": "Program Files\\KiCad\\10.0\\share\\kicad\\demos\\stickhub\\StickHub.kicad_pcb",
+      "scene_bytes": 8316180,
+      "scene_sha256": "3d63ad7f4d3891db4e79fdb2722daaffc86440fe5fbe0a2ff6954ae203b31261",
+      "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "gpu_match_rx9070xt_d3d11": true,
+      "width": 1920,
+      "height": 1080,
+      "missing_models": 8,
+      "package_mode": false,
+      "mean_fps": {
+        "n": 3,
+        "values": [
+          104.72300764477957,
+          105.0309841403214,
+          105.15247108307045
+        ],
+        "min": 104.72300764477957,
+        "median": 105.0309841403214,
+        "mean": 104.96882095605714,
+        "max": 105.15247108307045,
+        "spread": 0.004088921395967479,
+        "spread_pct": 0.4088921395967479
+      },
+      "slowest_1pct_fps": {
+        "n": 3,
+        "values": [
+          94.63722397476123,
+          94.0438871473338,
+          94.9367088607584
+        ],
+        "min": 94.0438871473338,
+        "median": 94.63722397476123,
+        "mean": 94.5392733276178,
+        "max": 94.9367088607584,
+        "spread": 0.00943414943852011,
+        "spread_pct": 0.943414943852011
+      },
+      "release_to_96_ms": {
+        "n": 3,
+        "values": [
+          909.5,
+          910.0,
+          908.0
+        ],
+        "min": 908.0,
+        "median": 909.5,
+        "mean": 909.1666666666666,
+        "max": 910.0,
+        "spread": 0.0021990104452996153,
+        "spread_pct": 0.21990104452996154
+      },
+      "motion_pass_ge_30fps": true,
+      "still_pass_le_3000ms": true,
+      "pass": true,
+      "rounds": [
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 926.1000000238419,
+          "meanFps": 105.45186122535061,
+          "slowestOnePercentFps": 94.0438871473338,
+          "tailCount": 3,
+          "releaseTo96Ms": 904.3999999761581,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            229,
+            227,
+            218,
+            255
+          ],
+          "motionPixel": [
+            53,
+            35,
+            19,
+            255
+          ],
+          "stillPixel": [
+            60,
+            39,
+            21,
+            255
+          ],
+          "missingModels": 8,
+          "missingList": [
+            "H1",
+            "J1",
+            "J9",
+            "JP1",
+            "LOGO1",
+            "LOGO2",
+            "LOGO3",
+            "LOGO4"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": -1,
+          "warmup": true
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 931.4000000059605,
+          "meanFps": 104.72300764477957,
+          "slowestOnePercentFps": 94.63722397476123,
+          "tailCount": 3,
+          "releaseTo96Ms": 909.5,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            229,
+            227,
+            218,
+            255
+          ],
+          "motionPixel": [
+            53,
+            35,
+            19,
+            255
+          ],
+          "stillPixel": [
+            60,
+            39,
+            21,
+            255
+          ],
+          "missingModels": 8,
+          "missingList": [
+            "H1",
+            "J1",
+            "J9",
+            "JP1",
+            "LOGO1",
+            "LOGO2",
+            "LOGO3",
+            "LOGO4"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 0,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 917.9000000059605,
+          "meanFps": 105.0309841403214,
+          "slowestOnePercentFps": 94.0438871473338,
+          "tailCount": 3,
+          "releaseTo96Ms": 910,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            229,
+            227,
+            218,
+            255
+          ],
+          "motionPixel": [
+            53,
+            35,
+            19,
+            255
+          ],
+          "stillPixel": [
+            60,
+            39,
+            21,
+            255
+          ],
+          "missingModels": 8,
+          "missingList": [
+            "H1",
+            "J1",
+            "J9",
+            "JP1",
+            "LOGO1",
+            "LOGO2",
+            "LOGO3",
+            "LOGO4"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 1,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 918.5,
+          "meanFps": 105.15247108307045,
+          "slowestOnePercentFps": 94.9367088607584,
+          "tailCount": 3,
+          "releaseTo96Ms": 908,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            229,
+            227,
+            218,
+            255
+          ],
+          "motionPixel": [
+            53,
+            35,
+            19,
+            255
+          ],
+          "stillPixel": [
+            60,
+            39,
+            21,
+            255
+          ],
+          "missingModels": 8,
+          "missingList": [
+            "H1",
+            "J1",
+            "J9",
+            "JP1",
+            "LOGO1",
+            "LOGO2",
+            "LOGO3",
+            "LOGO4"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 2,
+          "warmup": false
+        }
+      ]
+    },
+    {
+      "target": "pic_programmer",
+      "path": "Program Files\\KiCad\\10.0\\share\\kicad\\demos\\pic_programmer\\pic_programmer.kicad_pcb",
+      "scene_bytes": 15064256,
+      "scene_sha256": "ac3baa97a5298b8d9cd0051b2f2c91c2450ae7d3e03acc448292aa34acc91035",
+      "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "gpu_match_rx9070xt_d3d11": true,
+      "width": 1920,
+      "height": 1080,
+      "missing_models": 7,
+      "package_mode": false,
+      "mean_fps": {
+        "n": 3,
+        "values": [
+          104.63899546564353,
+          105.01627752301604,
+          105.09353324458768
+        ],
+        "min": 104.63899546564353,
+        "median": 105.01627752301604,
+        "mean": 104.91626874441575,
+        "max": 105.09353324458768,
+        "spread": 0.004328260243699113,
+        "spread_pct": 0.43282602436991136
+      },
+      "slowest_1pct_fps": {
+        "n": 3,
+        "values": [
+          93.75,
+          93.75,
+          92.3076923076923
+        ],
+        "min": 92.3076923076923,
+        "median": 93.75,
+        "mean": 93.26923076923077,
+        "max": 93.75,
+        "spread": 0.015384615384615396,
+        "spread_pct": 1.5384615384615397
+      },
+      "release_to_96_ms": {
+        "n": 3,
+        "values": [
+          907.6999999880791,
+          910.2999999821186,
+          910.7999999821186
+        ],
+        "min": 907.6999999880791,
+        "median": 910.2999999821186,
+        "mean": 909.5999999841055,
+        "max": 910.7999999821186,
+        "spread": 0.003405470717456256,
+        "spread_pct": 0.3405470717456256
+      },
+      "motion_pass_ge_30fps": true,
+      "still_pass_le_3000ms": true,
+      "pass": true,
+      "rounds": [
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 925.4000000059605,
+          "meanFps": 105.47781449968357,
+          "slowestOnePercentFps": 94.04388714733649,
+          "tailCount": 3,
+          "releaseTo96Ms": 909.0999999940395,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            69,
+            91,
+            79,
+            255
+          ],
+          "motionPixel": [
+            29,
+            64,
+            42,
+            255
+          ],
+          "stillPixel": [
+            28,
+            65,
+            42,
+            255
+          ],
+          "missingModels": 7,
+          "missingList": [
+            "JP1",
+            "P101",
+            "P102",
+            "P103",
+            "P104",
+            "P105",
+            "P106"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": -1,
+          "warmup": true
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 930.8000000119209,
+          "meanFps": 104.63899546564353,
+          "slowestOnePercentFps": 93.75,
+          "tailCount": 3,
+          "releaseTo96Ms": 907.6999999880791,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            69,
+            91,
+            79,
+            255
+          ],
+          "motionPixel": [
+            29,
+            64,
+            42,
+            255
+          ],
+          "stillPixel": [
+            28,
+            65,
+            42,
+            255
+          ],
+          "missingModels": 7,
+          "missingList": [
+            "JP1",
+            "P101",
+            "P102",
+            "P103",
+            "P104",
+            "P105",
+            "P106"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 0,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 932.5,
+          "meanFps": 105.01627752301604,
+          "slowestOnePercentFps": 93.75,
+          "tailCount": 3,
+          "releaseTo96Ms": 910.2999999821186,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            69,
+            91,
+            79,
+            255
+          ],
+          "motionPixel": [
+            29,
+            64,
+            42,
+            255
+          ],
+          "stillPixel": [
+            28,
+            65,
+            42,
+            255
+          ],
+          "missingModels": 7,
+          "missingList": [
+            "JP1",
+            "P101",
+            "P102",
+            "P103",
+            "P104",
+            "P105",
+            "P106"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 1,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 927.7000000178814,
+          "meanFps": 105.09353324458768,
+          "slowestOnePercentFps": 92.3076923076923,
+          "tailCount": 3,
+          "releaseTo96Ms": 910.7999999821186,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            69,
+            91,
+            79,
+            255
+          ],
+          "motionPixel": [
+            29,
+            64,
+            42,
+            255
+          ],
+          "stillPixel": [
+            28,
+            65,
+            42,
+            255
+          ],
+          "missingModels": 7,
+          "missingList": [
+            "JP1",
+            "P101",
+            "P102",
+            "P103",
+            "P104",
+            "P105",
+            "P106"
+          ],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 2,
+          "warmup": false
+        }
+      ]
+    },
+    {
+      "target": "item402-16parts",
+      "path": "item402-16parts.kicad_pcb",
+      "scene_bytes": 6306692,
+      "scene_sha256": "449abd84a721d5a11a9541911de49f69aa0b37b9dae5b1b46e033ecc1b353aba",
+      "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "gpu_match_rx9070xt_d3d11": true,
+      "width": 1920,
+      "height": 1080,
+      "missing_models": 0,
+      "package_mode": false,
+      "mean_fps": {
+        "n": 3,
+        "values": [
+          104.97952899184659,
+          105.29271374420891,
+          105.02363031682128
+        ],
+        "min": 104.97952899184659,
+        "median": 105.02363031682128,
+        "mean": 105.09862435095893,
+        "max": 105.29271374420891,
+        "spread": 0.002982040817076537,
+        "spread_pct": 0.2982040817076537
+      },
+      "slowest_1pct_fps": {
+        "n": 3,
+        "values": [
+          95.23809523809248,
+          94.0438871473338,
+          94.9367088607584
+        ],
+        "min": 94.0438871473338,
+        "median": 94.9367088607584,
+        "mean": 94.73956374872823,
+        "max": 95.23809523809248,
+        "spread": 0.012578991889324891,
+        "spread_pct": 1.257899188932489
+      },
+      "release_to_96_ms": {
+        "n": 3,
+        "values": [
+          908.3000000119209,
+          910.9000000059605,
+          916.0
+        ],
+        "min": 908.3000000119209,
+        "median": 910.9000000059605,
+        "mean": 911.7333333392938,
+        "max": 916.0,
+        "spread": 0.0084531781622886,
+        "spread_pct": 0.8453178162288599
+      },
+      "motion_pass_ge_30fps": true,
+      "still_pass_le_3000ms": true,
+      "pass": true,
+      "rounds": [
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 917,
+          "meanFps": 105.19302920859779,
+          "slowestOnePercentFps": 94.9367088607584,
+          "tailCount": 3,
+          "releaseTo96Ms": 904.9000000059605,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            19,
+            61,
+            36,
+            255
+          ],
+          "motionPixel": [
+            26,
+            69,
+            43,
+            255
+          ],
+          "stillPixel": [
+            25,
+            65,
+            41,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": -1,
+          "warmup": true
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 915.8000000119209,
+          "meanFps": 104.97952899184659,
+          "slowestOnePercentFps": 95.23809523809248,
+          "tailCount": 3,
+          "releaseTo96Ms": 908.3000000119209,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            19,
+            61,
+            36,
+            255
+          ],
+          "motionPixel": [
+            26,
+            69,
+            43,
+            255
+          ],
+          "stillPixel": [
+            25,
+            65,
+            41,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 0,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 921.8999999761581,
+          "meanFps": 105.29271374420891,
+          "slowestOnePercentFps": 94.0438871473338,
+          "tailCount": 3,
+          "releaseTo96Ms": 910.9000000059605,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            19,
+            61,
+            36,
+            255
+          ],
+          "motionPixel": [
+            26,
+            69,
+            43,
+            255
+          ],
+          "stillPixel": [
+            25,
+            65,
+            41,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 1,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 921.3000000119209,
+          "meanFps": 105.02363031682128,
+          "slowestOnePercentFps": 94.9367088607584,
+          "tailCount": 3,
+          "releaseTo96Ms": 916,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            19,
+            61,
+            36,
+            255
+          ],
+          "motionPixel": [
+            26,
+            69,
+            43,
+            255
+          ],
+          "stillPixel": [
+            25,
+            65,
+            41,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": false,
+          "kicadExit": 0,
+          "round": 2,
+          "warmup": false
+        }
+      ]
+    },
+    {
+      "target": "BGA-64.glb",
+      "path": "BGA-64.glb",
+      "scene_bytes": 1059288,
+      "scene_sha256": "3e546ed4138982d09a340215cd72264b68d2815bf4f7e547eeded2e78c23da8f",
+      "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "gpu_match_rx9070xt_d3d11": true,
+      "width": 1920,
+      "height": 1080,
+      "missing_models": 0,
+      "package_mode": true,
+      "mean_fps": {
+        "n": 3,
+        "values": [
+          105.43333099037044,
+          104.81814052618705,
+          105.36667603259343
+        ],
+        "min": 104.81814052618705,
+        "median": 105.36667603259343,
+        "mean": 105.20604918305031,
+        "max": 105.43333099037044,
+        "spread": 0.005838567632076447,
+        "spread_pct": 0.5838567632076447
+      },
+      "slowest_1pct_fps": {
+        "n": 3,
+        "values": [
+          94.3396226415062,
+          93.75000000000266,
+          93.45794392523523
+        ],
+        "min": 93.45794392523523,
+        "median": 93.75000000000266,
+        "mean": 93.84918885558136,
+        "max": 94.3396226415062,
+        "spread": 0.009404572973556733,
+        "spread_pct": 0.9404572973556733
+      },
+      "release_to_96_ms": {
+        "n": 3,
+        "values": [
+          907.0999999940395,
+          911.0,
+          911.9000000059605
+        ],
+        "min": 907.0999999940395,
+        "median": 911.0,
+        "mean": 910.0,
+        "max": 911.9000000059605,
+        "spread": 0.005268935249089933,
+        "spread_pct": 0.5268935249089933
+      },
+      "motion_pass_ge_30fps": true,
+      "still_pass_le_3000ms": true,
+      "pass": true,
+      "rounds": [
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 914.5999999940395,
+          "meanFps": 105.26315789473684,
+          "slowestOnePercentFps": 93.75,
+          "tailCount": 3,
+          "releaseTo96Ms": 911.0999999940395,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            45,
+            50,
+            57,
+            255
+          ],
+          "motionPixel": [
+            49,
+            54,
+            62,
+            255
+          ],
+          "stillPixel": [
+            47,
+            52,
+            59,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": true,
+          "kicadExit": 0,
+          "round": -1,
+          "warmup": true
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 913.5999999940395,
+          "meanFps": 105.43333099037044,
+          "slowestOnePercentFps": 94.3396226415062,
+          "tailCount": 3,
+          "releaseTo96Ms": 907.0999999940395,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            45,
+            50,
+            57,
+            255
+          ],
+          "motionPixel": [
+            49,
+            54,
+            62,
+            255
+          ],
+          "stillPixel": [
+            47,
+            52,
+            59,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": true,
+          "kicadExit": 0,
+          "round": 0,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 917.9000000059605,
+          "meanFps": 104.81814052618705,
+          "slowestOnePercentFps": 93.75000000000266,
+          "tailCount": 3,
+          "releaseTo96Ms": 911,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            45,
+            50,
+            57,
+            255
+          ],
+          "motionPixel": [
+            49,
+            54,
+            62,
+            255
+          ],
+          "stillPixel": [
+            47,
+            52,
+            59,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": true,
+          "kicadExit": 0,
+          "round": 1,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 911.4000000059605,
+          "meanFps": 105.36667603259343,
+          "slowestOnePercentFps": 93.45794392523523,
+          "tailCount": 3,
+          "releaseTo96Ms": 911.9000000059605,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            45,
+            50,
+            57,
+            255
+          ],
+          "motionPixel": [
+            49,
+            54,
+            62,
+            255
+          ],
+          "stillPixel": [
+            47,
+            52,
+            59,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": true,
+          "kicadExit": 0,
+          "round": 2,
+          "warmup": false
+        }
+      ]
+    },
+    {
+      "target": "QFN-24.glb",
+      "path": "QFN-24.glb",
+      "scene_bytes": 23568,
+      "scene_sha256": "5a63e4e53346435d7f61ab4fde0ef42ab14b3f9be30efc7bf939ffb51c3158e8",
+      "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "gpu_match_rx9070xt_d3d11": true,
+      "width": 1920,
+      "height": 1080,
+      "missing_models": 0,
+      "package_mode": true,
+      "mean_fps": {
+        "n": 3,
+        "values": [
+          105.22623640827779,
+          105.30380146723294,
+          104.88777008600796
+        ],
+        "min": 104.88777008600796,
+        "median": 105.22623640827779,
+        "mean": 105.13926932050623,
+        "max": 105.30380146723294,
+        "spread": 0.003953684892908084,
+        "spread_pct": 0.3953684892908084
+      },
+      "slowest_1pct_fps": {
+        "n": 3,
+        "values": [
+          93.45794392523258,
+          94.9367088607584,
+          93.74999999999734
+        ],
+        "min": 93.45794392523258,
+        "median": 93.74999999999734,
+        "mean": 94.04821759532945,
+        "max": 94.9367088607584,
+        "spread": 0.01577349264560916,
+        "spread_pct": 1.577349264560916
+      },
+      "release_to_96_ms": {
+        "n": 3,
+        "values": [
+          905.5,
+          909.4000000059605,
+          911.0
+        ],
+        "min": 905.5,
+        "median": 909.4000000059605,
+        "mean": 908.6333333353201,
+        "max": 911.0,
+        "spread": 0.006047943699102652,
+        "spread_pct": 0.6047943699102651
+      },
+      "motion_pass_ge_30fps": true,
+      "still_pass_le_3000ms": true,
+      "pass": true,
+      "rounds": [
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 915.5999999940395,
+          "meanFps": 105.53347169944068,
+          "slowestOnePercentFps": 94.93670886076113,
+          "tailCount": 3,
+          "releaseTo96Ms": 916.5,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            45,
+            50,
+            57,
+            255
+          ],
+          "motionPixel": [
+            47,
+            51,
+            58,
+            255
+          ],
+          "stillPixel": [
+            45,
+            50,
+            56,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": true,
+          "kicadExit": 0,
+          "round": -1,
+          "warmup": true
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 918.2999999821186,
+          "meanFps": 105.22623640827779,
+          "slowestOnePercentFps": 93.45794392523258,
+          "tailCount": 3,
+          "releaseTo96Ms": 905.5,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            45,
+            50,
+            57,
+            255
+          ],
+          "motionPixel": [
+            47,
+            51,
+            58,
+            255
+          ],
+          "stillPixel": [
+            45,
+            50,
+            56,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": true,
+          "kicadExit": 0,
+          "round": 0,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 916.0999999940395,
+          "meanFps": 105.30380146723294,
+          "slowestOnePercentFps": 94.9367088607584,
+          "tailCount": 3,
+          "releaseTo96Ms": 909.4000000059605,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            45,
+            50,
+            57,
+            255
+          ],
+          "motionPixel": [
+            47,
+            51,
+            58,
+            255
+          ],
+          "stillPixel": [
+            45,
+            50,
+            56,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": true,
+          "kicadExit": 0,
+          "round": 1,
+          "warmup": false
+        },
+        {
+          "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "width": 1920,
+          "height": 1080,
+          "initialWaitMs": 915.8000000119209,
+          "meanFps": 104.88777008600796,
+          "slowestOnePercentFps": 93.74999999999734,
+          "tailCount": 3,
+          "releaseTo96Ms": 911,
+          "maxSampleSeen": 95,
+          "initialPixel": [
+            45,
+            50,
+            57,
+            255
+          ],
+          "motionPixel": [
+            47,
+            51,
+            58,
+            255
+          ],
+          "stillPixel": [
+            45,
+            50,
+            56,
+            255
+          ],
+          "missingModels": 0,
+          "missingList": [],
+          "packageMode": true,
+          "kicadExit": 0,
+          "round": 2,
+          "warmup": false
+        }
+      ]
+    }
+  ]
+}

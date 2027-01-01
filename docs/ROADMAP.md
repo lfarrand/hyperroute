@@ -6,31 +6,43 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 completes 103 items across Phase CF (**740**, **741**, **743**), Phase CN
+Merge Train 32 (including [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) Blocks 0–4) completes 107 items across Phase AO (**321**), Phase BC (**402**), Phase CF (**740**, **741**, **743**), Phase CN
 (**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **820**, **821**), Phase CP (**822**, **823**, **824**, **825**, **826**, **827**, **828**), Phase CR (**838**, **839**, **840**),
-Phase CS (**846**, **849**, **850**, **851**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**, **866**,
+Phase CS (**846**, **847**, **849**, **850**, **851**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**, **866**,
 **868**, **869**), Phase CU (**872**, **873**), Phase CV (**875**, **880**, **883**, **884**, **885**, **886**, **889**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **899**, **900**, **901**, **902**, **903**),
 Phase CX (**906**, **907**, **908**, **909**, **910**, **912**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
-**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DE (**959**), Phase DJ (**981**), Phase DK (**985**, **986**,
+**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DE (**959**), Phase DJ (**981**, **984**), Phase DK (**985**, **986**,
 **987**, **989**, **990**), Phase DL (**991**, **992**, **993**, **996**), Phase DM (**1004**, **1005**),
 Phase DT (**1029**, **1030**, **1031**, **1034**, **1035**, **1037**, **1039**), and Phase DU (**1045**,
-**1046**, **1047**), and integrates seven open or in-progress foundations (**819** project-open
+**1046**, **1047**), and integrates six open or in-progress foundations (**819** project-open
 Slot-0 NVMe prefix warm-up, greedy draft-verify decoding, and GPU revocation
 verified on `ub-5` RX 7900 XTX Vulkan pending exclusive Pro 8B + Lite 1.7B,
 Metal, and XDNA2 checks; **831** opt-in Arm64 worker/NEON/Accelerate trial with
 29/29 byte-identical sessions and `110.75x` dense Schur on M5 Max pending
 exclusive `video` timing and M4 Pro cross-check; **853** opt-in strict-search
-efficiency controls pending exclusive StudyPC Step M2 wall-clock timing;
-**867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; **874** signed
-offline local-LAN Studio Render Hub mobile client pending live Wi-Fi browser
-checks on physical iOS and Android devices; **984** live selected-net stackup,
-width, and clearance preview with Ghost Diff Apply re-verification pending
-exclusive StudyPC Slot 5 `<= 16.7 ms` p95 timing; and **998** opt-in
+efficiency controls staged for Slot 5B exclusive StudyPC Step M2 wall-clock
+timing; **867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; **874**
+signed offline local-LAN Studio Render Hub mobile client pending live Wi-Fi
+browser checks on physical iOS and Android devices; and **998** opt-in
 `--learned-potential` certified integer search potential verified byte-identical
-across all 29 boards pending exclusive StudyPC Step M2 timing), bringing the plan to
-**1,047 items** with **867 done**.
+across all 29 boards and staged for Slot 5B exclusive StudyPC Step M2 timing),
+bringing the plan to **1,047 items** with **871 done**.
 
-- **Temporal SMT power/reset verification, zero-blob change cards, interactive bus trunks, wide-bus swizzling, and signed mobile Studio/net-preview foundations (`959`, `996`, `883`, `899`, `874`, `984`).**
+- **StudyPC Exclusive Slot 5 promotions (`847`, `321`, `984`, `402`).**
+  Under Step M1/M2 ordinary-page isolation (`0.98%` `kit-dev-coldfire-xilinx_5213`
+  calibration spread), `--audit-cuts` completed all eight KiCad `10.0.9` demos
+  with zero false alarms, exact `1t == 4t` parity, and `344.53 ms` median on
+  `video` (`< 1 s`, `847`); `tools/visual_report.py` filed before/after timings
+  on `video.kicad_pcb` (`1.3289 s -> 2.4896 s`, `5/5` byte-identical, `321`);
+  the 480-frame selected-net drag preview ran at `0.3068 ms` median p95 (`54.4x`
+  under `16.7 ms`, `0` live KiCad `10.0.9` DRC violations, `984`); and all 16
+  parametric STEP/GLB package families rendered on RX 9070 XT D3D11 at
+  `105.02`–`105.37 fps` with zero KiCad STEP warnings and zero missing models
+  (`402`). Blocks 5 and 6 (`745`, `998`, `853`) halted cleanly at `09:02:27 UTC`
+  when an unrelated `hyperdrc` build started on StudyPC and stay staged for
+  Slot 5B.
+
+- **Temporal SMT power/reset verification, zero-blob change cards, interactive bus trunks, wide-bus swizzling, live net-preview, and signed mobile Studio (`959`, `996`, `883`, `899`, `984`, `874`).**
   `power_tree_smt` proves bounded power-up, power-down, brownout, and
   single-fault rail-loss sequences across tolerance corners, confirms clamp
   counterexamples in native SPICE, and synthesizes reversible supervisor ECOs
@@ -42,10 +54,11 @@ across all 29 boards pending exclusive StudyPC Step M2 timing), bringing the pla
   contour hugging, ghost previews, single-step Undo/Redo, and `0` live KiCad
   `10.0.9` DRC violations on 8-net and 16-net buses. `wide_bus_swizzle`
   optimizes complete byte lanes and intra-byte `DQ` groups under strict strobe
-  and ECC contracts with reversible Item `260` swap records (899). In-progress
-  foundations add the signed mobile Studio viewer with seven camera/focus CLI
-  options (`449` CLI / `441` GUI, `874`) and live **Preview stackup** net
-  auditing (`984`).
+  and ECC contracts with reversible Item `260` swap records (899). Live
+  **Preview stackup** net auditing (`984`, closed in StudyPC Exclusive Slot 5)
+  verifies limiting features and Ghost Diff Apply edits with `0` live KiCad
+  `10.0.9` DRC violations, and the in-progress signed mobile Studio viewer
+  adds seven camera/focus CLI options (`449` CLI / `441` GUI, `874`).
 
 - **Design-intent contracts, live interactive routing, AgX/ACES Studio dock, Properties dock, build replay timeline, `.hremcomp` container, and pre-route pinout survival (`840`, `866`, `873`, `889`, `912`, `939`, `981`).**
   `ai_intent_watch` checks `.hrintent.json` contracts on each Watch revision,

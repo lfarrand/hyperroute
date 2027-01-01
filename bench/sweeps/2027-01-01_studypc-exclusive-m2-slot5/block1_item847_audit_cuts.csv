@@ -1,0 +1,10 @@
+board,is_core_demo,status,overfull,no_room,min_ms,median_ms,max_ms,spread_pct,under_1s_all,parity_1t_4t,json_sha256
+ecc83-pp,True,ok,0,0,18.520,19.939,20.528,10.07,True,True,143efa5417a7baa7c9d49d047bee834ba77f5acc016ea00ab17077eda60e4fc8
+interf_u,True,ok,0,0,34.793,37.423,40.416,15.03,True,True,5b8f762ac8ff0f765122570a027d0aa29f7fa106dc9a8643d1847c5684c290c7
+pic_programmer,True,ok,0,0,30.546,37.917,38.927,22.10,True,True,11cf3701f177143c843dde073b8a7539ae6b4164d1378859904f082987516f4c
+StickHub,True,ok,0,0,138.106,148.003,155.082,11.47,True,True,88a34144afa6e273d07081f90e2d23fe5b0ce0e5ae281a5ee224bee951f8f94f
+multichannel_mixer-unrouted,True,ok,0,0,62.093,67.574,81.020,28.01,True,True,dae5da1e29a54914d3a5ca706505c254fc39a1d83acb5a62000fcbfafe644215
+complex_hierarchy,True,ok,0,0,35.869,41.398,45.485,23.23,True,True,c669025641e9d01b7ecf8d55d54eea5ada92dafda5dbd764b99c445d487ba027
+kit-dev-coldfire-xilinx_5213,True,ok,0,0,127.811,128.472,140.030,9.51,True,True,b2b175a940180d1cd079532bcdb5d606a8a81481c23aa7eefe9460c614c104d3
+video,True,ok,0,0,320.034,344.530,354.283,9.94,True,True,c193f9c2d2b14a1cb080139f93fc2f13c050b83db9eb5fb25b5672c8cb3c7af4
+multichannel_mixer,False,ok,0,0,76.660,77.542,87.974,14.59,True,True,f61dbfc3b0402ab5774e6a5da48d742752c0fdd46def20aa15faf78d70105b68

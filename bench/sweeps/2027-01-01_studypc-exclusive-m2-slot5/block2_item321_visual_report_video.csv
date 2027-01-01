@@ -1,0 +1,5 @@
+scope,arm,min_s,median_s,max_s,spread_pct,ranges_overlap
+end_to_end_cli,pre321,1.298550,1.328944,1.422482,9.33,False
+end_to_end_cli,post321,2.374037,2.489594,2.545354,6.88,False
+compute_board_diff_only,pre321,0.026096,0.036281,0.043459,47.86,False
+compute_board_diff_only,post321,0.610008,0.761450,0.771232,21.17,False

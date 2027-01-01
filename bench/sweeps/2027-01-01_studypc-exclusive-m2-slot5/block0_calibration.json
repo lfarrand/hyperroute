@@ -1,0 +1,399 @@
+{
+  "block": "block0_host_calibration",
+  "board": "interf_u",
+  "board_path": "Program Files/KiCad/10.0/share/kicad/demos\\interf_u/interf_u.kicad_pcb",
+  "page_mode": "ordinary",
+  "rules_flags": [
+    "--edge-clearance-um",
+    "0.0",
+    "--min-clearance-um",
+    "0.0",
+    "--hole-clearance-um",
+    "0.0",
+    "--hole-to-hole-um",
+    "250.0"
+  ],
+  "bench_check_env_rc": 0,
+  "bench_check_env_stdout": "Host: Windows AMD64 (10)\nCPU: AMD Ryzen 9 9950X3D2 16-Core Processor\nCores: active=32, logical=32\nSlot: exclusive=yes\nPower: source=ac, mode=Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\nThermal: state=unknown, throttled=no\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9\n",
+  "boundary_before": {
+    "label": "block0_cal_before",
+    "utc": "2027-01-01T08:49:01.511950+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "boundary_after": {
+    "label": "block0_cal_after",
+    "utc": "2027-01-01T08:49:27.120269+00:00",
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "standby_idle_ac_sec": 0,
+    "hibernate_idle_ac_sec": 0,
+    "forbidden_processes": [],
+    "valid": true
+  },
+  "bg_cpu_before": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 1.406,
+    "PctOf32Threads": 2.93,
+    "Top": [
+      {
+        "Name": "git",
+        "Id": 55620,
+        "CpuSec": 1.031
+      },
+      {
+        "Name": "firefox",
+        "Id": 25904,
+        "CpuSec": 0.109
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.078
+      },
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.062
+      },
+      {
+        "Name": "powershell",
+        "Id": 45920,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "ProcessLasso",
+        "Id": 42748,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "bg_cpu_after": {
+    "SampleSeconds": 1.5,
+    "TotalCpuSec": 0.531,
+    "PctOf32Threads": 1.11,
+    "Top": [
+      {
+        "Name": "Taskmgr",
+        "Id": 58212,
+        "CpuSec": 0.094
+      },
+      {
+        "Name": "T3 Code (Nightly)",
+        "Id": 38720,
+        "CpuSec": 0.062
+      },
+      {
+        "Name": "ylintegrateservice",
+        "Id": 34672,
+        "CpuSec": 0.062
+      },
+      {
+        "Name": "powershell",
+        "Id": 65176,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "explorer",
+        "Id": 15368,
+        "CpuSec": 0.047
+      },
+      {
+        "Name": "agy",
+        "Id": 51188,
+        "CpuSec": 0.031
+      },
+      {
+        "Name": "ProcessLasso",
+        "Id": 42748,
+        "CpuSec": 0.031
+      },
+      {
+        "Name": "msedge",
+        "Id": 59752,
+        "CpuSec": 0.031
+      }
+    ]
+  },
+  "runs": [
+    {
+      "round": -1,
+      "warmup": true,
+      "rc": 2,
+      "mono_s": 4.079923,
+      "wall_s": 4.079887,
+      "clock_drift_s": 3.6e-05,
+      "ses_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "expansions": 32889047,
+      "routed": null,
+      "total": null
+    },
+    {
+      "round": 0,
+      "warmup": false,
+      "rc": 2,
+      "mono_s": 4.086799,
+      "wall_s": 4.086763,
+      "clock_drift_s": 3.6e-05,
+      "ses_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "expansions": 32889047,
+      "routed": null,
+      "total": null
+    },
+    {
+      "round": 1,
+      "warmup": false,
+      "rc": 2,
+      "mono_s": 4.260445,
+      "wall_s": 4.260406,
+      "clock_drift_s": 3.9e-05,
+      "ses_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "expansions": 32889047,
+      "routed": null,
+      "total": null
+    },
+    {
+      "round": 2,
+      "warmup": false,
+      "rc": 2,
+      "mono_s": 4.27643,
+      "wall_s": 4.276392,
+      "clock_drift_s": 3.9e-05,
+      "ses_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "expansions": 32889047,
+      "routed": null,
+      "total": null
+    },
+    {
+      "round": 3,
+      "warmup": false,
+      "rc": 2,
+      "mono_s": 4.25714,
+      "wall_s": 4.257101,
+      "clock_drift_s": 3.9e-05,
+      "ses_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "expansions": 32889047,
+      "routed": null,
+      "total": null
+    },
+    {
+      "round": 4,
+      "warmup": false,
+      "rc": 2,
+      "mono_s": 3.982049,
+      "wall_s": 3.982013,
+      "clock_drift_s": 3.6e-05,
+      "ses_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "expansions": 32889047,
+      "routed": null,
+      "total": null
+    }
+  ],
+  "stats_s": {
+    "n": 5,
+    "values": [
+      4.086799,
+      4.260445,
+      4.27643,
+      4.25714,
+      3.982049
+    ],
+    "min": 3.982049,
+    "median": 4.25714,
+    "mean": 4.1725726,
+    "max": 4.27643,
+    "spread": 0.06914994573821873,
+    "spread_pct": 6.914994573821873
+  },
+  "all_sessions_identical": true,
+  "unique_session_sha256": [
+    "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b"
+  ],
+  "all_expansions_identical": true,
+  "expansions": 32889047,
+  "spread_within_5pct": false,
+  "max_clock_drift_s": 3.9e-05,
+  "coldfire_calibration": {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "page_mode": "ordinary",
+    "rules_flags": [
+      "--edge-clearance-um",
+      "10.0",
+      "--min-clearance-um",
+      "100.0",
+      "--hole-clearance-um",
+      "0.0",
+      "--hole-to-hole-um",
+      "250.0"
+    ],
+    "boundary_before": {
+      "label": "block0b_before",
+      "utc": "2027-01-01T08:50:09.358103+00:00",
+      "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "standby_idle_ac_sec": 0,
+      "hibernate_idle_ac_sec": 0,
+      "forbidden_processes": [],
+      "valid": true
+    },
+    "boundary_after": {
+      "label": "block0b_after",
+      "utc": "2027-01-01T08:52:48.113908+00:00",
+      "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "standby_idle_ac_sec": 0,
+      "hibernate_idle_ac_sec": 0,
+      "forbidden_processes": [],
+      "valid": true
+    },
+    "bg_cpu_before": {
+      "SampleSeconds": 1.5,
+      "TotalCpuSec": 0.375,
+      "PctOf32Threads": 0.78,
+      "Top": [
+        {
+          "Name": "Taskmgr",
+          "Id": 58212,
+          "CpuSec": 0.078
+        },
+        {
+          "Name": "T3 Code (Nightly)",
+          "Id": 38720,
+          "CpuSec": 0.047
+        },
+        {
+          "Name": "ylintegrateservice",
+          "Id": 34672,
+          "CpuSec": 0.047
+        },
+        {
+          "Name": "powershell",
+          "Id": 55164,
+          "CpuSec": 0.047
+        },
+        {
+          "Name": "explorer",
+          "Id": 15368,
+          "CpuSec": 0.031
+        },
+        {
+          "Name": "firefox",
+          "Id": 1272,
+          "CpuSec": 0.031
+        }
+      ]
+    },
+    "bg_cpu_after": {
+      "SampleSeconds": 1.5,
+      "TotalCpuSec": 0.531,
+      "PctOf32Threads": 1.11,
+      "Top": [
+        {
+          "Name": "T3 Code (Nightly)",
+          "Id": 38720,
+          "CpuSec": 0.141
+        },
+        {
+          "Name": "Taskmgr",
+          "Id": 58212,
+          "CpuSec": 0.125
+        },
+        {
+          "Name": "powershell",
+          "Id": 64900,
+          "CpuSec": 0.047
+        },
+        {
+          "Name": "ylintegrateservice",
+          "Id": 34672,
+          "CpuSec": 0.031
+        },
+        {
+          "Name": "T3 Code (Nightly)",
+          "Id": 77440,
+          "CpuSec": 0.031
+        },
+        {
+          "Name": "lghub_agent",
+          "Id": 59864,
+          "CpuSec": 0.031
+        },
+        {
+          "Name": "agy",
+          "Id": 51188,
+          "CpuSec": 0.031
+        }
+      ]
+    },
+    "runs": [
+      {
+        "round": -1,
+        "warmup": true,
+        "rc": 0,
+        "mono_s": 38.767158,
+        "wall_s": 38.766802,
+        "clock_drift_s": 0.000356,
+        "ses_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+        "expansions": 251654514,
+        "routed": null,
+        "total": null
+      },
+      {
+        "round": 0,
+        "warmup": false,
+        "rc": 0,
+        "mono_s": 39.211986,
+        "wall_s": 39.211627,
+        "clock_drift_s": 0.000359,
+        "ses_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+        "expansions": 251654514,
+        "routed": null,
+        "total": null
+      },
+      {
+        "round": 1,
+        "warmup": false,
+        "rc": 0,
+        "mono_s": 39.265928,
+        "wall_s": 39.265569,
+        "clock_drift_s": 0.00036,
+        "ses_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+        "expansions": 251654514,
+        "routed": null,
+        "total": null
+      },
+      {
+        "round": 2,
+        "warmup": false,
+        "rc": 0,
+        "mono_s": 38.880953,
+        "wall_s": 38.880597,
+        "clock_drift_s": 0.000356,
+        "ses_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+        "expansions": 251654514,
+        "routed": null,
+        "total": null
+      }
+    ],
+    "stats_s": {
+      "n": 3,
+      "values": [
+        39.211986,
+        39.265928,
+        38.880953
+      ],
+      "min": 38.880953,
+      "median": 39.211986,
+      "mean": 39.11962233333333,
+      "max": 39.265928,
+      "spread": 0.009817788877105186,
+      "spread_pct": 0.9817788877105186
+    },
+    "all_sessions_identical": true,
+    "ses_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+    "all_expansions_identical": true,
+    "expansions": 251654514,
+    "spread_within_5pct": true,
+    "max_clock_drift_s": 0.00036
+  }
+}

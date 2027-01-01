@@ -2161,7 +2161,7 @@ item's work can be done on a cloud machine.
 | 318 | Detect a copper bridge between two separate N/C pads | CI, PC | tools/fab_output_check.py, tests | 190 | done 2026-12-25 |
 | 319 | Count paths that a half-cell shift of the grid makes possible | CI, PC | tools/gridless_window_replay.py, bench sweeps | 240 | done 2026-12-27 |
 | 320 | Identify copper from a previous job after a board reload | CI, PC | IPC plugin, route_preview, tests | 276 | done 2026-12-25 |
-| 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests | 109, 389 | in progress |
+| 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests | 109, 389 | done 2027-01-01 |
 | 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | done 2026-12-25 |
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | in progress |
 | 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | done 2026-12-25 |
@@ -2242,7 +2242,7 @@ item's work can be done on a cloud machine.
 | 399 | Check plated slot width and overall length in the drill files | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 167, 190, 263, 373 | done 2026-12-25 |
 | 400 | Author and edit KiCad schematics programmatically with board sync | CI | new schematic_writer module, kicad_pcb, cli, tools, tests | 62, 198, 310 | done 2026-12-25 |
 | 401 | Generate parametric IPC-7351 component footprints verified against KiCad DRC | CI | new footprint_gen module, outline_shapes, semantic_silkscreen, cli, tests | 197, 377 | done 2026-12-25 |
-| 402 | Generate parametric STEP and GLB 3D component packages | CI, PC | package_3d, footprint_gen, live_view_3d, live_scene, scene_export, cli, tests | 378, 401 | in progress |
+| 402 | Generate parametric STEP and GLB 3D component packages | CI, PC | package_3d, footprint_gen, live_view_3d, live_scene, scene_export, cli, tests | 378, 401 | done 2027-01-01 |
 | 403 | Extract post-layout parasitic R, L and C networks to SPICE subcircuits | CI, PC | new pex_extract module, commutation_loop, length_match, kicad_pcb, cli, tests | 196, 312 | done 2026-12-25 |
 | 404 | Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets | CI, PC | spice_sim, cli, gui_options, tests | 400, 403 | done 2026-12-26 |
 | 405 | Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS | PC, CI | experiments/native_gpu, gpu_capability, new spice_gpu module, cli, tests | 210, 403, 404 | in progress |
@@ -2687,7 +2687,7 @@ item's work can be done on a cloud machine.
 | 844 | Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export | CI | ai_watch_review_pack, ai_autofix_studio_bridge, gui_local_ai_panel, tests | 815, 822, 827, 828, 829 | open |
 | 845 | Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs | CI, PC | kicad_roundtrip, ci_regression, bench_history, tests | 6, 50, 108, 133, 222 | done 2026-12-31 |
 | 846 | Relaxed-clearance rescue routing (60% to 80%) with continuous off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization (--relax-rescue) | CI, PC | router_repair, cli, verify, tests | 14, 53, 143, 228 | done 2026-12-31 |
-| 847 | Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) | CI | global_router, topology_lock, local_clearance, cli, tests | 11, 31, 99, 130, 143, 229, 391 | open |
+| 847 | Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) | CI | global_router, topology_lock, local_clearance, cli, tests | 11, 31, 99, 130, 143, 229, 391 | done 2027-01-01 |
 | 848 | Deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and pre-route thermal-spoke corridor protection | CI, PC | power_planes, pour_island_bridge, cli, tests | 68, 237, 365, 526, 703 | done 2026-12-31 |
 | 849 | Seeded broken-board physical DRC defect-injection parity suite and weekly upstream KiCad drift CI job | CI | verify, kicad_roundtrip, tests | 106, 108, 143, 145, 597, 845 | done 2027-01-01 |
 | 850 | Approved manufacturer 2D datasheet land-pattern footprint auditor with handedness-aware rigid alignment (--audit-land-patterns) | CI | footprint_gen, input_referee, part_library_workflow, cli, tests | 186, 401, 455, 602, 817 | done 2027-01-01 |
@@ -2824,7 +2824,7 @@ item's work can be done on a cloud machine.
 | 981 | Find pre-route bottlenecks and copper that survives a pinout change | CI, PC | cut capacity, poses, incremental routes | 6, 55, 61, 65, 125, 198, 471, 482, 627, 847 | done 2027-01-01 |
 | 982 | Explain a routed detour or via and preview a bounded net swap | CI, PC | route quality, repair, preview | 6, 63, 120, 130, 815, 852 | open |
 | 983 | Paint local routing preferences on the canvas | CI, PC | canvas, rule areas, search costs | 67, 278, 426, 815, 861, 909 | open |
-| 984 | Preview stackup, width and clearance changes on the selected net | CI, PC | stackup, impedance, DC, editor | 118, 331, 475, 477, 533, 650, 741, 815 | in progress |
+| 984 | Preview stackup, width and clearance changes on the selected net | CI, PC | stackup, impedance, DC, editor | 118, 331, 475, 477, 533, 650, 741, 815 | done 2027-01-01 |
 | 985 | Check connector orientation, contact order and discrete pin functions | CI | mating geometry, pin functions | 103, 197, 203, 204, 456, 457, 730, 771 | done 2026-12-31 |
 | 986 | Solve I²C startup and compare fitted circuits across variants | CI | variant graphs, straps, bus states | 199, 204, 408, 460, 461, 528, 771 | done 2026-12-31 |
 | 987 | Check fuse clearing against copper damage and footprint process limits | CI | protection, vias, paste, mask | 118, 127, 331, 446, 533, 608, 666, 771 | done 2026-12-31 |
@@ -3081,7 +3081,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 275 -->
     <!-- 547 -->
     <!-- 402 -->
-    - **402** Generate parametric STEP and GLB 3D component packages (in progress).
     <!-- 84 -->
     <!-- 95 -->
     - **95** Large-board compute and memory scaling follow-ups (in progress; follows 81).
@@ -3104,7 +3103,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 509 -->
     <!-- 373 -->
     <!-- 321 -->
-    - **321** Show each kind of board change, or name it as not compared (in progress).
     <!-- 437 -->
     <!-- 453 -->
     <!-- 495 -->
@@ -3655,7 +3653,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 845 -->
     <!-- 846 -->
     <!-- 847 -->
-    - **847** Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) (follows 391).
     <!-- 848 -->
     <!-- 849 -->
     <!-- 850 -->
@@ -3902,7 +3899,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 983 -->
     - **983** Paint local routing preferences on the canvas (follows 426, 815, 861, 909).
     <!-- 984 -->
-    - **984** Preview stackup, width and clearance changes on the selected net (in progress; follows 331, 475, 477, 533, 650, 741, 815).
 
 59. **Wave 59.** Assembly and fabrication checks before ordering.
     <!-- 985 -->
@@ -4188,15 +4184,12 @@ flowchart LR
     %% 549
   end
   %% Lane: Scene worker
-  subgraph scene_worker ["Lane: Scene worker"]
     %% 417
     %% 402
-    i402["402 Generate parametric STEP and GLB 3D component packages (in progress)"]
     %% 453
     %% 442
     %% 490
     %% 517
-  end
   %% Lane: Workbench
     %% 418
     %% 444
@@ -4379,7 +4372,6 @@ flowchart LR
   %% Lane: Board differences
   subgraph board_differences ["Lane: Board differences"]
     %% 321
-    i321["321 Show each kind of board change, or name it as not compared (in progress)"]
     %% 323
     i323["323 Make before and after pictures when a pull request changes a route (in progress)"]
     %% 438
@@ -4770,7 +4762,6 @@ flowchart LR
   subgraph off_lattice_sqp_rescue_planar_cut_certificates_in_memory_zone_refill_and_counterfactual_open_diagnostics ["Lane: Off-lattice SQP rescue, planar cut certificates, in-memory zone refill, and counterfactual open diagnostics"]
     %% 846
     %% 847
-    i847["847 Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts)"]
     %% 848
     %% 852
     i852["852 Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens)"]
@@ -5066,7 +5057,6 @@ flowchart LR
     %% 983
     i983["983 Paint local routing preferences on the canvas"]
     %% 984
-    i984["984 Preview stackup, width and clearance changes on the selected net (in progress)"]
   end
   %% Lane: Assembly and fabrication checks before ordering
   subgraph assembly_and_fabrication_checks_before_ordering ["Lane: Assembly and fabrication checks before ordering"]
@@ -5399,7 +5389,6 @@ flowchart LR
   i82 --> i298
   %% 316 follows 137
   %% 323 follows 321
-  i321 --> i323
   %% 331 follows 263
   %% 333 follows 263
   i263 --> i333
@@ -6777,7 +6766,6 @@ flowchart LR
   %% 890 follows 473
   %% 890 follows 648
   %% 890 follows 847
-  i847 --> i890
   %% 890 follows 866
   %% 890 follows 883
   %% 891 follows 608
@@ -6918,7 +6906,6 @@ flowchart LR
   %% 917 follows 659
   %% 917 follows 859
   %% 918 follows 321
-  i321 --> i918
   %% 918 follows 557
   %% 918 follows 869
   %% 918 follows 912
@@ -7306,7 +7293,6 @@ flowchart LR
   %% 969 follows 496
   %% 969 follows 846
   %% 969 follows 847
-  i847 --> i969
   %% 969 follows 890
   i890 --> i969
   %% 970 follows 611
@@ -7532,7 +7518,6 @@ flowchart LR
   %% 997 follows 836
   i836 --> i997
   %% 997 follows 847
-  i847 --> i997
   %% 998 follows 207
   %% 998 follows 627
   %% 998 follows 774
@@ -21706,10 +21691,11 @@ Use the ideas only. Write each check independently. No item changes the router o
 
 ### 321. Show each kind of board change, or name it as not compared
 
-**Status:** in progress
+**Status:** done 2027-01-01
 
-**Progress (2026-12-25).** `tools/visual_report.py`, `--board-facts` pad nets, the README limits and the 18-board plus UUID-only tests are complete.
-Before and after wall-clock timing on `video.kicad_pcb` waits for an exclusive PC slot.
+**Result (2027-01-01, StudyPC Exclusive Slot 5).** `tools/visual_report.py`, `--board-facts` pad nets, the README limits, and the 18-board plus UUID-only tests were completed on 2026-12-25.
+In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) (ordinary pages, 1 warm-up + 5 interleaved `AB/BA` rounds on `video.kicad_pcb`, `5,979,548` bytes, largest of the 29 benchmark boards), end-to-end CLI time moved from `1.3289 s` (`[1.2986..1.4225] s`, `9.33%` spread) before item 321 to `2.4896 s` (`[2.3740..2.5454] s`, `6.88%` spread, `+1.1607 s`, `1.87x`) after item 321, and isolated `compute_board_diff` moved from `36.3 ms` (`[26.1..43.5] ms`) to `761.5 ms` (`[610.0..771.2] ms`, `+725.1 ms`).
+All five post-321 runs produced byte-identical HTML and JSON outputs.
 
 **Why.** We made [18 boards with one change each](research/pcb-diff-action-2026-12-22/NOTES.md#the-same-test-on-our-tools).
 `compute_board_diff` in `tools/visual_report.py` missed 13 of the 16 real changes. Three are arcs, zone outlines and zone fills.
@@ -24035,7 +24021,9 @@ Repeated create, edit, and sync runs produce byte-identical output SHA-256 hashe
 
 ### 402. Generate parametric STEP and GLB 3D component packages
 
-**Status:** in progress
+**Status:** done 2027-01-01
+
+**Result (2027-01-01, StudyPC Exclusive Slot 5).** In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md), `--gen-footprint SPEC --package-3d` generated all 16 package families, `kicad-cli` `10.0.9` exported the 16-part assembled STEP (`13,653,517` bytes) with zero warnings and zero missing models, and the `1920 x 1080` WebGL2 viewer check on StudyPC (`AMD Radeon RX 9070 XT`, ANGLE D3D11, `1` warm-up + `3` rounds per target) showed zero frame-rate regression against item 378 (`item402-16parts`: `105.02 fps` `[104.98..105.29]`, `910.9 ms` release-to-96, `0` missing models; `BGA-64.glb`: `105.37 fps` / `911.0 ms`; `QFN-24.glb`: `105.23 fps` / `909.4 ms`; item 378 reference boards `ecc83-pp`, `StickHub`, and `pic_programmer`: `105.02`–`105.15 fps` and `905.6`–`910.3 ms`).
 
 **26 December 2026.** `--gen-footprint SPEC --package-3d` writes an AP214 STEP model and a glTF 2.0 GLB mesh.
 The footprint refers to the STEP file in the project directory.
@@ -24044,7 +24032,6 @@ All 31 presets met the 10 µm limit for the model bounds.
 Windows and Linux gave identical bytes for all 62 model files.
 KiCad 10.0.9 exported the 16 parts on the test board without a warning.
 The board scene contained all 16 references. Chrome displayed the QFN-24 and BGA-64 meshes after a reload.
-The PC has other jobs. Repeat the [item 378 frame rate check](../bench/sweeps/2026-12-24_item378-3d-frame-rate/README.md) in an exclusive slot.
 
 **Why.** Item 378 renders 3D scenes in the browser viewer, but boards with missing external 3D models show bare pads. Designers also need accurate STEP bodies for mechanical enclosure checks and GLB meshes for fast browser previews.
 
@@ -31206,6 +31193,7 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 **Status:** in progress
 
 **Merge Train 30 (2026-12-31):** Standalone `dense_shove_replay` engine and tests added; StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) measured sequential (`6,730.6 ms`) vs burst (`7,155.3 ms`, `0` violations, `0` stale frames, `5/5` SHA). Seeded-slowdown detection gate remains open.
+In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md), Block 5 timed runs halted cleanly at `09:02:27 UTC` when an unrelated `hyperdrc` build and test started on StudyPC; the compiled baseline and seeded-slowdown probe remain staged for Slot 5B.
 
 **Priority / Source.** `P1` (High-speed board review, 2026-12-29).
 
@@ -32821,9 +32809,10 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 847. Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts)
 
-**Status:** open
+**Status:** done 2027-01-01
 
-**Merge Train 31 (2026-12-31) and Merge Train 32 audit (2027-01-01).** Integrated `--audit-cuts`, `--cut-max-gap-mm`, `cuts::audit_json()`, spatial strip indexing, Item `846` SQP legalization pre-check (`src/copper_legalize.cpp`), GUI options (`src/gui_options.cpp`), user guides, and `tests/test_cut_capacity.cpp` / `tests/test_phase_cs_legalize_cuts.cpp`. StudyPC verification confirmed `0` false cut alarms (`overfull=0`, `no_room=0`) and exact `1t == 4t` parity across all `8` KiCad `10.0.9` demo boards plus routed `multichannel_mixer.kicad_pcb` (`in use` median `26.7`–`610.2 ms`, max `873.6 ms` while another build ran). Item stays `open` solely until an exclusive idle StudyPC slot confirms `< 1 s` per demo board under Step M1/M2 rules.
+**Result (2027-01-01, StudyPC Exclusive Slot 5).** Integrated `--audit-cuts`, `--cut-max-gap-mm`, `cuts::audit_json()`, spatial strip indexing, Item `846` SQP legalization pre-check (`src/copper_legalize.cpp`), GUI options (`src/gui_options.cpp`), user guides, and `tests/test_cut_capacity.cpp` / `tests/test_phase_cs_legalize_cuts.cpp`.
+In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) (ordinary pages, `1` warm-up + `5` timed runs per board, zero competing processes), all `8/8` KiCad `10.0.9` demo boards plus routed `multichannel_mixer` returned `status="ok"`, `overfull=0`, `no_room=0`, `5/5` byte-identical JSON, exact `1t == 4t == default` report equality, and `< 1,000 ms` on every timed round (`19.94 ms` on `ecc83-pp` up to `344.53 ms` median / `354.28 ms` max on `video`). Default routing is unchanged.
 
 **Priority / Source.** `P0` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #3; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
 
@@ -32955,7 +32944,7 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 **Kill criterion.** Keep off or revert any sub-feature that loses a clean connection, introduces a DRC violation, causes a false reachability abort, or cuts failed strict-search expansions by `< 15%` on the incomplete KRT and large-board corpora.
 
-**Progress (Merge Train 32, 2027-01-01).** Added opt-in `--crowded-source`, `--reachability-abort`, and `--search-mem-mb` controls plus per-phase `SearchEfficiency` counters (`crowded_source_reversals`, `reachability_checks`, `reachability_aborts`, `failed_strict_expansions`) across `include/kr/router.hpp`, `src/router_internal.hpp`, `src/router_search.cpp`, `src/router.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `README.md`, `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md`, and `tests/test_search_efficiency.cpp`. All three controls default off (`35/35` default sessions byte-identical, `0` new KiCad `10.0.9` DRC violations, `0` lost connections). On M5 Max across the 17 incomplete KRT and large boards (`bench/sweeps/2027-01-01_item853-strict-search/`), `--crowded-source --reachability-abort` cut failed strict-search expansions by `62.00%` (`425,787,600` to `161,791,105`) and routed `+9` clean connections with `0` losses and `0` new DRC violations. Item `853` stays `open` until exclusive StudyPC Step M2 wall-clock A/B timing finishes.
+**Progress (Merge Train 32, 2027-01-01).** Added opt-in `--crowded-source`, `--reachability-abort`, and `--search-mem-mb` controls plus per-phase `SearchEfficiency` counters (`crowded_source_reversals`, `reachability_checks`, `reachability_aborts`, `failed_strict_expansions`) across `include/kr/router.hpp`, `src/router_internal.hpp`, `src/router_search.cpp`, `src/router.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `README.md`, `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md`, and `tests/test_search_efficiency.cpp`. All three controls default off (`35/35` default sessions byte-identical, `0` new KiCad `10.0.9` DRC violations, `0` lost connections). On M5 Max across the 17 incomplete KRT and large boards (`bench/sweeps/2027-01-01_item853-strict-search/`), `--crowded-source --reachability-abort` cut failed strict-search expansions by `62.00%` (`425,787,600` to `161,791,105`) and routed `+9` clean connections with `0` losses and `0` new DRC violations. In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md), Block 6 timed runs halted cleanly at `09:02:27 UTC` when an unrelated `hyperdrc` build and test started on StudyPC; all 35 KiCad `10.0.9` DSNs remain staged for Slot 5B. Item `853` stays `open` until exclusive StudyPC Step M2 wall-clock A/B timing finishes.
 
 ### 854. Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers)
 
@@ -35499,9 +35488,10 @@ figure or safety assessment here is a shipped capability.
 
 ### 984. Preview stackup, width and clearance changes on the selected net
 
-**Status:** in progress
+**Status:** done 2027-01-01
 
-**Result (Merge Train 32, 2027-01-01).** Implemented `include/kr/net_stackup_preview.hpp`, `src/net_stackup_preview.cpp`, `NetClearance` sweeps in `include/kr/local_clearance.hpp` and `src/local_clearance.cpp`, and desktop **Preview stackup** and Ghost Diff re-verification at Apply (`include/kr/ai_ghost_diff_preview.hpp`, `src/ai_ghost_diff_preview.cpp`, `include/kr/gui_ghost_review.hpp`, `src/gui_ghost_review.cpp`, `src/gui_app.cpp`). Verified limiting-feature impedance, ampacity, DC drop, signed clearance, missing-material refusal, `1t == 4t` determinism, and `0` live KiCad `10.0.9` DRC violations (`tests/net_preview_fixture.hpp`, `tests/test_net_stackup_preview.cpp`, `tests/test_gui_net_stackup_preview.cpp`). Remains `in progress` pending exclusive StudyPC Slot 5 verification of the `<= 16.7 ms` p95 frame budget on the fixed drag trace.
+**Result (Merge Train 32 + StudyPC Exclusive Slot 5, 2027-01-01).** Implemented `include/kr/net_stackup_preview.hpp`, `src/net_stackup_preview.cpp`, `NetClearance` sweeps in `include/kr/local_clearance.hpp` and `src/local_clearance.cpp`, and desktop **Preview stackup** and Ghost Diff re-verification at Apply (`include/kr/ai_ghost_diff_preview.hpp`, `src/ai_ghost_diff_preview.cpp`, `include/kr/gui_ghost_review.hpp`, `src/gui_ghost_review.cpp`, `src/gui_app.cpp`). Verified limiting-feature impedance, ampacity, DC drop, signed clearance, missing-material refusal, `1t == 4t` determinism (`2be9c479...`), and `0` live KiCad `10.0.9` DRC violations (`tests/net_preview_fixture.hpp`, `tests/test_net_stackup_preview.cpp`, `tests/test_gui_net_stackup_preview.cpp`).
+In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) (ordinary pages, `1` warm-up + `5` timed rounds on the fixed 480-frame drag trace including missing-material refusals), p95 frame time was `0.3068 ms` median (`[0.2995..0.3368] ms`, `12.16%` spread, `54.4x` below the `16.7 ms` limit), `p50` was `0.2350 ms`, `p99` was `0.3538 ms`, and the worst single frame across 2,400 frames was `0.8906 ms`. Live KiCad `10.0.9` DRC `[item984][gui]` passed with `0` violations and `0` unconnected items.
 
 **Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C4`.
 
@@ -35799,7 +35789,7 @@ figure or safety assessment here is a shipped capability.
 
 **Kill criterion.** Stop on a changed path or per-edge clipping that breaks telescoping. Retire the speed claim if end-to-end timings fail to resolve a gain.
 
-**Progress (Merge Train 32, 2027-01-01).** Added opt-in `--learned-potential` with pre-search integer potential certification and fail-closed fallback (`include/kr/learned_potential.hpp`, `src/learned_potential.cpp`, `src/router_search.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `tests/test_learned_potential.cpp`). All `29/29` benchmark boards produced byte-identical sessions and `0` new KiCad `10.0.9` DRC violations vs `--search-contract straight` while cutting contract cell work by `50,928,473` cells (`1.10%`, `224,749` accepted searches, `0` fallbacks; `bench/sweeps/2027-01-01_item998-learned-potential/README.md`). Item 998 remains `open` pending exclusive StudyPC Step M2 wall-clock timing including setup and inference cost.
+**Progress (Merge Train 32, 2027-01-01).** Added opt-in `--learned-potential` with pre-search integer potential certification and fail-closed fallback (`include/kr/learned_potential.hpp`, `src/learned_potential.cpp`, `src/router_search.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `tests/test_learned_potential.cpp`). All `29/29` benchmark boards produced byte-identical sessions and `0` new KiCad `10.0.9` DRC violations vs `--search-contract straight` while cutting contract cell work by `50,928,473` cells (`1.10%`, `224,749` accepted searches, `0` fallbacks; `bench/sweeps/2027-01-01_item998-learned-potential/README.md`). In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md), Block 6 timed runs halted cleanly at `09:02:27 UTC` when an unrelated `hyperdrc` build and test started on StudyPC; all 29 KiCad `10.0.9` benchmark DSNs remain staged for Slot 5B. Item 998 remains `open` pending exclusive StudyPC Step M2 wall-clock timing including setup and inference cost.
 
 ### 999. Bound the error of a passive parametric EM model
 
