@@ -110,6 +110,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `zone_refill_preview` | `include/kr/zone_refill_preview.hpp` and `src/zone_refill_preview.cpp` mark all copper zones stale after an edit. Only a checked fill can supply electrical connections. The controller runs KiCad 10.0.9 on private copies with `src/gui_runner.cpp`. It compares the saved and new polygons, islands, thermal pad contacts, opens and DRC findings. It checks the final bytes again. A new job or edit cancels the previous job. Apply and Undo each change the full fill state in one step. |
 | `zone_polygon_editor` | `include/kr/zone_polygon_editor.hpp` and `src/zone_polygon_editor.cpp` use integer nm for the zone preview. Each click uses the current Shift state. The editor checks the closing edge and cutouts, removes the old fill and reads the saved zone before it returns one undo command. It accepts only straight edges. |
 | `kicad_pcb_stream` | The display reader (`include/kr/kicad_pcb_stream.hpp`, `src/kicad_pcb_stream.cpp`) uses one flat array for each direct child of the board. The first pass checks syntax and collects net and layer data. The second pass checks all geometry. If a visitor is present, a final pass gives it each record in file order. Each record owns its data. Pads, tracks, arcs, vias and zones include display geometry. Other records give the type, line and byte range. The reader reports the input size, peak node capacity in nodes and bytes, and the total size of the geometry separately. These counts exclude the reference tables and allocator overhead. The full reader remains the input to the writer. |
+| `prototype_rework` | Item 993. `include/kr/prototype_rework.hpp` and `src/prototype_rework.cpp` check a one-pin change on an isolated logic prototype. The operating limits and the Rev B checks are below. |
 | `sync_sch_pcb_workflow` | The desktop workflow (`include/kr/sync_sch_pcb_workflow.hpp`, `src/sync_sch_pcb_workflow.cpp`, item 422) previews item 400 on copies, links pins to pads, checks ERC, PCB rules and both parity reports, and restores all changed files in one Undo. |
 | `multi_layout_project` | Item 482. `include/kr/multi_layout_project.hpp` and `src/multi_layout_project.cpp` bind layouts to one explicit root sheet. Each layout has its own board, rules, undo history, outputs and parity result. Tools use private copies. |
 | `schematic_arrange` | `include/kr/schematic_arrange.hpp` and `src/schematic_arrange.cpp` preview selected symbol moves and shorter wires, check contacts and instance pin groups, and undo the edit as a unit (item 484). |
@@ -469,6 +470,46 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+### Prototype repair and Rev B (item 993)
+
+Use `kr::rework::plan` only on a low-voltage logic prototype. Disconnect all
+power first. Supply the pin, the old and new net names and an inspection of
+the exact PCB revision. Use the native KiCad frame and micrometres. Include
+the full mask and surface finish in the maximum depth to the bottom of the
+outer copper. Give the minimum depth to the next layer from either face.
+Use the maximum radial errors for tool position, joint placement and copper
+edges. Supply only contacts with verified solder access. Include package
+bodies, keepouts, tall parts and hazardous areas in the exclusion boxes.
+The planner cannot infer these measurements from a PCB file.
+
+The reader accepts a rectangular outline, named nets, straight tracks,
+through vias and unrotated rectangular or circular surface pads with unique
+UUIDs. It rejects zones, inner cuts, arcs, copper graphics and unknown
+geometry. The planner checks each permitted track at its midpoint. The
+smallest round cut must cross the widest track. The largest cut must leave
+all other copper contacts intact. A graph joins copper that touches on each
+layer and joins layers through the via barrels. At both copper limits, the
+pin groups must match the requested netlist after one insulated wire joins
+two exposed contacts. Only a net with one pin can omit the cut. A straight
+wire must fit on one face. The JSON drawing gives the cut, the wire path,
+the limits and the pin change. The Ghost Diff overlay is for review only.
+An empty result gives no permission to cut.
+
+For Rev A, pass the optional native escape pad, isolation link and branch
+track records to `prepare_a`. Keep the removal manifest and save its SHA-256
+digest separately. For Rev B, use one sheet with a local label at the pin.
+The direct branch must start at that pad. The replacement pad must be on
+the same face. `RevisionB` checks the recorded objects and the three ECO
+objects before it changes any bytes. It uses the Ghost Diff staging code
+on private PCB and schematic copies. It compares the extracted netlist
+with every pad and the copper graph before and after the change. The normal
+Ghost Diff rule against lost connections remains in force for other edits.
+Approval requires a current source revision and a clean KiCad 10.0.9 DRC
+and schematic parity report. The private check uses standalone board rules.
+Use the project checks before fabrication if the project adds rules.
+Undo restores the exact input bytes only if the approved revision is current.
+Set `KR_REWORK_KICAD` to the KiCad CLI path to run the live approval test.
 
 ## Specialty inputs
 

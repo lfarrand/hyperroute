@@ -12,6 +12,10 @@
 
 namespace kr {
 
+// Check a single sheet and its PCB with KiCad 10.0.9 in a private directory.
+// Reject all violations, open connections and schematic differences.
+void check_private_board(const std::string& pcb, const std::string& sheet, const std::string& kicad_cli);
+
 enum class SyncCommand { SchematicToPcb, PcbToSchematic };
 
 // A row joins the two input views. For a new footprint the PCB identity is
