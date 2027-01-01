@@ -2716,25 +2716,25 @@ item's work can be done on a cloud machine.
 | 873 | AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock | CI, PC, Mac | studio_render, studio_gpu_path_tracer, cli, gui_app, tests | 782, 870, 871, 872 | done 2027-01-01 |
 | 874 | Authenticated local-LAN studio render hub mobile/tablet browser client (iOS/Android progressive streaming via desktop GPU hub, touch orbit/focus-tap, QR/token auth, strict zero-internet verification) | CI | studio_render_hub, studio_render, tests | 286, 782, 873 | in progress |
 | 875 | Hierarchical reusable Constraint Sets (ECSet/PCSet/SCSet) with inheritance/override diffing and approved multi-channel passive-device XNet discovery | CI | constraint_workbook, xsignal, gui_app, tests | 408, 598, 599, 654, 739, 863 | done 2027-01-01 |
-| 876 | Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars) | CI | diff_pair_inspector, diff_pair_tuner, gui_hud_presets, tests | 58, 60, 408, 571, 723, 740, 866 | open |
+| 876 | Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars) | CI | diff_pair_inspector, diff_pair_tuner, gui_hud_presets, tests | 58, 60, 408, 571, 723, 740, 866 | done 2027-01-01 |
 | 877 | Interactive multi-net auto-interactive delay and phase tuning studio (AiDT/AiPT) and coordinated pin-escape differential-pair width/gap neck-down | CI | diff_pair_tuner, trapezoid_serpentine, diff_pair_router, tests | 60, 408, 497, 600, 740, 860, 866, 876 | open |
-| 878 | Multi-threaded sub-16 ms deterministic incremental dynamic copper shape healing during live edits and per-instance voiding/thermal overrides | CI, PC, Mac | zone_refill_preview, power_planes, gui_app, tests | 237, 597, 703, 745, 848, 866 | open |
+| 878 | Multi-threaded sub-16 ms deterministic incremental dynamic copper shape healing during live edits and per-instance voiding/thermal overrides | CI, PC, Mac | zone_refill_preview, power_planes, gui_app, tests | 237, 597, 703, 745, 848, 866 | done 2027-01-01 |
 | 879 | Editable 2D/3D 4-way orientation DFA package-class spacing matrix (side/end/height tiers) and live interactive drag-time DFA clearance halos | CI | dfa_solder_audit, gui_app, tests | 231, 333, 608, 655, 863, 867 | open |
 | 880 | Continuous in-routing live DFx engine refreshing acid traps, copper/solder-mask slivers, silkscreen-over-pad, starved thermals, and ICT/flying-probe clearance on unsaved edits | CI | antipad_sliver_audit, dfa_solder_audit, dft_coverage, tests | 71, 191, 264, 597, 610, 655, 703, 848 | done 2027-01-01 |
 | 881 | Clean-room programmable CAD extension platform: typed PCB/schematic DOM API, user-registered custom live DRC hooks, declarative scripted UI forms/wizards, and .hrscr command record/replay | CI | gui_app, gui_options, tests | 286, 401, 611, 655, 696, 859, 861, 863 | open |
-| 882 | Interactive reusable multi-layer HDI via-structure templates (stacked/staggered microvia, VIPPO, return vias) stamped in one gesture with dynamic layer-pair switching constraints | CI | hdi_lamination, diff_pair_router, tests | 66, 658, 661, 662, 744, 866 | open |
+| 882 | Interactive reusable multi-layer HDI via-structure templates (stacked/staggered microvia, VIPPO, return vias) stamped in one gesture with dynamic layer-pair switching constraints | CI | hdi_lamination, diff_pair_router, tests | 66, 658, 661, 662, 744, 866 | done 2027-01-01 |
 | 883 | Interactive freehand scribble, contour-hug, and multi-trace trunk/bus bundle routing studio between escape fronts | CI | bus_router, pns_shove, tests | 70, 278, 648, 656, 866 | done 2027-01-01 |
 | 884 | Deterministic SPICE worst-case sensitivity, Extreme-Value/RSS corner analyzer, model-stepping what-if, and multi-objective E-series analog parametric optimizer | CI | spice_sim, schematic_sweeps, monte_carlo_yield, tests | 404, 478, 513, 639, 664, 666 | done 2026-12-31 |
 | 885 | In-canvas continuous color-coded Z0 impedance, NEXT/FEXT crosstalk coupling, and return-path discontinuity heatmap overlays with selected-route 3D cross-probing | CI | dc_drop_bottleneck, diff_pair_inspector, gui_hud_presets, tests | 140, 308, 558, 650, 725, 741, 743, 802 | done 2027-01-01 |
 | 886 | Standalone first-class reusable padstack library (.hrpad) and interactive GUI padstack editor with embedded keepouts and cross-footprint diff propagation | CI | fab_padstack, gui_app, tests | 67, 401, 602, 658, 698, 850 | done 2027-01-01 |
-| 887 | Opt-in local-LAN / self-hosted real-time simultaneous multi-user co-routing and dynamic copper convergence engine with live cursors and transactional locks (zero sockets by default) | CI | collab_oplog, zone_refill_preview, gui_app, tests | 286, 516, 695, 848, 869, 878 | open |
+| 887 | Opt-in local-LAN / self-hosted real-time simultaneous multi-user co-routing and dynamic copper convergence engine with live cursors and transactional locks (zero sockets by default) | CI | collab_oplog, zone_refill_preview, gui_app, tests | 286, 516, 695, 848, 869, 878 | done 2027-01-01 |
 | 888 | Precision CAD command-line console (x/y/ix/iy/iangle/pick), user-bindable funckey/alias macros, action recording, and configurable 2D mouse-stroke gestures | CI | gui_app, gui_options, tests | 440, 696, 700, 838, 861, 881 | open |
 | 889 | Context-sensitive persistent properties inspector dock dynamically bound to the active interactive tool and selection | CI | gui_app, gui_hud_presets, tests | 423, 435, 519, 723, 838 | done 2027-01-01 |
-| 890 | Topological Sketch Router bundle Unpack, unequal-pitch BGA fanout and untangling, obstacle Hug/Weave, and hierarchical multi-trunk Sketch Planner | CI | bus_router, pns_shove, tests | 55, 70, 278, 473, 648, 847, 866, 883 | open |
+| 890 | Topological Sketch Router bundle Unpack, unequal-pitch BGA fanout and untangling, obstacle Hug/Weave, and hierarchical multi-trunk Sketch Planner | CI | bus_router, pns_shove, tests | 55, 70, 278, 473, 648, 847, 866, 883 | done 2027-01-01 |
 | 891 | IPC-4761 7-via-type DFM rules, IPC Class (1/2/3) x Producibility Level (A/B/C) 9-profile DFSC matrix, negative-plane photoresist slivers, TH lead protrusion/depth, and approved assembly-alternate terminal fit audit | CI | factory_process_dfm, dfa_solder_audit, fab_padstack, tests | 191, 267, 399, 608, 615, 658, 674, 850 | done 2027-01-01 |
 | 892 | Extended analytical Electrical DRC rule pack (IC-over-split, Power-to-GND stitching cap, edge-rate-to-period, exposed clock, board-edge shield via pitch, CMC/filter-to-connector), area scoping, portable ShareLists, and sandboxed custom 3D DRC rule SDK | CI | board_audit, rule_coverage, tests | 140, 341, 367, 406, 598, 696, 743, 881 | open |
 | 893 | Deterministic IP access-control, recipient-specific release packages, and export redaction / black-box sanitizer for outsourced STEP/IDX/ECXML/IPC-2581/BOM exchange with zero-leakage disclosure verifier | CI | release_jobset, gui_order_check_panel, compliance_audit, tests | 286, 605, 613, 670, 687, 688, 789 | done 2026-12-31 |
-| 894 | Unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with authenticated encrypted transport, cross-domain conflict resolution, and concurrent per-region DFM | CI | collab_oplog, constraint_workbook, gui_app, tests | 286, 516, 654, 657, 695, 863, 869, 887 | open |
+| 894 | Unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with authenticated encrypted transport, cross-domain conflict resolution, and concurrent per-region DFM | CI | collab_oplog, constraint_workbook, gui_app, tests | 286, 516, 654, 657, 695, 863, 869, 887 | done 2027-01-01 |
 | 895 | 1-to-Many logical-to-physical adaptive circuit-block reuse qualifying alternative physical realizations across changed board outlines and stackups while preserving impedance, spacing, and timing | CI | design_block, stackup_dispersion, tests | 101, 598, 604, 650, 740, 741, 746, 865 | done 2027-01-01 |
 | 896 | Fabricator CAM-Compare etch-compensation and plating drill-resize delta reconciler plus optical solder-joint inspection (AOI/AXI) access auditor | CI | factory_process_dfm, dfa_solder_audit, dft_coverage, tests | 147, 399, 443, 506, 608, 610, 675 | done 2026-12-31 |
 | 897 | Unified interactive GUI Hazard Explorer cockpit with multi-domain triage, visual violation diagrams, threaded reviewer comments, bulk change-sensitive waivers, and cross-revision hazard diffing | CI | gui_app, board_audit, rule_coverage, tests | 382, 598, 655, 724, 743, 880 | done 2027-01-01 |
@@ -2809,7 +2809,7 @@ item's work can be done on a cloud machine.
 | 966 | Closed-loop measured-to-simulated inverse-physics calibration (.hrcal.json Reality-to-Solver Loop) with Fisher parameter-identifiability guards | CI | inverse_physics_cal, em3d_optimetrics, stackup_dispersion, tests | 286, 541, 559, 568, 798, 802, 919, 926, 933, 940, 941, 944, 965 | open |
 | 967 | Optimal minimal panel test-coupon designer statistically distinguishing competing fabrication etch, dispersion, and roughness process models | CI | panel_coupon_doe, fab_profile_audit, stackup_dispersion, tests | 268, 606, 662, 678, 966 | open |
 | 968 | Offline verifier-guided cross-tier distillation (Best-of-N STaR/ReST^EM + on-policy GKD) and RLVR/GRPO recursive self-improvement pipeline for local AI with anti-collapse sealed gates | CI, PC | local_circuit_eval, hrpack_registry, ai_native_worker_main, tests | 286, 813, 814, 921, 952, 953, 954, 956, 957 | open |
-| 969 | Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine | CI, PC | delaunay_topological_router, bus_router, router_repair, tests | 143, 239, 242, 243, 496, 846, 847, 890 | open |
+| 969 | Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine | CI, PC | delaunay_topological_router, bus_router, router_repair, tests | 143, 239, 242, 243, 496, 846, 847, 890 | done 2027-01-01 |
 | 970 | Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer | CI | planar_passive_synth, rf_copper, em3d_optimetrics, tests | 611, 668, 712, 795, 823, 864, 919, 926, 933, 944, 945 | open |
 | 971 | Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones | CI | bounded_damage_router, bus_router, proof_carrying_layout, tests | 143, 186, 506, 672, 962 | done 2027-01-01 |
 | 972 | Autonomous bed-of-nails mechanical test fixture CAD, FEM load-deflection/MLCC-strain (<500 ue) clamp solver, and 100%-autorouted pogo carrier PCB compiler | CI | fixture_compiler, board_reliability_mech, dft_coverage, tests | 334, 345, 400, 610, 644, 645, 671, 675, 682, 694, 784, 828, 942 | open |
@@ -3696,37 +3696,31 @@ Beside the waves: item 7 in a separate visible editor session.
 44. **Wave 44.** Cadence OrCAD X & Allegro X enterprise parity: reusable CSets/XNet passive discovery, dynamic phase HUD, AiDT/neck-down, <16 ms dynamic copper healing, 4-way DFA matrix & live DFx, programmable CAD extension platform, HDI via structures, scribble/trunk routing, SPICE WCA/optimizer, SI heatmaps, .hrpad editor, opt-in LAN co-routing, command console/strokes, and persistent property inspector.
     <!-- 875 -->
     <!-- 876 -->
-    - **876** Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars) (follows 408, 571, 723, 740, 866).
     <!-- 877 -->
     - **877** Interactive multi-net auto-interactive delay and phase tuning studio (AiDT/AiPT) and coordinated pin-escape differential-pair width/gap neck-down (follows 408, 497, 600, 740, 860, 866, 876).
     <!-- 878 -->
-    - **878** Multi-threaded sub-16 ms deterministic incremental dynamic copper shape healing during live edits and per-instance voiding/thermal overrides (follows 237, 597, 703, 745, 848, 866).
     <!-- 879 -->
     - **879** Editable 2D/3D 4-way orientation DFA package-class spacing matrix (side/end/height tiers) and live interactive drag-time DFA clearance halos (follows 333, 608, 655, 863, 867).
     <!-- 880 -->
     <!-- 881 -->
     - **881** Clean-room programmable CAD extension platform: typed PCB/schematic DOM API, user-registered custom live DRC hooks, declarative scripted UI forms/wizards, and .hrscr command record/replay (follows 611, 655, 696, 859, 861, 863).
     <!-- 882 -->
-    - **882** Interactive reusable multi-layer HDI via-structure templates (stacked/staggered microvia, VIPPO, return vias) stamped in one gesture with dynamic layer-pair switching constraints (follows 658, 661, 662, 744, 866).
     <!-- 883 -->
     <!-- 884 -->
     <!-- 885 -->
     <!-- 886 -->
     <!-- 887 -->
-    - **887** Opt-in local-LAN / self-hosted real-time simultaneous multi-user co-routing and dynamic copper convergence engine with live cursors and transactional locks (zero sockets by default) (follows 516, 695, 848, 869, 878).
     <!-- 888 -->
     - **888** Precision CAD command-line console (x/y/ix/iy/iangle/pick), user-bindable funckey/alias macros, action recording, and configurable 2D mouse-stroke gestures (follows 440, 696, 700, 838, 861, 881).
     <!-- 889 -->
 
 45. **Wave 45.** Siemens EDA (Xpedition & PADS / Valor NPI / HyperLynx) parity: Sketch Router Unpack/Planner, IPC-4761/DFSC/alternate-fit DFM, analytical Electrical DRC & ShareLists, IP export redaction, unified LAN Schematic+Constraint+PCB concurrency, 1-to-many adaptive reuse, CAM-Compare/AOI, Hazard Explorer, shared-return/PDN/PCIe7, byte/bit swizzling, top-down multi-board/cable channels, BCI-ROM/FMU/IDF3, offline supply-chain MSRI, and ReqIF/Central Library Governance.
     <!-- 890 -->
-    - **890** Topological Sketch Router bundle Unpack, unequal-pitch BGA fanout and untangling, obstacle Hug/Weave, and hierarchical multi-trunk Sketch Planner (follows 473, 648, 847, 866, 883).
     <!-- 891 -->
     <!-- 892 -->
     - **892** Extended analytical Electrical DRC rule pack (IC-over-split, Power-to-GND stitching cap, edge-rate-to-period, exposed clock, board-edge shield via pitch, CMC/filter-to-connector), area scoping, portable ShareLists, and sandboxed custom 3D DRC rule SDK (follows 367, 598, 696, 743, 881).
     <!-- 893 -->
     <!-- 894 -->
-    - **894** Unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with authenticated encrypted transport, cross-domain conflict resolution, and concurrent per-region DFM (follows 516, 654, 657, 695, 863, 869, 887).
     <!-- 895 -->
     <!-- 896 -->
     <!-- 897 -->
@@ -3860,7 +3854,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 55. **Wave 55.** HyperRoute 2030+ Homotopy-First Delaunay Curvilinear Routing, 3D Distributed Passive/Magnetics Co-Synthesis, and Bounded-Damage Spatial Redundancy.
     <!-- 969 -->
-    - **969** Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine (follows 496, 846, 847, 890).
     <!-- 970 -->
     - **970** Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer (follows 611, 668, 712, 795, 823, 864, 919, 926, 933, 944, 945).
     <!-- 971 -->
@@ -4807,11 +4800,9 @@ flowchart LR
   subgraph cadence_constraint_templates_dynamic_phase_hud_aidt_neck_down_dynamic_copper_healing_and_live_dfx_dfa ["Lane: Cadence constraint templates, dynamic phase HUD, AiDT/neck-down, dynamic copper healing, and live DFx/DFA"]
     %% 875
     %% 876
-    i876["876 Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars)"]
     %% 877
     i877["877 Interactive multi-net auto-interactive delay and phase tuning studio (AiDT/AiPT) and coordinated pin-escape differential-pair width/gap neck-down"]
     %% 878
-    i878["878 Multi-threaded sub-16 ms deterministic incremental dynamic copper shape healing during live edits and per-instance voiding/thermal overrides"]
     %% 879
     i879["879 Editable 2D/3D 4-way orientation DFA package-class spacing matrix (side/end/height tiers) and live interactive drag-time DFA clearance halos"]
     %% 880
@@ -4821,13 +4812,11 @@ flowchart LR
     %% 881
     i881["881 Clean-room programmable CAD extension platform: typed PCB/schematic DOM API, user-registered custom live DRC hooks, declarative scripted UI forms/wizards, and .hrscr command record/replay"]
     %% 882
-    i882["882 Interactive reusable multi-layer HDI via-structure templates (stacked/staggered microvia, VIPPO, return vias) stamped in one gesture with dynamic layer-pair switching constraints"]
     %% 883
     %% 884
     %% 885
     %% 886
     %% 887
-    i887["887 Opt-in local-LAN / self-hosted real-time simultaneous multi-user co-routing and dynamic copper convergence engine with live cursors and transactional locks (zero sockets by default)"]
     %% 888
     i888["888 Precision CAD command-line console (x/y/ix/iy/iangle/pick), user-bindable funckey/alias macros, action recording, and configurable 2D mouse-stroke gestures"]
     %% 889
@@ -4835,13 +4824,11 @@ flowchart LR
   %% Lane: Siemens Sketch Router, IPC-4761/DFSC/alternate-fit DFM, analytical Electrical DRC, IP export redaction, unified concurrent Schematic+PCB, adaptive reuse, and Hazard Explorer
   subgraph siemens_sketch_router_ipc_4761_dfsc_alternate_fit_dfm_analytical_electrical_drc_ip_export_redaction_unified_concurrent_schematic_pcb_adaptive_reuse_and_hazard_explorer ["Lane: Siemens Sketch Router, IPC-4761/DFSC/alternate-fit DFM, analytical Electrical DRC, IP export redaction, unified concurrent Schematic+PCB, adaptive reuse, and Hazard Explorer"]
     %% 890
-    i890["890 Topological Sketch Router bundle Unpack, unequal-pitch BGA fanout and untangling, obstacle Hug/Weave, and hierarchical multi-trunk Sketch Planner"]
     %% 891
     %% 892
     i892["892 Extended analytical Electrical DRC rule pack (IC-over-split, Power-to-GND stitching cap, edge-rate-to-period, exposed clock, board-edge shield via pitch, CMC/filter-to-connector), area scoping, portable ShareLists, and sandboxed custom 3D DRC rule SDK"]
     %% 893
     %% 894
-    i894["894 Unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with authenticated encrypted transport, cross-domain conflict resolution, and concurrent per-region DFM"]
     %% 895
     %% 896
     %% 897
@@ -5005,7 +4992,6 @@ flowchart LR
   %% Lane: Homotopy Delaunay curvilinear routing, 3D passive/magnetics co-synthesis, and bounded-damage separation
   subgraph homotopy_delaunay_curvilinear_routing_3d_passive_magnetics_co_synthesis_and_bounded_damage_separation ["Lane: Homotopy Delaunay curvilinear routing, 3D passive/magnetics co-synthesis, and bounded-damage separation"]
     %% 969
-    i969["969 Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine"]
     %% 970
     i970["970 Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer"]
     %% 971
@@ -6677,12 +6663,10 @@ flowchart LR
   i860 --> i877
   %% 877 follows 866
   %% 877 follows 876
-  i876 --> i877
   %% 878 follows 237
   %% 878 follows 597
   %% 878 follows 703
   %% 878 follows 745
-  i745 --> i878
   %% 878 follows 848
   %% 878 follows 866
   %% 879 follows 333
@@ -6733,7 +6717,6 @@ flowchart LR
   %% 887 follows 848
   %% 887 follows 869
   %% 887 follows 878
-  i878 --> i887
   %% 888 follows 440
   %% 888 follows 696
   %% 888 follows 700
@@ -6776,7 +6759,6 @@ flowchart LR
   %% 894 follows 863
   %% 894 follows 869
   %% 894 follows 887
-  i887 --> i894
   %% 895 follows 598
   %% 895 follows 604
   %% 895 follows 650
@@ -7273,7 +7255,6 @@ flowchart LR
   %% 969 follows 846
   %% 969 follows 847
   %% 969 follows 890
-  i890 --> i969
   %% 970 follows 611
   %% 970 follows 668
   %% 970 follows 712
@@ -7353,7 +7334,6 @@ flowchart LR
   %% 977 follows 836
   i836 --> i977
   %% 977 follows 876
-  i876 --> i977
   %% 977 follows 899
   %% 977 follows 927
   %% 977 follows 942
@@ -7364,7 +7344,6 @@ flowchart LR
   i947 --> i977
   %% 977 follows 960
   %% 977 follows 969
-  i969 --> i977
   %% 978 follows 651
   %% 978 follows 669
   %% 978 follows 926
@@ -7375,7 +7354,6 @@ flowchart LR
   %% 978 follows 966
   i966 --> i978
   %% 978 follows 969
-  i969 --> i978
   %% 978 follows 977
   i977 --> i978
   %% 979 follows 443
@@ -7387,7 +7365,6 @@ flowchart LR
   %% 979 follows 930
   %% 979 follows 937
   %% 979 follows 969
-  i969 --> i979
   %% 980 follows 537
   %% 980 follows 617
   %% 980 follows 672
@@ -33354,7 +33331,7 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 ### 876. Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars)
 
-**Status:** open
+**Status:** done 2027-01-01
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Cadence OrCAD X / Allegro X Parity — Phase CV #2; Neon `CAD-GAP-01` + Codex `HUD`).
 
@@ -33367,6 +33344,8 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 **Tests.** Catch2 tests on canceling opposite-sign bump pairs (zero static skew, caught by rolling-window dynamic phase!), stackup velocity/via delay inclusion, live HUD state transitions (`green`/`yellow`/`red`) at `< 2 ms` per cursor move, and `1t == 4t` determinism.
 
 **Done when.** Rolling-window dynamic phase violations are caught deterministically and engineers hit exact DDR/PCIe/SerDes timing & phase margins on the first interactive routing pass using live HUD meters.
+
+**Result (Merge Train 32 Wave 10B, 2027-01-01).** Added `include/kr/phase_path.hpp`, `include/kr/dynamic_phase_hud.hpp`, and `src/dynamic_phase_hud.cpp`, extended `src/diff_pair_inspector.cpp`, `src/gui_interactive_router.cpp`, and `src/gui_app.cpp` with exact wavefront interval splitting and rolling-window dynamic differential phase sweeps (including package, passive, and via delays from item `740`), and wired four live in-canvas timing bars (`Delay`, `Group error`, `Static skew`, `Window skew`) with green/yellow/red/unavailable states. Verified cancelling bump detection, `1t == 4t` determinism, `<= 0.317 ms` max cursor preview across `258` previews (`< 2 ms`), and live KiCad `10.0.9` DRC (`0` violations).
 
 **Kill criterion.** Stop if rolling-window checking misses a planted canceling-bump dynamic phase violation or adds measurable lag to interactive cursor routing.
 
@@ -33390,7 +33369,7 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 ### 878. Multi-threaded sub-16 ms deterministic incremental dynamic copper shape healing during live edits and per-instance voiding/thermal overrides
 
-**Status:** open
+**Status:** done 2027-01-01
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Cadence OrCAD X / Allegro X Parity — Phase CV #4; Neon `CAD-GAP-06` + Codex `FILL`).
 
@@ -33403,6 +33382,8 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 **Tests.** Exact equivalence proofs (`incremental_heal == full_refill` across 50 interactive trace/via drag sequences on dense multi-layer split planes), `1t == 4t` determinism, `< 16 ms` dirty-tile update benchmark on dense multi-plane board, live KiCad `10.0.9` DRC (`0` violations), and single-step Undo.
 
 **Done when.** Dragging tracks or vias across dense split planes dynamically heals copper pours in `< 16 ms` with bit-identical parity to full KiCad 10 refill and `0` DRC violations.
+
+**Result (Merge Train 32 Wave 10B, 2027-01-01).** Added `include/kr/incremental_copper_healer.hpp`, `src/incremental_copper_healer.cpp`, and `src/zone_sweep.hpp`, extended `src/zone_refiller.cpp`, `src/gui_interactive_router.cpp`, and `src/gui_app.cpp` with cached dirty-tile incremental copper healing, automatic floating-island removal, and per-instance zone/land voiding and thermal-spoke overrides. Verified exact polygon, area, island, and contact parity with full item `848` refill across `54` move positions (`1t == 4t`), single-step Undo/Redo SHA-256 identity, `0` live KiCad `10.0.9` DRC violations and `0` opens on two-layer and four-layer boards before and after refill, and `2.7906 ms` median / `3.6053 ms` max across `162` four-worker updates on Apple M4 Pro (`< 16 ms`; [record](../bench/sweeps/2027-01-01_item878-incremental-copper-m4pro/README.md); update kernel only, excluding routing, rendering, and I/O).
 
 **Kill criterion.** Stop if incremental healing ever diverges from full refill geometry, leaves orphaned copper islands behind, or breaks `1t == Nt` determinism.
 
@@ -33464,7 +33445,7 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 ### 882. Interactive reusable multi-layer HDI via-structure templates (stacked/staggered microvia, VIPPO, return vias) stamped in one gesture with dynamic layer-pair switching constraints
 
-**Status:** open
+**Status:** done 2027-01-01
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Cadence OrCAD X / Allegro X Parity — Phase CV #8; Neon `CAD-GAP-04` + Codex `VIA`).
 
@@ -33477,6 +33458,8 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 **Tests.** Multi-hop stacked/staggered microvia & differential+return-via template stamping tests across 8/10/12-layer HDI stackups, illegal lamination-cycle refusal tests, live KiCad `10.0.9` DRC (`0` violations), and single-step Undo byte-identity.
 
 **Done when.** Engineers define and stamp verified multi-layer HDI via structures in one gesture with automatic legal layer-pair selection and `0` DRC violations.
+
+**Result (Merge Train 32 Wave 10B, 2027-01-01).** Added `include/kr/hdi_via_templates.hpp`, `src/hdi_via_templates.cpp`, and `tests/test_hdi_via_templates.cpp`, and wired `HDI Auto`, `HDI Stack`, `HDI Stagger`, `VIPPO`, and `HDI Pair` stamping with dynamic layer-pair selection into `src/gui_interactive_router.cpp` and `src/gui_app.cpp`. Verified stacked, staggered, VIPPO, and differential+return-via stamping across 8-, 10-, and 12-layer HDI builds, illegal lamination-cycle and VIPPO prohibition refusal, `1t == 4t` determinism, single-step Undo/Redo byte-identity, and `0` live KiCad `10.0.9` DRC violations.
 
 **Kill criterion.** Stop if stamped via structures violate lamination-cycle rules, drop companion return vias silently, or emit any KiCad DRC violation.
 
@@ -33562,7 +33545,7 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 ### 887. Opt-in local-LAN / self-hosted real-time simultaneous multi-user co-routing and dynamic copper convergence engine with live cursors and transactional locks (zero sockets by default)
 
-**Status:** open
+**Status:** done 2027-01-01
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Cadence OrCAD X / Allegro X Parity — Phase CV #13; Neon `CAD-GAP-10` + Codex `POUR`).
 
@@ -33575,6 +33558,8 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 **Tests.** Multi-client loopback simulation tests (2–4 concurrent simulated seats routing disjoint and contending nets simultaneously), lock-contention refusal tests, arbitrary arrival-order board & poured-zone SHA-256 convergence proofs, unauthenticated-peer refusal, and strict `strace`/sandbox verification proving **0 sockets opened when disabled**.
 
 **Done when.** Multiple engineers on a local LAN can simultaneously route and heal copper pours on the same live board with live cursors, transactional locks, bit-identical state convergence, and zero cloud dependency.
+
+**Result (Merge Train 32 Wave 10B, 2027-01-01).** Added `include/kr/lan_corouting.hpp`, `src/lan_corouting.cpp`, `src/concurrent_lan_session.cpp`, `src/lan_exchange.hpp`, and `tests/test_lan_corouting.cpp`, wired the opt-in **LAN** board session panel into `src/gui_app.cpp`, and extended `.github/scripts/offline.py` to trace `[offline887]` for zero IP socket creation when disabled. Verified authenticated encrypted sessions (`127.0.0.1` and private RFC1918 IPv4 policy; public endpoints refused), live cursors and transactional net/area/part leases, arbitrary arrival-order copper and item `878` dynamic pour SHA-256 convergence (`1t == 4t`), late-seat catch-up replay, peer undo, local revision guards, and `0` live KiCad `10.0.9` DRC violations (`0` opens). Multi-seat tests ran over authenticated encrypted TCP loopback (`2–3` concurrent seats; multi-host LAN operation uses the same RFC1918 interface policy).
 
 **Kill criterion.** Stop if the engine opens any network socket by default, permits unauthenticated joins, or allows two seats to diverge in final copper/zone SHA-256 state.
 
@@ -33622,7 +33607,7 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 ### 890. Topological Sketch Router bundle Unpack, unequal-pitch BGA fanout and untangling, obstacle Hug/Weave, and hierarchical multi-trunk Sketch Planner
 
-**Status:** open
+**Status:** done 2027-01-01
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Siemens EDA Xpedition/PADS Parity — Phase CW #1; Neon `SIEMENS-GAP-01` + Codex `G01`).
 
@@ -33635,6 +33620,8 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 **Tests.** Unequal-pitch 16-net/32-net BGA breakout sketch tests verifying crossover untangling, obstacle weave/hug clearance, branching multi-trunk capacity checks, `1t == 4t` determinism, `copper_connected()`, and live KiCad `10.0.9` DRC (`0` violations).
 
 **Done when.** Drawing sketch corridors across unequal-pitch BGA/connector bundles cleanly unpacks, untangles, hugs obstacles, and routes multi-trunk buses with `0` DRC violations.
+
+**Result (Merge Train 32 Wave 10B, 2027-01-01).** Extended `include/kr/topological_sketch_router.hpp`, `src/topological_sketch_router.cpp`, `include/kr/scribble_trunk_router.hpp`, `src/scribble_trunk_router.cpp`, `include/kr/gui_interactive_router.hpp`, `src/gui_interactive_router.cpp`, and `src/gui_app.cpp` with aligned/staggered BGA ball unpack, crossover untangling, exact half-nm obstacle hug/weave around via fences and cutouts, hierarchical branching multi-trunk Sketch planning with per-trunk cut-capacity pre-checks (`847`) and layer-transition vias, non-mutating canvas preview, and single-step Undo/Redo. Verified 16-net and 32-net unequal-pitch breakout sketches in core and GUI tests with `1t == 4t` determinism, `copper_connected()`, and `0` live KiCad `10.0.9` DRC violations.
 
 **Kill criterion.** Stop if sketch routing leaves unresolved crossings, drops a net silently, or introduces any KiCad DRC violation.
 
@@ -33698,7 +33685,7 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 ### 894. Unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with authenticated encrypted transport, cross-domain conflict resolution, and concurrent per-region DFM
 
-**Status:** open
+**Status:** done 2027-01-01
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Siemens EDA Xpedition/PADS Parity — Phase CW #5; Neon `SIEMENS-GAP-09` + Codex `G09`).
 
@@ -33711,6 +33698,8 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 **Tests.** Multi-seat loopback simulation tests (simultaneous Schematic editor + Constraint editor + 2 PCB routers), cross-domain conflict-detection & deterministic resolution tests, arbitrary arrival-order project SHA-256 convergence proofs, unauthenticated-client refusal, and `0`-socket verification when disabled.
 
 **Done when.** Multiple seats on a local LAN can co-edit Schematic, Constraint Matrix, and PCB simultaneously with encrypted auth, deterministic cross-domain conflict resolution, concurrent per-region DFM, and byte-identical convergence.
+
+**Result (Merge Train 32 Wave 10B, 2027-01-01).** Added `include/kr/lan_unified_codesign.hpp`, `src/lan_unified_codesign.cpp`, and `tests/test_lan_unified_codesign.cpp`, extended `src/gui_document.cpp` with multi-file project attachment and atomic save/rollback, and wired **Share sheets and rules** into `src/gui_app.cpp`. Verified 3- and 4-seat simultaneous Schematic + Constraint Matrix + PCB editing over authenticated encrypted TCP loopback, cross-domain lock and conflict detection, deterministic 10 mm strip concurrent per-region DFM (`1t == 4t`), arbitrary arrival-order project SHA-256 convergence, zero-socket default under `[offline887]`, and `0` live KiCad `10.0.9` ERC, DRC, and schematic-parity violations. Multi-seat tests ran over authenticated encrypted TCP loopback (multi-host LAN operation uses the same private RFC1918 interface policy).
 
 **Kill criterion.** Stop if any socket opens by default, a cross-domain edit silently drops a constraint or net update, or seats diverge in final project SHA-256.
 
@@ -35157,7 +35146,7 @@ Synthesized from the 2026-12-30 HyperRoute 2030+ vision audits (`G7`, `G8`, `V14
 
 ### 969. Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine
 
-**Status:** open
+**Status:** done 2027-01-01
 
 **Priority / Source.** `P1` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — Gemini Carbon `G7`, directly answering Section 5's topological routing note).
 
@@ -35170,6 +35159,8 @@ Synthesized from the 2026-12-30 HyperRoute 2030+ vision audits (`G7`, `G8`, `V14
 **Tests.** Dense pin-field / BGA-breakout and curved-bus fixtures plus full 29-board opt-in screening verifying exact cut-capacity invariants, `0` new KiCad `10.0.9` DRC violations, `copper_connected()` parity, `1t == Nt` bit-identity, and unchanged default octilinear routing.
 
 **Done when.** The opt-in topological CDT + $G^2$ curvilinear engine routes dense pin-field fixtures and real boards cleanly with KiCad 10 arc export, `0` new DRC errors, and demonstrated closure or via reduction over octilinear defaults on target high-density boards.
+
+**Result (Merge Train 32 Wave 10B, 2027-01-01).** Added `include/kr/topological_cdt_router.hpp` and `src/topological_cdt_router.cpp`, extended `src/cut_capacity.cpp`, `src/exact_geometry.cpp`, `src/router.cpp`, `src/cli.cpp`, and `src/gui_options.cpp` with opt-in `--topological-cdt` (default OFF; `451` CLI options / `443` GUI settings), and filed [the fixture check and 29-board functional screen](../bench/sweeps/2027-01-01_item969-cdt-curvilinear/README.md). On both native KiCad `10.0.9` fixtures (`field` and `bus`), `--topological-cdt` cut vias from `2` to `0` with `16` native arcs each, `0` DRC violations (`--all-track-errors`), `0` opens, and byte-identical cross-platform `1t == 4t` hashes (`field` native `4e5595b1...`, `bus` native `0af38fdf...`). Across all `29` benchmark boards, `--topological-cdt` kept `6,729/7,523` connections and cut vias from `3,145` to `3,144` (`splitflap_driver` `96 -> 95`, `6` accepted nets, `96` arcs) while default octilinear sessions stayed byte-identical. Operating limit: native KiCad arcs use constant-radius circular segments to approximate smooth Euler bends, so curvature changes at arc joins (documented in `docs/USER_GUIDE.md`).
 
 **Kill criterion.** Stop promotion if homotopy realization fails clearance legality on valid cut-passing bundles, if KiCad 10 arc import introduces DRC violations, or if dense-board closure gains fail to exceed octilinear defaults on at least one target board class.
 

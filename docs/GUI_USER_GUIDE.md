@@ -167,7 +167,7 @@ Click a layer title to expand that tile. Step through adjacent layers with **<**
 
 ## 7. Set options and use presets
 
-Choose **All Options** in the header or **Customize Options...** in Quick Start. The **WORKSPACE** sidebar groups 442 GUI settings into ten categories. The CLI accepts 450 option names. Six negative forms such as `--no-wide-batch` and two aliases share settings with their primary flags.
+Choose **All Options** in the header or **Customize Options...** in Quick Start. The **WORKSPACE** sidebar groups 443 GUI settings into ten categories. The CLI accepts 451 option names. Six negative forms such as `--no-wide-batch` and two aliases share settings with their primary flags.
 
 ![All Options in the Dark theme showing Quick Start and Inputs](images/gui-guide/05-all-options-dark.png)
 

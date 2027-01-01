@@ -58,6 +58,7 @@ void verify(const View& view) {
     REQUIRE(krtest::run_cmd_quiet(cmd) == 0);
     std::ifstream in(report);
     const std::string bytes{std::istreambuf_iterator<char>(in), {}};
+    in.close();
     INFO(bytes);
     CHECK(bytes.find("\"violations\": []") != bytes.npos);
     CHECK(bytes.find("\"unconnected_items\": []") != bytes.npos);

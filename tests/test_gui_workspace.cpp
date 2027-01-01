@@ -1500,7 +1500,9 @@ TEST_CASE_METHOD(Workspace, "Draw, reject and apply a bus in the 2D view", "[gui
     auto pixel = [&](kr::Vec2 p) {
         const auto canvas = find_pane("##Board2D")->WorkRect;
         const auto xy = view.camera().screen(p);
-        return ImVec2(canvas.Min.x + float(xy.x), canvas.Max.y + float(xy.y - view.camera().size.y));
+        // Round to the nearest pixel because ImGui floors io.MousePos on NewFrame.
+        return ImVec2(std::round(canvas.Min.x + float(xy.x)),
+                      std::round(canvas.Max.y + float(xy.y - view.camera().size.y)));
     };
     auto select = [&](const kr::RouteAnchor& anchor) {
         const auto pos = pixel(anchor.point);
@@ -1523,6 +1525,9 @@ TEST_CASE_METHOD(Workspace, "Draw, reject and apply a bus in the 2D view", "[gui
         CHECK(view.board().raw_text == f.text);
     };
     if (sketch) {
+        // Leave pixel-rounding margin when drawing SketchFixture's 48 nm-tight branches through ImGui mouse input.
+        for (auto& p : branches.trunks[1].guide) p.y -= 500;
+        for (auto& p : branches.trunks[2].guide) p.y += 500;
         tap("##Board2D", "Sketch");
         draw(branches.trunks.front().guide);
         tap("##Board2D", "Preview sketch");

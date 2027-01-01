@@ -482,9 +482,9 @@ TEST_CASE("native_checkpoint: stopping after every stage and resuming gives byte
             CHECK(saved_pcb_bytes.find("hyperroute.length_matched_nets") == std::string::npos);
         } else if (stop_stage == 3) {
             CHECK_THAT(saved_pcb_bytes, ContainsSubstring("hyperroute.length_matched_nets"));
-            CHECK(saved_pcb_bytes.find("(teardrops ") == std::string::npos);
+            CHECK(saved_pcb_bytes.find("(teardrop") == std::string::npos);
         } else if (stop_stage == 4) {
-            CHECK_THAT(saved_pcb_bytes, ContainsSubstring("(teardrops "));
+            CHECK_THAT(saved_pcb_bytes, ContainsSubstring("(teardrop"));
         }
 
         // Resume via CLI into a new output path with a different thread count (--threads 4).

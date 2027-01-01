@@ -338,7 +338,7 @@ struct Channel {
                 if (gate.users.empty()) continue;
                 if (!pass && gate.users.size() > 1) ++stats.shared_cuts;
                 Vec2 a = vec(e.first), v = vec(e.second) - a, dir = unit(v);
-                Nm free = nm(norm(v)) - radii.at(e.first) - radii.at(e.second) - demand(e, gate.users);
+                Nm free = std::max<Nm>(0, nm(norm(v)) - radii.at(e.first) - radii.at(e.second) - demand(e, gate.users));
                 Nm offset = radii.at(e.first), used = 0;
                 int last = 0;
                 for (Index id : gate.users) {

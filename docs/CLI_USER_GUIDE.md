@@ -207,7 +207,7 @@ Incremental routing starts automatically when the DSN contains wiring. Use `--on
 
 Wide-batch negotiation and fine-pitch escape planning default to on. `--max-iterations` defaults to 20 passes, or 40 with `--no-wide-batch`. `--stall-iterations` defaults to 6 without progress. Zero disables that stop. `--no-escape-planner` removes the reserved escape step.
 
-For a failed connection, add `--explain-unrouted` and a `--report` file. Add `--diagnose-opens` to test counterfactual copper removal and report verified repair-depth upper bounds on disposable copies without changing the session. Use `--preview-conflicts NET` with a report to inspect one open connection without writing a session or board.
+For a failed connection, add `--explain-unrouted` and a `--report` file. Add `--diagnose-opens` to test counterfactual copper removal and report verified repair-depth upper bounds on disposable copies without changing the session. Add `--topological-cdt` to try planar Constrained Delaunay routes with checked curved tracks on two-pad nets (`--pcb-out` writes native arcs; `.ses` writes chords). Use `--preview-conflicts NET` with a report to inspect one open connection without writing a session or board.
 
 ### Run a staged plan
 
@@ -607,7 +607,7 @@ See [No route](troubleshooting/no-route.md), [Open connection](troubleshooting/o
 
 `--variant-portfolio` runs the normal route and compares five variants. Inspect `variant_portfolio` in the report. All attempts share any time limit. Use a direct route. Do not combine it with a multi-run `--portfolio`, either pass rollback switch, pruning, parallel A*, global routing, bus lane ordering, plan execution, saving a plan, resume or wave replay.
 
-The parser and help for this edition list **450 option names** (448 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
+The parser and help for this edition list **451 option names** (449 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
 
 ### How images work on GitHub
 

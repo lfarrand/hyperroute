@@ -2330,7 +2330,6 @@ void GuiApp::render_canvas(float width, float height) {
             ImGui::SameLine();
             if (ImGui::Button("Reject")) trunk_.router.reject();
         }
-        ImGui::SameLine();
         if (!visible) ImGui::TextUnformatted("Show a signal layer.");
         else if (!trunk_.error.empty()) ImGui::TextUnformatted(trunk_.error.c_str());
         else if (!trunk_.router.ghost().empty()) ImGui::TextUnformatted("Check the proposed tracks. Esc cancels.");

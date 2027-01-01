@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**1 January 2027 · Merge Train 32 Wave 10B (7 completed items: 876, 878, 882, 887, 890, 894, and 969 -> 884 / 1,047 done).** Wave 10B advances the plan to **1,047 items** with **884 done** (`84.43%`): Phase CV items **876** rolling-window dynamic differential phase checker and live four-bar in-canvas timing/phase routing HUD (`include/kr/phase_path.hpp`, `include/kr/dynamic_phase_hud.hpp`, `src/dynamic_phase_hud.cpp`, `<= 0.317 ms` max across `258` cursor previews `< 2 ms`, `1t == 4t`, `0` live KiCad `10.0.9` DRC violations), **878** deterministic multi-threaded incremental dynamic copper shape healing and per-instance voiding/thermal overrides (`include/kr/incremental_copper_healer.hpp`, `src/incremental_copper_healer.cpp`, `src/zone_sweep.hpp`, `2.7906 ms` median / `3.6053 ms` max across `162` four-worker updates on Apple M4 Pro `< 16 ms` in [bench/sweeps/2027-01-01_item878-incremental-copper-m4pro/README.md](bench/sweeps/2027-01-01_item878-incremental-copper-m4pro/README.md), exact item `848` full-refill parity, `0` live KiCad `10.0.9` DRC violations), **882** interactive multi-layer HDI via-structure templates (`HDI Auto`, `HDI Stack`, `HDI Stagger`, `VIPPO`, `HDI Pair`) and dynamic layer-pair switching constraints (`include/kr/hdi_via_templates.hpp`, `src/hdi_via_templates.cpp`, 8/10/12-layer HDI builds, single-step Undo/Redo, `0` live KiCad `10.0.9` DRC violations), and **887** opt-in local-LAN simultaneous multi-user co-routing and dynamic copper convergence (`include/kr/lan_corouting.hpp`, `src/lan_corouting.cpp`, `src/concurrent_lan_session.cpp`, `0` sockets by default under `[offline887]`, `127.0.0.1`/RFC1918 interface policy, live cursors, transactional locks, arbitrary arrival-order SHA-256 convergence, `0` live KiCad `10.0.9` DRC violations; multi-seat tests ran over authenticated encrypted TCP loopback); Phase CW items **890** topological Sketch Router unequal-pitch BGA unpack, crossover untangling, exact half-nm obstacle hug/weave, and branching multi-trunk Sketch Planner (`include/kr/topological_sketch_router.hpp`, `src/topological_sketch_router.cpp`, `src/scribble_trunk_router.cpp`, 16-net and 32-net breakout sketches, `1t == 4t`, `0` live KiCad `10.0.9` DRC violations) and **894** unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout session engine (`include/kr/lan_unified_codesign.hpp`, `src/lan_unified_codesign.cpp`, cross-domain conflict resolver, 10 mm strip concurrent per-region DFM, atomic multi-file save/rollback, `0` sockets by default, `0` live KiCad `10.0.9` ERC/DRC/parity violations; multi-seat tests ran over authenticated encrypted TCP loopback); and Phase DF item **969** opt-in Constrained Delaunay rubber-band topological autorouter and checked native KiCad arc realization (`--topological-cdt`, default OFF; `include/kr/topological_cdt_router.hpp`, `src/topological_cdt_router.cpp`, `2 -> 0` vias and `16` arcs with `0` KiCad `10.0.9` DRC violations on both `field` and `bus` fixtures, `6,729/7,523` retained and `3,145 -> 3,144` vias across the 29-board screen in [bench/sweeps/2027-01-01_item969-cdt-curvilinear/README.md](bench/sweeps/2027-01-01_item969-cdt-curvilinear/README.md), default sessions byte-identical; operating limit: native constant-radius arcs approximate Euler bends so curvature changes at arc joins). Synchronizes `--topological-cdt` across `src/gui_options.cpp`, `docs/CLI_USER_GUIDE.md`/`.pdf` (`451` CLI options), and `docs/GUI_USER_GUIDE.md`/`.pdf` (`443` GUI settings), and restores `test_native_checkpoint.cpp` teardrop-zone matching after item `862` plus Windows `KR_SOURCE_DIR` reproducibility in `test_gui_onboarding_wizard.cpp`.
+
 **1 January 2027 · Merge Train 32 Wave 10A (6 completed items: 852, 918, 960, 962, 971, and 982 -> 877 / 1,047 done, plus PR workflow concurrency).** Wave 10A advances the plan to **1,047 items** with **877 done** (`83.76%`): Phase CS item **852** read-only `--diagnose-opens` counterfactual copper-removal and first-successful repair-depth witness (`include/kr/diagnose_opens.hpp`, `src/diagnose_opens.cpp`, `bench/sweeps/2027-01-01_item852-open-diagnostics/README.md`, `29/29` default-off byte-identical sessions, live KiCad `10.0.9` DRC depth-1 `esp_prog` witness replay `0` new violations / `-1` unconnected); Phase CY item **918** Interactive Visual Design Time Machine and synchronized Before/After PCB and Schematic visual review (`include/kr/visual_time_machine.hpp`, `src/visual_time_machine.cpp`, `src/gui_visual_time_machine.hpp`, `src/gui_visual_time_machine.cpp`, `src/gui_app.hpp`, `src/gui_app.cpp`, atomic `replace_files` Restore/Undo/Redo, `0` external URLs, live `git_history_trace.py`); Phase DE items **960** hardware-firmware-FPGA pad-ownership proofs, lockstep CP-SAT co-synthesis (`CMSIS-SVD`, Zephyr `.dtsi`, Rust HAL, `XDC`/`LPF`/`PCF`), and native SPICE virtual-time HIL (`include/kr/hw_fw_fpga_cosynth.hpp`, `src/hw_fw_fpga_cosynth.cpp`, `66 mA -> 0 mA` shoot-through proved, `0` live KiCad `10.0.9` DRC/ERC/parity errors) and **962** fabrication-tolerant `.hrproof` layout certificates, single-fault safety barrier compiler, and standalone zero-dependency `hrproof-verify` kernel (`include/kr/hrproof.hpp`, `src/hrproof.cpp`, `src/hrproof_verify_main.cpp`, `src/hrproof_wide.hpp`, `992/992` tampered witnesses rejected); Phase DG item **971** bounded-damage-event spatial redundancy router and `.hrproof` v2 192-bit separation certifier (`include/kr/spatial_redundancy.hpp`, `src/spatial_redundancy.cpp`, `601` total kernel lines `< 2,000` LoC, `0` external DLLs, `8.6`–`32.2 ms` standalone verification, `0` live KiCad `10.0.9` DRC violations across all 6 routed boards); and Phase DJ item **982** desktop **Explain my detour** / **Explain my via** single-lift causal replay and 3-net priority-swap Ghost Diff preview (`include/kr/detour_via_explain.hpp`, `src/detour_via_explain.cpp`, `include/kr/gui_ghost_review.hpp`, `src/gui_ghost_review.cpp`, `0` live KiCad `10.0.9` DRC violations and exact SHA-256 Undo/Redo). Also adds top-level pull-request `concurrency:` auto-cancellation to all seven remaining PR-triggered GitHub workflows (`ci.yml`, `incremental-gate.yml`, `offline.yml`, `planner-gate.yml`, `quality.yml`, `release.yml`, `wave-replay.yml`), and synchronizes `--diagnose-opens` across `src/gui_options.cpp`, `docs/CLI_USER_GUIDE.md`/`.pdf` (`450` CLI options), and `docs/GUI_USER_GUIDE.md`/`.pdf` (`442` GUI settings).
 
 **1 January 2027 · StudyPC Exclusive Slot 5 (Blocks 0–4: items 321, 402, 847, and 984 done -> 871 / 1,047 done).** Under the Step M1/M2 [PC timing protocol](docs/BENCHMARKS.md#pc-timing-protocol) on StudyPC (AMD Ryzen 9 9950X3D2, 128 GB RAM, AMD Radeon RX 9070 XT, Windows 11 Pro, KiCad `10.0.9`, ordinary pages, High performance plan, zero competing processes from `08:48:52` to `09:01:52 UTC`, pre-built MSVC Release binaries at `10268c881`; [record](bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md)): Block 0 calibrated `kit-dev-coldfire-xilinx_5213` at `0.98%` spread (`38.881 / 39.212 / 39.266 s`, `251,654,514` expansions, `3/3` identical `.ses`); Block 1 closed **P0 item 847** (`--audit-cuts` passed all `8/8` KiCad `10.0.9` demos + routed `multichannel_mixer` with `overfull=0`, `no_room=0`, `1t == 4t == default`, and `< 1,000 ms` on every round; slowest demo `video` `344.53 ms` median / `354.28 ms` max); Block 2 closed **item 321** (`tools/visual_report.py` on `video.kicad_pcb`, `5,979,548` bytes: CLI `1.3289 s -> 2.4896 s`, `compute_board_diff` `36.3 ms -> 761.5 ms`, `5/5` byte-identical HTML and JSON); Block 3 closed **P1 item 984** (`480`-frame drag trace `p95 = 0.3068 ms` median `[0.2995..0.3368] ms`, `54.4x` under `16.7 ms`, `0.8906 ms` worst frame across 2,400 frames, `1t == 4t` replay parity, `0` live KiCad `10.0.9` DRC violations); and Block 4 closed **item 402** (all `16` STEP/GLB families, `0` KiCad `10.0.9` STEP warnings, RX 9070 XT D3D11 `1920 x 1080` WebGL2 `105.02`–`105.37 fps` and `909.4`–`911.0 ms` release-to-96 with `0` missing models, zero regression against item `378`). At `09:02:27 UTC`, the Block 5 pre-check detected an unrelated `hyperdrc` MSVC Release build and `ctest` run on StudyPC; Blocks 5 and 6 halted cleanly with zero contaminated timed runs, leaving **745** (`in progress`), **853** (`open`), and **998** (`open`) staged for Slot 5B. This brings the plan to **1,047 items** with **871 done** (`83.19%`).
@@ -63,13 +65,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 1047.
 
-- Done: 877.
+- Done: 884.
 
-- Not done: 170.
+- Not done: 163.
 
 - In progress: 45.
 
-- Open: 124.
+- Open: 117.
 
 - Blocked: 1.
 
@@ -2730,37 +2732,31 @@ Beside the waves: item 7 in a separate visible editor session.
 44. **Wave 44.** Cadence OrCAD X & Allegro X enterprise parity: reusable CSets/XNet passive discovery, dynamic phase HUD, AiDT/neck-down, <16 ms dynamic copper healing, 4-way DFA matrix & live DFx, programmable CAD extension platform, HDI via structures, scribble/trunk routing, SPICE WCA/optimizer, SI heatmaps, .hrpad editor, opt-in LAN co-routing, command console/strokes, and persistent property inspector.
     <!-- 875 -->
     <!-- 876 -->
-    - **876** Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars) (follows 408, 571, 723, 740, 866).
     <!-- 877 -->
     - **877** Interactive multi-net auto-interactive delay and phase tuning studio (AiDT/AiPT) and coordinated pin-escape differential-pair width/gap neck-down (follows 408, 497, 600, 740, 860, 866, 876).
     <!-- 878 -->
-    - **878** Multi-threaded sub-16 ms deterministic incremental dynamic copper shape healing during live edits and per-instance voiding/thermal overrides (follows 237, 597, 703, 745, 848, 866).
     <!-- 879 -->
     - **879** Editable 2D/3D 4-way orientation DFA package-class spacing matrix (side/end/height tiers) and live interactive drag-time DFA clearance halos (follows 333, 608, 655, 863, 867).
     <!-- 880 -->
     <!-- 881 -->
     - **881** Clean-room programmable CAD extension platform: typed PCB/schematic DOM API, user-registered custom live DRC hooks, declarative scripted UI forms/wizards, and .hrscr command record/replay (follows 611, 655, 696, 859, 861, 863).
     <!-- 882 -->
-    - **882** Interactive reusable multi-layer HDI via-structure templates (stacked/staggered microvia, VIPPO, return vias) stamped in one gesture with dynamic layer-pair switching constraints (follows 658, 661, 662, 744, 866).
     <!-- 883 -->
     <!-- 884 -->
     <!-- 885 -->
     <!-- 886 -->
     <!-- 887 -->
-    - **887** Opt-in local-LAN / self-hosted real-time simultaneous multi-user co-routing and dynamic copper convergence engine with live cursors and transactional locks (zero sockets by default) (follows 516, 695, 848, 869, 878).
     <!-- 888 -->
     - **888** Precision CAD command-line console (x/y/ix/iy/iangle/pick), user-bindable funckey/alias macros, action recording, and configurable 2D mouse-stroke gestures (follows 440, 696, 700, 838, 861, 881).
     <!-- 889 -->
 
 45. **Wave 45.** Siemens EDA (Xpedition & PADS / Valor NPI / HyperLynx) parity: Sketch Router Unpack/Planner, IPC-4761/DFSC/alternate-fit DFM, analytical Electrical DRC & ShareLists, IP export redaction, unified LAN Schematic+Constraint+PCB concurrency, 1-to-many adaptive reuse, CAM-Compare/AOI, Hazard Explorer, shared-return/PDN/PCIe7, byte/bit swizzling, top-down multi-board/cable channels, BCI-ROM/FMU/IDF3, offline supply-chain MSRI, and ReqIF/Central Library Governance.
     <!-- 890 -->
-    - **890** Topological Sketch Router bundle Unpack, unequal-pitch BGA fanout and untangling, obstacle Hug/Weave, and hierarchical multi-trunk Sketch Planner (follows 473, 648, 847, 866, 883).
     <!-- 891 -->
     <!-- 892 -->
     - **892** Extended analytical Electrical DRC rule pack (IC-over-split, Power-to-GND stitching cap, edge-rate-to-period, exposed clock, board-edge shield via pitch, CMC/filter-to-connector), area scoping, portable ShareLists, and sandboxed custom 3D DRC rule SDK (follows 367, 598, 696, 743, 881).
     <!-- 893 -->
     <!-- 894 -->
-    - **894** Unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with authenticated encrypted transport, cross-domain conflict resolution, and concurrent per-region DFM (follows 516, 654, 657, 695, 863, 869, 887).
     <!-- 895 -->
     <!-- 896 -->
     <!-- 897 -->
@@ -2894,7 +2890,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 55. **Wave 55.** HyperRoute 2030+ Homotopy-First Delaunay Curvilinear Routing, 3D Distributed Passive/Magnetics Co-Synthesis, and Bounded-Damage Spatial Redundancy.
     <!-- 969 -->
-    - **969** Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine (follows 496, 846, 847, 890).
     <!-- 970 -->
     - **970** Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer (follows 611, 668, 712, 795, 823, 864, 919, 926, 933, 944, 945).
     <!-- 971 -->

@@ -307,7 +307,7 @@ TEST_CASE("A board at filesystem root cannot grant an agent the entire drive", "
 }
 
 void set_probe(Wizard::Host& host, kr::GuiProcessRunner& probe) {
-    const auto root = std::filesystem::path(__FILE__).parent_path().parent_path();
+    const auto root = std::filesystem::path(KR_SOURCE_DIR);
     host.server_script = kr::gui_path_text(root / "tools/hyperroute_mcp_server.py");
     host.workspace = kr::gui_path_text(root / "tests/fixtures/release_jobset");
 #ifdef _WIN32

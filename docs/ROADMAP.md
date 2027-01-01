@@ -6,12 +6,12 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 (including [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) Blocks 0–4 and Wave 10A) completes 113 items across Phase AO (**321**), Phase BC (**402**), Phase CF (**740**, **741**, **743**), Phase CN
+Merge Train 32 (including [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) Blocks 0–4, Wave 10A, and Wave 10B) completes 120 items across Phase AO (**321**), Phase BC (**402**), Phase CF (**740**, **741**, **743**), Phase CN
 (**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **820**, **821**), Phase CP (**822**, **823**, **824**, **825**, **826**, **827**, **828**), Phase CR (**838**, **839**, **840**),
 Phase CS (**846**, **847**, **849**, **850**, **851**, **852**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**, **866**,
-**868**, **869**), Phase CU (**872**, **873**), Phase CV (**875**, **880**, **883**, **884**, **885**, **886**, **889**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **899**, **900**, **901**, **902**, **903**),
+**868**, **869**), Phase CU (**872**, **873**), Phase CV (**875**, **876**, **878**, **880**, **882**, **883**, **884**, **885**, **886**, **887**, **889**), Phase CW (**890**, **891**, **893**, **894**, **895**, **896**, **897**, **898**, **899**, **900**, **901**, **902**, **903**),
 Phase CX (**906**, **907**, **908**, **909**, **910**, **912**, **914**, **915**, **916**, **917**), Phase CY (**918**), Phase DB (**926**, **927**, **928**,
-**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DE (**959**, **960**, **962**), Phase DG (**971**), Phase DJ (**981**, **982**, **984**), Phase DK (**985**, **986**,
+**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DE (**959**, **960**, **962**), Phase DF (**969**), Phase DG (**971**), Phase DJ (**981**, **982**, **984**), Phase DK (**985**, **986**,
 **987**, **989**, **990**), Phase DL (**991**, **992**, **993**, **996**), Phase DM (**1004**, **1005**),
 Phase DT (**1029**, **1030**, **1031**, **1034**, **1035**, **1037**, **1039**), and Phase DU (**1045**,
 **1046**, **1047**), and integrates six open or in-progress foundations (**819** project-open
@@ -26,7 +26,34 @@ signed offline local-LAN Studio Render Hub mobile client pending live Wi-Fi
 browser checks on physical iOS and Android devices; and **998** opt-in
 `--learned-potential` certified integer search potential verified byte-identical
 across all 29 boards and staged for Slot 5B exclusive StudyPC Step M2 timing),
-bringing the plan to **1,047 items** with **877 done**.
+bringing the plan to **1,047 items** with **884 done**.
+
+- **Wave 10B topological sketch/CDT routing, sub-16 ms incremental copper healing, local-LAN concurrent co-design, rolling-window phase HUD, and HDI via templates (`890`, `969`, `878`, `887`, `894`, `876`, `882`).**
+  `TopologicalSketchRouter` unpacks unequal-pitch 16-net and 32-net BGA/connector
+  bundles, untangles crossings, hugs obstacles at half-nm precision, and plans
+  branching multi-trunk corridors with cut-capacity pre-checks and `0` live
+  KiCad `10.0.9` DRC violations (`890`). Opt-in `--topological-cdt` (`451` CLI
+  options / `443` GUI settings) pairs Constrained Delaunay cut-capacity search
+  with checked native KiCad arc realization, cutting vias `2 -> 0` on both
+  pin-field and curved-bus fixtures (`0` DRC violations, cross-platform
+  byte-identical `1t == 4t`) and `3,145 -> 3,144` across the 29-board screen
+  while preserving default octilinear sessions (`969`; constant-radius arcs
+  approximate Euler bends with curvature changes at joins).
+  `IncrementalCopperHealer` updates dirty sweep tiles in `2.7906 ms` median /
+  `3.6053 ms` max across `162` four-worker steps on Apple M4 Pro with exact item
+  `848` full-refill parity and `0` live KiCad `10.0.9` DRC violations (`878`).
+  Opt-in local-LAN co-routing (`887`) and unified Schematic + Constraint Matrix
+  + PCB co-design (`894`) deliver authenticated encrypted multi-seat sessions
+  (`0` sockets by default under `[offline887]`), transactional locks,
+  cross-domain conflict resolution, concurrent 10 mm strip DFM, deterministic
+  project SHA-256 convergence across arrival orders, and `0` live KiCad `10.0.9`
+  ERC/DRC/parity violations (multi-seat verification ran over authenticated TCP
+  loopback). Exact wavefront rolling-window dynamic differential phase checks
+  drive a four-bar live in-canvas routing HUD in `<= 0.317 ms` per preview
+  (`876`), and reusable multi-layer HDI via templates (`HDI Auto`, `HDI Stack`,
+  `HDI Stagger`, `VIPPO`, `HDI Pair`) stamp verified transitions in one gesture
+  with dynamic layer-pair switching constraints and `0` live KiCad `10.0.9` DRC
+  violations (`882`).
 
 - **Wave 10A proof kernel, spatial redundancy, lockstep MCU/FPGA co-synthesis, counterfactual open/detour witnesses, Visual Design Time Machine, and PR concurrency (`962`, `971`, `960`, `852`, `982`, `918`).**
   `kr::hrproof::compile` and the standalone zero-dependency `hrproof-verify`
