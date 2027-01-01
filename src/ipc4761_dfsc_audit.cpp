@@ -13,6 +13,7 @@
 #include <locale>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace kr::dfsc {
 namespace {
@@ -41,7 +42,7 @@ Witness& add(AuditReport& report, std::string rule, const std::string& layer, co
 }
 
 void unknown(Witness& row, const char* reason) {
-    row.status = Status::Unassessed;
+    if (row.status == Status::Pass) row.status = Status::Unassessed;
     row.reasons.emplace_back(reason);
 }
 
@@ -53,6 +54,7 @@ void check(Witness& row, bool ok, const std::string& reason) {
 }
 
 void apply_result(Witness& row, const Assessment& result) {
+    if (result.status != Status::Pass) row.status = result.status;
     for (const auto& reason : result.reasons) check(row, false, reason);
 }
 
@@ -64,6 +66,7 @@ Values dimensions(const Dimensions& d) {
 void via_check(AuditReport& report, const ViaCheck& site) {
     const auto& v = site.via;
     const auto& limits = site.limits;
+    require(v.required >= Protection::TypeI_Tented && v.required <= Protection::TypeVII_FilledCapped_VIPPO);
     const auto result = assess_via(v, limits);
     auto& row = add(report, "IPC-4761", site.layer, v.id, site.at);
     row.related = via_protection_label(v.resolved);
@@ -115,6 +118,7 @@ void planes(AuditReport& report, const AuditJob& job) {
         Vec2 a, b;
         detail::closest_points_shape_shape(*shapes.at({gap.layer, gap.first}), 0,
                                            *shapes.at({gap.layer, gap.second}), 0, a, b);
+        require(finite(b));
         auto& row = add(report, "photoresist web", gap.layer, gap.first, a);
         row.related = gap.second;
         row.other = b;
@@ -128,9 +132,11 @@ double offset(Range r, double centre) {
 }
 
 void surface(Witness& row, const AuditJob& job, const KiCadPad& pad, const Foot& f) {
-    if (!located(f.centre) || !size(f.width_um) || !size(f.length_um) || !f.toe)
+    if (!located(f.centre) || !size(f.width_um) || !size(f.length_um) ||
+        !f.toe || *f.toe < Toe::Left || *f.toe > Toe::Down)
         return unknown(row, "missing or invalid foot dimensions");
-    if (pad.pad_shape != "rect" || pad.drill_um != 0 || std::fmod(pad.rotation_deg, 90) != 0)
+    if (pad.pad_shape != "rect" || pad.drill_um != 0 || std::fmod(pad.rotation_deg, 90) != 0 ||
+        !pad.on_layer(row.layer) || pad.drill_offset_um.x != 0 || pad.drill_offset_um.y != 0)
         return unknown(row, "unsupported surface land");
     const bool horizontal = *f.toe == Toe::Right || *f.toe == Toe::Left;
     const bool forward = *f.toe == Toe::Right || *f.toe == Toe::Down;
@@ -159,7 +165,10 @@ void through(Witness& row, const AuditJob& job, const KiCadPad& pad, const Pin& 
         !pin.standoff_um || !ordered(*pin.standoff_um) || pin.standoff_um->min < 0)
         return unknown(row, "missing or invalid pin dimensions");
     const double hole = pad.drill_um;
-    if (!positive(hole) || pad.drill_is_oval || pad.drill_offset_um.x != 0 || pad.drill_offset_um.y != 0 ||
+    const auto drill = pad.drill_size_um;
+    if (!pad.on_layer("F.Cu") || !pad.on_layer("B.Cu") ||
+        ((drill.x != 0 || drill.y != 0) && (drill.x != hole || drill.y != hole)) ||
+        !positive(hole) || pad.drill_is_oval || pad.drill_offset_um.x != 0 || pad.drill_offset_um.y != 0 ||
         (pad.pad_shape != "circle" && pad.pad_shape != "rect" && pad.pad_shape != "oval"))
         return unknown(row, "unsupported bore or land");
     const double error = norm({offset(pin.centre->x_um, row.at.x), offset(pin.centre->y_um, row.at.y)});
@@ -187,6 +196,7 @@ void through(Witness& row, const AuditJob& job, const KiCadPad& pad, const Pin& 
 
 void assembly(AuditReport& report, const AuditJob& job, const Assembly& a) {
     const auto& fp = a.footprint;
+    require(fp.layer == "F.Cu" || fp.layer == "B.Cu");
     std::map<std::string, const KiCadPad*> pads;
     for (const auto& pad : fp.pads) {
         require(named(pad.pad_number) && pads.emplace(pad.pad_number, &pad).second);
@@ -309,7 +319,10 @@ AuditReport audit_factory(const AuditJob& job) {
     if (job.min_foot_width_um) require(positive(*job.min_foot_width_um));
     if (job.wave) {
         const auto& w = *job.wave;
-        require(positive(w.thickness_um) && ordered(w.depth_um) && w.depth_um.min >= 0);
+        const auto& l = w.limits;
+        require(positive(w.thickness_um) && ordered(w.depth_um) && w.depth_um.min >= 0 &&
+                ordered({l.min_protrusion_um, l.max_protrusion_um}) && l.min_protrusion_um >= 0 &&
+                ordered({l.min_ratio, l.max_ratio}) && l.min_ratio >= 0 && l.max_ratio <= 1);
     }
     AuditReport report;
     for (const auto& v : job.vias) via_check(report, v);
@@ -324,6 +337,7 @@ AuditReport audit_factory(const AuditJob& job) {
         require(named(a.footprint.reference) && refs.insert(a.footprint.reference).second);
         assembly(report, job, a);
     }
+    // A known defect blocks the job. Incomplete evidence blocks a pass.
     if (!report.witnesses.empty()) report.status = Status::Pass;
     for (const auto& row : report.witnesses)
         if (row.status == Status::Fail || report.status == Status::Pass) report.status = row.status;

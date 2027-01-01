@@ -134,6 +134,75 @@ The program checks the 64 hexadecimal digits. It does not open or authenticate t
   Add `--strict-land-patterns` to require `ok` for every footprint.
   A missing reference, ambiguous match, untrusted drawing or mismatch stops the run with code 3.
   The check leaves the input and any existing route files intact. Without strict mode, findings are advisory.
+
+## Factory audit
+
+Item 891 adds the offline C++ function `kr::dfsc::audit_factory`.
+See `include/kr/ipc4761_dfsc_audit.hpp` and `src/ipc4761_dfsc_audit.cpp`.
+Run `kr_tests "[891]"` for the examples in `tests/test_ipc4761_dfsc_audit.cpp`.
+The function does not change the board. It has no command-line control.
+
+### Profile and process
+
+Select one complete row from `kr::dfsc::profiles()`.
+The source is `src/ipc4761_dfsc_altfit.cpp` at commit `cc7cdce8fad4ddb34684054ab7da03299c839f65`.
+These are HyperRoute engineering limits. They do not certify compliance with an IPC standard.
+The first digit identifies the IPC class. The letter identifies the producibility level.
+Each value is a minimum in micrometres. Equality passes.
+
+| Profile ID | Ring | Trace | Space | Hole to copper | Toe | Heel | Side |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| DFSC-1A-r1 | 150 | 200 | 200 | 250 | 350 | 250 | 75 |
+| DFSC-1B-r1 | 125 | 150 | 150 | 200 | 300 | 200 | 50 |
+| DFSC-1C-r1 | 100 | 100 | 100 | 150 | 250 | 150 | 25 |
+| DFSC-2A-r1 | 175 | 225 | 225 | 275 | 375 | 275 | 100 |
+| DFSC-2B-r1 | 150 | 175 | 175 | 225 | 325 | 225 | 75 |
+| DFSC-2C-r1 | 125 | 125 | 125 | 175 | 275 | 175 | 50 |
+| DFSC-3A-r1 | 200 | 250 | 250 | 300 | 400 | 300 | 125 |
+| DFSC-3B-r1 | 175 | 200 | 200 | 250 | 350 | 250 | 100 |
+| DFSC-3C-r1 | 150 | 150 | 150 | 200 | 300 | 200 | 75 |
+
+Give the process revision and the measured values for each site.
+Use KiCad board coordinates in micrometres. Positive Y points down.
+The caller supplies the inspected sites. The audit cannot find omitted sites.
+
+- Resolve the board defaults for each via. Supply the worst measurements on the protected faces.
+  Type I has a tent. Type II has a tent and a cover.
+  Type III has a plug. Type IV has a plug and a cover.
+  Type V has a fill. Type VI has a fill and a cover. Type VII has a fill and a cap.
+  The audit checks mask encroachment for all types. It checks overlap for I, II, IV and VI.
+  It checks surface deviation for III through VII.
+  A via in a pad requires Type VII. Only a planar Type VII via in a pad permits paste over the bore.
+- Supply one solid for each separate clearance on a negative plane.
+  Use circles, capsules or simple polygons without holes. Give each solid a unique ID on its layer.
+  The audit compares pairs on the same layer. It reports both edges of each narrow web.
+  Gaps at or below the geometry tolerance of 0.000001 micrometre count as contact.
+  Merged clearances have no web. The audit does not reconstruct plane polarity or merge artwork.
+
+### Approved parts
+
+Supply the native KiCad footprint and the full set of approved alternate MPNs for each assembly.
+The audit adds the primary MPN. It checks each distinct code once.
+Keep the supplier drawings separate from the approved list.
+Give each drawing its source revision and exact order code.
+Register the terminal centres to the placed body datum. Include placement tolerances.
+Use one terminal per numbered pad. The audit does not read supplier files or infer dimensions from an MPN.
+
+- Use rectangular surface lands at quarter turns. Specify the toe direction in board coordinates.
+  Give the minimum process width for the foot. The narrowest foot must meet this limit.
+  The widest and longest foot must leave the specified side, toe and heel margins at both position limits.
+- Use concentric round finished holes with copper on both faces. Use round, oval or rectangular lands.
+  Supply the maximum circumscribed diameter for a flat lead.
+  The audit checks both lead-to-hole ratios. It requires positive clearance at the largest centre error.
+  Insertion depth equals lead length minus standoff. Protrusion equals depth minus board thickness.
+  Supply both wave depth limits and both protrusion limits. The audit checks independent tolerance extremes.
+
+Read `AuditReport::json` for the profile, limits, witnesses and status of each MPN.
+The SHA-256 digest covers those exact bytes in input order. It does not authenticate the supplier drawing.
+A missing drawing, invalid dimension or unsupported land gives `unassessed`.
+A known fault on another terminal remains in the report. A known fault fails the job.
+An empty job gives `unassessed`. Invalid profiles, duplicate pad numbers and invalid process limits stop the audit.
+
 ## Evidence by check
 
 Run `python3 tests/python/test_checks.py` from the repository root.
@@ -464,6 +533,7 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 | Optocoupler aging `audit_optocoupler` | `support_circuit_audit:An aged optocoupler` | Same | API Fault | At 50% LED loss, the 1 kΩ load prevents saturation. The 10 kΩ load permits saturation if the rise time meets the limit. |
 | Versioned fabrication process profile provenance `audit_process_profile` | `item263_process_profile_provenance:A micron either side` | `item263_process_profile_provenance:All service and reference profiles` | JSON `item263_process_profile_provenance:JSON and text contain` | Requires dated supplier URLs and confirmed applicability conditions before clearing a fabrication limit. |
 | Regional rigid-flex stackup and live SI transitions `audit_regional_stack` | `phase_cf_si_screens_regional_stacks:Regional map rejects` | `phase_cf_si_screens_regional_stacks:Regional copper follows` | API Fault | Validates per-region rigid island and flex tail foil continuity, bend lands and stiffener transitions. |
+| Factory process and alternate fit `audit_factory` | `ipc4761_dfsc_audit:891 actual pads` | `ipc4761_dfsc_audit:891 wave depth` | JSON `ipc4761_dfsc_audit:891 offline JSON` | Supply the complete approved list and registered drawings. See [Factory audit](#factory-audit). |
 | Land pattern registration `audit_land_pattern` `audit_land_patterns` | `phase_cs_land_pattern_crules:850 strict preflight` | `phase_cs_land_pattern_crules:850 rigid registration` | JSON/HTML Fault | Check named pads against one reviewed drawing. See [Land pattern audit](#land-pattern-audit). |
 | Component protection rules `input.fuse` `input.tvs` | `phase_cs_land_pattern_crules:857 advisory safety` | Same | API Fault | Check input fuse and TVS placement order. |
 | Topological cut capacity and routability legalization `audit_cuts` `audit_json` | `cut_capacity:The cut report uses the final copper` | `phase_cs_legalize_cuts:PIC programmer routed demo` | JSON `cut_capacity:The CLI adds the audit` | Bounds crossing demand against physical cut capacity and via room without modifying fixed copper; board crossing samples stay advisory. |
