@@ -134,20 +134,27 @@ GuiHistoryAction difference(const GuiDesign& before, const GuiDesign& after,
 
 }  // namespace
 
-void GuiDocument::commit(std::shared_ptr<const GuiDesign> design, std::shared_ptr<const LibraryRepair> repair) {
+void GuiDocument::commit(Entry entry, std::shared_ptr<const LibraryRepair> repair) {
     const auto parts = repair ? changed_parts(repair->before_, repair->after_) : std::set<std::string>{};
-    Action action{difference(*history_[cursor_], *design, parts), std::move(repair)};
+    GuiHistoryAction edit;
+    if (history_[cursor_].design == entry.design && !repair) {
+        edit.label = "Edit tool settings";
+    } else {
+        edit = difference(*history_[cursor_].design, *entry.design, parts);
+    }
+    Action action{std::move(edit), std::move(repair)};
     // Finish allocations before publication. A refusal must also preserve the redo tail.
     if (history_.capacity() < cursor_ + 2) history_.reserve((cursor_ + 1) * 2);
     if (actions_.capacity() < cursor_ + 1) actions_.reserve((cursor_ + 1) * 2);
     if (action.repair) {
         action.edit.label = "Repair " + std::to_string(action.repair->count()) + " library bindings";
         action.repair->publish(path_, true);
-        saved_ = design;
+        saved_ = entry.design;
     }
     history_.resize(cursor_ + 1);
     actions_.resize(cursor_);
-    history_.push_back(std::move(design));
+    if (!entry.keeps_indices) selection_.clear();
+    history_.push_back(std::move(entry));
     actions_.push_back(std::move(action));
     cancel();
     ++cursor_;
@@ -161,10 +168,12 @@ void GuiDocument::replay(bool forward) {
         check_source();
         if (dirty()) throw std::logic_error("Save the board before changing library bindings.");
         action.repair->publish(path_, forward);
-        saved_ = history_[next];
+        saved_ = history_[next].design;
     }
     cancel();
+    if (!forward && !history_[cursor_].keeps_indices) selection_.clear();
     cursor_ = next;
+    if (forward && !history_[cursor_].keeps_indices) selection_.clear();
     redone_ = forward;
     announced_revision_ = ++revision_;
 }

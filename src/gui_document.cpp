@@ -323,6 +323,7 @@ void GuiDocument::close() {
     path_.clear();
     history_.clear();
     actions_.clear();
+    activate(GuiPcbTool::Select);
     saved_.reset();
     saved_hr_.clear();
     cursor_ = 0;
@@ -344,8 +345,9 @@ void GuiDocument::open(const fs::path& board) {
     if (!binary.empty()) files[0].before = &binary;
     for (const auto& file : files) file.check();
     saved_hr_ = std::move(binary);
-    history_ = {design};
+    history_ = {{design, {}, false}};
     actions_.clear();
+    activate(GuiPcbTool::Select);
     saved_ = std::move(design);
     path_ = std::move(path);
     cursor_ = 0;
@@ -354,7 +356,7 @@ void GuiDocument::open(const fs::path& board) {
 }
 
 GuiSnapshot GuiDocument::snapshot() const {
-    return {revision_, std::make_shared<const GuiDesign>(*history_.at(cursor_))};
+    return {revision_, std::make_shared<const GuiDesign>(*history_.at(cursor_).design)};
 }
 
 void GuiDocument::check_source() const {
@@ -369,7 +371,7 @@ void GuiDocument::stage(const GuiCommand& command) {
     if (command.base_revision != revision_) throw std::logic_error("The command uses an old revision.");
     if (preview_) throw std::logic_error("Accept or cancel the preview first.");
     check_source();
-    const auto& current = *history_[cursor_];
+    const auto& current = *history_[cursor_].design;
     const auto pcb = read_kicad_pcb(current.board, UnknownBoardToken::Preserve);
     // Replace only the value atom. A property can contain unknown fields and comments.
     auto edits = command.edits;
@@ -396,7 +398,7 @@ void GuiDocument::apply_placement(const KiCadPcb& pcb, std::uint64_t base_revisi
     inspect::require_write(path_);
     if (revision_ != base_revision || history_.empty()) throw std::logic_error("Reopen Fast Placement for this revision.");
     if (preview_) throw std::logic_error("Accept or cancel the preview first.");
-    const auto& current = *history_[cursor_];
+    const auto& current = *history_[cursor_].design;
     if (pcb.raw_text == current.board) return;
     preview_ = make_design({pcb.raw_text, current.project, current.rules, {}});
     try {
@@ -411,8 +413,12 @@ void GuiDocument::accept(std::string label) {
     inspect::require_write(path_);
     if (!preview_) throw std::logic_error("There is no preview.");
     check_source();
-    commit(preview_, {});
+    commit({preview_, settings(), false}, {});
     if (!label.empty()) actions_.back().edit.label = std::move(label);
+}
+
+void GuiDocument::push(Entry entry) {
+    commit(std::move(entry), {});
 }
 
 void GuiDocument::apply_repair(const LibraryRepair& repair) {
@@ -420,7 +426,7 @@ void GuiDocument::apply_repair(const LibraryRepair& repair) {
     if (dirty() || preview_ || !repair.count()) throw std::logic_error("Save the board and preview the repair first.");
     check_source();
     auto design = make_design({repair.preview().at(repair.name_), saved_->project, saved_->rules, {}});
-    commit(std::move(design), std::make_shared<const LibraryRepair>(repair));
+    commit({std::move(design), settings(), false}, std::make_shared<const LibraryRepair>(repair));
 }
 
 void GuiDocument::undo() {
@@ -439,16 +445,16 @@ void GuiDocument::save() {
     inspect::require_write(path_);
     check_source();
     if (!dirty()) return;
-    auto files = targets(path_, saved_.get(), *history_[cursor_]);
+    auto files = targets(path_, saved_.get(), *history_[cursor_].design);
     std::string binary;
     if (!saved_hr_.empty()) {
-        binary = write_hr_bytes(read_kicad_pcb(history_[cursor_]->board, UnknownBoardToken::Preserve));
+        binary = write_hr_bytes(read_kicad_pcb(history_[cursor_].design->board, UnknownBoardToken::Preserve));
         files[0].before = &saved_hr_;
         files[0].after = &binary;
     }
     publish(files, link_file_);
     saved_hr_ = std::move(binary);
-    saved_ = history_[cursor_];
+    saved_ = history_[cursor_].design;
 }
 
 void GuiDocument::save_as(const fs::path& board) {
@@ -456,22 +462,22 @@ void GuiDocument::save_as(const fs::path& board) {
     inspect::require_write(board);
     check_source();
     auto path = board_path(board);
-    auto files = targets(path, nullptr, *history_[cursor_]);
+    auto files = targets(path, nullptr, *history_[cursor_].design);
     std::string binary;
     if (path.extension() == ".hr") {
-        binary = write_hr_bytes(read_kicad_pcb(history_[cursor_]->board, UnknownBoardToken::Preserve));
+        binary = write_hr_bytes(read_kicad_pcb(history_[cursor_].design->board, UnknownBoardToken::Preserve));
         files[0].after = &binary;
     }
     // A format change with the same stem retains the existing project and rules.
     if (path.parent_path() == path_.parent_path() && path.stem() == path_.stem()) {
-        const auto current = targets(path_, saved_.get(), *history_[cursor_]);
+        const auto current = targets(path_, saved_.get(), *history_[cursor_].design);
         files[1].before = current[1].before;
         files[2].before = current[2].before;
     }
     publish(files, link_file_);
     saved_hr_ = std::move(binary);
     path_ = std::move(path);
-    saved_ = history_[cursor_];
+    saved_ = history_[cursor_].design;
     cancel();
     ++revision_;
 }

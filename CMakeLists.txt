@@ -485,6 +485,7 @@ add_library(kr_core STATIC
   src/gui_daily_ergonomics.cpp
   src/gui_history.cpp
   src/library_repair.cpp
+  src/gui_inspector.cpp
   src/editor_extension_api.cpp
   src/coedit_coordinator.cpp
   src/collab_oplog.cpp
