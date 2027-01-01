@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <stdexcept>
 #include <tuple>
 
@@ -51,10 +52,21 @@ std::string stroke(std::string_view key) {
         mask |= bit;
         key.remove_prefix(i + 1);
     }
-    if (key.empty() || key.size() > 32 || key == "Esc" || key == "Escape" ||
-        std::find(mods.begin(), mods.end(), key) != mods.end() ||
-        key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != key.npos)
+    // Accept only names the keyboard adapter can emit. Escape always cancels.
+    constexpr std::string_view names[] = {
+        "Tab", "LeftArrow", "RightArrow", "UpArrow", "DownArrow", "PageUp", "PageDown",
+        "Home", "End", "Insert", "Delete", "Backspace", "Space", "Enter",
+        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+        "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24",
+        "Apostrophe", "Comma", "Minus", "Period", "Slash", "Semicolon", "Equal", "LeftBracket",
+        "Backslash", "RightBracket", "GraveAccent"};
+    if ((key == "Minus" || key == "Equal") && (mask & 3u)) return {}; // Reserved for UI zoom.
+    if (key.size() == 1) {
+        if (key.find_first_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") == key.npos)
+            return {};
+    } else if (std::find(std::begin(names), std::end(names), key) == std::end(names)) {
         return {};
+    }
     std::string out;
     for (unsigned i = 0; i < mods.size(); ++i)
         if (mask & (1u << i)) {
@@ -70,9 +82,15 @@ std::string stroke(std::string_view key) {
 } // namespace
 
 Keymap::Keymap(KeymapPreset preset, std::uint64_t timeout, bool command_primary)
-    : timeout_(timeout), command_primary_(command_primary) {
-    if (!timeout) throw std::invalid_argument("Chord timeout must be positive");
+    : command_primary_(command_primary) {
+    set_timeout(timeout);
     select(preset);
+}
+
+void Keymap::set_timeout(std::uint64_t ticks) {
+    if (!ticks) throw std::invalid_argument("Chord timeout must be positive");
+    timeout_ = ticks;
+    cancel();
 }
 
 void Keymap::select(KeymapPreset preset) { rebuild(preset, {}); }
@@ -86,7 +104,7 @@ void Keymap::rebuild(KeymapPreset preset, Bindings edits) {
         if (auto it = edits.find(c.id); it != edits.end()) {
             keys = it->second;
             if (keys.empty()) continue;
-        } else if (preset == KeymapPreset::CommandAliasEda && s.find('+') == s.npos) {
+        } else if (preset == KeymapPreset::EagleAliases && s.find('+') == s.npos) {
             for (char ch : s) keys.push_back(stroke({&ch, 1}));
         } else {
             while (!s.empty()) {
@@ -97,8 +115,20 @@ void Keymap::rebuild(KeymapPreset preset, Bindings edits) {
                 s.remove_prefix(i + 1);
             }
         }
+        for (const auto& key : keys) {
+            if (key.empty() || stroke(key) != key)
+                throw std::invalid_argument("Unreachable binding for " + std::string(c.id) + " [" + key + "]");
+        }
         auto conflict = [&](std::string kind, const std::string& other) {
-            throw std::invalid_argument(kind + " binding for " + c.id + " and " + other);
+            auto describe = [&](const std::string& id) {
+                std::string description = id + " [";
+                for (const auto& k : active.at(id)) {
+                    if (description.back() != '[') description += ' ';
+                    description += k;
+                }
+                return description + "]";
+            };
+            throw std::invalid_argument(kind + " conflict between " + describe(c.id) + " and " + describe(other));
         };
         std::size_t n = 0;
         for (auto& key : keys) {
@@ -107,7 +137,10 @@ void Keymap::rebuild(KeymapPreset preset, Bindings edits) {
             node.hints.push_back({key, c.id, c.label, c.category});
             auto [pos, inserted] = node.children.emplace(key, tree.size());
             n = pos->second;
-            if (inserted) tree.emplace_back();
+            if (inserted) {
+                auto prefix = node.prefix.empty() ? key : node.prefix + " " + key;
+                tree.emplace_back().prefix = std::move(prefix);
+            }
         }
         if (!tree[n].command.empty()) conflict("Duplicate", tree[n].command);
         if (!tree[n].children.empty()) conflict("Prefix", tree[n].hints.front().command_id);
@@ -155,6 +188,11 @@ std::vector<ChordHint> Keymap::hints(std::uint64_t tick) {
     return current_ ? nodes_[current_].hints : std::vector<ChordHint>{};
 }
 
+std::string_view Keymap::prefix(std::uint64_t tick) {
+    expire(tick);
+    return nodes_[current_].prefix;
+}
+
 void Keymap::import_json(std::string_view text) {
     using Kind = detail::JsonValue::Kind;
     detail::JsonValue root;
@@ -168,7 +206,8 @@ void Keymap::import_json(std::string_view text) {
         auto& keys = edits[id];
         for (auto& k : value.arr_val) {
             auto key = stroke(k.str_val);
-            if (k.kind != Kind::String || key.empty()) throw std::invalid_argument("Invalid stroke for " + id);
+            if (k.kind != Kind::String || key.empty())
+                throw std::invalid_argument("Invalid stroke for " + id + " [" + k.str_val + "]");
             keys.push_back(std::move(key));
         }
     }

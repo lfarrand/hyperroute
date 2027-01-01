@@ -36,6 +36,7 @@ struct GuiQuickViewState {
     GuiQuickSplitMode split_mode = GuiQuickSplitMode::Split2D3D;
     bool needs_fit = true;
     bool fit_2d = true;
+    bool show_grid = true;
     bool expanded = false;
     std::string preview_error;
 };

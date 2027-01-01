@@ -9,7 +9,10 @@
 
 namespace kr {
 
-enum class KeymapPreset { HyperRouteDefault, KiCad10, TwoKeyChordEda, CommandAliasEda };
+enum class KeymapPreset {
+    HyperRouteDefault, KiCad10, AltiumTwoKeyChords, EagleAliases,
+    TwoKeyChordEda = AltiumTwoKeyChords, CommandAliasEda = EagleAliases
+};
 
 struct ChordHint {
     std::string key, command_id, label, category;
@@ -29,8 +32,12 @@ class Keymap {
     explicit Keymap(KeymapPreset preset = KeymapPreset::HyperRouteDefault, std::uint64_t timeout = 60,
                     bool command_primary = false);
     void select(KeymapPreset preset); // Clears overrides and any pending prefix.
+    KeymapPreset preset() const { return preset_; }
+    void set_timeout(std::uint64_t ticks);
+    std::uint64_t timeout() const { return timeout_; }
     KeymapEvent press(std::string_view key, std::uint64_t tick, bool text_input_focused = false);
     std::vector<ChordHint> hints(std::uint64_t tick);
+    std::string_view prefix(std::uint64_t tick);
     void cancel() { current_ = 0; }
 
     // Replace overrides atomically. Object keys are command ids and values
@@ -44,7 +51,7 @@ class Keymap {
     using Bindings = std::map<std::string, std::vector<std::string>>;
     struct Node {
         std::map<std::string, std::size_t> children;
-        std::string command;
+        std::string command, prefix;
         std::vector<ChordHint> hints;
     };
     void rebuild(KeymapPreset, Bindings);

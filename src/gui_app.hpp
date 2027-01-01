@@ -13,6 +13,7 @@
 #include "gui_schematic_view.hpp"
 #include "imgui.h"
 #include "kr/gui_pcb.hpp"
+#include "kr/keymap_presets.hpp"
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_fast_placement_panel.hpp"
 #include "kr/gui_local_ai_panel.hpp"
@@ -72,6 +73,7 @@ public:
         std::erase_if(paths, [](unsigned char c) { return c < 128; });
         return paths;
     }
+    Keymap& keymap() { return keymap_; }
     GuiOptionState& state() { return state_; }
     const GuiPcb& pcb() const { return pcb_; }
     const auto& board_hit() const { return board_hit_; }
@@ -122,6 +124,10 @@ private:
     float compute_header_height(float width, float sidebar_w, bool& two_row) const;
     void render_quick_header_bar(float width, float header_h, int rows);
     void render_header_bar(float width, float header_h, float sidebar_w, bool two_row);
+    bool keymap_blocked() const;
+    void render_keymap_settings();
+    void render_keymap(bool blocked);
+    void run_keymap_command(std::string_view command);
     void render_sidebar(float width, float height);
     void sync_document_view(bool reset);
     void render_document();
@@ -151,6 +157,15 @@ private:
     void draw_category_icon(ImDrawList* dl, GuiCategory cat, ImVec2 center, float radius, ImU32 color) const;
     bool draw_toggle_switch(const char* id, bool* value) const;
 
+    Keymap keymap_{KeymapPreset::HyperRouteDefault, 1200,
+#ifdef __APPLE__
+                   true
+#else
+                   false
+#endif
+    };
+    int previous_mods_ = 0;
+    std::string keymap_message_;
     GuiFonts fonts_{};
     GuiAppMode app_mode_ = GuiAppMode::QuickStart;
     GuiQuickViewState quick_view_;

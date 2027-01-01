@@ -707,9 +707,33 @@ At high zoom, scroll the board toolbar for more actions. Choose **All Options** 
 
 1. **Choose a theme.** Switch between **Dark**, **Light**, and **Auto** (OS system theme) in the lower-left Appearance control. The GUI saves your theme preference and recent paths in your local OS user configuration directory (never inside the repository).
 2. **Select a preset or section.** Pick one of the six **Quick Presets** (Default Route, Board Audit & Sign-Off, Placement + Route, Diff Pairs & Length Match, Thermal & DC Analysis, or Live 3D Viewer) or browse Local Board and the ten option categories in the left rail. Modified counts appear as badges beside each section.
-3. **Search and filter all 327 controls.** The CLI has 335 flag spellings, including aliases and paired switches. Press `Ctrl+K` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
+3. **Search and filter all 327 controls.** The CLI has 335 flag spellings, including aliases and paired switches. Press `Ctrl+F` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
+
+### Change keyboard shortcuts
+
+1. Select **All Options**.
+2. Scroll to **Keyboard shortcuts...** in the sidebar.
+3. Select **HyperRoute**, **KiCad 10**, **Altium two-key chords** or **EAGLE aliases**.
+4. Set the time between keys from 100 to 5000 ms. The default is 1200 ms.
+5. Close the menu. Press the first key to see the next keys. Press **Esc** to cancel.
+
+In Altium mode, press **P** then **T** for routing options. Use **P** then **V** for
+via options. Use **E** then **M** for Fast Placement. Use **D** then **R** for
+clearance options. In EAGLE mode, type `route` outside a text field.
+These commands open tools. They do not change copper.
+
+To change bindings, copy a JSON object such as `{"route":["F6","T"],"via":[]}`.
+Select **Import JSON from clipboard**. This example sets the route keys to **F6**
+then **T**. It disables the via shortcut. Use the command names in the menu.
+Use physical modifier names such as `Ctrl+Shift+R` or `Cmd+R`. The built-in
+shortcuts use Command on the Mac. The GUI reserves Escape and the zoom keys.
+A failed import keeps the previous settings.
+
+Select **Copy JSON** to copy the current overrides. Save them before you change
+presets or close the application. The settings apply to this session only.
+Import the overrides with the same preset. Import `{}` to restore its defaults.
 
 ### Edit a schematic
 

@@ -508,11 +508,8 @@ void GuiApp::render_frame() {
 #else
     const bool zoom_mod = io.KeyCtrl;
 #endif
+    const bool blocked = keymap_blocked();
     if (zoom_mod) {
-        if (ImGui::IsKeyPressed(ImGuiKey_K, false)) local_ai_.toggle();
-        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) {
-            focus_search_next_frame_ = true;
-        }
         // Route zoom through the focused modal and text fields as well as the main window.
         const auto zoom_key = [&](ImGuiKey key) {
             return ImGui::Shortcut(io.KeyMods | key, ImGuiInputFlags_RouteAlways | ImGuiInputFlags_Repeat);
@@ -521,7 +518,7 @@ void GuiApp::render_frame() {
             step_ui_zoom(+1, true);
         } else if (zoom_key(ImGuiKey_Minus) || zoom_key(ImGuiKey_KeypadSubtract)) {
             step_ui_zoom(-1, true);
-        } else if (zoom_key(ImGuiKey_0) || zoom_key(ImGuiKey_Keypad0)) {
+        } else if ((blocked && zoom_key(ImGuiKey_0)) || zoom_key(ImGuiKey_Keypad0)) {
             reset_ui_zoom(true);
         }
         if (io.MouseWheel != 0.0f) {
@@ -722,6 +719,8 @@ void GuiApp::render_frame() {
     render_enclosure_window();
     render_fast_placement_window();
 
+    render_keymap(blocked);
+
     // Subtle floating toast notification
     if (!toast_message_.empty() && ImGui::GetTime() < toast_until_time_) {
         ImDrawList* fg = ImGui::GetForegroundDrawList();
@@ -921,7 +920,7 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
         if (ImGui::Button(zoom_lbl, ImVec2(w_zoom, 0.0f))) reset_ui_zoom(true);
         ImGui::PopStyleColor(2);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-            ImGui::SetTooltip("Zoom: Ctrl+Scroll, Ctrl+/-, Ctrl+0 to reset");
+            ImGui::SetTooltip("Zoom: Ctrl+Scroll, Ctrl+/-. Click the percentage to reset.");
         }
     };
 
@@ -1297,6 +1296,7 @@ void GuiApp::render_sidebar(float width, float height) {
         if (local && board_view_) render_document();
     }
     schematic_.render(tokens_);
+    render_keymap_settings();
 
     ImGui::Separator();
 
@@ -1397,9 +1397,9 @@ void GuiApp::render_sidebar(float width, float height) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap_sm, ImGui::GetStyle().ItemSpacing.y));
         const char* zoom_tip =
 #ifdef __APPLE__
-            "Zoom: Cmd/Ctrl+Scroll, Cmd/Ctrl+/-, Cmd/Ctrl+0 to reset";
+            "Zoom: Cmd/Ctrl+Scroll, Cmd/Ctrl+/-. Click the percentage to reset.";
 #else
-            "Zoom: Ctrl+Scroll, Ctrl+/-, Ctrl+0 to reset";
+            "Zoom: Ctrl+Scroll, Ctrl+/-. Click the percentage to reset.";
 #endif
         ImGui::BeginDisabled(ui_zoom_ <= kGuiZoomMin + 0.001f);
         if (ImGui::Button("-##ZoomOut", ImVec2(w_minus, btn_h))) step_ui_zoom(-1, true);
