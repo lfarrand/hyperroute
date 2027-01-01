@@ -212,18 +212,18 @@ void GuiMatrixPanel::trace() {
             }
         ImGui::EndCombo();
     }
-    const auto trace = m.explain(draft_.rule.field, selected_, {}, layer_);
-    ImGui::TextWrapped("Winner  %s", trace.winner.empty() ? "No rule" : trace.winner.c_str());
-    for (const auto &[name, why] : trace.decisions) {
-        const auto label = name + "  " + (name == trace.winner ? "winner" : why == "scope mismatch" ? why : "overridden");
+    const auto explanation = m.explain(draft_.rule.field, selected_, {}, layer_);
+    ImGui::TextWrapped("Winner  %s", explanation.winner.empty() ? "No rule" : explanation.winner.c_str());
+    for (const auto &[name, why] : explanation.decisions) {
+        const auto label = name + "  " + (name == explanation.winner ? "winner" : why == "scope mismatch" ? why : "overridden");
         if (ImGui::Selectable(label.c_str())) {
             detail_ = name + "  " + why;
             for (const auto &rule : m.rules())
                 if (rule.id == name) detail_ += "  " + rule.query + "  " + rule.literal;
         }
     }
-    if (trace.native) for (const auto &c : trace.native->candidates) {
-        const auto status = c.status == "winner" && trace.winner != trace.native->effective.source_name ?
+    if (explanation.native) for (const auto &c : explanation.native->candidates) {
+        const auto status = c.status == "winner" && explanation.winner != explanation.native->effective.source_name ?
                             "overridden" : c.status;
         if (ImGui::Selectable((c.name + "  " + status + "##native").c_str()))
             detail_ = c.source_file + ":" + std::to_string(c.line) + "  " + c.condition;

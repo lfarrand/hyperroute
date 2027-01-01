@@ -390,7 +390,7 @@ GuiConstraintMatrix::GuiConstraintMatrix(KiCadPcb board, KiCadDesignRules rules,
     const auto inferred = discover_diff_pairs_by_name(board);
     pairs.insert(pairs.end(), inferred.begin(), inferred.end());
     std::map<std::string, std::vector<Object *>> legs;
-    for (auto &[key, o] : *inventory)
+    for (auto &[entry_key, o] : *inventory)
         if (o.kind == "track" && o.measured.contains("width")) legs[o.net].push_back(&o);
     std::set<std::string> seen;
     for (auto pair : pairs) {
