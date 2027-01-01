@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <numeric>
 #include <stdexcept>
@@ -50,6 +51,28 @@ TEST_CASE("Reel exposure includes prior use, setup, queue and reflow", "[msl1005
     shift.reels[0].floor_life_hours = 1;
     shift.reels[0].accumulated_exposure_hours = 1e-18;
     CHECK_FALSE(Lots::plan(shift).selected);
+}
+
+TEST_CASE("Do not round exposure into the allowed interval", "[msl1005]") {
+    auto shift = simple();
+    shift.lots.resize(1);
+    shift.reload_s = 0;
+    auto& lot = shift.lots.front();
+    lot.queue_s = 0;
+    auto& reel = shift.reels.front();
+    SECTION("Prior exposure exceeds 25 seconds by a fraction of a second") {
+        reel.floor_life_hours = 1;
+        reel.accumulated_exposure_hours = std::nextafter(25.0 / hour, 1.0);
+        lot.process_s = hour - 25;
+    }
+    SECTION("The floor limit is just below 283 seconds") {
+        reel.floor_life_hours = std::nextafter(283.0 / hour, 0.0);
+        reel.accumulated_exposure_hours = 0.0625;
+        lot.process_s = 283 - 225;
+    }
+    CHECK_FALSE(Lots::plan(shift).selected);
+    --lot.process_s;
+    CHECK(Lots::plan(shift).selected);
 }
 
 TEST_CASE("Only a completed qualified bake resets the reel clock", "[msl1005]") {
@@ -175,6 +198,10 @@ TEST_CASE("Reject invalid reel and lot evidence", "[msl1005]") {
     SECTION("Unknown prior exposure") {
         shift.reels[0].accumulated_exposure_hours = std::numeric_limits<double>::quiet_NaN();
     }
+    SECTION("The clock cannot represent the limit in seconds") {
+        shift.reels[0].msl_level = Msl::M1;
+        shift.reels[0].floor_life_hours = std::numeric_limits<double>::max();
+    }
     SECTION("Bad clock") { shift.reload_s = -1; }
     SECTION("Negative demand") { shift.lots[0].demand[0].quantity = -1; }
     CHECK_THROWS_AS(Lots::plan(shift), std::invalid_argument);
@@ -263,7 +290,11 @@ TEST_CASE("Ten held-out shift cards match exact enumeration", "[msl1005]") {
         CHECK(Lots::verify(shift, *plan.due_order));
         CHECK(Lots::verify(shift, *plan.selected));
         std::map<std::string, int> stock;
-        for (const auto& reel : shift.reels) stock[reel.reel_id] = reel.qty_available;
+        std::map<std::string, std::int64_t> openings;
+        for (const auto& reel : shift.reels) {
+            stock[reel.reel_id] = reel.qty_available;
+            if (reel.opened_at) openings[reel.reel_id] = *reel.opened_at;
+        }
         for (const auto& run : plan.selected->runs) {
             const auto& lot = shift.lots.at(std::stoul(run.lot_id));
             CHECK(run.reflow_s <= lot.due_s);
@@ -279,7 +310,8 @@ TEST_CASE("Ten held-out shift cards match exact enumeration", "[msl1005]") {
                 stock.at(draw.reel_id) -= draw.quantity;
                 CHECK(stock.at(draw.reel_id) >= 0);
                 CHECK(draw.remaining == stock.at(draw.reel_id));
-                const auto opened = reel.opened_at.value_or(draw.opened_at);
+                const auto opened = openings.try_emplace(draw.reel_id, run.start_s).first->second;
+                CHECK(draw.opened_at == opened);
                 const auto exposure = reel.accumulated_exposure_hours +
                                       static_cast<double>(run.reflow_s - opened) / hour;
                 CHECK(exposure == draw.exposure_hours);
@@ -312,7 +344,7 @@ XrayCalibration calibration() {
 // Synthetic reference coupons. Each row gives projected feature gaps in um.
 // The solver only sees the reference rows. The second coupon stays blind.
 using Coupon = std::array<std::array<int, 10>, 8>;
-constexpr Coupon reference{{
+constexpr Coupon bga_reference{{
     {62, 84, 54, 18, 72,  6, 12, 88, 45, 11},
     {49, 72, 40, 25, 53,  9, 14, 64, 42, 19},
     {21, 62, 22, 53, 74, 12, 18, 75, 48, 14},
@@ -322,7 +354,7 @@ constexpr Coupon reference{{
     {23, 38, 16, 20, 43, 22, 24, 37, 15, 47},
     {15, 43, 18, 21, 36, 25, 23, 41, 16, 43}
 }};
-constexpr Coupon blind{{
+constexpr Coupon bga_blind{{
     {55, 79, 61, 12, 74, 10, 10, 90, 47, 14},
     {41, 64, 35, 24, 60, 14, 12, 65, 39, 22},
     {20, 58, 24, 48, 68, 10, 19, 73, 46, 17},
@@ -331,6 +363,27 @@ constexpr Coupon blind{{
     {22, 44, 19, 19, 53, 13, 42, 37, 25, 23},
     {20, 35, 17, 22, 39, 24, 25, 42, 19, 42},
     {21, 47, 25, 19, 40, 23, 22, 45, 11, 46}
+}};
+
+constexpr Coupon qfn_reference{{
+    {45, 56, 50, 15, 52, 11, 22, 63, 40, 12},
+    {46, 57, 46, 19, 56,  8, 19, 65, 42, 22},
+    {37, 48, 23, 55, 49, 14, 17, 62, 43, 23},
+    {41, 54, 25, 52, 57, 12, 16, 67, 48, 20},
+    {23, 47, 15, 21, 52, 16, 43, 25, 14, 38},
+    {18, 43, 17, 19, 49, 17, 42, 21, 15, 43},
+    {45, 38, 24, 23, 22, 25, 15, 48, 11, 52},
+    {49, 42, 21, 21, 24, 23, 17, 52, 16, 45}
+}};
+constexpr Coupon qfn_blind{{
+    {44, 53, 53, 17, 56,  9, 23, 60, 37, 14},
+    {43, 55, 50, 16, 52, 13, 20, 69, 39, 25},
+    {39, 53, 19, 51, 44, 11, 18, 59, 47, 20},
+    {46, 50, 22, 56, 51, 15, 20, 68, 44, 18},
+    {19, 46, 20, 17, 53, 19, 41, 23, 17, 35},
+    {17, 39, 22, 17, 46, 19, 44, 25, 13, 48},
+    {49, 40, 22, 20, 19, 24, 19, 46, 12, 49},
+    {46, 39, 24, 17, 23, 22, 21, 49, 17, 46}
 }};
 
 XrayRecipe recipe(bool qfn, const Coupon& coupon) {
@@ -379,13 +432,28 @@ std::set<XrayAngle> minimum(const XrayPlan& full) {
 
 TEST_CASE("Blind BGA and QFN scans preserve the full set of distinctions", "[msl1005]") {
     for (const bool qfn : {false, true}) {
-        const auto training = recipe(qfn, reference);
+        const auto training = recipe(qfn, qfn ? qfn_reference : bga_reference);
         const auto plan = Views::plan(training);
         REQUIRE(Views::verify(training, plan));
         CHECK(Views::plan(training) == plan);
         CHECK(plan.selected == minimum(plan));
-        const auto held = recipe(qfn, blind);
+        const auto held = recipe(qfn, qfn ? qfn_blind : bga_blind);
+        // Each digit identifies a pair in the table above. Check each angle
+        // against the coupon labels before we compare the two scans.
+        constexpr std::array<std::string_view, 8> bga_labels{
+            "012478", "012478", "13478", "13478", "1467", "1467", "1479", "1479"};
+        constexpr std::array<std::string_view, 8> qfn_labels{
+            "", "02478", "03478", "03478", "146", "146", "017", "017"};
+        const auto& labels = qfn ? qfn_labels : bga_labels;
         auto measured = Views::plan(held);
+        std::size_t row = 0;
+        for (const auto& [angle, visible] : measured.observable) {
+            std::set<XrayPair> expected;
+            for (const char digit : labels.at(row++)) expected.insert(pairs.at(digit - '0'));
+            CHECK(visible == expected);
+            CHECK(plan.observable.at(angle) == expected);
+        }
+        CHECK(row == labels.size());
         CHECK(measured.resolved == plan.resolved);
         CHECK(measured.selected == minimum(measured));
         measured.selected = plan.selected;
@@ -456,7 +524,7 @@ TEST_CASE("An exact cover can exclude the largest view", "[msl1005]") {
 }
 
 TEST_CASE("Reject invalid X-ray data", "[msl1005]") {
-    auto test = recipe(false, reference);
+    auto test = recipe(false, bga_reference);
     auto& view = test.views.begin()->second;
     SECTION("Missing package") { test.package.clear(); }
     SECTION("No calibration") { view.calibrated = false; }

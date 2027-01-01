@@ -4361,7 +4361,9 @@ limit cannot exceed the item 676 limit for MSL 2 through 5A. Supply a site
 limit for level 1 and the label limit for level 6. A sealed reel opens at
 the start of its first setup. An open reel keeps its clock during unloading,
 waiting, reloading and reflow. The scheduler rounds the floor limit down
-and prior exposure up to whole seconds.
+and prior exposure up to whole seconds. It checks the rounding error when
+it converts hours to seconds. It rejects hour values above the whole-hour
+limit of the exact binary64 second count (2^53 seconds).
 
 Only a validated bake after opening and complete by shift start resets the
 clock. Supply the qualified temperature range and minimum duration for the
@@ -4406,11 +4408,13 @@ planner keeps the full scan. If no pair has a witness, it returns no views.
 The result applies only to the declared bounds and reference measurements.
 
 `tests/test_msl_lot_xray_planner.cpp` enumerates ten synthetic shift cards
-and all subsets of two eight-view recipes. A second set of synthetic coupon
-measurements checks the selected views without changing the selection.
-The median reduction in loads is 35.4167% across the ten cards.
-The BGA recipe uses four of eight views and resolves nine of ten pairs.
-The QFN recipe uses three of eight views and resolves eight of ten pairs.
+and all subsets of two eight-view recipes. The median load count falls
+from 7.5 to 5 (33 1/3%). The median of the ten percentage reductions
+is 35 5/12%. Each package has separate reference and blind synthetic
+coupons. The test checks each angle against the expected pairs. It then
+checks the reference selection on the blind coupon.
+The BGA recipe uses four of eight views (50% fewer) and resolves nine of ten pairs.
+The QFN recipe uses three of eight views (62.5% fewer) and resolves eight of ten pairs.
 Neither recipe separates head-in-pillow from open or non-wet joints.
 The QFN recipe also cannot separate open or non-wet joints from insufficient
 solder. These fixtures do not qualify a production line or an X-ray system.

@@ -19,14 +19,25 @@ bool named(const std::string& id) {
     return id.find_first_not_of(" \t\r\n") != std::string::npos;
 }
 
+// A product can round up to a whole second. Check its exact sign relative
+// to that second before we discard the fraction.
+Seconds floor_seconds(double hours) {
+    const double whole = std::floor(hours * 3600);
+    return static_cast<Seconds>(whole) - (std::fma(hours, 3600.0, -whole) < 0);
+}
+
 void validate(const MslReel& reel, Seconds start) {
+    // Binary64 represents each whole second in this range.
+    constexpr double max_hours = (Seconds{1} << 53) / 3600;
     // J-STD-020F floor limits in enum order. Levels 1 and 6 use the supplied limit.
     constexpr std::array<int, 9> limits{0, 0, 8760, 672, 168, 72, 48, 24, 0};
     const auto level = static_cast<std::size_t>(reel.msl_level);
     if (!named(reel.reel_id) || !named(reel.part_id) || reel.qty_available < 0 ||
         !level || level >= limits.size() || !std::isfinite(reel.floor_life_hours) ||
-        reel.floor_life_hours <= 0 || (limits[level] && reel.floor_life_hours > limits[level]) ||
+        reel.floor_life_hours <= 0 || reel.floor_life_hours > max_hours ||
+        (limits[level] && reel.floor_life_hours > limits[level]) ||
         !std::isfinite(reel.accumulated_exposure_hours) || reel.accumulated_exposure_hours < 0 ||
+        reel.accumulated_exposure_hours > max_hours ||
         (reel.opened_at && (*reel.opened_at < 0 || *reel.opened_at > start)))
         throw std::invalid_argument("Invalid reel or floor limit");
     if (!reel.validated_bake_state) return;
@@ -125,11 +136,10 @@ bool advance(const ShiftData& data, const MslLot& lot, State& state, LotRun& run
         if (!bake && reel.msl_level == Msl::M6) return false;
         const auto elapsed = run.reflow_s - (bake ? bake->end_s : draw.opened_at);
         const double prior = bake ? 0 : reel.accumulated_exposure_hours;
-        // Round the remaining budget down on the shift clock. A small
-        // prior exposure must not disappear when added to a full hour.
-        const auto budget = std::floor(reel.floor_life_hours * 3600) - std::ceil(prior * 3600);
+        // Round the limit down and the prior exposure up.
+        const auto budget = floor_seconds(reel.floor_life_hours) + floor_seconds(-prior);
         draw.exposure_hours = prior + static_cast<double>(elapsed) / 3600;
-        if (static_cast<double>(elapsed) > budget || draw.exposure_hours > reel.floor_life_hours)
+        if (elapsed > budget || draw.exposure_hours > reel.floor_life_hours)
             return false;
         draw.quantity = need.quantity;
         stock.remaining -= need.quantity;
