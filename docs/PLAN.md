@@ -2664,9 +2664,9 @@ item's work can be done on a cloud machine.
 | 821 | Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs | CI, PC | src/ai_native_worker_protocol.cpp, tools/package_ai_runtime.py, release.yml, tests | 755, 773, 810 | done 2027-01-01 |
 | 822 | Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, pin_voltage_limits, tests | 411, 772, 792, 812 | done 2027-01-01 |
 | 823 | Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, spice_sim, capacitor_eol_aging, tests | 642, 771, 799, 812, 817 | done 2027-01-01 |
-| 824 | Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards | CI, PC | ai_remediation_loop, ai_portfolio_selector, ai_autofix_studio_bridge, tests | 280, 627, 746, 786, 812, 815 | open |
+| 824 | Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards | CI, PC | ai_remediation_loop, ai_portfolio_selector, ai_autofix_studio_bridge, tests | 280, 627, 746, 786, 812, 815 | done 2027-01-01 |
 | 825 | Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates | CI, PC, Mac | ai_vlm_board_critique, ai_visual_lasso, inductor_stray_nearfield, cascaded_tdr_correlator, tests | 752, 798, 802, 814, 815 | done 2027-01-01 |
-| 826 | Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview | CI | ai_copilot_controller, constraint_workbook, gui_app, tests | 598, 654, 748, 812, 819 | open |
+| 826 | Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview | CI | ai_copilot_controller, constraint_workbook, gui_app, tests | 598, 654, 748, 812, 819 | done 2027-01-01 |
 | 827 | Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews | CI | fab_profile_audit, assembly_variant, ai_autofix_studio_bridge, tests | 607, 616, 703, 812, 815 | done 2027-01-01 |
 | 828 | Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator | CI | ai_engineering_workflows, dft_coverage, ai_spatial_tools, tests | 610, 757, 758, 812, 822 | done 2027-01-01 |
 | 829 | Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card | CI, PC, Mac | ai_project_memory, ai_house_style_learner, ai_provenance_ledger, gui_local_ai_panel, tests | 634, 738, 753, 813, 818 | open |
@@ -2702,7 +2702,7 @@ item's work can be done on a cloud machine.
 | 859 | Bidirectional tscircuit Simple Route JSON (--srj-in/--srj-out) converter and optional GIL-released pybind11 Python extension module | CI | board_input, tscircuit_bridge, external_bench, CMakeLists.txt, tests | 65, 133, 164, 168, 184, 370 | done 2027-01-01 |
 | 860 | Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links | CI | widen_kept, route_quality, route_tidy, audit_report, review_record, tests | 71, 118, 138, 139, 277, 534, 598 | open |
 | 861 | Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off | CI, PC, Mac | router_session_daemon, gpu_capability, kicad_plugin, tests | 202, 210, 295, 785, 819, 820 | open |
-| 862 | Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview | CI, Mac | teardrops, cli, gui_options, routing_plan, altium_reader, altium_writer, tests | 71, 582, 536, 815 | open |
+| 862 | Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview | CI, Mac | teardrops, cli, gui_options, routing_plan, altium_reader, altium_writer, tests | 71, 582, 536, 815 | done 2027-01-01 |
 | 863 | Unified non-modal GUI Constraint Matrix (shared across Schematic and PCB) and interactive custom query-expression rule editor with live syntax validation, precedence trace, and canvas match highlighting | CI | constraint_workbook, dru_rules, rule_formula, gui_app, tests | 598, 599, 654, 826 | open |
 | 864 | 3D Z-axis inter-layer copper clearance and dielectric withstand rule using stackup prepreg/core thicknesses across overlapping copper and blind/buried via depths | CI | insulation, insulation_construction, stackup_dispersion, tests | 246, 247, 250, 650, 662 | done 2026-12-31 |
 | 865 | Parameterized multi-channel schematic Repeat(Sheet, 1, N) compiler, bounded queryable PCB Rooms, full Copy Room Formats (placement, traces, arcs, vias, and polygon pours), and reusable Design Snippets library | CI | channel_arrays, design_block, gui_schematic_subsheet_nav, tests | 101, 195, 604, 787 | done 2026-12-31 |
@@ -2742,7 +2742,7 @@ item's work can be done on a cloud machine.
 | 899 | Wide-bus byte-lane and intra-byte bit-lane swizzling optimizer preserving strobe, ECC, and timing coupling with deterministic schematic back-annotation | CI | diff_pair_router, xsignal, tests | 256, 260, 408, 571, 652, 684 | open |
 | 900 | Top-down logical multi-board system partitioner, cross-board Interface Signal Matcher, verified cross-board+cable signal channel assembler, and bidirectional pin-swap reconciliation | CI | harness_3d_router, schematic_harnesses, tests | 189, 457, 614, 651, 652, 657, 689, 788, 801 | done 2027-01-01 |
 | 901 | Boundary-Condition-Independent Thermal Reduced-Order Model (BCI-ROM) extraction, spatial copper/material/loss CFD/structural export, FMI 2.0/3.0 FMU electro-thermal export, and explicitly bounded IDF 3 mechanical exchange | CI | ecxml_thermal_cfd, thermal_dc, idx_exchange, tests | 45, 152, 269, 404, 606, 613, 665, 670, 671 | done 2027-01-01 |
-| 902 | Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots) | CI | variant_cost, plm_bom_reconcile, compliance_audit, tests | 463, 615, 685, 686, 697, 827, 869 | open |
+| 902 | Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots) | CI | variant_cost, plm_bom_reconcile, compliance_audit, tests | 463, 615, 685, 686, 697, 827, 869 | done 2027-01-01 |
 | 903 | Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit) | CI | compliance_audit, fab_padstack, plm_bom_reconcile, tests | 401, 443, 566, 602, 605, 649, 658, 687, 698, 724, 886 | done 2027-01-01 |
 | 904 | Verify and enforce power-layer automatic routing protection across every automatic routing path (negotiation, endgame, repair, and escape) with zero silent signal routing on power-type layers | CI | router_grid, native_plan, tests | 17, 67, 68, 364, 744 | open |
 | 905 | Live loopback GUI-attached offline MCP co-editing protocol (if_revision concurrency, user_is_dragging lock, live here/person deltas, non-destructive canvas marks, named agent cursor + Follow, two-stage risky-edit guard, retained result_id slicing, and downward-only .hr-agent-policy cap) | CI | hyperroute_mcp_server, gui_document, gui_app, tests | 415, 439, 785, 815, 861 | open |
@@ -3614,10 +3614,8 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 822 -->
     <!-- 823 -->
     <!-- 824 -->
-    - **824** Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards (follows 280, 627, 746, 786, 812, 815).
     <!-- 825 -->
     <!-- 826 -->
-    - **826** Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview (follows 598, 654, 748, 812, 819).
     <!-- 827 -->
     <!-- 828 -->
     <!-- 829 -->
@@ -3684,7 +3682,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 861 -->
     - **861** Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off (follows 202, 295, 785, 819, 820).
     <!-- 862 -->
-    - **862** Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview (follows 582, 536, 815).
 
 42. **Wave 42.** Altium Designer interactive unified-environment parity: non-modal Constraint Matrix & live query editor, 3D Z-axis inter-layer clearance, Multi-Channel Repeat()/Rooms/Copy Room Formats/Snippets, interactive loop removal & router GUI, instant 2D/3D drag collision & MCAD panel, GUI Output Jobs/Drawings/3D PDF, and ActiveBOM/local DbLib/Collab UI.
     <!-- 863 -->
@@ -3754,7 +3751,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 900 -->
     <!-- 901 -->
     <!-- 902 -->
-    - **902** Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots) (follows 463, 615, 685, 686, 697, 827, 869).
     <!-- 903 -->
 
 46. **Wave 46.** Kelvin v0.3.2 clean-room refresh parity: power-layer routing guard, live loopback GUI-attached MCP co-editing, hardened SPICE sandbox, View Only lock & rotated 2D viewport, daily editing ergonomics, per-layer routing directions, descriptive Undo & grouped missing-library repair, enclosure DFM matrix, build replay timeline, milestone tutorials, local Files/Git sidebar, multi-EDA keymaps, KiCad 11 schema preservation, and bidirectional Circuit JSON.
@@ -4729,17 +4725,11 @@ flowchart LR
     %% 822
     %% 823
   %% Lane: Autonomous Pareto board optimizer and bench multimodal diagnosis
-  subgraph autonomous_pareto_board_optimizer_and_bench_multimodal_diagnosis ["Lane: Autonomous Pareto board optimizer and bench multimodal diagnosis"]
     %% 824
-    i824["824 Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards"]
     %% 825
-  end
   %% Lane: Interactive rule authoring and offline cost-cliff advisor
-  subgraph interactive_rule_authoring_and_offline_cost_cliff_advisor ["Lane: Interactive rule authoring and offline cost-cliff advisor"]
     %% 826
-    i826["826 Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview"]
     %% 827
-  end
   %% Lane: Interactive bring-up test scripts and air-gapped institutional vault
   subgraph interactive_bring_up_test_scripts_and_air_gapped_institutional_vault ["Lane: Interactive bring-up test scripts and air-gapped institutional vault"]
     %% 828
@@ -4835,10 +4825,7 @@ flowchart LR
     i861["861 Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off"]
   end
   %% Lane: Full KiCad 10 and Altium Designer teardrop parity
-  subgraph full_kicad_10_and_altium_designer_teardrop_parity ["Lane: Full KiCad 10 and Altium Designer teardrop parity"]
     %% 862
-    i862["862 Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview"]
-  end
   %% Lane: Unified Constraint Matrix UI, Z-axis inter-layer clearance, and Multi-Channel Rooms/Snippets
   subgraph unified_constraint_matrix_ui_z_axis_inter_layer_clearance_and_multi_channel_rooms_snippets ["Lane: Unified Constraint Matrix UI, Z-axis inter-layer clearance, and Multi-Channel Rooms/Snippets"]
     %% 863
@@ -4920,7 +4907,6 @@ flowchart LR
     %% 900
     %% 901
     %% 902
-    i902["902 Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots)"]
     %% 903
   end
   %% Lane: Power-layer guard, live loopback MCP co-editing, hardened SPICE sandbox, per-layer routing directions, enclosure DFM, KiCad 11 schema, and Circuit JSON
@@ -6556,7 +6542,6 @@ flowchart LR
   %% 826 follows 748
   %% 826 follows 812
   %% 826 follows 819
-  i819 --> i826
   %% 827 follows 607
   %% 827 follows 616
   %% 827 follows 703
@@ -6630,7 +6615,6 @@ flowchart LR
   %% 838 follows 811
   %% 838 follows 815
   %% 838 follows 826
-  i826 --> i838
   %% 839 follows 771
   %% 839 follows 814
   %% 839 follows 817
@@ -6639,7 +6623,6 @@ flowchart LR
   %% 840 follows 816
   %% 840 follows 822
   %% 840 follows 826
-  i826 --> i840
   %% 841 follows 810
   %% 841 follows 825
   %% 841 follows 828
@@ -6695,7 +6678,6 @@ flowchart LR
   %% 857 follows 654
   %% 857 follows 817
   %% 857 follows 826
-  i826 --> i857
   %% 857 follows 840
   i840 --> i857
   %% 858 follows 553
@@ -6719,7 +6701,6 @@ flowchart LR
   %% 863 follows 599
   %% 863 follows 654
   %% 863 follows 826
-  i826 --> i863
   %% 864 follows 650
   %% 864 follows 662
   %% 865 follows 604
@@ -6987,7 +6968,6 @@ flowchart LR
   %% 912 follows 815
   %% 912 follows 816
   %% 912 follows 824
-  i824 --> i912
   %% 913 follows 287
   i287 --> i913
   %% 913 follows 419
@@ -7047,7 +7027,6 @@ flowchart LR
   i844 --> i922
   %% 923 follows 815
   %% 923 follows 824
-  i824 --> i923
   %% 923 follows 838
   i838 --> i923
   %% 923 follows 842
@@ -7463,7 +7442,6 @@ flowchart LR
   %% 974 follows 891
   %% 974 follows 896
   %% 974 follows 902
-  i902 --> i974
   %% 974 follows 944
   i944 --> i974
   %% 974 follows 963
@@ -8016,7 +7994,6 @@ flowchart LR
   %% 1032 follows 755
   %% 1032 follows 812
   %% 1032 follows 826
-  i826 --> i1032
   %% 1032 follows 1021
   i1021 --> i1032
   %% 1033 follows 290
@@ -32502,7 +32479,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 824. Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added bounded five-path copy-verified `pareto::optimize` planner combining Fast Placement legalizer moves, approved Item `627` GNN congestion tiles, bounded local A* routing, Item `812` loop-span metrics, and EMC/SI/thermal/DRC scorecards with strict zero-DRC pruning, `1t == 4t` determinism, and desktop **Board tools > Optimize My Board** Ghost Diff Accept/Reject/Undo (`include/kr/ai_board_optimizer.hpp`, `src/ai_board_optimizer.cpp`, `src/gui_ghost_review.cpp`, `tests/test_ai_board_optimizer.cpp`, `tests/test_gui_local_ai_panel.cpp`).
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #3).
 
@@ -32540,7 +32519,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 826. Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added `GuiRuleLens` and `GuiRulePreview` binding compiled Item `598` DRU precedence traces and trace physics (`J`, IPC-2152 `dT`, `Z0`/`Zdiff`, GND fill continuity) to the warm Item `819` Slot-0 board prefix (`< 200 ms` warm hover/selection queries) plus GBNF plain-English `.kicad_dru` authoring with live canvas copper highlighting, POSIX `kicad-cli` 10.0.9 scope-witness verification on disposable project copies, and reversible Accept/Cancel/Undo (`include/kr/gui_rule_lens.hpp`, `src/gui_rule_lens.cpp`, `src/ai_dru_rule_author.cpp`, `src/gui_app.cpp`, `tests/test_gui_rule_lens.cpp`, `tests/test_gui_workspace.cpp`).
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #5).
 
@@ -33220,7 +33201,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 862. Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Exposed all 56 KiCad 10 and Altium Designer teardrop CLI/GUI/plan/IPC-plugin controls (`--teardrop-options` plus 55 `--teardrop-*` flags), `Zone`/`Arc`/`Track` styles, percentage and absolute sizing, symmetric and asymmetric adaptive shrink-to-fit, routed-arc, T-junction (`tee`), and width-change (`width_change`) junctions, `prefer_zone_connections`, protected high-speed/impedance guards, `Add`/`Update`/`Remove` preserving locked teardrops and Altium `.PcbDoc` records, and live non-mutating **Teardrop Properties** desktop preview with single-step Undo (`include/kr/teardrops_parity.hpp`, `src/teardrops_parity.cpp`, `src/teardrops.cpp`, `src/teardrop_review.hpp`, `src/cli.cpp`, `src/gui_options.cpp`, `src/gui_ghost_review.cpp`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `tests/test_item862_teardrops_parity.cpp`, `tests/test_teardrops.cpp`).
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Full KiCad 10 & Altium Teardrop Parity — Phase CS #18).
 
@@ -33993,7 +33976,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 902. Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots)
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Implemented offline CSV/JSON/optional-SQLite `supply_snapshot` ingestion with strict UTC staleness and future-date rejection, per-part and placement-weighted BOM Multi-Source Risk Index (`MSRI`), supplier/fab/commodity/region outage build-loss analysis, lead-time mean/sigma/P95 and NRND/LTB/EOL horizon curves, pinout-SHA-256-gated what-if second-source ranking, interactive `hyperroute-msri` CLI, and zero-socket CI verification in `.github/scripts/offline.py` (`include/kr/supply_chain_risk_msri.hpp`, `src/supply_chain_risk_msri.cpp`, `src/supply_chain_risk_msri_main.cpp`, `tests/test_supply_chain_risk_msri.cpp`).
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Siemens EDA Xpedition/PADS Parity — Phase CW #13; Neon `SIEMENS-GAP-14` + Codex `G12`).
 

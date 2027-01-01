@@ -483,7 +483,7 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 | Track entry at both pads of small passive parts `audit_passive_entries` `@passive_entry` | `passive_entry_audit:The process profile sets a strict width ratio` | `passive_entry_audit:Passive entry uses the body` | JSON/HTML Fault | Checks two-pad passive parts up to the body limit. Unsupported pad shapes are counted in `unsupported_pads`. |
 | Backdrill `backdrill_cuts_copper` `backdrill_forbidden` `invalid_backdrill` `stub_length` `stub_span` | `via_spans:backdrill, max stub` | `board_audit:limits of the electrical` | API Fault | The validator uses a mean dielectric thickness. |
 | Teardrop clearance `clearance_board_edge` `clearance_foreign_pad` `clearance_foreign_track` `clearance_foreign_via` `clearance_foreign_zone` `clearance_graphic_copper` `clearance_hole` `clearance_keepout` | `teardrops:exact-clearance guard` | `teardrops:deterministic pad` | JSON `teardrops:Deterministic schema` | A refusal skips the candidate only. |
-| Teardrop eligibility `pad` `disabled` `existing_teardrop` `filter_ratio` `invalid_geometry` `too_short` `unsupported_custom_rule` | `teardrops:locked footprints` | `teardrops:deterministic pad` | JSON `teardrops:Deterministic schema` | Unsupported rules prevent a safe edit. |
+| Teardrop eligibility `pad` `tee` `width_change` `disabled` `existing_teardrop` `filter_ratio` `invalid_geometry` `too_short` `unsupported_custom_rule` | `teardrops:locked footprints` | `teardrops:deterministic pad` | JSON `teardrops:Deterministic schema` | Unsupported rules prevent a safe edit. |
 
 ### Input, preflight and provenance
 
