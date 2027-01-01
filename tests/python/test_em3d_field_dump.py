@@ -4,6 +4,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -12,11 +13,15 @@ import unittest
 try:
     import numpy as np
 except ImportError:
+    if os.environ.get("KR_REQUIRE_LIVE") == "1":
+        raise
     np = None
 
 try:
     import meshio
 except ImportError:
+    if os.environ.get("KR_REQUIRE_LIVE") == "1":
+        raise
     meshio = None
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))

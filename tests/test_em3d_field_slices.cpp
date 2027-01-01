@@ -475,6 +475,12 @@ TEST_CASE("Slice recipes replay saved Palace and FDTD phasors at the selected so
         CHECK(input_sha256(bytes) == (tet ? "3ca2a790e543945723e75338c01e24b71ef661c9aec5f279d5a418014ae74b78"
                                          : "6fe150cd764b12d46608328c3c90877ed845df977bf18586b72240fdc64d1668"));
         auto dump = decode_em_field_dump(with_header(bytes));
+        const std::array ids{3U};
+        auto data = viewer.dataset(dump, ids, field::Part::imaginary);
+        CHECK(data.has_j == !tet);
+        CHECK(data.samples.at(0).E[0] == 4);
+        CHECK(data.samples.at(0).H[1] == 8);
+        CHECK(data.samples.at(0).weight == (tet ? 4 : 24));
         auto flux = viewer.evaluate_recipe(0, dump);
         CHECK(std::abs(flux.value[0] - 75.) < 1e-12);
         CHECK(viewer.evaluate_recipe(0, dump).value == flux.value);
@@ -497,6 +503,7 @@ TEST_CASE("Slice recipes replay saved Palace and FDTD phasors at the selected so
         viewer.select_cursor(0);
         auto bad = dump;
         bad.key.run_id = "other";
+        CHECK_THROWS_AS(viewer.dataset(bad, ids, field::Part::real), std::invalid_argument);
         CHECK_THROWS_AS(viewer.evaluate_recipe(0, bad), std::invalid_argument);
         bad = dump;
         bad.record.hz += 1;

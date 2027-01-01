@@ -3557,6 +3557,62 @@ The calculator uses fixed quadrature. Refine the mesh to check convergence.
 `tests/test_em3d_field_calc.cpp` checks the analytical examples. The slice tests and
 `tests/python/test_em3d_field_dump.py` check the same two saved files by digest.
 
+## Cross-physics field datasets (item 949)
+
+Use `include/kr/field_dataset_pipeline.hpp` to make a `kr::field::Dataset`.
+Each sample has a position in metres, a domain ID and a positive integration weight.
+Keep a separate sample for each side of a material boundary.
+Use the same normal to compare the two fields.
+
+| Input | Conversion and limits |
+| --- | --- |
+| Saved Palace or Cartesian fields | `EmFieldSliceViewerEngine::dataset` in `src/em3d_field_slices.cpp` checks the board, solve and cursor. `from_em` in `src/em3d_field_calc.cpp` reads E, H and optional J. Select the real or imaginary part. The calculator rejects absorbing and uncalibrated cells. |
+| EM volume or interface | Supply one material ID per cell. The default rule uses one centroid per cell. For a face, supply a local probe and weight in each adjacent cell. The calculator interpolates each side separately. Check `has_j` before use of J. |
+| Thermal solution | `from_thermal` in `src/thermal_transient_nl.cpp` uses a balanced solution. It calculates the temperature in K and the heat flux in each element from its conductivity and temperature gradient. |
+| Yee grid | `from_fdtd` in `src/field_dataset_sources.cpp` uses the edges and faces of each cell. Supply cell IDs with X first and fastest. E and H retain their half-step time offset. Use saved phasors for frequency analysis. |
+| Other solvers | The same file converts RF heat, mechanical displacement, moisture concentration and magnetic flux density. Supply RF cell volumes in cubic metres. Set the physical extent before you copy RF cells. The mechanics adapter skips inactive cells. Moisture uses the input mass unit per cubic metre. Planar models use a centred extrusion. |
+
+Set the source of a `solution` node to the dataset.
+Pass the graph and the output index to `evaluate` in `src/field_dataset_pipeline.cpp`.
+The engine rejects cycles in the full graph.
+It evaluates only the nodes that feed the output.
+For cell data, supply bounds that include the cell faces.
+Without bounds, the engine uses the sample envelope.
+The overlap check uses axis-aligned boxes. It can reject disjoint parts with intersecting boxes.
+Adjacent boxes can touch. Copies cannot repeat a sample at the same position in the same domain.
+
+- Choose the normal axis and plane position for `mirror`. For parity p, the polar normal factor is -p.
+  The two polar tangent factors are p. E, J, u and q are polar vectors.
+  H and B are axial vectors. Their factors have the opposite signs.
+- Use `revolve` for a meridian at (r, 0, z) with r greater than zero.
+  Supply area weights. The engine multiplies each weight by 2 pi r divided by the copy count.
+  It rotates both vector types about +Z. Use +1 for an axisymmetric field.
+  Use -1 for alternating vector signs in an even number of sectors. Scalars keep their sign.
+- Set the translation in `origin` for `periodic_array`. The copy count includes the original.
+- Use `difference_join` on matching extents and field layouts. Use the same units and components.
+  The join requires a unique position and domain pair with equal weights in both inputs.
+- End a chain with `cutplane`, `cutline` or `cutpoint`. Cuts select existing samples within the coordinate tolerance.
+  They retain the input weights. Supply a separate integration rule for a surface or line integral.
+
+Use a fixed sample count for a `Sweep`. Set `max_field_mb` in MiB.
+The limit applies to retained sample arrays. It excludes solver memory, graph work space, events and scalar traces.
+The store reserves whole steps for pins first, then endpoints, then stride positions.
+Lower indices have priority in each group. A zero budget keeps only traces and events.
+Check `wants_fields()` before field extraction. Call `append` for every step to keep all scalars and S-parameters.
+Call `residual` for each iteration. Read `events(cursor)` before the next write.
+Advance the cursor by the number of events read. Each step event identifies its trace row and retention state.
+
+Use `track_eigenmodes` for complex E slices on the same ordered probe grid.
+Use `track_modes` for other equal-length complex vectors.
+The assignment maximises the sum of the modal assurance criteria.
+Reorder each new set with the returned indices before the next comparison.
+Ties use index order. A degenerate subspace can have more than one valid basis.
+
+`tests/test_field_dataset_pipeline.cpp` checks solver conversion, symmetry, interfaces, storage and replay.
+It follows the TM020 and TE011 branches of a cylindrical cavity through a frequency crossing.
+`tests/test_phase_dc_dataset_spec_play.cpp` checks graph and sweep contracts.
+`tests/test_em3d_field_slices.cpp` checks the saved field inputs.
+
 ## Simulation triage and sweep budget (item 565)
 
 `include/kr/em3d_regime.hpp` and `src/em3d_regime.cpp` select a method for one net, loop or connector.

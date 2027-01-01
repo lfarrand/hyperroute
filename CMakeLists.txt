@@ -611,6 +611,7 @@ add_library(kr_core STATIC
   src/exact_raster_amd.cpp
   src/feedthrough_esl_audit.cpp
   src/field_dataset_pipeline.cpp
+  src/field_dataset_sources.cpp
   src/gpu_bvh_solver_amd.cpp
   src/gpu_scoped_cuda_host.cpp
   src/gpu_scoped_intel_vulkan.cpp

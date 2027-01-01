@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "kr/em3d_field_calc.hpp"
+#include "kr/field_dataset_pipeline.hpp"
 #include "kr/geometry.hpp"
 
 namespace kr {
@@ -137,6 +138,9 @@ public:
     EmQuantity evaluate_recipe(std::size_t recipe, const EmFieldDump& dump,
                                std::size_t cell = 0, EmPoint local = {}) const;
 
+    field::Dataset dataset(const EmFieldDump&, field::Domains, field::Part,
+                           std::span<const field::Probe> probes = {}) const;
+
     // Both panes use the same world centre and pixel pitch. Pixel (0,0)
     // is the centre of the upper left pixel. Probe and frame use the same cells.
     void set_view(Vec2 center_mm, double pixels_per_mm);
@@ -147,6 +151,7 @@ public:
     std::string telemetry_json() const;
 
 private:
+    void check_dump(const EmFieldDump&) const;
     const EmFieldGrid* grid(EmFieldSide side) const;
     EmFieldBundle bundle_;
     EmFieldSparkline plot_;

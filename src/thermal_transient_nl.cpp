@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/thermal_transient_nl.hpp"
+#include "kr/field_dataset_pipeline.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,7 @@
 #include <numbers>
 #include <numeric>
 #include <set>
+#include <stdexcept>
 
 namespace kr::thermal_nl {
 namespace {
@@ -61,7 +63,7 @@ struct Model {
     std::vector<Cell> cells;
     unsigned count;
     explicit Model(const Mesh& m) : mesh(m), count(m.geometry == Geometry::Solid ? 4 : 3) {}
-    bool prepare(const Values& t, const Values& w) {
+    bool prepare(const Values& t, const Values& w, field::Dataset* output = nullptr) {
         const size_t n = mesh.nodes.size();
         if (!n || n > 512 || t.size() != n || w.size() != n || mesh.elements.empty() ||
             (mesh.geometry == Geometry::Plane && !positive(mesh.thickness_m)))
@@ -119,6 +121,23 @@ struct Model {
                 for (unsigned j = 0; j < count; ++j)
                     cell.g[i][j] =
                         volume / (det * det) * std::inner_product(grad[i], grad[i] + 3, grad[j], 0.);
+            }
+            if (output) {
+                // Compute the discontinuous cell flux before discarding the inverse map.
+                const double k = conductivity(cells.size() - 1, t);
+                if (!positive(k)) return false;
+                field::Sample s;
+                s.weight = mesh.geometry == Geometry::Axisymmetric ? std::abs(det) / 2 : volume;
+                for (unsigned i = 0; i < count; ++i) {
+                    const auto node = e.nodes[i];
+                    s.scalar += t[node] / count;
+                    for (unsigned d = 0; d < count - 1; ++d) {
+                        const auto axis = mesh.geometry == Geometry::Axisymmetric && d == 1 ? 2 : d;
+                        s.position[axis] += mesh.nodes[node].xyz_m[d] / count;
+                        s.q[axis] -= k * (t[node] - t[e.nodes[0]]) * grad[i][d] / det;
+                    }
+                }
+                output->samples.push_back(s);
             }
         }
         return std::all_of(mass.begin(), mass.end(), positive);
@@ -413,3 +432,27 @@ Extraction extract(const Package& p, const Values& watts) {
     return r;
 }
 } // namespace kr::thermal_nl
+
+namespace kr::field {
+Dataset from_thermal(const thermal_nl::Mesh& mesh, const thermal_nl::Solution& solution, Domains ids) {
+    using namespace thermal_nl;
+    Dataset out;
+    out.has_j = false;
+    if (solution.state != State::Balanced || ids.size() != mesh.elements.size() ||
+        !Model(mesh).prepare(solution.kelvin, Values(mesh.nodes.size()), &out))
+        throw std::invalid_argument("field.thermal");
+    for (std::size_t i = 0; i < ids.size(); ++i) out.samples[i].domain = ids[i];
+    for (auto& node : mesh.nodes) {
+        auto x = node.xyz_m;
+        if (mesh.geometry == Geometry::Axisymmetric) x = {x[0], 0, x[1]};
+        if (mesh.geometry == Geometry::Plane) x[2] = 0;
+        out.include(x);
+    }
+    if (mesh.geometry == Geometry::Plane) {
+        out.extent->low[2] = -mesh.thickness_m / 2;
+        out.extent->high[2] = mesh.thickness_m / 2;
+    }
+    out.validate();
+    return out;
+}
+} // namespace kr::field

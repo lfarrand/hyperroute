@@ -464,7 +464,7 @@ jobs:
         # Every command runs even after one fails, so the coverage figure is always reported.
         run: |
           sudo apt-get install -y xvfb ngspice
-          python3 -m pip install --break-system-packages coverage kicad-python 'pypdf>=5'
+          python3 -m pip install --break-system-packages coverage kicad-python 'pypdf>=5' numpy meshio
           rm -f .coverage .coverage.*
           mkdir -p py-logs
           rc=0

@@ -596,15 +596,25 @@ std::string EmFieldSliceViewerEngine::gap(Side side) const {
     return grid(side == Side::Moving ? Side::Stationary : Side::Moving) ? "Missing partner" : "Missing pose";
 }
 
-EmQuantity EmFieldSliceViewerEngine::evaluate_recipe(std::size_t i, const EmFieldDump& dump,
-                                                      std::size_t cell, EmPoint local) const {
-    require(i < bundle_.recipes.size(), "recipe_index");
+void EmFieldSliceViewerEngine::check_dump(const EmFieldDump& dump) const {
     require(plot_.active_cursor_index &&
                 (bundle_.axis != Axis::FrequencyHz || plot_.scrubber == bundle_.frequency_hz),
             "no_solve");
     require(dump.board_sha256 == bundle_.board_sha256 &&
                 dump.key == bundle_.poses[*plot_.active_cursor_index].key && dump.record.hz == bundle_.frequency_hz,
             "dump_mismatch");
+}
+
+field::Dataset EmFieldSliceViewerEngine::dataset(const EmFieldDump& dump, field::Domains ids,
+                                                 field::Part part, std::span<const field::Probe> probes) const {
+    check_dump(dump);
+    return field::from_em(dump.record, ids, part, probes);
+}
+
+EmQuantity EmFieldSliceViewerEngine::evaluate_recipe(std::size_t i, const EmFieldDump& dump,
+                                                      std::size_t cell, EmPoint local) const {
+    require(i < bundle_.recipes.size(), "recipe_index");
+    check_dump(dump);
     return evaluate_em(dump.record, bundle_.recipes[i], cell, local);
 }
 

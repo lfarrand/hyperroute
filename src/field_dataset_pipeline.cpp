@@ -22,18 +22,29 @@ bool finite(Vec v) {
     return std::ranges::all_of(v, [](double x) { return std::isfinite(x); });
 }
 
-void check(Dataset& data) {
-    if (data.samples.empty()) return;
-    auto first = data.samples.front().position;
-    Bounds box = data.extent.value_or(Bounds{first, first});
+} // namespace
+
+void Dataset::include(Vec point) {
+    require(finite(point), "field.extent");
+    if (!extent) extent = Bounds{point, point};
+    for (int d = 0; d < 3; ++d) {
+        extent->low[d] = std::min(extent->low[d], point[d]);
+        extent->high[d] = std::max(extent->high[d], point[d]);
+    }
+}
+
+void Dataset::validate() {
+    if (samples.empty()) return;
+    auto first = samples.front().position;
+    Bounds box = extent.value_or(Bounds{first, first});
     require(finite(box.low) && finite(box.high), "field.extent");
-    for (const auto& s : data.samples) {
+    for (const auto& s : samples) {
         require(finite(s.position) && std::isfinite(s.scalar) && std::isfinite(s.weight) && s.weight > 0,
                 "field.sample");
         for (auto member : vectors)
             require(finite(s.*member), "field.vector");
         for (int d = 0; d < 3; ++d) {
-            if (data.extent) {
+            if (extent) {
                 require(box.low[d] <= s.position[d] && s.position[d] <= box.high[d], "field.outside");
             } else {
                 box.low[d] = std::min(box.low[d], s.position[d]);
@@ -41,10 +52,12 @@ void check(Dataset& data) {
             }
         }
     }
-    data.extent = box;
+    extent = box;
 }
 
+namespace {
 Dataset difference(const Dataset& a, const Dataset& b) {
+    require(a.extent == b.extent && a.has_j == b.has_j, "field.layout");
     using Key = std::pair<Vec, std::uint32_t>;
     std::map<Key, const Sample*> rhs;
     for (auto& s : b.samples)
@@ -67,6 +80,7 @@ Dataset difference(const Dataset& a, const Dataset& b) {
 Dataset transform(const Node& n, const Dataset& input) {
     const auto axis = n.axis;
     Dataset result;
+    result.has_j = input.has_j;
     if (n.op >= cutplane) {
         for (auto& s : input.samples) {
             bool keep = true;
@@ -81,6 +95,7 @@ Dataset transform(const Node& n, const Dataset& input) {
     auto box = *input.extent;
     const auto count = n.op == mirror ? 2 : n.copies;
     require(count >= 2 && count <= result.samples.max_size() / input.samples.size(), "field.copies");
+    std::size_t separation = 3;
     if (n.op == mirror) {
         const auto plane = n.origin[axis];
         require((box.high[axis] <= plane || box.low[axis] >= plane) &&
@@ -91,26 +106,58 @@ Dataset transform(const Node& n, const Dataset& input) {
         box.high[axis] = std::max(hi, plane + (plane - lo));
     } else if (n.op == periodic_array) {
         // A separating axis for adjacent copies separates all integer multiples.
-        bool separate = false;
-        for (int d = 0; d < 3; ++d) {
+        for (std::size_t d = 0; d < 3; ++d) {
             const double step = n.origin[d];
-            separate |= step != 0 && std::abs(step) >= box.high[d] - box.low[d];
+            const double width = box.high[d] - box.low[d];
+            if (step != 0 && std::abs(step) >= width &&
+                (separation == 3 || std::abs(step) > width)) separation = d;
             (step < 0 ? box.low[d] : box.high[d]) += (count - 1) * step;
         }
-        require(separate, "field.periodic_overlap");
+        require(separation != 3, "field.periodic_overlap");
     } else {
+        require(n.parity == 1 || count % 2 == 0, "field.open_sector");
         require(box.low[0] >= 0 && box.low[1] == 0 && box.high[1] == 0, "field.meridian");
         box.low[0] = box.low[1] = -box.high[0];
         box.high[1] = box.high[0];
     }
+    require(finite(box.low) && finite(box.high), "field.extent");
     result.extent = box;
     result.samples.reserve(input.samples.size() * count);
     const double angle = 2 * std::numbers::pi / count;
     for (std::size_t i = 0; i < count; ++i) {
-        const double c = std::cos(angle * i), t = std::sin(angle * i);
-        auto rotate = [&](Vec& v) { v = {c * v[0] - t * v[1], t * v[0] + c * v[1], v[2]}; };
+        std::set<std::pair<Vec, std::uint32_t>> boundary;
+        if (n.op == periodic_array && i) {
+            // Check the rounded positions too. A small pitch can vanish at a
+            // large coordinate. Only the adjacent face can contain duplicates.
+            const double step = n.origin[separation];
+            const auto& b = *input.extent;
+            const double near_face = step > 0 ? b.low[separation] : b.high[separation];
+            const double far_face = step > 0 ? b.high[separation] : b.low[separation];
+            const double prev = far_face + (i - 1) * step;
+            const double next = near_face + i * step;
+            const double end = far_face + i * step;
+            require(step > 0 ? next >= prev && end > prev : next <= prev && end < prev,
+                    "field.periodic_resolution");
+            if (next == prev)
+                for (auto& s : std::span(result.samples).last(input.samples.size()))
+                    if (s.position[separation] == prev) boundary.emplace(s.position, s.domain);
+        }
+        // Exact quadrant turns keep zero-tolerance cuts on the coordinate axes.
+        double c = 1, t = 0;
+        if (n.op == revolve) {
+            if ((4 * i) % count == 0) {
+                constexpr double cosine[] = {1, 0, -1, 0}, sine[] = {0, 1, 0, -1};
+                c = cosine[4 * i / count];
+                t = sine[4 * i / count];
+            } else {
+                c = std::cos(angle * i);
+                t = std::sin(angle * i);
+            }
+        }
+        auto rotate = [&](Vec v) -> Vec { return {c * v[0] - t * v[1], t * v[0] + c * v[1], v[2]}; };
         for (auto s : input.samples) {
             if (n.op == mirror && i) {
+                require(s.position[axis] != n.origin[axis], "field.copy_overlap");
                 s.position[axis] = n.origin[axis] + (n.origin[axis] - s.position[axis]);
                 for (auto m : vectors) {
                     const bool axial = m == &Sample::H || m == &Sample::B;
@@ -120,12 +167,17 @@ Dataset transform(const Node& n, const Dataset& input) {
             } else if (n.op == periodic_array) {
                 for (int d = 0; d < 3; ++d)
                     s.position[d] += i * n.origin[d];
+                require(!boundary.contains({s.position, s.domain}), "field.copy_overlap");
             } else if (n.op == revolve) {
                 require(s.position[0] > 0, "field.axis_overlap");
                 s.weight *= angle * s.position[0];
-                rotate(s.position);
-                for (auto m : vectors)
-                    rotate(s.*m);
+                s.position = rotate(s.position);
+                require(s.position[0] != 0 || s.position[1] != 0, "field.axis_overlap");
+                for (auto m : vectors) {
+                    s.*m = rotate(s.*m);
+                    if (i % 2 && n.parity == -1)
+                        for (auto& x : s.*m) x = -x;
+                }
             }
             result.samples.push_back(s);
         }
@@ -181,7 +233,7 @@ Dataset evaluate(std::span<const Node> graph, std::size_t output) {
         } else {
             data = transform(n, cache[n.inputs.front()]);
         }
-        check(data);
+        data.validate();
         for (auto parent : n.inputs)
             if (--uses[parent] == 0) cache[parent] = {};
     }
@@ -213,11 +265,13 @@ void Sweep::residual(double value) {
 }
 
 void Sweep::append(SweepPoint point, std::span<const Sample> fields) {
-    auto i = points_.size();
-    require(i < steps_ && fields.size() == width_, "field.step");
-    if (selected_.contains(i)) volumes_.try_emplace(i, fields.begin(), fields.end());
+    const auto i = points_.size();
+    const bool retain = wants_fields();
+    require(i < steps_ && (fields.size() == width_ || (!retain && fields.empty())), "field.step");
+    require(std::isfinite(point.parameter), "field.parameter");
+    if (retain) volumes_.try_emplace(i, fields.begin(), fields.end());
     points_.push_back(std::move(point));
-    events_.push_back({PlotEvent::Kind::step, i, iteration_, 0});
+    events_.push_back({PlotEvent::Kind::step, i, iteration_, 0, points_.back().parameter, retain});
     iteration_ = 0;
 }
 

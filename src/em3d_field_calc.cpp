@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/em3d_field_calc.hpp"
 #include "kr/portable_from_chars.hpp"
+#include "kr/field_dataset_pipeline.hpp"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -409,5 +410,48 @@ EmQuantity evaluate_em(const EmFieldRecord& r, const EmRecipe& recipe, std::size
     Evaluator evaluator{r, parser.nodes};
     if (!parser.has_integral) Cell(evaluator.cell(cell)).displacement(p);
     return evaluator.eval(int(parser.nodes.size()) - 1, cell, p);
+}
+
+field::Dataset field::from_em(const EmFieldRecord& r, Domains ids, Part part, std::span<const Probe> probes) {
+    require(r.hz > 0 && std::isfinite(r.hz) && !r.cells.empty() && ids.size() == r.cells.size());
+    require(part == Part::real || part == Part::imaginary);
+    Dataset out;
+    out.has_j = r.has_j;
+    auto take = [&](std::size_t i, const Probe* probe) {
+        require(i < r.cells.size());
+        Cell cell(r.cells[i]); // Apply the same calibration and PML exclusions as the calculator.
+        const auto& corners = cell.data.geometry_m;
+        for (auto x : corners) out.include(x);
+        const double a = cell.tet ? .25 : .5;
+        const Vec local = probe ? probe->local : Vec{a, a, a};
+        Sample s;
+        s.domain = ids[i];
+        s.weight = probe ? probe->weight : cell.jac / (cell.tet ? 6 : 1);
+        s.position = add(corners[0], cell.displacement(local));
+        // Preserve the exact face coordinate on nonuniform Cartesian grids.
+        if (!cell.tet)
+            for (int d = 0; d < 3; ++d)
+                if (local[d] == 1) s.position[d] = corners[1][d];
+        auto read = [&](std::string_view op) {
+            auto value = cell.sample({op}, local).value;
+            Vec v{};
+            for (int d = 0; d < 3; ++d) {
+                require(std::isfinite(value[d].real()) && std::isfinite(value[d].imag()));
+                v[d] = part == Part::real ? value[d].real() : value[d].imag();
+            }
+            return v;
+        };
+        s.E = read("E");
+        s.H = read("H");
+        if (r.has_j) s.J = read("J");
+        out.samples.push_back(s);
+    };
+    if (probes.empty()) {
+        for (std::size_t i = 0; i < r.cells.size(); ++i) take(i, nullptr);
+    } else {
+        for (const auto& p : probes) take(p.cell, &p);
+    }
+    out.validate();
+    return out;
 }
 } // namespace kr

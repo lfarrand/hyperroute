@@ -454,6 +454,7 @@ add_executable(kr_tests
   test_phase_db_mesh_waveport_flex.cpp
   test_em3d_waveport.cpp
   test_phase_dc_dataset_spec_play.cpp
+  test_field_dataset_pipeline.cpp
   test_phase_dd_spatial_rules_brief.cpp
   test_item94_escape_recovery.cpp
   test_metal_explain_unrouted.cpp
@@ -784,6 +785,8 @@ if(Python3_Interpreter_FOUND)
   # Complex public KiCad 10 corpus: provenance, licences, SHA-256s, and screening table integrity.
   add_test(NAME python_corpus_complex COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_complex.py)
   add_test(NAME python_corpus_power COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_power.py)
+  add_test(NAME python_em3d_field_dump COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_field_dump.py)
+  set_tests_properties(python_em3d_field_dump PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME python_em3d_validation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_validation.py)
   set_tests_properties(python_em3d_validation PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Item 282: deterministic hard-region cutter, provenance hashes, and first record checks.
