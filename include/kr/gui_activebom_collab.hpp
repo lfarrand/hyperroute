@@ -3,16 +3,9 @@
 #pragma once
 
 #include "kr/gui_activebom_dblib_collab.hpp"
+#include "kr/gui_schematic_view.hpp"
 
 namespace kr::workbench {
-
-// The template revision is independent of the part revision.
-struct ManagedTemplate {
-    std::string name;
-    std::int64_t version = 1;
-    std::string symbol_sha256, footprint_sha256;
-    void validate(const Component&, const TemplateApproval&) const;
-};
 
 struct BomView {
     std::vector<BomRow> rows;
@@ -36,7 +29,6 @@ public:
 private:
     DbLib db_;
     ActiveBom bom_{std::vector<Probe>{}};
-    std::map<std::string, ManagedTemplate> templates_;
     std::string published_;
     std::set<std::string> holds_;
 };
@@ -46,6 +38,9 @@ struct ActiveBomPanel {
     ActiveBomWorkbench bom;
     ReviewSession review;
     std::optional<Probe> selected;
+    std::string schematic;
+    std::optional<GuiCrossProbe> split;
+    void cross_probe(const Probe&);
     enum class Page { Parts, Templates, Review };
     Page page = Page::Parts;
     std::string source, published, repository, commit, part_commit, message;

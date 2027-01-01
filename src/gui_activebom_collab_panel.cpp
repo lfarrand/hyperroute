@@ -5,7 +5,7 @@
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 
-#include <stdexcept>
+#include <algorithm>
 
 namespace kr::workbench {
 namespace {
@@ -22,6 +22,7 @@ void parts(ActiveBomPanel& p) {
     ImGui::SameLine();
     if (ImGui::Button("Commit parts to local Git")) p.part_commit = p.bom.database().save_git(p.repository);
     ImGui::SeparatorText("Bind a design instance");
+    ImGui::InputText("Local .kicad_sch for split view", &p.schematic);
     ImGui::InputText("Reference", &p.link.refdes);
     ImGui::InputText("Schematic ID", &p.link.schematic_id);
     ImGui::InputText("PCB ID", &p.link.pcb_id);
@@ -30,12 +31,18 @@ void parts(ActiveBomPanel& p) {
     if (ImGui::Button("Bind")) p.bom.bind(p.link);
 
     ImGui::SeparatorText("Compliance evidence");
+    ImGui::BeginDisabled(p.auditor.has_value());
     ImGui::InputText("Jurisdiction", &p.jurisdiction);
     ImGui::InputText("Audit date (YYYY-MM-DD)", &p.as_of);
+    ImGui::EndDisabled();
     ImGui::InputTextMultiline("XML or JSON", &p.declaration);
     if (ImGui::Button("Add declaration")) {
-        if (!p.auditor) p.auditor.emplace(p.as_of, p.jurisdiction);
-        p.auditor->ingest(p.declaration);
+        if (p.auditor) p.auditor->ingest(p.declaration);
+        else {
+            ComplianceAuditor auditor(p.as_of, p.jurisdiction);
+            auditor.ingest(p.declaration);
+            p.auditor = std::move(auditor);
+        }
     }
     ImGui::SameLine();
     if (ImGui::Button("Clear evidence")) p.auditor.reset();
@@ -64,7 +71,7 @@ void parts(ActiveBomPanel& p) {
              "    100+ " + to_string(c.prices[2]) + "    1000+ " + to_string(c.prices[3]));
         for (const auto& alert : row.alerts) text(alert);
         ImGui::PushID(row.probe.refdes.c_str());
-        if (ImGui::Button("Cross-probe")) p.selected = row.probe;
+        const bool probe = ImGui::Button("Cross-probe");
         ImGui::SameLine();
         text(row.probe.schematic_id + "  /  " + row.probe.pcb_id);
         for (const auto& key : row.alternates) {
@@ -81,6 +88,7 @@ void parts(ActiveBomPanel& p) {
             }
         }
         ImGui::PopID();
+        if (probe) p.cross_probe(row.probe);
     }
     for (const auto& item : view.audit.fitted)
         text(item.reference + "  RoHS " + item.assessment.rohs.reason + "  REACH " + item.assessment.reach.reason);
@@ -88,6 +96,13 @@ void parts(ActiveBomPanel& p) {
 }
 
 void author(ActiveBomPanel& p) {
+    for (const auto& [name, pattern] : p.bom.database().templates()) {
+        ImGui::PushID(name.c_str());
+        if (ImGui::SmallButton("Use template")) p.pattern = pattern;
+        ImGui::PopID();
+        ImGui::SameLine();
+        text(name + "  revision " + to_string(pattern.version));
+    }
     ImGui::InputText("Template", &p.pattern.name);
     number("Template version", p.pattern.version);
     ImGui::InputText("Symbol SHA-256", &p.pattern.symbol_sha256);
@@ -122,10 +137,21 @@ void author(ActiveBomPanel& p) {
 void review(ActiveBomPanel& p) {
     auto& session = p.review;
     ImGui::InputText("Review commit (blank for latest)", &p.commit);
-    if (ImGui::Button("Replay local Git")) session.load_git(p.repository, p.commit);
+    if (ImGui::Button("Replay local Git")) {
+        session.load_git(p.repository, p.commit);
+        p.now = session.now();
+    }
     ImGui::SameLine();
     if (ImGui::Button("Commit review")) p.commit = session.save_git(p.repository);
     text("Layout SHA-256  " + session.board().sha256);
+    if (ImGui::CollapsingHeader("Causal history")) {
+        auto ops = session.log().operations();
+        std::sort(ops.begin(), ops.end(), [](const auto& a, const auto& b) { return a.op_id < b.op_id; });
+        for (const auto& op : ops) {
+            text(to_string(op.op_id.lamport_tick) + "  " + op.op_id.peer_id + "  " + op.edit.entity + "  " + op.hash);
+            for (const auto& parent : op.parent_op_hashes) text("Parent  " + parent);
+        }
+    }
     ImGui::InputText("Entity", &p.entity);
     number("X (nm)", p.x);
     number("Y (nm)", p.y);
@@ -137,7 +163,10 @@ void review(ActiveBomPanel& p) {
     ImGui::InputScalarN("Bounds (mm)", ImGuiDataType_Double, p.region.data(), 4);
     ImGui::InputScalar("Duration", ImGuiDataType_U64, &p.duration);
     const auto [l, t, r, b] = p.region;
-    if (ImGui::Button("Acquire")) session.acquire({session.peer(), collab::BBoxMm{l,t,r,b}, p.group, p.layer, p.duration});
+    if (ImGui::Button("Acquire")) {
+        const auto grant = session.acquire({session.peer(), collab::BBoxMm{l,t,r,b}, p.group, p.layer, p.duration});
+        for (const auto& peer : grant.overlapping_peers) text("Lease overlap with " + peer);
+    }
     ImGui::InputScalar("Logical tick", ImGuiDataType_U64, &p.now);
     if (ImGui::Button("Advance")) session.advance(p.now);
     for (const auto& [id, lease] : session.leases()) {

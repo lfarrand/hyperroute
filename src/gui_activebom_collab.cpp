@@ -34,24 +34,23 @@ void ManagedTemplate::validate(const Component& part, const TemplateApproval& pr
 void ActiveBomWorkbench::author(const ManagedTemplate& pattern, Component part,
                                 const TemplateApproval& proof, const string& utc) {
     pattern.validate(part, proof);
-    if (const auto it = templates_.find(pattern.name); it != templates_.end()) {
-        const auto& old = it->second;
-        require(pattern.version > old.version ||
-                (pattern.version == old.version && pattern.symbol_sha256 == old.symbol_sha256 &&
-                 pattern.footprint_sha256 == old.footprint_sha256), "Use a new template revision");
-    }
     auto next = db_;
+    next.add_template(pattern);
     next.commit(std::move(part), proof);
     refresh(std::move(next), utc);
-    templates_[pattern.name] = pattern;
 }
 
 void ActiveBomWorkbench::refresh(DbLib incoming, const string& utc) {
+    // A parts-only refresh must retain the template revision gate.
+    auto catalog = db_;
+    for (const auto& [name, pattern] : incoming.templates()) catalog.add_template(pattern);
+    for (const auto& [name, pattern] : catalog.templates()) incoming.add_template(pattern);
     auto target = incoming.snapshot(utc);
     if (!published_.empty()) {
         auto pinned = db_.snapshot(published_);
         if (target.db_version() == pinned.db_version()) {
             require(utc >= published_, "Old publication time");
+            db_ = std::move(incoming);
             published_ = utc;
             holds_.clear();
             return;
@@ -126,10 +125,42 @@ std::chrono::year_month_day ActiveBomWorkbench::date() const {
 
 ActiveBomPanel::ActiveBomPanel(string peer, string genesis) : review(std::move(peer), std::move(genesis)) {}
 
-void ActiveBomPanel::read_snapshot() {
+namespace {
+void local_file(const string& source) {
     require(!source.empty() && !source.starts_with("//") && !source.starts_with(R"(\\)") &&
             source.find("://") == string::npos && !source.starts_with("file:") &&
             source.find('\0') == string::npos, "Select a local snapshot");
+}
+} // namespace
+
+void ActiveBomPanel::cross_probe(const Probe& target) {
+    split.reset();
+    selected = target;
+    if (schematic.empty()) return;
+    local_file(schematic);
+    GuiCrossProbe view;
+    view.open(schematic);
+    const auto& pcb = view.pcb();
+    // A repeated sheet can have the same reference on two footprints.
+    // Match both object IDs before the viewer highlights either object.
+    for (auto id : pcb.draw_order()) {
+        const auto& object = pcb.object(id);
+        if (object.kind != GuiPcbKind::Part) continue;
+        const auto& part = pcb.board().footprints.at(object.index);
+        if (part.reference != target.refdes || part.uuid != target.pcb_id) continue;
+        view.from_board(object);
+        if (!view.focus()) break;
+        const auto [sheet, pin] = view.focus()->pin;
+        const auto& symbol = view.viewer().sheets().at(sheet).pins.at(pin);
+        if (symbol.symbol_id != target.schematic_id) break;
+        split = std::move(view);
+        return;
+    }
+    throw std::invalid_argument("Check the symbol and footprint IDs in the local design.");
+}
+
+void ActiveBomPanel::read_snapshot() {
+    local_file(source);
     const std::filesystem::path path(source);
     DbLib incoming;
     if (path.extension() == ".csv") {

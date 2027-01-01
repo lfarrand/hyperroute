@@ -14,7 +14,9 @@
 
 #include <algorithm>
 #include <charconv>
+#include <iomanip>
 #include <limits>
+#include <locale>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -238,12 +240,13 @@ struct Archive {
                                  "Local snapshot", tree.get(), parent ? 1 : 0, parents));
         return git_oid_tostr_s(&id);
     }
-    string read(const string& revision, const string& file) const {
+    string read(const string& revision, const string& file, bool optional = false) const {
         const auto tip = lookup(revision);
         git_tree* ptr = nullptr;
         git_ok(git_commit_tree(&ptr, tip.get()));
         const auto tree = handle<git_tree_free>(ptr);
         const auto* entry = git_tree_entry_byname(tree.get(), file.c_str());
+        if (optional && !entry) return {};
         check(entry != nullptr, "Missing snapshot file");
         git_blob* raw = nullptr;
         git_ok(git_blob_lookup(&raw, repo.get(), git_tree_entry_id(entry)));
@@ -259,7 +262,7 @@ struct Archive {
         throw std::invalid_argument("Build with libgit2 to use local Git");
     }
     string write(const std::map<string, string>&) const { return {}; }
-    string read(const string&, const string&) const { return {}; }
+    string read(const string&, const string&, bool = false) const { return {}; }
 };
 #endif
 } // namespace
@@ -316,6 +319,7 @@ void DbLib::refresh_csv(std::string_view bytes) {
         check(next.emplace(c.key, std::move(c)).second, "Duplicate part key");
     }
     parts_.swap(next);
+    templates_.clear();
 }
 #ifdef KR_DBLIB_SQLITE
 void DbLib::save_sqlite(const path& file) const {
@@ -360,11 +364,35 @@ void DbLib::refresh_sqlite(const path& file) {
 void DbLib::save_sqlite(const path&) const { throw std::invalid_argument("Build with SQLite to save parts"); }
 void DbLib::refresh_sqlite(const path&) { throw std::invalid_argument("Build with SQLite to read parts"); }
 #endif
+void DbLib::add_template(const ManagedTemplate& pattern) {
+    check(present(pattern.name) && pattern.version > 0 &&
+          digest(pattern.symbol_sha256) && digest(pattern.footprint_sha256), "Invalid template");
+    if (const auto it = templates_.find(pattern.name); it != templates_.end()) {
+        const auto& old = it->second;
+        check(pattern.version > old.version ||
+              (pattern.version == old.version && pattern.symbol_sha256 == old.symbol_sha256 &&
+               pattern.footprint_sha256 == old.footprint_sha256), "Use a new template revision");
+    }
+    templates_[pattern.name] = pattern;
+}
 string DbLib::save_git(const path& dir) const {
-    return Archive(dir, "components", true).write({{"components.csv", csv()}});
+    string templates;
+    for (const auto& [name, pattern] : templates_)
+        templates += record({name, to_string(pattern.version), pattern.symbol_sha256, pattern.footprint_sha256});
+    return Archive(dir, "components", true).write({{"components.csv", csv()}, {"templates.csv", templates}});
 }
 void DbLib::refresh_git(const path& dir, string commit) {
-    refresh_csv(Archive(dir, "components", false).read(commit, "components.csv"));
+    Archive archive(dir, "components", false);
+#ifdef KR_DBLIB_GIT
+    if (commit.empty()) commit = git_oid_tostr_s(git_commit_id(archive.lookup({}).get()));
+#endif
+    DbLib next;
+    next.refresh_csv(archive.read(commit, "components.csv"));
+    for (const auto& row : detail::read_csv(archive.read(commit, "templates.csv", true), "templates")) {
+        check(row.size() == 4 && !next.templates_.contains(row[0]), "Invalid template record");
+        next.add_template({row[0], integer(row[1]), row[2], row[3]});
+    }
+    *this = std::move(next);
 }
 parts_db::Snapshot DbLib::snapshot(string utc) const {
     using F = parts_db::Field;
@@ -558,13 +586,15 @@ VariantCostReport ActiveBom::cost(const DbLib& db, const VariantCostRequest& req
 ReviewSession::ReviewSession(string peer, string genesis)
     : peer_(std::move(peer)), genesis_(std::move(genesis)), session_(peer_, genesis_) {}
 collab::Operation ReviewSession::edit(collab::Edit change) {
+    const auto before = log().operations().size();
     auto op = session_.edit(std::move(change));
-    remember();
+    remember(before);
     return op;
 }
 collab::Receipt ReviewSession::receive(const collab::Operation& op) {
+    const auto before = log().operations().size();
     const auto receipt = session_.receive(op);
-    if (receipt == collab::Receipt::Accepted) remember();
+    if (receipt == collab::Receipt::Accepted) remember(before);
     return receipt;
 }
 
@@ -584,10 +614,29 @@ std::set<string> ReviewSession::excluded() const {
     return result;
 }
 
-void ReviewSession::remember() {
-    for (const auto& conflict : log().replay(excluded()).conflicts) {
-        const ConflictKey key{conflict.winner.hash, conflict.displaced.hash};
-        reviews_.try_emplace(key, ReviewEntry{conflict, Decision::Defer, {}, {}});
+void ReviewSession::remember(std::size_t first) {
+    const auto record_all = [&](const std::vector<collab::Conflict>& conflicts) {
+        for (const auto& conflict : conflicts) {
+            const ConflictKey key{conflict.winner.hash, conflict.displaced.hash};
+            reviews_.try_emplace(key, ReviewEntry{conflict, Decision::Defer, {}, {}});
+        }
+    };
+    record_all(log().concurrent_conflicts(first));
+    const auto rejected = excluded();
+    const auto inspect = [&](const CausalOpLog& history) {
+        record_all(history.replay().conflicts);
+        if (!rejected.empty()) record_all(history.replay(rejected).conflicts);
+    };
+    // A parent can release several buffered edits. Inspect each intermediate
+    // layout for clearance conflicts before a later track can replace it.
+    if (log().operations().size() > first + 1) {
+        CausalOpLog prefix(genesis_);
+        for (const auto& op : log().operations()) {
+            prefix.receive(op);
+            if (prefix.operations().size() > first) inspect(prefix);
+        }
+    } else {
+        inspect(log());
     }
 }
 
@@ -610,7 +659,10 @@ void ReviewSession::resolve(const collab::Conflict& choice, Decision decision,
     auto staged = *this;
     auto& entry = staged.reviews_.at(key);
     if (decision == Decision::Merge) {
-        check(merge && (merge->entity == a.edit.entity || merge->entity == b.edit.entity),
+        const auto matches = [&](const collab::Operation& op) {
+            return merge->entity == op.edit.entity && merge->change.index() == op.edit.change.index();
+        };
+        check(merge && (matches(a) || matches(b)),
               "Missing conflict merge");
         entry.merge_hash = staged.session_.edit(*merge).hash;
         for (const auto& conflict : staged.log().replay(excluded()).conflicts)
@@ -623,12 +675,13 @@ void ReviewSession::resolve(const collab::Conflict& choice, Decision decision,
     }
     entry.reviewer = peer_;
     entry.decision = decision;
-    staged.remember();
+    staged.remember(log().operations().size());
     *this = std::move(staged);
 }
 
 collab::LeaseGrant ReviewSession::acquire(const collab::RegionLease& request) {
     auto grant = manager_.acquire(request);
+    if (request.peer_id == peer_) local_leases_known_ = true;
     active_.emplace(grant.id, ActiveLease{request, now_ + request.ttl_logical_ticks});
     return grant;
 }
@@ -673,9 +726,20 @@ string ReviewSession::save_git(const path& dir) const {
     for (const auto& [key, entry] : reviews_)
         journal += record({key.first, key.second, entry.conflict.code,
                            to_string(static_cast<int>(entry.decision)), entry.reviewer, entry.merge_hash});
+    string leases = record({to_string(now_)});
+    for (const auto& [id, lease] : active_) {
+        const auto& req = lease.request;
+        std::ostringstream bounds;
+        bounds.imbue(std::locale::classic());
+        if (const auto& box = req.region_bbox_mm)
+            bounds << std::setprecision(std::numeric_limits<double>::max_digits10)
+                   << box->left << ' ' << box->top << ' ' << box->right << ' ' << box->bottom;
+        leases += record({req.peer_id, req.group, req.layer, to_string(lease.expires), bounds.str()});
+    }
+    const auto history = replay_bytes();
     return Archive(dir, "reviews", true)
-        .write(
-            {{"session.log", replay_bytes()}, {"threads.csv", comments}, {"review.csv", journal}, {"board.sha256", board().sha256}});
+        .write({{"session.log", history}, {"threads.csv", comments}, {"review.csv", journal},
+                {"leases.csv", leases}, {"board.sha256", board().sha256}});
 }
 void ReviewSession::load_git(const path& dir, string revision) {
     Archive archive(dir, "reviews", false);
@@ -697,25 +761,67 @@ void ReviewSession::load_git(const path& dir, string revision) {
         ReviewEntry entry{{r[2], *ops.at(r[0]), *ops.at(r[1])}, decision, r[4], r[5]};
         check(next.reviews_.emplace(ConflictKey{r[0], r[1]}, std::move(entry)).second, "Duplicate review");
     }
-    next.remember();
+    next.remember(0);
     check(next.board().sha256 == archive.read(revision, "board.sha256"), "Git board digest mismatch");
     for (const auto& r : detail::read_csv(archive.read(revision, "threads.csv"), "comments")) {
         check(r.size() == 6 && present(r[4]), "Invalid review thread");
         next.comment(r[0], {integer(r[1]), integer(r[2])}, r[3], r[5]);
         next.threads_.at(r[0]).replies.back().peer = r[4];
     }
-    // A checkout must not discard an unsaved conflict or a recorded decision.
+    // Join both histories. A peer can work on a different local Git branch.
     check(!log().pending() && !log().rejected_pending(), "Incomplete local history");
-    for (const auto& op : log().operations()) check(ops.contains(op.hash), "Missing local edit");
+    for (const auto& op : log().operations()) {
+        const auto receipt = next.receive(op);
+        check(receipt == collab::Receipt::Accepted || receipt == collab::Receipt::Duplicate,
+              "Conflicting peer sequence");
+    }
     for (const auto& [key, local] : reviews_) {
-        const auto& incoming = next.reviews_.try_emplace(key, local).first->second;
+        auto& incoming = next.reviews_.try_emplace(key, local).first->second;
+        if (incoming.decision == Decision::Defer) incoming = local;
         check(local.decision == Decision::Defer ||
               (local.decision == incoming.decision && local.reviewer == incoming.reviewer &&
                local.merge_hash == incoming.merge_hash), "Conflicting review decisions");
     }
-    next.manager_ = manager_;
-    next.active_ = active_;
-    next.now_ = now_;
+    next.remember(next.log().operations().size());
+    for (const auto& [id, thread] : threads_) {
+        auto& other = next.threads_.try_emplace(id, thread).first->second;
+        check(thread.point_nm == other.point_nm && thread.refdes == other.refdes, "Review anchor changed");
+        for (const auto& reply : thread.replies)
+            if (std::find(other.replies.begin(), other.replies.end(), reply) == other.replies.end())
+                other.replies.push_back(reply);
+    }
+    const auto tick = [](const string& value) {
+        collab::Tick result{};
+        const auto end = value.data() + value.size();
+        const auto parsed = std::from_chars(value.data(), end, result);
+        check(parsed.ec == std::errc{} && parsed.ptr == end, "Invalid lease time");
+        return result;
+    };
+    const auto leases = detail::read_csv(archive.read(revision, "leases.csv"), "leases");
+    check(!leases.empty() && leases.front().size() == 1, "Missing lease time");
+    next.advance(std::max(now_, tick(leases.front().front())));
+    for (std::size_t i = 1; i < leases.size(); ++i) {
+        const auto& row = leases[i];
+        check(row.size() == 5, "Invalid lease");
+        const auto expires = tick(row[3]);
+        if (expires <= next.now_ || (row[0] == peer_ && local_leases_known_)) continue;
+        collab::RegionLease request{row[0], {}, row[1], row[2], expires - next.now_};
+        if (!row[4].empty()) {
+            std::istringstream bounds(row[4]);
+            bounds.imbue(std::locale::classic());
+            auto& box = request.region_bbox_mm.emplace();
+            check((bounds >> box.left >> box.top >> box.right >> box.bottom) && bounds.eof(), "Invalid bounds");
+        }
+        next.acquire(request);
+    }
+    // Restore the local leases once. A later import must not undo a release.
+    next.local_leases_known_ = true;
+    for (const auto& [id, lease] : active_) {
+        auto request = lease.request;
+        if (request.peer_id != peer_ || lease.expires <= next.now_) continue;
+        request.ttl_logical_ticks = lease.expires - next.now_;
+        next.acquire(request);
+    }
     *this = std::move(next);
 }
 } // namespace kr::workbench
