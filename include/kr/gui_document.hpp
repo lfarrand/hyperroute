@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -36,6 +37,16 @@ struct GuiCommand {
     std::optional<std::string> rules;
 };
 
+enum class GuiPcbTool { Select, Route, Pair, Via, Place };
+
+struct GuiToolSettings {
+    std::string layer;
+    int width_nm = 250000, gap_nm = 200000, grid_nm = 100000;
+    int diameter_nm = 600000, drill_nm = 300000;
+    std::string via = "Through", angle = "45";
+    bool operator==(const GuiToolSettings&) const = default;
+};
+
 // Only the desktop thread owns the document. Give each worker a snapshot.
 class GuiDocument {
 public:
@@ -50,9 +61,14 @@ public:
     std::uint64_t revision() const { return revision_; }
     GuiSnapshot snapshot() const;
     const GuiDesign* preview() const { return preview_.get(); }
-    bool dirty() const { return !history_.empty() && history_[cursor_] != saved_; }
+    bool dirty() const { return !history_.empty() && history_[cursor_].design != saved_; }
     bool can_undo() const { return cursor_ != 0; }
     bool can_redo() const { return cursor_ + 1 < history_.size(); }
+
+    GuiPcbTool tool() const { return tool_; }
+    const GuiToolSettings& settings() const { return history_.at(cursor_).settings; }
+    const auto& selection() const { return selection_; }
+    void activate(GuiPcbTool tool) { tool_ = tool; selection_.clear(); }
 
     void stage(const GuiCommand& command);
     void apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision);
@@ -68,7 +84,17 @@ private:
     LinkFile& link_file_;
     std::filesystem::path path_;
     std::uint64_t revision_ = 0;
-    std::vector<std::shared_ptr<const GuiDesign>> history_;
+    friend class GuiInspector;
+    struct Entry {
+        std::shared_ptr<const GuiDesign> design;
+        GuiToolSettings settings;
+        bool keeps_indices;
+    };
+    void push(Entry entry);
+    std::vector<Entry> history_;
+    GuiPcbTool tool_ = GuiPcbTool::Select;
+    // Top-level record indices are valid across field edits only.
+    std::set<std::size_t> selection_;
     std::size_t cursor_ = 0;
     std::shared_ptr<const GuiDesign> saved_;
     std::string saved_hr_;  // exact bytes for conflict detection, including non-default compression

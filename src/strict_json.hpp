@@ -33,6 +33,7 @@ struct JsonValue {
     std::vector<JsonValue> arr_val;
     std::map<std::string, JsonValue> obj_val;
     std::size_t byte_start = 0;
+    std::size_t byte_end = 0;
 };
 
 class StrictJsonParser {
@@ -60,6 +61,12 @@ private:
     }
 
     bool parse_value(JsonValue& out, int depth, std::string& error) {
+        if (!parse_token(out, depth, error)) return false;
+        out.byte_end = pos_;
+        return true;
+    }
+
+    bool parse_token(JsonValue& out, int depth, std::string& error) {
         if (depth > kMaxDepth) {
             error = "JSON nesting depth exceeded";
             return false;
