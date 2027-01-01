@@ -620,7 +620,7 @@ add_library(kr_core STATIC
   src/poc_choke_ladder_audit.cpp
   src/scribble_trunk_router.cpp
   src/session_replay_gpu_backoff.cpp
-  src/shared_return_pdn_pcie7.cpp
+  src/multidomain_pdn_gen7.cpp
   src/shunt_spreading_sense.cpp
   src/shunt_spreading_audit.cpp
   src/si_canvas_heatmaps.cpp
