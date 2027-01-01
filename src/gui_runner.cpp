@@ -431,7 +431,7 @@ void detail::publish_routed_board(const fs::path& staged, const fs::path& destin
         throw fs::filesystem_error("Cannot link the routed board", staged, destination, ec);
 
     // The x flag creates the destination exclusively. Readers can see the file during the copy.
-    std::unique_ptr<std::FILE, decltype(&std::fclose)> input(std::fopen(staged.c_str(), "rb"), std::fclose);
+    std::unique_ptr<std::FILE, int (*)(std::FILE*)> input(std::fopen(staged.c_str(), "rb"), std::fclose);
     if (!input) throw fs::filesystem_error("Cannot open the staged board", staged, {errno, std::generic_category()});
     auto* output = std::fopen(destination.c_str(), "wbx");
     if (!output)
