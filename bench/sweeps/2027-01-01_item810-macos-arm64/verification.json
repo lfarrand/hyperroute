@@ -1,0 +1,331 @@
+{
+  "date": "2027-01-01",
+  "hardware": "Apple M4 Pro",
+  "build": {
+    "builder_id": "urn:hyperroute:builder:local",
+    "commit": "79a614bb59e7554304272f0e0f07deaf052e62c3",
+    "compiler": "AppleClang 21.0.0.21000503",
+    "platform": "macos-arm64",
+    "sha256": {
+      "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip": "0098580a87eea9e9b3e665ecc078159e33f1844cfe09490f7e40ec05a099e289",
+      "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip": "e1253fdd903809403aa149bc40eaab68a119b610094df032dab513ada2abb888",
+      "hyperroute-v0.1.0-macos-arm64.zip": "872e9f4aafd1f36284080d3deaa95cb6eab5bef60d29ecd256e17dcd0151c1d3"
+    },
+    "signature": "unsigned"
+  },
+  "onnxruntime": "1.23.2",
+  "sdk_builds": 2,
+  "runtime_zip": {
+    "release_approved": false,
+    "sha256": "326b66f71cbb7b138cc2c0d1fc1a382b2a3a085b1c48330c2c0a36605c5cffcc"
+  },
+  "inspection": {
+    "files": {
+      "ai_runtime_manifest.json": "c379fb815588a1fc05de25e0276bae57226add59825e5a4cc177cb7a1a742013",
+      "hyperroute-ai-worker": "51e4be2f6daf26899e660237dc55433f2cf27c0e30693ad0d565d0e50c18c3e5",
+      "libggml-base.1.dylib": "f505bf1895bb77e7242c468f2e490554df465cbbe76f515316546cd56e1cb279",
+      "libggml-blas.1.dylib": "f19f69db597df11ad4ef9050f4d2a5b6dd74e05b53e51349fc9ee61642360220",
+      "libggml-cpu.1.dylib": "a8b210c6ef80a4878b9fb51ba46243872b172e1212e8816c8f49e9d391cf229e",
+      "libggml-metal.1.dylib": "8bb60301c3b7bd90eacf21aadd7a0a38e41bc1451e8ca63b921468c40808fda5",
+      "libggml.1.dylib": "2871d53faf7055c1d7ceff085370e2f7b72e0f8e17c220aaffe20c0a8d3f8c0c",
+      "libllama-cli-impl.dylib": "ca224d845b1c4eb404f2d3d77c5cb90d70b28ed2172b6e3f444273866114073c",
+      "libllama-common.1.dylib": "bf6d0736ec012e7e36ea4ac53a8148a2987b73cc2ba0582f2c1c5879b1e826ea",
+      "libllama-quantize-impl.dylib": "747bf7938a0f5d53e95845dfd956c532dd671c9e3482affcf1c9d393ef708d3b",
+      "libllama-server-impl.dylib": "6f24f45c360935db67bf9f1f9468a59446c81432c4d7b2b55a8a67177d4a0341",
+      "libllama.1.dylib": "11b57dced1110003595e7cb6bda3e7dd575e6979c19797638b1cb20625bcfaf6",
+      "libmtmd.1.dylib": "50aff90862aef316ec52bee8ec78b891c9ec55440dea93db46bc8d93a8de3134",
+      "libonnxruntime.1.23.2.dylib": "d306d2bc768540766c7ed8a1e0ff05d2870c77a934ebeee4a7bafa1b732ef299",
+      "llama-cli": "54cfc251d392fa8d5ac4b443ad199ee45863b768d0aaff7d751606429e3373f6",
+      "llama-quantize": "61e15ba58a3244925a71d66856a824cd98c0fb88ffc5f18c96cb82515ef350d0",
+      "llama_cpp.LICENSE.txt": "e899dfabb4fccffddc534d41e71a1a4d27831a159a131bae4780bf70f7b66d51",
+      "onnxruntime.LICENSE.txt": "e35c59d7c1a274f00f3614b82ef0b81ec13502b0e0d5169df8cd748f8fb48c04"
+    },
+    "licenses": {
+      "llama_cpp": "MIT",
+      "onnxruntime": "MIT"
+    },
+    "micro_pack": null,
+    "release_approved": false,
+    "runtime": {
+      "asset_sha256": {
+        "llama-cli": "54cfc251d392fa8d5ac4b443ad199ee45863b768d0aaff7d751606429e3373f6",
+        "llama-quantize": "61e15ba58a3244925a71d66856a824cd98c0fb88ffc5f18c96cb82515ef350d0",
+        "llama_cpp.LICENSE.txt": "e899dfabb4fccffddc534d41e71a1a4d27831a159a131bae4780bf70f7b66d51",
+        "onnxruntime.LICENSE.txt": "e35c59d7c1a274f00f3614b82ef0b81ec13502b0e0d5169df8cd748f8fb48c04"
+      },
+      "cli_tools": [
+        "llama-cli",
+        "llama-quantize"
+      ],
+      "libraries": [
+        "libggml-base.1.dylib",
+        "libggml-blas.1.dylib",
+        "libggml-cpu.1.dylib",
+        "libggml-metal.1.dylib",
+        "libggml.1.dylib",
+        "libllama-cli-impl.dylib",
+        "libllama-common.1.dylib",
+        "libllama-quantize-impl.dylib",
+        "libllama-server-impl.dylib",
+        "libllama.1.dylib",
+        "libmtmd.1.dylib",
+        "libonnxruntime.1.23.2.dylib"
+      ],
+      "library_sha256": {
+        "libggml-base.1.dylib": "f505bf1895bb77e7242c468f2e490554df465cbbe76f515316546cd56e1cb279",
+        "libggml-blas.1.dylib": "f19f69db597df11ad4ef9050f4d2a5b6dd74e05b53e51349fc9ee61642360220",
+        "libggml-cpu.1.dylib": "a8b210c6ef80a4878b9fb51ba46243872b172e1212e8816c8f49e9d391cf229e",
+        "libggml-metal.1.dylib": "8bb60301c3b7bd90eacf21aadd7a0a38e41bc1451e8ca63b921468c40808fda5",
+        "libggml.1.dylib": "2871d53faf7055c1d7ceff085370e2f7b72e0f8e17c220aaffe20c0a8d3f8c0c",
+        "libllama-cli-impl.dylib": "ca224d845b1c4eb404f2d3d77c5cb90d70b28ed2172b6e3f444273866114073c",
+        "libllama-common.1.dylib": "bf6d0736ec012e7e36ea4ac53a8148a2987b73cc2ba0582f2c1c5879b1e826ea",
+        "libllama-quantize-impl.dylib": "747bf7938a0f5d53e95845dfd956c532dd671c9e3482affcf1c9d393ef708d3b",
+        "libllama-server-impl.dylib": "6f24f45c360935db67bf9f1f9468a59446c81432c4d7b2b55a8a67177d4a0341",
+        "libllama.1.dylib": "11b57dced1110003595e7cb6bda3e7dd575e6979c19797638b1cb20625bcfaf6",
+        "libmtmd.1.dylib": "50aff90862aef316ec52bee8ec78b891c9ec55440dea93db46bc8d93a8de3134",
+        "libonnxruntime.1.23.2.dylib": "d306d2bc768540766c7ed8a1e0ff05d2870c77a934ebeee4a7bafa1b732ef299"
+      },
+      "llama_cpp": true,
+      "llama_cpp_commit": "17b3658aaf7df0821b551bedb5a940e4df0a51c5",
+      "llama_cpp_repo": "https://github.com/lfarrand/llama.cpp",
+      "mtmd": true,
+      "onnxruntime": true,
+      "platform": "Darwin",
+      "required_notices": [
+        "llama_cpp.LICENSE.txt",
+        "onnxruntime.LICENSE.txt"
+      ],
+      "rpath": "@loader_path"
+    },
+    "schema": 1
+  },
+  "verify": {
+    "chat_user": false,
+    "cpu_expert_bytes": 0,
+    "devices": [
+      "metal",
+      "cpu"
+    ],
+    "event": "capabilities",
+    "fixture": false,
+    "flash_attn_mode": "auto",
+    "fp16_bytes": 0,
+    "id": "probe_capabilities",
+    "kv_bytes": 0,
+    "kv_quant_supported": true,
+    "kv_type": "f16",
+    "llamacpp": true,
+    "locality": "100% LOCAL · ZERO NETWORK",
+    "moe_offload_supported": true,
+    "mtmd": true,
+    "n_cpu_moe": 0,
+    "npu_detected": false,
+    "npu_ep": "",
+    "npu_fallback_reason": "xdna2_not_detected",
+    "npu_precision_mode": "INT8_QDQ",
+    "npu_staged_path": "",
+    "npu_vendor": "",
+    "onnxruntime": true,
+    "protocol_version": 1,
+    "recommended_tier": "Pro8B",
+    "sandbox_enforced": true
+  },
+  "archives": {
+    "hyperroute-v0.1.0-macos-arm64.zip": {
+      "sha256": "872e9f4aafd1f36284080d3deaa95cb6eab5bef60d29ecd256e17dcd0151c1d3",
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "Pro8B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "metal",
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\nbuilt with AppleClang 21.0.0.21000503 for Darwin arm64",
+      "payload_identical": true
+    },
+    "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip": {
+      "sha256": "e1253fdd903809403aa149bc40eaab68a119b610094df032dab513ada2abb888",
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "Pro8B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "metal",
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\nbuilt with AppleClang 21.0.0.21000503 for Darwin arm64",
+      "payload_identical": true
+    },
+    "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip": {
+      "sha256": "0098580a87eea9e9b3e665ecc078159e33f1844cfe09490f7e40ec05a099e289",
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "Pro8B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "metal",
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\nbuilt with AppleClang 21.0.0.21000503 for Darwin arm64",
+      "payload_identical": true
+    },
+    "hyperroute-gui-v0.1.0-macos-arm64.zip": {
+      "sha256": "a7475f071b02c380d507dc40a35134496624824eceb46dd3d3cdd592b586de19",
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "Pro8B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "metal",
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\nbuilt with AppleClang 21.0.0.21000503 for Darwin arm64",
+      "payload_identical": true
+    }
+  }
+}
