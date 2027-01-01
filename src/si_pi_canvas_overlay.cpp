@@ -82,7 +82,9 @@ Span victim(const KiCadPcb& pcb, const TdrTrace& t, const Excitation& settings) 
     double h = 0, dielectric = 0;
     for (const auto& ref : {above, below}) {
         if (ref.empty()) continue;
-        for (const auto* ply : stack.dielectrics_between(layer, ref)) {
+        const auto plies = stack.dielectrics_between(layer, ref);
+        if (plies.empty()) throw std::invalid_argument("No dielectric between signal and reference.");
+        for (const auto* ply : plies) {
             const auto thickness = ply->thickness_um.value_or(0);
             if (thickness <= 0 || !ply->epsilon_r) throw std::invalid_argument("Check the dielectric data.");
             h += thickness;
@@ -134,6 +136,11 @@ bool Overlay::refresh(Revision stamp, const KiCadPcb& pcb, const TdrInspector& v
             if (s.layer != t.from.layer || s.uuid == t.from.object_uuid ||
                 std::find(view.signal_nets.begin(), view.signal_nets.end(), s.net_name) != view.signal_nets.end())
                 continue;
+            const auto d = um(t.to) - um(t.from);
+            const auto run_axis = s.end_um - s.start_um;
+            if (std::abs(cross(d, run_axis)) > 1e-12 * norm(d) * norm(run_axis)) continue;
+            const auto u = dot(d, s.start_um - um(t.from)), v = dot(d, s.end_um - um(t.from));
+            if (std::max(u, v) <= 0 || std::min(u, v) >= dot(d, d)) continue;
             Span run{nm(s.start_um), nm(s.end_um)};
             run.width_um = s.width_um;
             sources.push_back({run, view.profile.rise_10_90_ps, settings.swing_mv});
@@ -195,7 +202,14 @@ Probe Overlay::pick(std::size_t i, Vec2 um) const {
     const auto& s = strokes_.at(i);
     const auto d = s.end.um - s.begin.um;
     const auto f = std::clamp(dot(um - s.begin.um, d) / dot(d, d), 0., 1.);
-    return probe(i, f, std::lerp(s.begin.echo_ps, s.end.echo_ps, f));
+    double time = std::lerp(s.begin.echo_ps, s.end.echo_ps, f);
+    // At a shared endpoint, time alone must identify the selected side.
+    // Move by one representable instant only when the other side owns the tie.
+    if (time == s.begin.echo_ps && i && strokes_[i - 1].end.echo_ps == time && strokes_[i - 1].gap())
+        time = std::nextafter(time, s.end.echo_ps);
+    if (time == s.end.echo_ps && !s.gap() && i + 1 < strokes_.size() && strokes_[i + 1].begin.echo_ps == time)
+        time = std::nextafter(time, s.begin.echo_ps);
+    return probe(i, f, time);
 }
 
 std::optional<Probe> Overlay::at_echo(double time) const {

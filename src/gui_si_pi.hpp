@@ -17,10 +17,13 @@ struct GuiSiPi {
     char net[128] = "GND";
     float amps = 1, swing = 1000, gap = 150;
     GuiCamera3D camera;
+    GuiQuickBoardScene local;
+    std::optional<double> local_echo;
 
     void clear() {
         focus.reset();
         map = {};
+        local_echo.reset();
     }
 
     static ImU32 color(si_canvas::Rgba c) { return IM_COL32(c[0], c[1], c[2], c[3]); }
@@ -58,8 +61,12 @@ struct GuiSiPi {
             for (const auto& tick : legend.ticks) {
                 ImGui::SameLine();
                 const auto c = tick.color;
-                ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(IM_COL32(c[0], c[1], c[2], 255)),
-                                   "#");
+                const auto a = ImGui::GetCursorScreenPos();
+                const auto side = ImGui::GetTextLineHeight();
+                const ImVec2 b{a.x + side, a.y + side};
+                ImGui::GetWindowDrawList()->AddRectFilled(a, b, IM_COL32(c[0], c[1], c[2], 255));
+                ImGui::GetWindowDrawList()->AddRect(a, b, ImGui::GetColorU32(ImGuiCol_Text));
+                ImGui::Dummy({side, side});
                 ImGui::SameLine(0, 2);
                 ImGui::Text("%.3g", tick.value);
             }
@@ -136,18 +143,8 @@ struct GuiSiPi {
 
     // Use the same copper mesh and layer elevations as Quick Start. Limit the
     // scene to primitives that intersect the EM box before projection.
-    void cutout(const GuiQuickBoardScene& scene) {
-        const auto& p = focus->point;
-        const auto& box = *focus->region.box_um;
-        ImGui::Text("3D EM  %s  %.6f, %.6f mm  %s", p.layer.c_str(), p.x_mm, p.y_mm, p.object_uuid.c_str());
-        auto origin = ImGui::GetCursorScreenPos(), size = ImGui::GetContentRegionAvail();
-        if (!scene.loaded || size.x < 2 || size.y < 2) return;
-        ImGui::InvisibleButton("##EMcutout", size);
-        if (ImGui::IsItemActive()) {
-            const auto delta = ImGui::GetIO().MouseDelta;
-            camera.orbit_pixels(delta.x, delta.y);
-        }
-        GuiQuickBoardScene local;
+    void collect(const GuiQuickBoardScene& scene, const Box& box) {
+        local = {};
         local.loaded = true;
         local.copper_layers = scene.copper_layers;
         local.copper_layer_z_mm = scene.copper_layer_z_mm;
@@ -167,6 +164,28 @@ struct GuiSiPi {
         for (const auto& v : scene.pads)
             if (box.inflated(std::hypot(v.sx, v.sy) * 500).contains(Vec2{v.x * 1000, v.y * 1000}))
                 local.pads.push_back(v);
+    }
+
+    void cutout(const GuiQuickBoardScene& scene) {
+        const auto& p = focus->point;
+        const auto& box = *focus->region.box_um;
+        const auto& s = map.strokes()[focus->stroke];
+        const double f = (focus->echo_ps - s.begin.echo_ps) / (s.end.echo_ps - s.begin.echo_ps);
+        const auto& legend = map.legend();
+        const auto value = std::lerp(s.begin.values.get(legend.field), s.end.values.get(legend.field), f);
+        ImGui::Text("3D EM  %s  %.6f, %.6f mm  %.5g %s  %s", p.layer.c_str(), p.x_mm, p.y_mm,
+                    value, legend.unit.data(), p.object_uuid.c_str());
+        auto origin = ImGui::GetCursorScreenPos(), size = ImGui::GetContentRegionAvail();
+        if (!scene.loaded || size.x < 2 || size.y < 2) return;
+        ImGui::InvisibleButton("##EMcutout", size);
+        if (ImGui::IsItemActive()) {
+            const auto delta = ImGui::GetIO().MouseDelta;
+            camera.orbit_pixels(delta.x, delta.y);
+        }
+        if (local_echo != focus->echo_ps) {
+            collect(scene, box);
+            local_echo = focus->echo_ps;
+        }
         const auto layer = std::find(scene.copper_layers.begin(), scene.copper_layers.end(), p.layer);
         if (layer == scene.copper_layers.end()) return;
         camera.target_x_mm = static_cast<float>(p.x_mm);
