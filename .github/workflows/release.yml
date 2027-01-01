@@ -38,6 +38,7 @@ on:
       - docs/TUTORIAL.md
       - examples/tutorial/**
       - cmake/HyperRouteAiRuntime.cmake
+      - tools/build_ai_runtime.py
       - tools/package_ai_runtime.py
       - tests/python/test_package_ai_runtime.py
       - tools/build_pcm_package.py
@@ -109,7 +110,7 @@ jobs:
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Linux" ]; then
-            sudo apt-get update && sudo apt-get install -y ninja-build libglfw3-dev libgl-dev
+            sudo apt-get update && sudo apt-get install -y ninja-build libglfw3-dev libgl-dev libvulkan-dev mesa-vulkan-drivers
           elif ! command -v ninja >/dev/null 2>&1; then
             if [ "${{ runner.os }}" = "macOS" ]; then
               brew install ninja
@@ -133,33 +134,31 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "epoch=$EPOCH" >> "$GITHUB_OUTPUT"
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
-      # Supply both installed SDK prefixes per OS (e.g. KR_LLAMA_CPP_ROOT_Windows
-      # and KR_ONNXRUNTIME_ROOT_Windows). Build https://github.com/lfarrand/llama.cpp
-      # with CPU, Vulkan or Metal, mtmd and CLI. Install LICENSE and the pinned
-      # .kr_llama_provenance.json in the prefix, or set KR_LLAMA_CPP_COMMIT.
-      - name: Select prepared runtime SDKs
+      - name: Install the Vulkan SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = "1.4.357.0"
+          $installer = Join-Path $env:RUNNER_TEMP "VulkanSDK.exe"
+          curl.exe -fL "https://sdk.lunarg.com/sdk/download/$version/windows/vulkansdk-windows-X64-$version.exe" -o $installer
+          if ((Get-AuthenticodeSignature $installer).Status -ne 'Valid') { throw "Invalid SDK signature" }
+          & $installer --accept-licenses --default-answer --confirm-command install
+          if ($LASTEXITCODE -ne 0) { throw "Vulkan SDK installation failed" }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$version"
+      - name: Build pinned lfarrand/llama.cpp with mtmd and stage ONNX Runtime
         shell: bash
         env:
-          LLAMA: ${{ vars[format('KR_LLAMA_CPP_ROOT_{0}', runner.os)] }}
-          ORT: ${{ vars[format('KR_ONNXRUNTIME_ROOT_{0}', runner.os)] }}
+          ZERO_AR_DATE: "1"
+          SOURCE_DATE_EPOCH: ${{ steps.meta.outputs.epoch }}
         run: |
-          echo "KR_LLAMA_CPP_ROOT=$LLAMA" >> "$GITHUB_ENV"
-          echo "KR_ONNXRUNTIME_ROOT=$ORT" >> "$GITHUB_ENV"
+          python "${{ matrix.src_dir }}/tools/build_ai_runtime.py" ai-sdk
       - name: Build and test
         shell: bash
         env:
           ZERO_AR_DATE: "1"
-          KR_LLAMA_CPP_COMMIT: ${{ vars.KR_LLAMA_CPP_COMMIT }}
           SOURCE_DATE_EPOCH: ${{ steps.meta.outputs.epoch }}
         run: |
-          ai=()
-          if [[ -n "$KR_LLAMA_CPP_ROOT" || -n "$KR_ONNXRUNTIME_ROOT" ]]; then
-            : "${KR_LLAMA_CPP_ROOT:?missing llama.cpp SDK}" "${KR_ONNXRUNTIME_ROOT:?missing ONNX SDK}"
-            ai=(-DKR_AI_RUNTIME_AUTO_DETECT=ON -DKR_ENABLE_LLAMACPP=ON -DKR_ENABLE_ONNXRUNTIME=ON
-                "-DKR_LLAMA_CPP_ROOT=$KR_LLAMA_CPP_ROOT" "-DKR_MTMD_ROOT=$KR_LLAMA_CPP_ROOT"
-                "-DKR_LLAMA_CPP_COMMIT=$KR_LLAMA_CPP_COMMIT" "-DKR_ONNXRUNTIME_ROOT=$KR_ONNXRUNTIME_ROOT"
-                -DKR_AI_CLI_TOOLS=llama-cli)
-          fi
+          ai=(-DKR_BUNDLE_AI_RUNTIME=ON -DKR_AI_RELEASE_SDK=ai-sdk)
           if [ "${{ matrix.attempt }}" = "b" ]; then
             sleep 2
           fi
@@ -180,10 +179,7 @@ jobs:
           fi
           cmake --build "${{ matrix.build_dir }}" --parallel 4
           ctest --test-dir "${{ matrix.build_dir }}" --output-on-failure --parallel 8 -E python
-      # Keep this artifact outside the nine fixed-layout ZIPs compared by
-      # check_reproducible.py. No model weights or signing keys are needed.
       - name: Stage and verify the local AI runtime
-        if: env.KR_LLAMA_CPP_ROOT != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -195,18 +191,17 @@ jobs:
             worker="$worker.exe"
             launcher=(--launcher "$build/kr_ai_package_probe.exe")
           fi
-          cat "$KR_ONNXRUNTIME_ROOT/LICENSE" "$KR_ONNXRUNTIME_ROOT/ThirdPartyNotices.txt" > ort-notices.txt
           python "$tool" package ai-runtime.zip --runtime-only --manifest "$build/ai_runtime_manifest.json" \
-            --worker "$worker" "${launcher[@]}" --notice "llama_cpp=$KR_LLAMA_CPP_ROOT/LICENSE" \
-            --notice "onnxruntime=ort-notices.txt"
+            --worker "$worker" "${launcher[@]}" --notice "llama_cpp=ai-sdk/llama_cpp.LICENSE.txt" \
+            --notice "onnxruntime=ai-sdk/onnxruntime.LICENSE.txt"
           sha=$(python -c "import hashlib; print(hashlib.file_digest(open('ai-runtime.zip','rb'),'sha256').hexdigest())")
           python "$tool" verify ai-runtime.zip --expected-sha256 "$sha" "${launcher[@]}"
           unzip -q ai-runtime.zip -d cli-check
           cli=cli-check/llama-cli
           if [[ "$RUNNER_OS" == Windows ]]; then cli="$cli.exe"; fi
-          "$cli" --version
+          "$cli" --version 2>&1 | tee cli-version.txt
+          grep -F "commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)" cli-version.txt
       - uses: actions/upload-artifact@v7
-        if: env.KR_LLAMA_CPP_ROOT != ''
         with:
           name: ai-runtime-${{ matrix.attempt }}-${{ matrix.name }}
           path: ai-runtime.zip
@@ -239,7 +234,7 @@ jobs:
           if [ "${{ runner.os }}" = "macOS" ]; then
             gui_args=(--macos-app "$RUNNER_TEMP/stage/hyperroute-gui.app" --bundle-macos-dylibs)
           fi
-          python "$SRC/tools/package_gui_release.py" \
+          python "$SRC/tools/package_gui_release.py" --ai-runtime ai-runtime.zip \
             --build-dir "${{ matrix.build_dir }}" \
             --tag "${{ steps.meta.outputs.tag }}" \
             --platform "${{ matrix.name }}" \
@@ -257,7 +252,7 @@ jobs:
         run: |
           SRC="${{ matrix.src_dir }}"
           BIN="${{ matrix.build_dir }}/${{ matrix.exe }}"
-          python "$SRC/tools/package_release.py" \
+          python "$SRC/tools/package_release.py" --ai-runtime ai-runtime.zip \
             --binary "$BIN" \
             --tag "${{ steps.meta.outputs.tag }}" \
             --platform "${{ matrix.name }}" \
@@ -277,8 +272,8 @@ jobs:
         run: |
           SRC="${{ matrix.src_dir }}"
           python "$SRC/tests/python/test_pcm_release.py"
-          python "$SRC/tools/build_pcm_package.py" "${{ matrix.name }}" --binary "${{ matrix.build_dir }}/${{ matrix.exe }}"
-          python "$SRC/tools/build_release_attestation.py" --platform "${{ matrix.name }}" --build "${{ matrix.build_dir }}" --commit "$GITHUB_SHA"
+          python "$SRC/tools/build_pcm_package.py" "${{ matrix.name }}" --ai-runtime ai-runtime.zip --binary "${{ matrix.build_dir }}/${{ matrix.exe }}"
+          python "$SRC/tools/build_release_attestation.py" --require-ai-runtime --platform "${{ matrix.name }}" --build "${{ matrix.build_dir }}" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@v7
         with:
           name: build-${{ matrix.attempt }}-${{ matrix.name }}
@@ -304,7 +299,7 @@ jobs:
         run: |
           for dir in dist-a dist-b; do
             python3 tools/check_release_zip.py "$dir"/hyperroute-v*.zip "$dir"/hyperroute-kicad-plugin-*.zip
-            python3 tools/build_release_attestation.py --out "$dir" --verify --commit "$GITHUB_SHA"
+            python3 tools/build_release_attestation.py --require-ai-runtime --out "$dir" --verify --commit "$GITHUB_SHA"
             [ "$(ls "$dir"/*.zip | wc -l)" -eq 9 ] || { echo "FAIL: expected 9 ZIP files in $dir"; exit 1; }
           done
       - name: Verify bit-identical reproducibility across independent builds
@@ -429,7 +424,7 @@ jobs:
         env:
           SIGNATURE: ${{ steps.windows.outputs.signature || steps.macos.outputs.signature }}
         run: |
-          python tools/build_release_attestation.py --platform "${{ matrix.name }}" --commit "$GITHUB_SHA" \
+          python tools/build_release_attestation.py --require-ai-runtime --platform "${{ matrix.name }}" --commit "$GITHUB_SHA" \
             --signed-binary "router/${{ matrix.exe }}" --signature "$SIGNATURE"
       - name: Check the final archives on the target platform
         shell: bash
@@ -459,7 +454,7 @@ jobs:
       - name: Check all nine archives and write the signature status for each platform
         run: |
           set -o pipefail
-          python3 tools/build_release_attestation.py --verify --commit "$GITHUB_SHA" | tee notes.md >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/build_release_attestation.py --verify --commit "$GITHUB_SHA" --require-ai-runtime | tee notes.md >> "$GITHUB_STEP_SUMMARY"
           [ "$(ls dist/*.zip | wc -l)" -eq 9 ] || { echo "FAIL: expected 9 ZIP files"; exit 1; }
           [ "$(ls gui/hyperroute-gui-*.zip | wc -l)" -eq 3 ] || { echo "FAIL: expected 3 GUI ZIP files"; exit 1; }
       - uses: actions/upload-artifact@v7

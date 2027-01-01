@@ -95,7 +95,7 @@ class PackageTests(unittest.TestCase):
         windows = dict(self.runtime, platform="Windows", rpath="", llama_cpp=True, mtmd=True,
                        libraries=["ggml-base.dll", "ggml-cpu.dll", "ggml-vulkan.dll", "ggml.dll",
                                   "llama.dll", "mtmd.dll", "onnxruntime.dll"],
-                       llama_cpp_repo="https://github.com/lfarrand/llama.cpp", llama_cpp_commit="a"*40)
+                       llama_cpp_repo="https://github.com/lfarrand/llama.cpp", llama_cpp_commit=pack.sdk.COMMIT)
         windows["library_sha256"] = {name: "b"*64 for name in windows["libraries"]}
         self.assertIn("llama_cpp", pack.components(windows))
         self.assertEqual(pack.worker_name(windows), pack.WORKER + ".exe")
@@ -109,7 +109,7 @@ class PackageTests(unittest.TestCase):
     def test_source_revision_library_hashes_and_cli(self):
         runtime = self.runtime
         runtime.update(llama_cpp=True, mtmd=True, llama_cpp_repo="https://github.com/lfarrand/llama.cpp",
-                       llama_cpp_commit="a"*40, cli_tools=["llama-cli"])
+                       llama_cpp_commit=pack.sdk.COMMIT, cli_tools=["llama-cli"])
         for name in ["libggml-base.so.1", "libggml-cpu.so.1", "libggml.so.1", "libllama.so.1", "libmtmd.so.1"]:
             runtime["libraries"].append(name)
             (self.root/name).write_bytes(name.encode())
@@ -120,18 +120,94 @@ class PackageTests(unittest.TestCase):
         meta, files = pack.unpack(self.build())
         self.assertEqual(files["llama-cli"], b"cli")
         self.assertEqual(meta["runtime"], runtime)
-        for change in (dict(llama_cpp_commit="abc"), dict(llama_cpp_repo="https://github.com/ggml-org/llama.cpp"),
+        for change in (dict(llama_cpp_commit="abc"), dict(llama_cpp_commit="f"*40), dict(llama_cpp_repo="https://github.com/other/llama.cpp"),
                        dict(library_sha256={}), dict(cli_tools=["../llama-cli"]), dict(mtmd=False)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 pack.components({**runtime, **change})
+        notices = {k: v for k, v in self.notices.items() if k != "model"}
+        with self.assertRaisesRegex(ValueError, "ggml-vulkan"):
+            pack.package(self.worker, runtime, None, None, notices)
+        for family in ("ggml-vulkan", "llama-common", "llama-server-impl", "llama-cli-impl", "llama-quantize-impl"):
+            name = f"lib{family}.so"
+            (self.root/name).write_bytes(name.encode())
+            runtime["libraries"].append(name)
+            runtime["library_sha256"][name] = pack.digest(name.encode())
+        runtime["libraries"].sort()
+        runtime["cli_tools"].append("llama-quantize")
+        (self.root/"llama-quantize").write_bytes(b"quantize")
+        runtime["required_notices"] = sorted(c + ".LICENSE.txt" for c in notices)
+        runtime["asset_sha256"] = {c + ".LICENSE.txt": pack.digest(p.read_bytes()) for c, p in notices.items()}
+        runtime["asset_sha256"].update({n: pack.digest((self.root/n).read_bytes()) for n in runtime["cli_tools"]})
         with patch.object(pack, "probe"):
-            raw = pack.package(self.worker, runtime, None, None,
-                               {k: v for k, v in self.notices.items() if k != "model"})
+            raw = pack.package(self.worker, runtime, None, None, notices)
+        for change in (dict(cli_tools=[]), dict(asset_sha256={}), dict(required_notices=[])):
+            with self.assertRaises(ValueError):
+                pack.release_runtime({**runtime, **change})
+        path = self.root/"ai-runtime.zip"
+        path.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError, "platform"):
+            pack.release_files(path, "windows-x86_64")
+        files = pack.release_files(path, "linux-x86_64")
+        self.assertEqual(json.loads(files[pack.RUNTIME]), runtime)
+        self.check_products(files)
+        (self.root/"llama-cli").write_bytes(b"wrong")
+        with self.assertRaisesRegex(ValueError, "asset SHA-256"):
+            self.build()
         self.assertIsNone(pack.inspect(raw)["micro_pack"])
         self.assertNotIn(pack.MODEL, pack.inspect(raw)["files"])
         (self.root/"libllama.so.1").write_bytes(b"stale")
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             self.build()
+
+    def check_products(self, files):
+        import build_pcm_package as pcm
+        import build_release_attestation as att
+        import package_gui_release as gui
+        import package_release as release
+
+        platform, tag = "linux-x86_64", "v" + pcm.VERSION
+        router = self.root/"hyperroute"
+        router.write_bytes(b"router")
+        archives = release.package_release(router, tag, platform, self.root, 1700000000, runtime=files)
+        pcm.build(self.root, platform, router, 1700000000, runtime=files)
+        args = self.root, platform, "a"*40, "compiler", "unsigned"
+        att.process(*args, require_runtime=True)
+        att.process(*args, verify=True, require_runtime=True)
+        for item in archives.values():
+            self.assertEqual(pcm.release.zip_problems(item["path"], pcm.VERSION, pcm.release.plugin_sources(),
+                                                       ipc=pcm.release.ipc_sources()), [])
+        (self.root/"hyperroute-gui").write_bytes(b"gui")
+        (self.root/"setup").mkdir()
+        (self.root/"setup/starter.kicad_pcb").write_bytes(b"board")
+        product = gui.package_gui_release(self.root, tag, platform, self.root, 1700000000,
+                                          runtime=files, verify=True)
+        with zipfile.ZipFile(product["path"]) as archive:
+            self.assertEqual(pack.release_members(archive, platform), files)
+        pcm.build(self.root, platform, router, 1700000000)
+        with self.assertRaisesRegex(ValueError, "runtime mismatch"):
+            att.process(*args, require_runtime=True)
+
+    def test_sdk_pins_and_release_workflow(self):
+        root = Path(__file__).resolve().parents[2]
+        cmake = (root/"cmake/HyperRouteAiRuntime.cmake").read_text()
+        workflow = (root/".github/workflows/release.yml").read_text()
+        for value in (pack.sdk.REPO, pack.sdk.COMMIT):
+            self.assertIn(value, cmake)
+        self.assertIn(pack.sdk.COMMIT, workflow)
+        self.assertIn("tools/build_ai_runtime.py", workflow)
+        self.assertIn("-DKR_BUNDLE_AI_RUNTIME=ON", workflow)
+        self.assertNotIn("if: env.KR_LLAMA_CPP_ROOT", workflow)
+        self.assertEqual(workflow.count("--ai-runtime ai-runtime.zip"), 3)
+        self.assertEqual(workflow.count("--require-ai-runtime"), 4)
+        for system in ("Windows", "Linux", "Darwin"):
+            options = pack.sdk.configure(self.root, self.root/"build", system)
+            self.assertIn("-DLLAMA_USE_PREBUILT_UI=OFF", options)
+            self.assertIn("-DLLAMA_BUILD_COMMIT=" + pack.sdk.COMMIT, options)
+            self.assertIn("-DGGML_METAL=ON" if system == "Darwin" else "-DGGML_VULKAN=ON", options)
+        with patch.object(pack.sdk.platform, "system", return_value="Linux"), \
+                patch.object(pack.sdk.platform, "machine", return_value="x86_64"), \
+                self.assertRaises(FileExistsError):
+            pack.sdk.build_sdk(self.root, 1)
 
     def test_notices_and_micro_pack_limit(self):
         with self.assertRaises(ValueError):
@@ -291,6 +367,9 @@ class PackageTests(unittest.TestCase):
         launcher = os.getenv("KR_AI_PROBE")
         if runtime["onnxruntime"]:
             notices = {c: self.notices["onnxruntime"] for c in pack.components(runtime)}
+            if runtime.get("asset_sha256"):
+                for name in runtime["required_notices"]:
+                    notices[name.split(".")[0]] = worker.parent/name
             raw = pack.package(worker, runtime, self.model, 1, notices, launcher=launcher)
             again = pack.package(worker, runtime, self.model, 1, notices, launcher=launcher)
             self.assertTrue(raw == again, "repeated live packaging changed ZIP bytes")

@@ -15,6 +15,20 @@ set(KR_AI_CLI_TOOLS "" CACHE STRING "Optional semicolon-separated tools, e.g. ll
 set(KR_LLAMA_CPP_COMMIT "" CACHE STRING "Full lfarrand/llama.cpp source revision")
 set(KR_LLAMA_CPP_REPO "https://github.com/lfarrand/llama.cpp" CACHE STRING "llama.cpp source repository")
 
+option(KR_BUNDLE_AI_RUNTIME "Require the pinned SDK for release packaging" ${KR_REPRODUCIBLE_BUILD})
+set(KR_AI_RELEASE_SDK "" CACHE PATH "Fresh prefix from tools/build_ai_runtime.py")
+if(KR_BUNDLE_AI_RUNTIME)
+  if(NOT KR_AI_RELEASE_SDK OR NOT EXISTS "${KR_AI_RELEASE_SDK}/.kr_llama_provenance.json")
+    message(FATAL_ERROR "Build KR_AI_RELEASE_SDK with tools/build_ai_runtime.py")
+  endif()
+  set(KR_LLAMA_CPP_REPO "https://github.com/lfarrand/llama.cpp")
+  set(KR_LLAMA_CPP_COMMIT "17b3658aaf7df0821b551bedb5a940e4df0a51c5")
+  set(KR_LLAMA_CPP_ROOT "${KR_AI_RELEASE_SDK}")
+  set(KR_MTMD_ROOT "${KR_AI_RELEASE_SDK}")
+  set(KR_ONNXRUNTIME_ROOT "${KR_AI_RELEASE_SDK}")
+  set(KR_AI_CLI_TOOLS llama-cli llama-quantize)
+endif()
+
 # SDK metadata is optional for developer builds. Never substitute the router's
 # own Git revision, a moving branch, or a shortened build number.
 function(kr_llama_provenance root)
@@ -270,6 +284,26 @@ function(kr_ai_runtime target)
     list(SORT tool_names)
   endif()
 
+  set(asset_hashes)
+  if(KR_BUNDLE_AI_RUNTIME)
+    file(READ "${KR_AI_RELEASE_SDK}/.kr_llama_provenance.json" provenance)
+    set(license_files "${KR_AI_RELEASE_SDK}/llama_cpp.LICENSE.txt"
+      "${KR_AI_RELEASE_SDK}/onnxruntime.LICENSE.txt")
+    set(assets ${tools} ${license_files})
+    foreach(path IN LISTS files assets)
+      get_filename_component(name "${path}" NAME)
+      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+      string(JSON expected GET "${provenance}" sha256 "${name}")
+      file(SHA256 "${path}" actual)
+      if(NOT actual STREQUAL expected)
+        message(FATAL_ERROR "Release SDK SHA-256 mismatch for ${name}")
+      endif()
+      if(path IN_LIST assets)
+        list(APPEND asset_hashes "\"${name}\": \"${actual}\"")
+      endif()
+    endforeach()
+  endif()
+  list(JOIN asset_hashes ", " asset_digests)
   set(rpath "")
   set(names)
   set(hashes)
@@ -298,7 +332,7 @@ function(kr_ai_runtime target)
     # Refresh plugins even if only a dynamically loaded library changed.
     add_custom_target(kr_stage_ai_runtime
       COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${target}>"
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${files} ${tools} "$<TARGET_FILE_DIR:${target}>"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${files} ${tools} ${license_files} "$<TARGET_FILE_DIR:${target}>"
       VERBATIM)
     add_dependencies(${target} kr_stage_ai_runtime)
     if(UNIX)
@@ -335,6 +369,7 @@ function(kr_ai_runtime target)
     "  \"llama_cpp\": ${llama_cpp}, \"mtmd\": ${mtmd}, \"onnxruntime\": ${onnxruntime},\n"
     "  \"llama_cpp_repo\": ${llama_repo}, \"llama_cpp_commit\": ${llama_commit},\n"
     "  \"cli_tools\": [${cli}], \"required_notices\": [${notices}],\n"
+    "  \"asset_sha256\": {${asset_digests}},\n"
     "  \"library_sha256\": {${digests}},\n"
     "  \"libraries\": [${libs}]\n}\n")
   message(STATUS "AI worker: llama.cpp=${llama_cpp}, mtmd=${mtmd}, onnxruntime=${onnxruntime}")

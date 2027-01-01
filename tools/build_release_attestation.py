@@ -11,6 +11,7 @@ import zipfile
 
 import build_pcm_package as pcm
 import check_release_zip as release
+import package_ai_runtime as ai
 import package_release
 
 SIGNED = {"windows-x86_64": "signed", "macos-arm64": "signed and notarized"}
@@ -101,7 +102,7 @@ def record(path, data, verify):
         path.write_bytes(content)
 
 
-def process(folder, platform, commit, toolchain, signature, verify=False, builder_id=None):
+def process(folder, platform, commit, toolchain, signature, verify=False, builder_id=None, require_runtime=False):
     if not re.fullmatch("[0-9a-f]{40}", commit) or not toolchain.strip():
         raise ValueError("Supply a full Git commit ID and the compiler.")
     if signature not in ("unsigned", SIGNED.get(platform, "unsigned")):
@@ -117,8 +118,11 @@ def process(folder, platform, commit, toolchain, signature, verify=False, builde
     exe = release.exe_name(platform)
     with zipfile.ZipFile(cli) as archive:
         router = archive.read(exe)
+        runtime = ai.release_members(archive, platform, required=require_runtime)
     for path, prefixes in ((plugin, ("hyperroute/bin/", "hyperroute_ipc/bin/")), (package, ("plugins/bin/",))):
         with zipfile.ZipFile(path) as archive:
+            if ai.release_members(archive, platform, prefixes[-1]) != runtime:
+                raise ValueError(f"AI runtime mismatch: {path.name}")
             if any(archive.read(prefix + exe) != router for prefix in prefixes):
                 raise ValueError(f"Router mismatch: {path.name}")
     for path in (cli, plugin, package):
@@ -132,6 +136,7 @@ def process(folder, platform, commit, toolchain, signature, verify=False, builde
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-ai-runtime", action="store_true")
     parser.add_argument("--out", type=Path, default=Path("dist"))
     parser.add_argument("--commit", required=True)
     action = parser.add_mutually_exclusive_group(required=True)
@@ -156,19 +161,22 @@ def main(argv=None):
         for platform in pcm.PLATFORMS:
             manifest = json.loads((args.out / f"{platform}.manifest.json").read_bytes())
             print(process(args.out, platform, args.commit, manifest["compiler"], manifest["signature"],
-                          True, builder_id=builder_id))
+                          True, builder_id=builder_id, require_runtime=args.require_ai_runtime))
     elif args.signed_binary:
         # A signature changes the router bytes. Keep the compiler from the verified build.
         manifest = json.loads((args.out / f"{args.platform}.manifest.json").read_bytes())
         toolchain = manifest["compiler"]
-        process(args.out, args.platform, args.commit, toolchain, "unsigned", verify=True, builder_id=builder_id)
+        process(args.out, args.platform, args.commit, toolchain, "unsigned", verify=True, builder_id=builder_id, require_runtime=args.require_ai_runtime)
         epoch = package_release.resolve_source_date_epoch()
-        package_release.package_release(args.signed_binary, "v" + pcm.VERSION, args.platform, args.out, epoch)
-        pcm.build(args.out, args.platform, args.signed_binary, epoch)
-        print(process(args.out, args.platform, args.commit, toolchain, args.signature, builder_id=builder_id))
+        with zipfile.ZipFile(pcm.package_path(args.out, args.platform)) as archive:
+            runtime = ai.release_members(archive, args.platform, "plugins/bin/")
+        package_release.package_release(args.signed_binary, "v" + pcm.VERSION, args.platform, args.out, epoch,
+                                        runtime=runtime)
+        pcm.build(args.out, args.platform, args.signed_binary, epoch, runtime=runtime)
+        print(process(args.out, args.platform, args.commit, toolchain, args.signature, builder_id=builder_id, require_runtime=args.require_ai_runtime))
     else:
         print(process(args.out, args.platform, args.commit, compiler(args.build), "unsigned",
-                      builder_id=builder_id))
+                      builder_id=builder_id, require_runtime=args.require_ai_runtime))
 
 
 if __name__ == "__main__":

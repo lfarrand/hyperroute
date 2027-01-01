@@ -13,6 +13,7 @@ import zipfile
 
 import check_release_zip as release
 import check_version
+import package_ai_runtime as ai
 import package_release
 from release_prompt_bundle import prompt_files
 
@@ -109,7 +110,9 @@ def check(path, platform):
     binary = "plugins/bin/" + release.exe_name(platform)
     with zipfile.ZipFile(path) as archive:
         sources = payload()
-        if sorted(archive.namelist()) != sorted([*sources, binary, "metadata.json"]):
+        runtime = ai.release_members(archive, platform, "plugins/bin/")
+        installed = ["plugins/bin/" + name for name in runtime]
+        if sorted(archive.namelist()) != sorted([*sources, *installed, binary, "metadata.json"]):
             raise ValueError(f"Incorrect PCM layout. Expected {binary} and all IPC files.")
         for info in archive.infolist():
             if not stat.S_ISREG(info.external_attr >> 16):
@@ -134,11 +137,14 @@ def check(path, platform):
         raise ValueError("Incorrect download metadata, size or SHA-256")
 
 
-def build(folder, platform, binary, epoch=None):
+def build(folder, platform, binary, epoch=None, *, runtime=None):
     path = package_path(folder, platform)
     files = payload()
     files["plugins/bin/" + release.exe_name(platform)] = binary
     size = sum(source.stat().st_size for source in files.values())
+    if runtime:
+        files.update({"plugins/bin/" + name: data for name, data in runtime.items()})
+        size += sum(map(len, runtime.values()))
     with tempfile.TemporaryDirectory() as tmp:
         info = Path(tmp) / "metadata.json"
         info.write_bytes(encode(metadata(platform, size)))
@@ -155,6 +161,7 @@ def main(argv=None):
     parser.add_argument("platform", choices=PLATFORMS)
     parser.add_argument("--out", type=Path, default=Path("dist"))
     parser.add_argument("--source-date-epoch", help="UTC time in seconds for the ZIP files")
+    parser.add_argument("--ai-runtime", help="verified runtime-only ZIP")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--binary", type=Path)
     action.add_argument("--check", action="store_true")
@@ -162,7 +169,8 @@ def main(argv=None):
     if args.check:
         check(package_path(args.out, args.platform), args.platform)
     else:
-        build(args.out, args.platform, args.binary, args.source_date_epoch)
+        build(args.out, args.platform, args.binary, args.source_date_epoch,
+              runtime=ai.release_files(args.ai_runtime, args.platform))
 
 
 if __name__ == "__main__":
