@@ -15,10 +15,10 @@ namespace kr {
 
 struct TraceProfileBinding {
     std::weak_ptr<const int> revision;
-    KiCadStackup stack;
+    RoutingProfile profile;
     KiCadDesignRules rules;
     SignalTraceProfiles expected;  // Captured before the binding is attached.
-    double weave_bound;
+    bool native_stack;
 };
 
 namespace detail {
@@ -48,11 +48,22 @@ double round_profile_dimension(double value, double grid_um, double lo, double h
     return rounded;
 }
 
-void check_profile_stack(const KiCadPcb& board, const KiCadStackup& stack) {
+void check_profile_stack(const KiCadPcb& board, const RoutingProfile& profile) {
     const auto& native = board.stackup;
-    if (!std::ranges::equal(board.copper_layer_names(), stack.copper_layers, {}, {}, &StackupCopperLayer::canonical_name))
-        throw std::invalid_argument("profile copper order changed");
+    auto stack = profile.stack.sample_stackup(board, profile.region, profile.frequency_hz);
     if (!native.has_stackup) return;  // The profile supplies the complete external stack.
+    // Item 650 stores Dk and Df at the material reference frequency. Its
+    // manifest must agree with both the selected model and the actual plies.
+    if (const auto* title = board.root.find("title_block")) {
+        for (const auto* comment : title->find_all("comment")) {
+            const auto value = comment->atom_at(2);
+            if (!value.starts_with("kr.stackup.")) continue;
+            if (StackupModel::from_kicad_pcb(board.serialize()).to_json() != profile.stack.to_json())
+                throw std::invalid_argument("stale stackup manifest");
+            stack = read_kicad_pcb(profile.stack.to_kicad_pcb(profile.region)).stackup;
+            break;
+        }
+    }
     auto foil = [](const auto& a, const auto& b) {
         return a.canonical_name == b.canonical_name && a.thickness_um == b.thickness_um;
     };
@@ -70,6 +81,20 @@ void check_profile_stack(const KiCadPcb& board, const KiCadStackup& stack) {
         throw std::invalid_argument("profile and board stack differ");
 }
 
+void bind_reference_layers(DiffPairIntent& intent, const RoutingProfile& profile) {
+    const auto& foils = profile.stack.regions.at(profile.region).foils;
+    std::vector<std::string> references;
+    for (std::size_t i = 0; i < foils.size(); ++i) {
+        if (foils[i].layer != profile.layer) continue;
+        if (i > 0) references.push_back(foils[i - 1].layer);
+        if (i + 1 < foils.size()) references.push_back(foils[i + 1].layer);
+    }
+    if (!intent.reference_layers.empty() && !std::ranges::is_permutation(intent.reference_layers, references))
+        throw std::invalid_argument("pair references conflict with profile");
+    intent.reference_layers = std::move(references);
+    intent.reference_source = ReferenceLayerSource::Explicit;
+}
+
 void check_pair_clearance(const DruRuleEngine& engine, const DiffPairIntent& pair,
                           const std::string& layer, double gap_um) {
     ClearanceQuery q;
@@ -82,11 +107,11 @@ void check_pair_clearance(const DruRuleEngine& engine, const DiffPairIntent& pai
         throw std::invalid_argument("pair clearance exceeds profile gap for " + pair.name);
 }
 
-void protect_profile_rates(SignalTraceProfiles& profiles, const KiCadStackup& stack,
-                           const KiCadDesignRules& rules, double weave_bound,
+void protect_profile_rates(SignalTraceProfiles& profiles, const RoutingProfile& profile,
+                           const KiCadDesignRules& rules, bool native_stack,
                            const std::shared_ptr<const int>& revision) {
     auto binding = std::make_shared<const TraceProfileBinding>(
-        TraceProfileBinding{revision, stack, rules, profiles, weave_bound});
+        TraceProfileBinding{revision, profile, rules, profiles, native_stack});
     for (auto& entry : profiles) entry.second.binding = binding;
 }
 
@@ -127,7 +152,9 @@ void check_coupling(const KiCadSegment& segment, const std::vector<const KiCadSe
 void check_binding(const KiCadPcb& board, const SignalTraceProfiles& profiles,
                    const TraceProfileBinding& binding, const KiCadDesignRules* rules) {
     if (binding.revision.expired()) throw std::invalid_argument("stale workbook revision");
-    detail::check_profile_stack(board, binding.stack);
+    if (binding.native_stack && !board.stackup.has_stackup)
+        throw std::invalid_argument("native stack removed");
+    detail::check_profile_stack(board, binding.profile);
     for (const auto& [scope, rate] : binding.expected) {
         const auto it = profiles.find(scope);
         if (it == profiles.end() || it->second.binding.get() != &binding ||
@@ -135,20 +162,22 @@ void check_binding(const KiCadPcb& board, const SignalTraceProfiles& profiles,
             it->second.effective_er != rate.effective_er || it->second.mate != rate.mate ||
             it->second.gap_um != rate.gap_um)
             throw std::invalid_argument("changed profile rate or scope");
+        if (!rules) continue;
         const auto& old = binding.rules;
-        if (rules && (old.board_rules.min_track_width_um != rules->board_rules.min_track_width_um ||
-                      old.board_rules.min_clearance_um != rules->board_rules.min_clearance_um ||
-                      old.layer_constraints != rules->layer_constraints ||
-                      old.custom_rules != rules->custom_rules ||
-                      old.net_classes_for_net(scope.first) != rules->net_classes_for_net(scope.first)))
+        auto classes = rules->net_classes_for_net(scope.first);
+        if (classes.empty()) classes.push_back("Default");
+        if (old.board_rules.min_track_width_um != rules->board_rules.min_track_width_um ||
+            old.board_rules.min_clearance_um != rules->board_rules.min_clearance_um ||
+            old.layer_constraints != rules->layer_constraints || old.custom_rules != rules->custom_rules ||
+            old.net_classes_for_net(scope.first) != classes)
             throw std::invalid_argument("profile rules changed for " + scope.first);
-        if (rules) {
-            for (const auto& name : old.net_classes_for_net(scope.first)) {
-                const auto* before = old.find_net_class(name);
-                const auto* after = rules->find_net_class(name);
-                if (before && (!after || *before != *after))
-                    throw std::invalid_argument("profile class changed for " + scope.first);
-            }
+        for (const auto& name : classes) {
+            const auto* before = old.find_net_class(name);
+            const auto* after = rules->find_net_class(name);
+            KiCadNetClass implicit;
+            implicit.name = "Default";
+            if (!before || *before != (after ? *after : implicit))
+                throw std::invalid_argument("profile class changed for " + scope.first);
         }
     }
 }
@@ -159,13 +188,15 @@ std::map<std::string, ProfileDelay> measure_profile_copper(
     std::map<std::string, ProfileDelay> delays;
     for (const auto& [scope, rate] : profiles) {
         const auto& [net, layer] = scope;
-        if (rate.binding) check_binding(board, profiles, *rate.binding, rules);
+        if (!rate.binding || !rate.binding->expected.contains(scope))
+            throw std::invalid_argument("missing profile binding for " + net);
+        check_binding(board, profiles, *rate.binding, rules);
         const auto segments = board.segments_on_net(net);
         if (segments.empty() || !board.vias_on_net(net).empty() || !board.arcs_on_net(net).empty() ||
             !(rate.ps_per_mm > 0) || !std::isfinite(rate.ps_per_mm) || !(rate.effective_er >= 1) ||
             !std::isfinite(rate.effective_er) || !(rate.width_um > 0))
             throw std::invalid_argument("incomplete or unsupported profile path for " + net);
-        const auto mate = board.segments_on_net(rate.mate);
+        const auto mate = rate.mate.empty() ? std::vector<const KiCadSegment*>{} : board.segments_on_net(rate.mate);
         double length = 0;
         for (const auto* segment : segments) {
             const double piece = norm(segment->end_um - segment->start_um);
@@ -174,14 +205,42 @@ std::map<std::string, ProfileDelay> measure_profile_copper(
             if (!rate.mate.empty()) check_coupling(*segment, mate, rate.width_um + rate.gap_um);
             length += piece / 1000;
         }
+        if (!verify_length_matched_board_connectivity(board, net))
+            throw std::invalid_argument("disconnected profile route for " + net);
         ProfileDelay delay{length, length * rate.ps_per_mm, {}};
-        if (rate.binding && rate.binding->weave_bound > 0) {
-            const auto bound = length * rate.binding->weave_bound;
+        if (rate.binding->profile.weave_bound_ps_per_mm > 0) {
+            const auto bound = length * rate.binding->profile.weave_bound_ps_per_mm;
             delay.weave_range_ps = {delay.nominal_ps - bound, delay.nominal_ps + bound};
         }
         delays.emplace(net, delay);
     }
     return delays;
+}
+
+void ConstraintWorkbook::check_profile_limits(const DruRuleEngine& engine, int net, const RoutingProfile& profile,
+                                              const ProfileGeometry& solved) const {
+    const int layer = engine.layer_index(profile.layer);
+    const auto width = engine.explain_rule(WidthQuery{net, layer, DruItemType::Track, {}, {}});
+    if (width.effective.conflict || width.effective.effective_um != solved.width_um)
+        throw std::invalid_argument("profile width conflicts with " + width.effective.source_name);
+    // A later optimum can replace the winning rule without carrying its minimum.
+    for (const auto& rule : width.candidates) {
+        if (rule.status != "winner" && rule.status != "overridden") continue;
+        if (rule.min_um.value_or(0) > solved.width_um || rule.max_um.value_or(kMaxLengthUm) < solved.width_um)
+            throw std::invalid_argument("profile width outside " + rule.name);
+    }
+    for (const auto& name : engine.net_classes_for(net)) {
+        const auto* nc = rules_.find_net_class(name);
+        if (nc && nc->clearance_um.value_or(0) > solved.gap_um)
+            throw std::invalid_argument("profile gap below class clearance for " + name);
+        for (const auto& [cell, minimum] : floors_) {
+            if (cell.row != name || !cell.other.empty() || (!cell.layer.empty() && cell.layer != profile.layer))
+                continue;
+            if ((cell.field == "width" && minimum > solved.width_um) ||
+                ((cell.field == "diff_pair_gap" || cell.field == "clearance") && minimum > solved.gap_um))
+                throw std::invalid_argument("profile below protected floor " + reference(cell));
+        }
+    }
 }
 
 ProfileRoute ConstraintWorkbook::route_profile(std::string_view net, std::string_view layer,
@@ -190,8 +249,8 @@ ProfileRoute ConstraintWorkbook::route_profile(std::string_view net, std::string
     ProfileRoute result;
     result.profiles = bind_profile(net, layer, current, pair ? &*pair : nullptr);
     const auto& rules = profile_rules();
-    for (const auto& [scope, rate] : result.profiles) {
-        const auto& name = scope.first;
+    for (const auto& entry : result.profiles) {
+        const auto& name = entry.first.first;
         if (!board_.segments_on_net(name).empty() || !board_.vias_on_net(name).empty() ||
             !board_.arcs_on_net(name).empty() || board_.pads_on_net(name).size() != 2)
             throw std::invalid_argument("profile routing needs two unrouted pads per net");
@@ -201,8 +260,9 @@ ProfileRoute ConstraintWorkbook::route_profile(std::string_view net, std::string
         options.allow_vias = false;
         options.gap_tolerance_um = gap_tolerance_um;
         const auto route = route_diff_pair(board_, *pair, rules, options, &result.board_text);
-        if (!route.routed) throw std::invalid_argument(route.refusal_reasons.empty() ?
-            "cannot route profiled pair" : route.refusal_reasons.front());
+        if (!route.routed)
+            throw std::invalid_argument(route.refusal_reasons.empty() ? "cannot route profiled pair"
+                                                                     : route.refusal_reasons.front());
     } else {
         auto model = make_native_board_for_routing(read_kicad_input(board_.serialize(), "profile.kicad_pcb"), rules);
         auto& board = model.board;
@@ -220,9 +280,6 @@ ProfileRoute ConstraintWorkbook::route_profile(std::string_view net, std::string
     }
     const auto loaded = read_kicad_pcb(result.board_text);
     result.delays = measure_profile_copper(loaded, result.profiles);
-    for (const auto& entry : result.delays)
-        if (!verify_length_matched_board_connectivity(loaded, entry.first))
-            throw std::invalid_argument("disconnected profile route");
     return result;
 }
 }  // namespace kr

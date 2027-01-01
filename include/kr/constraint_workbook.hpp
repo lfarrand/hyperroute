@@ -123,6 +123,8 @@ private:
     };
     Revision revision_;
     const KiCadDesignRules& profile_rules() const;
+    void check_profile_limits(const DruRuleEngine& engine, int net, const RoutingProfile& profile,
+                              const ProfileGeometry& solved) const;
     std::vector<Snapshot> undo_, redo_;
 
     using Profiles = std::map<std::pair<std::string, std::string>, RoutingProfile>;

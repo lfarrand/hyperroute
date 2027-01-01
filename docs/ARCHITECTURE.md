@@ -150,6 +150,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `antenna_placement` | `include/kr/antenna_placement.hpp` and `src/antenna_placement.cpp` check part-specific antenna sites, copper and mechanical clearances at 1 nm resolution (item 707). `AntennaPlacementChecker` enumerates supplied origins on both faces at quarter turns. Its report lists violations and KiCad rule areas. `reserve` inserts the areas on a copy and checks the fills, DRC and opens before returning it. See [Antenna placement](#antenna-placement). |
 | `discrete_antenna_assembly` | `include/kr/discrete_antenna_assembly.hpp` and `src/discrete_antenna_assembly.cpp` resolve installed chip, stamped, adhesive flex, molded, whip and helical antennas (item 708). `DiscreteAntennaAssembler` checks the drawing and returns named 3D envelopes, a board cutout and host-specific evidence in version 1 JSON. |
 | `stackup_dispersion` | Item 650. Edit the regional stack and laminate library in `include/kr/stackup_dispersion.hpp`. The solver and manifest readers in `src/stackup_dispersion.cpp` return impedance, delay, conductor and dielectric loss, and process corners. See [Broadband stackup estimates](#broadband-stackup-estimates) and `tests/test_stackup_dispersion.cpp`. |
+| `stackup_profile_binder` | Item 741. `include/kr/stackup_profile_binder.hpp` defines the route and delay records. `src/stackup_profile_binder.cpp` checks [profile limits](#routing-with-a-stackup-profile-item-741) and measures the copper after reload. `tests/test_phase_cf_chains_delay_stackup.cpp` covers both signal geometries. |
 | `pex_extract` | Deterministic post-layout parasitic extractor (`include/kr/pex_extract.hpp`, `src/pex_extract.cpp`; plan item 403). Reads routed tracks, arcs, vias, pads, filled pours and stackup materials from `.kicad_pcb`, partitions long conductors into frequency-bounded elements (`<= lambda / 20` at `f_max`), solves multi-conductor microstrip and stripline `C` and `L` with a 2D quasi-TEM electrostatic Method of Moments solver, solves plated via antipad `C` with a direct 2D axisymmetric `(r, z)` Laplace finite-volume solver and finite-length Grover barrel `L`, applies DC and skin-effect resistance, supports optional passive RC reduction (item 638), and emits deterministic SPICE `.subckt` files (`RefDes.Pin` ports) and `schema_version = 1` JSON manifests. |
 | `spice_gpu` | Experimental Class D PEX transient analysis (item 405). `include/kr/spice_gpu.hpp` and `src/spice_gpu.cpp` prepare the sparse matrix and check each probe against CPU replay. `src/spice_gpu_internal.hpp` defines the solver interface. The optional backends in `experiments/native_gpu/` use `spice.cmake`, `spice_vulkan.cpp`, `spice.comp` and `spice_cudss.cpp`. |
 | `receiver_noise_inspect` | `include/kr/receiver_noise_inspect.hpp` and `src/receiver_noise_inspect.cpp` account for the copper on two traces, check the reference plane and use PEX and SPICE to calculate the noise at the quiet input (item 476). |
@@ -7505,6 +7506,38 @@ through −1 so ordinary project custom rules still take precedence. Width and
 clearance checks use the resolver's effective values. The copper pass compares
 track widths and sweeps nearby shapes on common layers, including retained
 arcs, pad lands, vias and filled zone polygons. It does not refill zones.
+
+## Routing with a stackup profile (item 741)
+
+Use the C++ workbook API for a native KiCad board. The default router uses no profile.
+
+1. Set the class, physical layer, region, frequency and targets in a version 1 `RoutingProfile`.
+2. Mark the adjacent reference foil for microstrip or both adjacent foils for stripline.
+3. Set the process pitch in micrometres. Use a whole number of nanometres.
+4. Set equal limits to fix a dimension. Otherwise, give the solver a bracket for that dimension.
+5. Call `preview_profile`. Check the affected nets and any rule conflict before `commit`.
+6. Call `route_profile` with the net, layer and current stack. For a pair, supply its positive net and intent.
+7. Set `LengthMatchOptions::xsignal_profiles` to the returned `profiles` for length or delay tuning.
+8. Use `measure_profile_copper` on the saved board. Supply the current project rules when available.
+
+The solver rounds the width before it solves for the pair gap. It checks both impedances
+at the rounded dimensions against `tolerance_ohm`. A missing reference, a rule conflict or
+a failed target prevents acceptance. The workbook checks protected minima across class
+assignments. The pair check uses a conservative clearance bound across possible rule areas.
+
+The router accepts two unrouted pads per net on one layer. It supports microstrip and
+symmetric or asymmetric stripline. It refuses vias, arcs and uncoupled pair sections.
+The width tolerance is 0.000001 µm. Each pair leg must maintain the edge gap within
+0.002 µm along its full length. The delay record uses the copper length and the
+solver rate in ps/mm. It reports the optional glass-weave range separately.
+These estimates assume continuous reference planes. They do not verify plane coverage.
+
+Keep the workbook alive while you use its rates. A change to the workbook, undo or redo
+invalidates them. Use `bind_profile` again after each change. Rebuild the workbook after
+a board or project edit. Load the saved definitions with `preview_json` and check them
+before commit. The workbook checks the embedded stack manifest at the material reference
+frequency. Without a manifest, the native stack must match the sampled stack at the
+profile frequency. The profile supplies the stack if the board has none.
 
 ## Design limits from formulas (item 599)
 
