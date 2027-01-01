@@ -118,6 +118,7 @@ add_executable(kr_tests
   test_semantic_silkscreen.cpp
   test_text_collision_audit.cpp
   test_fab_drawings.cpp
+  test_output_job_controller.cpp
   test_footprint_gen.cpp
   test_package_3d.cpp
   test_adaptive_rdl_lithography.cpp

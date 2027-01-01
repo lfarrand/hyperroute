@@ -18,13 +18,14 @@ import tempfile
 import zipfile
 
 import gerber_freshness as freshness
+import hrjob_assembly_3d as studio
 import variant_fab_export as assembly
 import verify_gerber_netlist
 from kicad_noswig import parse_sexpr
 
 GATES = {"erc", "drc", "resources", "audit"}
 ASSEMBLY = {"bom", "cpl", "drawings"}
-VARIANT = ASSEMBLY | {"ipc2581", "odbpp"}
+VARIANT = ASSEMBLY | studio.NATIVE | {"ipc2581", "odbpp"}
 PLOTS = {"gerber", "drill"}
 KINDS = GATES | VARIANT | PLOTS | {"step", "netlist_cert", "verify", "external", "archive_zip"}
 MANIFEST = "jobset-manifest.json"
@@ -78,7 +79,7 @@ def local(name, single=False):
     return name
 
 
-def plan(spec, allow_external):
+def plan(spec, allow_external, *, pipeline=False):
     fields(spec, "schema_version release_id project inputs profile variants jobs", "jobset")
     require(type(spec["schema_version"]) is int and spec["schema_version"] == 1, "unknown schema version")
     local(spec["release_id"], True)
@@ -108,6 +109,7 @@ def plan(spec, allow_external):
         key = local(job.get("id"), True)
         kind = job.get("kind")
         require(isinstance(kind, str) and kind in KINDS, f"{key}: unknown job")
+        require(pipeline or kind not in studio.NATIVE, "native output requires .hrjob")
         extra = " variant" if kind in VARIANT else " argv" if kind == "external" else ""
         fields(job, "id kind needs output" + extra, key)
         require(key not in jobs, f"{key}: duplicate job")
@@ -140,7 +142,7 @@ def plan(spec, allow_external):
         inputs.add(project + ".pins")
     require(inputs <= pinned.keys(), f"resources: missing pins {sorted(inputs - pinned.keys())}")
     require(mandatory <= kinds, f"missing required job {sorted(mandatory - kinds)}")
-    for kind in sorted(kinds & VARIANT):
+    for kind in sorted((required if pipeline else kinds) & VARIANT):
         for variant in sorted(variants):
             require((kind, variant) in targets, f"missing {kind} job for {variant}")
 
@@ -164,7 +166,7 @@ def plan(spec, allow_external):
         if kind in {"verify", "netlist_cert"}:
             for plot in sorted(PLOTS):
                 require(targets[plot, None] in ancestors[key], f"{key}: missing {plot} dependency")
-        if kind in ASSEMBLY:
+        if kind in ASSEMBLY | studio.NATIVE:
             require(targets["audit", None] in ancestors[key], f"{key}: missing audit dependency")
         ordered.append(job)
     return ordered
@@ -342,7 +344,9 @@ def check_export(kind, files):
                               for p, raw in files.items()), "incomplete drill set")
 
 
-def execute(spec, jobs, data, work, cli, router):
+def execute(spec, jobs, data, work, cli, router, renderer="kr_hrjob"):
+    native = work / "native"
+    hashes = None
     project = spec["project"]
     source = work / "source"
     for name, content in data.items():
@@ -378,6 +382,11 @@ def execute(spec, jobs, data, work, cli, router):
                 command(source, cli, "sch" if kind == "erc" else "pcb", kind, *flags, "--format", "json",
                         "--severity-error", "--exit-code-violations", "-o", result, design.name)
                 files = {result.name: check_report(kind, result.read_bytes(), design.name)}
+            elif kind in studio.NATIVE:
+                if hashes is None:
+                    hashes = studio.render(command, renderer, board, native, decode)
+                files = studio.collect(job, native, hashes)
+                studio.check(job, files, spec, decode)
             elif kind in ASSEMBLY:
                 files = assembly_files(kind, variant, parts)
             elif kind == "external":
@@ -513,6 +522,10 @@ def verify(folder, spec, jobs, trusted=None, board=None):
             elif kind == "audit":
                 check_audit(spec, files["audit.json"])
                 parts = decode(files["parts.json"])
+                if spec["project"] + ".hrjob" in spec["inputs"] and board is not None:
+                    studio.verify_parts(board, spec, parts, assembly)
+            elif kind in studio.NATIVE:
+                studio.check(job, files, spec, decode)
             elif kind in ASSEMBLY:
                 require(files == assembly_files(kind, job["variant"], parts), f"{key}: assembly mismatch")
             elif kind == "external":
@@ -546,11 +559,12 @@ def verify(folder, spec, jobs, trusted=None, board=None):
 
 
 def release(file, output, *, verify_only=False, allow_external=False, trusted=None,
-            cli="kicad-cli", router="hyperroute"):
+            cli="kicad-cli", router="hyperroute", renderer="kr_hrjob", review_dir=None):
     file = Path(file).resolve()
     raw = file.read_bytes()
-    spec = decode(raw)
-    jobs = plan(spec, allow_external or verify_only)
+    pipeline = file.suffix == ".hrjob"
+    spec = studio.expand(file, raw, decode, local) if pipeline else decode(raw)
+    jobs = plan(spec, allow_external or verify_only, pipeline=pipeline)
     data = read_inputs(file.parent, spec)
     check_resources(data)
     root = Path(output).resolve()
@@ -558,12 +572,14 @@ def release(file, output, *, verify_only=False, allow_external=False, trusted=No
     board = file.parent / (spec["project"] + ".kicad_pcb")
     if verify_only:
         return verify(folder, spec, jobs, trusted, board=board)
+    if review_dir:
+        studio.check_destination(folder, review_dir)
     root.mkdir(parents=True, exist_ok=True)
     if folder.exists() or folder.is_symlink():
         verify(folder, spec, jobs, trusted, board=board)
     with tempfile.TemporaryDirectory(dir=root, prefix=".jobset-") as temp:
         work = Path(temp)
-        outputs, versions = execute(spec, jobs, data, work, cli, router)
+        outputs, versions = execute(spec, jobs, data, work, cli, router, renderer)
         stage = work / "publish"
         stage.mkdir()
         try:
@@ -575,6 +591,8 @@ def release(file, output, *, verify_only=False, allow_external=False, trusted=No
                 require(verify(folder, spec, jobs, board=board) == sha, "conflicting contents for approved release ID")
             else:
                 stage.rename(folder)
+            if review_dir:
+                studio.review(folder, jobs[-1]["output"], sha, review_dir, decode)
             return sha
         except (OSError, ValueError, zipfile.BadZipFile) as exc:
             raise ValueError(f"{jobs[-1]['id']}: {exc}") from exc
@@ -589,6 +607,8 @@ def main(argv=None):
     parser.add_argument("--allow-external-job", action="store_true")
     parser.add_argument("--manifest-sha256", help="Require this approved manifest digest")
     parser.add_argument("--router", default=os.environ.get("KR_ROUTER", "hyperroute"))
+    parser.add_argument("--renderer", default="kr_hrjob", help="Native .hrjob renderer")
+    parser.add_argument("--review-dir", type=Path, help="New directory for the order approval panel")
     args = parser.parse_args(argv)
     try:
         router = args.router
@@ -596,7 +616,8 @@ def main(argv=None):
             router = os.path.abspath(router)
         print(release(args.run_jobset or args.verify_jobset, args.output,
                       verify_only=bool(args.verify_jobset), allow_external=args.allow_external_job,
-                      trusted=args.manifest_sha256, router=router))
+                      trusted=args.manifest_sha256, router=router, review_dir=args.review_dir,
+                      renderer=os.path.abspath(args.renderer) if os.path.dirname(args.renderer) else args.renderer))
         return 0
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, zipfile.BadZipFile) as exc:
         print(f"release: {exc}", file=sys.stderr)

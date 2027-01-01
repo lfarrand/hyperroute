@@ -216,12 +216,13 @@ struct Art {
     std::string svg, pdf;
     Records items;
 
-    Art(const Page& page, const Template& t) {
+    Art(const Page& page, const Template& t, std::vector<FabStroke>& preview) {
         const auto w = number(t.width), h = number(t.height);
         svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + w + "mm\" height=\"" + h +
               "mm\" viewBox=\"0 0 " + w + " " + h + "\" fill=\"none\" stroke-linecap=\"round\">\n";
         pdf = "2.834646 0 0 -2.834646 0 " + number(t.height * 72 / 25.4) + " cm 1 J\n";
         std::string last;
+        unsigned rgb = 0;
         for (const auto* strokes : {&page.sheet.strokes, &page.glyphs}) {
             for (const auto& s : *strokes) {
                 const std::string key = s.id + "\n" + number(s.width);
@@ -233,6 +234,7 @@ struct Art {
                     const bool paper = s.id.starts_with("clear/");
                     const bool alert = s.id.starts_with("DNP/") || s.id.starts_with("blocked");
                     const bool accent = s.id.starts_with("mark/") || s.id.starts_with("ply/");
+                    rgb = paper ? 0xffffff : alert ? 0xac2519 : accent ? 0x006d70 : 0x182f45;
                     if (!last.empty()) svg += "\"/>\n";
                     svg += "<path data-ref=\"" + xml(s.id) + "\"";
                     if (s.ink == schematic::Ink::Label)
@@ -245,6 +247,8 @@ struct Art {
                     pdf += number(s.width) + " w\n";
                     last = key;
                 }
+                const auto start = s.points.front(), end = s.points.back();
+                preview.push_back({start.x, start.y, end.x, end.y, s.width, rgb});
                 svg += "M" + a + "L" + b;
                 pdf += a + " m " + b + " l S\n";
                 items[id] += a + " " + b + "\n";
@@ -847,6 +851,8 @@ FabDrawings make_fab_drawings(std::string_view board, std::string_view drawing_t
         p.audit(t.width, t.height, data.issues);
     }
     FabDrawings result;
+    result.width_mm = t.width;
+    result.height_mm = t.height;
     result.issues = std::move(data.issues);
     Strings streams;
     Records items, labels;
@@ -856,7 +862,7 @@ FabDrawings make_fab_drawings(std::string_view board, std::string_view drawing_t
             Strings ignored;
             page.audit(t.width, t.height, ignored);
         }
-        Art art(page, t);
+        Art art(page, t, result.strokes[page.sheet.path]);
         const auto& name = page.sheet.path;
         for (const auto& [id, ink] : art.items) items[name + "/" + id] = input_sha256(ink);
         for (const auto& text : page.sheet.texts) labels[name + "/" + text.style.id] = text.value;

@@ -2697,6 +2697,10 @@ void GuiApp::render_order_check_window() {
     const float s = ui_scale();
     if (order_window_.begin("Order File Check & Approval Gate", show_order_check_,
                              {980.0f * s, 640.0f * s}, {0.90f, 0.86f})) {
+        if (output_job_.draw(document_, order_check_, order_check_error_)) {
+            ImGui::End();
+            return;
+        }
         if (ImGui::Button("Choose Output Folder...")) {
             std::string initial = order_check_ ? gui_path_text(order_check_->gate.root()) : "";
             std::string picked;

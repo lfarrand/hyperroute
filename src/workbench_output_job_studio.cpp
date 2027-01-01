@@ -10,7 +10,7 @@
 #include "kr/input_sha256.hpp"
 #include "strict_json.hpp"
 
-#include <zlib.h>
+#include "gui_png.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -70,6 +70,10 @@ bool safe(const string& name) {
 }
 } // namespace
 
+std::string_view output_name(Output output) {
+    return formats.at(static_cast<std::size_t>(output));
+}
+
 string hrjob(const Pipeline& steps) {
     Names ids;
     string out = "{\"schema_version\":1,\"outputs\":[";
@@ -82,7 +86,7 @@ string hrjob(const Pipeline& steps) {
             require(safe(layer), "Invalid layer");
         if (ids.size() > 1) out += ',';
         out += "{\"id\":" + plot_json_string(s.id) +
-               ",\"format\":" + plot_json_string(formats.at(static_cast<std::size_t>(s.output))) +
+               ",\"format\":" + plot_json_string(output_name(s.output)) +
                ",\"variants\":" + array(s.variants) + ",\"layers\":" + array(s.layers) + "}";
     }
     out += "]}\n";
@@ -347,7 +351,7 @@ string html(const Scene& scene, const string& variant) {
 <style>body{background:#102030;color:#edf6fa;font:16px system-ui;text-align:center}
 canvas{width:min(96vw,1100px);touch-action:none;cursor:grab}input{vertical-align:middle}</style>
 <h2>Assembly / )" +
-           variant + R"(</h2><p>Package envelopes · Drag to orbit · Scroll to zoom</p>
+           variant + R"(</h2><p>Package envelopes / Drag to orbit / Scroll to zoom</p>
 <label>Explode <input id="spread" type="range" min="0" max="100" value="0"></label>
 <button id="reset">Reset view</button><br><canvas id="view" width="1200" height="850"></canvas>
 <script>
@@ -437,12 +441,8 @@ string stream(const string& data, const string& attributes = {}) {
 
 string pdf(const Scene& scene, const AssemblyVariantReport& report) {
     const auto data = scene_json(scene);
-    uLongf size = compressBound(data.size());
-    string compressed(size, '\0');
-    require(compress2(reinterpret_cast<Bytef*>(compressed.data()), &size,
-                      reinterpret_cast<const Bytef*>(data.data()), data.size(), 9) == Z_OK,
-            "Scene compression failed");
-    compressed.resize(size);
+    const auto stored = gui_zlib_store({reinterpret_cast<const std::uint8_t*>(data.data()), data.size()});
+    const string compressed(stored.begin(), stored.end());
     std::vector<string> objects{
         "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(scene.json) 3 0 R] >> >> >>", "",
         "<< /Type /Filespec /F (scene.json) /EF << /F 4 0 R >> >>",

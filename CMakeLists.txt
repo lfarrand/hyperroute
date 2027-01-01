@@ -215,6 +215,8 @@ add_library(kr_core STATIC
   src/semantic_silkscreen.cpp
   src/text_collision_audit.cpp
   src/fab_drawings.cpp
+  src/workbench_output_job_studio.cpp
+  src/output_job_controller.cpp
   src/fab_padstack.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp
@@ -1113,6 +1115,16 @@ foreach(target kr_wire_antenna kr_easyeda_to_kicad kr_worker_io kr_ai_native hyp
 endforeach()
 kr_coverage(kr_worker_io)
 
+add_executable(kr_hrjob tools/hrjob.cpp)
+kr_link_core(kr_hrjob)
+if(KR_WERROR)
+  if(MSVC)
+    target_compile_options(kr_hrjob PRIVATE /W4 /WX)
+  else()
+    target_compile_options(kr_hrjob PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+endif()
+
 add_executable(kr_fab_drawings tools/fab_drawings.cpp)
 kr_link_core(kr_fab_drawings)
 if(KR_WERROR)
@@ -1215,6 +1227,7 @@ if(KR_BUILD_GUI)
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
     src/gui_activebom_collab_panel.cpp
+    src/gui_output_job_panel.cpp
     src/gui_multiboard_systems_page.cpp
     src/gui_onboarding_wizard.cpp
     src/gui_enclosure_studio.cpp
@@ -1231,6 +1244,7 @@ if(KR_BUILD_GUI)
     src/gui_dialogs.cpp
   )
   kr_link_core(hyperroute-gui kr_imgui)
+  add_dependencies(hyperroute-gui kr_hrjob)
   set(KR_AI_WORKER_PATH "" CACHE FILEPATH "Override the sibling offline AI worker")
   if(KR_AI_WORKER_PATH)
     target_compile_definitions(hyperroute-gui PRIVATE KR_AI_WORKER_PATH="${KR_AI_WORKER_PATH}")
@@ -1568,6 +1582,8 @@ if(KR_BUILD_TESTS)
       src/gui_keymap.cpp
       src/gui_local_ai_panel.cpp
       src/gui_order_check_panel.cpp
+      src/gui_output_job_panel.cpp
+      tests/test_output_job_controller.cpp
       src/gui_multiboard_systems_page.cpp
       src/gui_onboarding_wizard.cpp
       src/gui_enclosure_studio.cpp

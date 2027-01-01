@@ -6259,6 +6259,17 @@ files without KiCad.
 - **[Offline release jobsets](RELEASE_JOBSET.md) (item 605).** `tools/release_jobset.py` checks the pinned project files,
   runs the declared jobs in dependency order and publishes a verified ZIP and its SHA-256 manifest in one directory rename.
   The verifier reads the release without running project commands.
+- **[Output Job and Drawing Studio](RELEASE_JOBSET.md#output-job-and-drawing-studio) (item 868).**
+  `src/gui_output_job_panel.hpp` and `src/gui_output_job_panel.cpp` add the editor to the order window.
+  `include/kr/gui_output_job_studio.hpp` and `src/workbench_output_job_studio.cpp` store the pipeline,
+  bind sheets to the PCB and draw the 3D views. `src/gui_png.hpp` and `src/gui_png.cpp` also supply
+  the stored zlib blocks for the PDF attachment.
+  `include/kr/output_job_controller.hpp` and `src/output_job_controller.cpp` keep the drawing history.
+  They bind the same template for preview and release. `tools/hrjob.cpp` builds the local `kr_hrjob` renderer.
+  `tools/hrjob_assembly_3d.py` maps the pipeline to release jobs and prepares the approval directory.
+  The runner checks the saved PCB and schematic before it writes fitted files.
+  The 3D views use package envelopes. Do not use them for clearance checks.
+  `tests/test_output_job_controller.cpp` and `tests/python/test_hrjob.py` check the editor and the release.
 - **Intelligent manufacturing packages (item 606).** Run
   `python tools/verify_mfg_package.py export BOARD OUTPUT`. Use a new path. Use
   `.xml` for IPC-2581 Revision C, `.zip` for an ODB++ archive, or a directory

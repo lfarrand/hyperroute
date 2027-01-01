@@ -14,6 +14,7 @@
 namespace kr::studio {
 
 enum class Output { Gerber, Drill, Ipc2581, Odb, Bom, Cpl, Drawings, AssemblyPdf, AssemblyHtml };
+std::string_view output_name(Output);
 using Names = std::set<std::string>;
 struct Step {
     std::string id;

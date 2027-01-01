@@ -157,3 +157,66 @@ It decodes percent escapes, numeric XML references, JSON Unicode escapes
 and STEP hex escapes in the private rules. It rejects escape sequences
 in the output. A short secret can match a file name, tag or digest.
 Review the policy if the check rejects a package.
+
+## Output Job and Drawing Studio
+
+Build the GUI, `hyperroute` and `kr_hrjob`. Use Python 3 and KiCad 10.0.9.
+Keep the renderer beside the GUI. Use a saved KiCad PCB and its schematic.
+
+1. Put `kr_release.json` beside the PCB. Copy only `schema_version`, `release_id`, `inputs` and
+   `profile` from the jobset example above. Set the input pins for your project.
+   Set `required_jobs` to the required output kinds. Use `sheets` for associative drawings.
+   Use `assembly_pdf` and `assembly_html` for the 3D files.
+   The runner requires each mandatory assembly output for every selected variant.
+2. Open the PCB. Open **Order File Check & Approval Gate**. Select **Output Job and Drawing Studio**.
+   Select **Base** or a board variant. Select its outputs. Repeat for each assembly.
+   Select both Gerber and NC drill for a common bare board. The runner checks all plot layers.
+3. Select a sheet. Use **Zoom** to inspect dimensions, tool counts, stack sections and fit marks.
+   Enter the title and any new instructions. Select **Apply notes**.
+   The job and the drawing have separate undo histories.
+4. Select **Save job**. Keep `PROJECT.hrjob`, `kr_release.json` and `kr_drawing.json` under version control.
+   Use the [drawing template](FAB_DRAWINGS.md) for datum bindings, callouts, tolerances and sheet size.
+   Select **Reload from disk** after an external template edit. This discards unsaved job and note edits.
+5. Set **Release runner** to the trusted local copy of `tools/release_jobset.py`.
+   Set **Output directory**. For a comparison, enter the path to the previous order approval manifest.
+   Select **Save and run**. Inspect each change in the order panel. Approve the required files.
+   Select **Export Approved Package**. The generated release ZIP is a review copy.
+   The order manifest records approval separately.
+
+The preview follows staged PCB edits. It checks a clean board on disk once per second.
+Save or reload the PCB before release. Update the input pins after a design change.
+Use a new release ID for changed inputs. The runner hashes the recipe, policy and template.
+It renders each sheet from a private copy of the current inputs. It refuses blocked drawings.
+It checks the pins again before publication. A changed or missing source stops the run.
+
+The recipe uses schema version 1. Each row has a unique local ID. Use an empty string for
+the base variant. Reserve the name `base`. Use an empty layer list for full plots.
+Use the local file name rules above for variant names. Use KiCad fit flags.
+The runner refuses an affirmative free-text DNP property. It cannot resolve an informal override.
+The runner supports `gerber`, `nc-drill`, `ipc-2581`, `odb++`, `bom`, `cpl`, `drawings`,
+`assembly-pdf` and `assembly-html`. The runner supplies the release checks and ZIP job.
+Use the original jobset format for STEP, netlist certification or external jobs.
+
+```json
+{"schema_version":1,"outputs":[
+  {"id":"parts","format":"bom","variants":["","Lite"],"layers":[]},
+  {"id":"place","format":"cpl","variants":["","Lite"],"layers":[]},
+  {"id":"paper","format":"drawings","variants":["Lite"],"layers":[]},
+  {"id":"views","format":"assembly-pdf","variants":["Lite"],"layers":[]},
+  {"id":"orbit","format":"assembly-html","variants":["Lite"],"layers":[]}
+]}
+```
+
+Run the same recipe from the command line. Use a new directory for `--review-dir`.
+Omit this option to write only the release.
+
+```sh
+python3 tools/release_jobset.py --run-jobset PROJECT.hrjob --output out --router build/hyperroute --renderer build/kr_hrjob --review-dir review
+python3 tools/release_jobset.py --verify-jobset PROJECT.hrjob --output out
+```
+
+The PDF contains top, bottom and isometric views. It includes the scene as `scene.json`.
+Open the HTML file locally to rotate, zoom or separate the parts. Neither file needs a network connection.
+The package shapes use the pad envelope and a height of 1.5 mm.
+The board uses a thickness of 1.6 mm if the file has no thickness.
+Use the views for assembly review only. They cannot certify mechanical fit.

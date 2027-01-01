@@ -9,7 +9,14 @@
 
 namespace kr {
 
+struct FabStroke {
+    double ax, ay, bx, by, width;
+    unsigned rgb;
+};
+
 struct FabDrawings {
+    double width_mm = 0, height_mm = 0;
+    std::map<std::string, std::vector<FabStroke>> strokes;  // Same paths as the vector files.
     std::map<std::string, std::string> svg;  // Sheet name to standalone SVG.
     std::string pdf;                        // Same sheets in template order.
     std::string record;                     // Save as drawing.json for the next comparison.

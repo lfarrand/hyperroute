@@ -20,6 +20,7 @@
 #include "kr/gui_multiboard_systems_page.hpp"
 #include "kr/gui_onboarding_wizard.hpp"
 #include "kr/gui_order_check_panel.hpp"
+#include "gui_output_job_panel.hpp"
 #include "kr/gui_options.hpp"
 #include "kr/gui_theme.hpp"
 
@@ -175,6 +176,7 @@ private:
     bool sync_quick_document(const std::string& path);
     bool opening_quick_board_ = false;
     GuiLocalAiPanel local_ai_;
+    GuiOutputJobPanel output_job_;
     std::unique_ptr<GuiOrderCheckPanel> order_check_;
     bool show_order_check_ = false;
     std::string order_check_error_;

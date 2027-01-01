@@ -67,6 +67,38 @@ std::uint32_t adler32_update(std::uint32_t adler, const std::uint8_t* data, std:
 
 }  // namespace
 
+std::vector<std::uint8_t> gui_zlib_store(std::span<const std::uint8_t> raw) {
+    // Build RFC 1950 zlib stream with uncompressed RFC 1951 stored blocks (max 65535 bytes each).
+    const auto num_blocks = std::max<std::size_t>(1, (raw.size() + 65534u) / 65535u);
+    std::vector<std::uint8_t> zstream(2u + num_blocks * 5u + raw.size() + 4u);
+    std::size_t zoff = 0;
+    zstream[zoff++] = 0x78u;  // CMF: deflate, 32K window
+    zstream[zoff++] = 0x01u;  // FLG: no dict, check bits
+
+    std::size_t pos = 0;
+    do {
+        const std::size_t chunk = std::min<std::size_t>(65535u, raw.size() - pos);
+        const bool is_final = (pos + chunk == raw.size());
+        zstream[zoff++] = is_final ? 0x01u : 0x00u;
+        const std::uint16_t len16 = static_cast<std::uint16_t>(chunk);
+        const std::uint16_t nlen16 = static_cast<std::uint16_t>(~len16);
+        zstream[zoff++] = static_cast<std::uint8_t>(len16 & 0xFFu);
+        zstream[zoff++] = static_cast<std::uint8_t>((len16 >> 8) & 0xFFu);
+        zstream[zoff++] = static_cast<std::uint8_t>(nlen16 & 0xFFu);
+        zstream[zoff++] = static_cast<std::uint8_t>((nlen16 >> 8) & 0xFFu);
+        std::copy(raw.data() + pos, raw.data() + pos + chunk, zstream.data() + zoff);
+        zoff += chunk;
+        pos += chunk;
+    } while (pos < raw.size());
+    const std::uint32_t adler = adler32_update(1u, raw.data(), raw.size());
+    zstream[zoff++] = static_cast<std::uint8_t>((adler >> 24) & 0xFFu);
+    zstream[zoff++] = static_cast<std::uint8_t>((adler >> 16) & 0xFFu);
+    zstream[zoff++] = static_cast<std::uint8_t>((adler >> 8) & 0xFFu);
+    zstream[zoff++] = static_cast<std::uint8_t>(adler & 0xFFu);
+
+    return zstream;
+}
+
 bool gui_write_png_rgba(const std::string& path,
                         int width,
                         int height,
@@ -90,33 +122,7 @@ bool gui_write_png_rgba(const std::string& path,
         std::copy(row, row + static_cast<std::size_t>(width) * 4u, raw.data() + dst_off + 1u);
     }
 
-    // Build RFC 1950 zlib stream with uncompressed RFC 1951 stored blocks (max 65535 bytes each).
-    const std::size_t num_blocks = (raw.size() + 65534u) / 65535u;
-    std::vector<std::uint8_t> zstream(2u + num_blocks * 5u + raw.size() + 4u);
-    std::size_t zoff = 0;
-    zstream[zoff++] = 0x78u;  // CMF: deflate, 32K window
-    zstream[zoff++] = 0x01u;  // FLG: no dict, check bits
-
-    std::size_t pos = 0;
-    while (pos < raw.size()) {
-        const std::size_t chunk = std::min<std::size_t>(65535u, raw.size() - pos);
-        const bool is_final = (pos + chunk == raw.size());
-        zstream[zoff++] = is_final ? 0x01u : 0x00u;
-        const std::uint16_t len16 = static_cast<std::uint16_t>(chunk);
-        const std::uint16_t nlen16 = static_cast<std::uint16_t>(~len16);
-        zstream[zoff++] = static_cast<std::uint8_t>(len16 & 0xFFu);
-        zstream[zoff++] = static_cast<std::uint8_t>((len16 >> 8) & 0xFFu);
-        zstream[zoff++] = static_cast<std::uint8_t>(nlen16 & 0xFFu);
-        zstream[zoff++] = static_cast<std::uint8_t>((nlen16 >> 8) & 0xFFu);
-        std::copy(raw.data() + pos, raw.data() + pos + chunk, zstream.data() + zoff);
-        zoff += chunk;
-        pos += chunk;
-    }
-    const std::uint32_t adler = adler32_update(1u, raw.data(), raw.size());
-    zstream[zoff++] = static_cast<std::uint8_t>((adler >> 24) & 0xFFu);
-    zstream[zoff++] = static_cast<std::uint8_t>((adler >> 16) & 0xFFu);
-    zstream[zoff++] = static_cast<std::uint8_t>((adler >> 8) & 0xFFu);
-    zstream[zoff++] = static_cast<std::uint8_t>(adler & 0xFFu);
+    const auto zstream = gui_zlib_store(raw);
 
     std::vector<std::uint8_t> png;
     png.reserve(zstream.size() + 64u);
