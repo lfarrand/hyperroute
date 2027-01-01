@@ -294,9 +294,20 @@ TEST_CASE_METHOD(Board, "Preview checks foreign copper and broken connections", 
         CHECK_THROWS_AS(card.rotate(90), std::invalid_argument);
         CHECK_FALSE(checked);
     }
-    SECTION("A pad on the middle of a segment cannot leave its net") {
+    SECTION("A track with only one pad cannot lose its contact") {
         auto board = traces;
+        board.erase(board.find("(footprint \"C\""), board.find("(segment") - board.find("(footprint \"C\""));
+        board.erase(board.find("(segment (start 11.05"), board.rfind(')') - board.find("(segment (start 11.05"));
         board.replace(board.find("(end 11.05 10)"), std::string("(end 11.05 10)").size(), "(end 8 10)");
+        open(board);
+        GuiRotationCard card(doc, "R1", 100, allow);
+        CHECK_THROWS_AS(card.rotate(90), std::invalid_argument);
+    }
+    SECTION("The final connectivity check detects a broken arc connection") {
+        auto board = traces;
+        board.replace(board.find("(segment"), board.rfind(')') - board.find("(segment"),
+                      R"((arc (start 11.05 10) (mid 15.525 5.525) (end 20 10) (width 0.1) (layer "F.Cu") (net "N")))");
+
         open(board);
         GuiRotationCard card(doc, "R1", 100, allow);
         CHECK_THROWS_AS(card.rotate(-90), std::invalid_argument);
