@@ -909,7 +909,32 @@ The panel on the right shows the active layer by name, even if you hide it.
 
 The view shows copper layers, zone boundaries and cutouts, and the board edges.
 The active layer has priority where tracks cross. A click in a zone away from copper selects the zone.
-The inspector shows net and area data for reference only.
+The inspector shows the net and area data for the selected object.
+
+#### Properties
+
+Select **Properties** above the canvas to show or hide the dock. In the PCB command bar,
+press **P** to show or hide it. Press **I** to move the keyboard focus to the dock.
+
+- Select **Route**, **Pair**, **Via** or **Place** before you click. Set the copper layer and grid.
+  For a trace, set the width and angle mode (`45`, `90` or `Free`). For a pair, set the gap.
+  For a via, set the diameter, drill and structure (`Through`, `Blind`, `Buried` or `Micro`).
+  The cursor shows the position on the grid and the size of the tool. These settings apply
+  to the current document session. The preview does not add copper or move parts.
+- Click an object. Hold Shift and click to add or remove objects. Use **Select objects**
+  to include text, graphics or objects under other objects. Clear the selection to see the tool again.
+- The number after each field gives the number of targets. A field applies only to objects
+  that have that field. The dock shows `<mixed>` if their values differ. Enter a value and
+  press Enter to change only that field. Use **Undo** to cancel the full change.
+- Use `mm`, `mil` or `um` for dimensions. Use a decimal point. The range is 1 nm to 100 mm
+  in steps of 1 nm. Use -360 to 360 degrees for rotation. Use `yes` or `no` for **Locked**.
+  Unlock the targets before you change other fields.
+- Change a reference on one part at a time. **Footprint** changes the library identifier.
+  It keeps the pad geometry. **Net class** changes the project assignment for each target net.
+  The assignment applies to all objects on the net. A conflicting class pattern stops the edit.
+  Check the board with KiCad after a change to geometry or rules.
+
+#### Preview a value
 
 - To change a board property, enter its name and value on the left. Select **Preview**.
 - To change an unlocked part, select it. Change its **Value** field in the inspector. Select **Preview value**.

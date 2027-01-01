@@ -197,7 +197,9 @@ Use `--no-onboarding` to bypass setup for one launch. **Open workspace** finishe
 
 Select **Schematic editor** to start a sheet or open a root `.kicad_sch` file. Press **A** to place a part, **W** to wire it and **Esc** to select it. Use **Split PCB Cross-Probe** with an open board or save the schematic to find its companion board.
 
-Select **Local board** to open a KiCad board in the 2D view. The layer panel and the inspector share the selection.
+Select **Local board** to open a KiCad board in the 2D view. Use **Properties** to set the tool parameters before you click.
+Hold Shift and click to select more objects. The dock shows `<mixed>` if values differ.
+Press Enter to change one field on all applicable objects in one step.
 Quick Start and Local Board share the open board. Fast Placement changes stay in a preview until you select **Apply**.
 Use **Undo** or **Redo** to review edits and **Save board** to write them to disk.
 

@@ -13,6 +13,7 @@
 #include "gui_schematic_view.hpp"
 #include "imgui.h"
 #include "kr/gui_pcb.hpp"
+#include "kr/gui_inspector.hpp"
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_fast_placement_panel.hpp"
 #include "kr/gui_local_ai_panel.hpp"
@@ -80,6 +81,7 @@ public:
     GuiLocalAiPanel& copilot() { return local_ai_; }
     GuiSchematicEditor& sheet() { return schematic_.editor(); }
     GuiEnclosureStudio& enclosure() { return enclosure_studio_; }
+    const GuiDocument& board_document() const { return document_; }
     const GuiPcb& pcb() const { return pcb_; }
     const auto& board_hit() const { return board_hit_; }
     GuiProcessRunner& runner() { return runner_; }
@@ -164,6 +166,10 @@ private:
     std::string layer_error_;
     GuiOptionState state_;
     GuiDocument document_;
+    GuiInspector inspector_{document_};
+    std::string inspector_context_;
+    void inspector_fields();
+    void select_canvas_object(bool extend);
     bool sync_quick_document(const std::string& path);
     bool opening_quick_board_ = false;
     GuiLocalAiPanel local_ai_;
