@@ -88,6 +88,8 @@ class PnsShoveEngine {
 public:
     explicit PnsShoveEngine(PnsLayout layout, PnsRules rules = {}, RouterOptions options = {});
     PnsPreview preview(PnsId selected, Vec2 delta_um, PnsMode mode = PnsMode::PushAndShove);
+    // Add a new run with fixed ends. The new wire is last in the draft.
+    PnsPreview preview_insert(const FixedWire& wire, PnsMode mode);
     const PnsLayout& committed() const { return current_; }
     const PnsLayout& shown() const { return draft_ ? *draft_ : current_; }
     void flip_posture();

@@ -432,6 +432,7 @@ add_library(kr_core STATIC
   src/manual_trace.cpp
   src/trace_drag.cpp
   src/pns_shove.cpp
+  src/loop_removal.cpp
   src/trace_via_insert.cpp
   src/pair_part_drag.cpp
   src/verify.cpp
@@ -1805,6 +1806,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_poc_choke_ladder_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_pns_shove.cpp)
   target_sources(kr_tests PRIVATE tests/test_insulation_3d_z.cpp)
+  target_sources(kr_tests PRIVATE tests/test_loop_removal.cpp)
   target_sources(kr_tests PRIVATE tests/test_stackup_dispersion.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_matching_synth.cpp)
   target_sources(kr_tests PRIVATE tests/test_patch_array_synth.cpp)
