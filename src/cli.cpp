@@ -5,6 +5,7 @@
 #include "kr/gui_xray_view.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/cli.hpp"
+#include "ci_card.hpp"
 #include "kr/capacitor_aging_audit.hpp"
 #include "cli_route.hpp"
 #include "kr/estimate.hpp"
@@ -166,6 +167,10 @@ Quick start:
 
 Usage:
   hyperroute session [idle_timeout_ms]
+  hyperroute ci-card --card-base A --card-head B --card-out DIR [--card-repo REPO] [--threads N]
+    Compare local directories A and B. With --card-repo, use local Git revisions.
+    Read ci-card.json in each root. Write a private review to a new directory.
+    Exit 0 for clean, 1 for regressed or 2 for incomplete.
   hyperroute --prompt TEXT [--prompt-out DIR] [--prompt-edit DIR]
   hyperroute --doctor[=json]
   hyperroute --sim-triage BOARD.kicad_pcb [text|json|html] < request.json
@@ -4226,6 +4231,28 @@ int run_srj(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::ostream& err,
                         JobResult* job, MemoryRoute* memory = nullptr) {
     std::erase(args, "--view-only");
+    if (!args.empty() && args.front() == "ci-card") {
+        card::Options request;
+        std::set<std::string> seen;
+        for (std::size_t i = 1; i < args.size(); ++i) {
+            const auto& a = args[i];
+            if (++i == args.size() || args[i].empty() || args[i].starts_with('-') || !seen.insert(a).second)
+                return card::run({}, out);
+            const auto& value = args[i];
+            if (a == "--card-base") request.base = value;
+            else if (a == "--card-head") request.head = value;
+            else if (a == "--card-out") request.out = value;
+            else if (a == "--card-repo") request.repo = value;
+            else if (a == "--threads") {
+                int count = 0;
+                const auto end = value.data() + value.size();
+                const auto parsed = std::from_chars(value.data(), end, count);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || count < 1 || count > 1024)
+                    return card::run({}, out);
+            } else return card::run({}, out);
+        }
+        return card::run(request, out);
+    }
     if (std::any_of(args.begin(), args.end(), [](const auto& a) { return a == "--srj-in" || a == "--srj-out"; }))
         return run_srj(args, out, err, job, memory);
     if (std::any_of(args.begin(), args.end(), [](const auto& a) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "native_plan.hpp"
+#include "ci_card.hpp"
 #include "teardrop_review.hpp"
 #include "kr/native_plan.hpp"
 #include "strict_json.hpp"
@@ -1834,6 +1835,16 @@ std::vector<Keepout> build_pour_repair_wire_keepouts(const PlanStageContext& ctx
 }
 
 }  // namespace
+
+std::string card::invoke(const fs::path& scratch, std::vector<fs::path> args) {
+    const auto tool = resolve_kicad_cli(args.front().string());
+    if (tool.empty()) throw std::runtime_error("Missing local tool");
+    args.front() = tool;
+    auto result = run_kicad_process(tool, args, scratch, "card", std::chrono::seconds(180), {});
+    // KiCad can exit with code zero if it cannot read the schematic.
+    if (result.code != 0 || !result.err.empty()) throw std::runtime_error("Incomplete local check");
+    return std::move(result.out);
+}
 
 detail::PourCheck check_pour_connections(const Board& board, const NativePlanInputs& inputs,
                                          const std::string& command, const std::string& text,

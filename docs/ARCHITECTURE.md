@@ -13282,3 +13282,52 @@ The editor thread repeats the checks before **Accept**. It compares the live rev
 and bytes again after the solver returns. The board and sheet use their normal history.
 The review retains the original script for one **Undo**. Reject discards the candidate.
 A later edit invalidates the review. These actions do not write the project files.
+
+## Hardware change card
+
+Item 996 adds a separate command in `src/cli.cpp`. The GUI in
+`src/gui_options.cpp` builds the same command. `src/ci_card.hpp` defines its
+inputs. `src/ci_card.cpp` reads each snapshot and compares it with the other
+snapshot. The command does not start a routing plan. It accepts the thread
+count for replay and runs the same serial checks for each count.
+`tests/test_ci_card.cpp` checks the command, the GUI and the live tools.
+
+- Use trusted local installations of Git and KiCad CLI 10.0.9 on PATH.
+  `src/native_plan.cpp` runs each tool directly with a 180 s limit.
+  Git resolves each commit once. It reads only regular blobs with
+  `ls-tree` and `cat-file`. It disables replacement objects, optional locks,
+  lazy fetch and transport. It does not use a checkout or a content filter.
+  KiCad reads a private copy with read-only permissions. The command removes
+  the copy and the tool logs when it leaves the check.
+- Use regular files at the root. Use a project name of up to 128 ASCII
+  letters, digits, underscores or hyphens. Do not start with a hyphen.
+  Revision names can also contain dots, slashes, tildes and carets.
+  The file limit is 32 MiB. The limit for the card input is 1 MiB.
+  The project must have one local sheet, unique part identities and unique
+  numbered pads on each part. Supply all rules and contracts for the review.
+- KiCad checks schematic parity, physical violations and open connections.
+  The comparison uses the type, severity, sorted positions and number of
+  occurrences. It ignores UUIDs and descriptive text. A full list can hide
+  faults. The card rejects 199 findings of one type or 499 opens.
+  The two ignored check lists must agree. A clean delta does not certify the base.
+- The interface check uses the endpoint method from Item 410. A change to
+  a net label alone cannot change an endpoint pair. The command checks
+  connector continuity and uses Item 985 for discrete terminal and voltage
+  checks. It does not check connector travel or prove firmware execution.
+  The fit audit resolves the selected KiCad assembly. Item 986 checks up to
+  eight targets on one bus at power on, with fixed addresses, one low strap
+  per target and no mux or address writes. The search limit is 256 expansions.
+  Optional Item 729 `physics.json` reports must occur in pairs. The board
+  hashes must match and all rows must be comparable.
+- Item 989 checks each local tariff against its quote. Use the same shop,
+  finish and order quantity. Supply the finish area. The command counts
+  copper layers, round pad and via holes and oval pad slots. Values for the
+  area, limits, fees and quantity are nonnegative integers up to 1000000000.
+  The comparison gates new or higher fees, even if another fee decreases.
+- Output uses fixed labels and aggregate numbers. The reports omit the
+  project name, pin and net names, paths, hashes and tool messages.
+  The optional SVG shows only changed positions and line segments in a
+  10 mm square around the first change. It uses a 0.05 mm grid and at most
+  24 marks per side. It shows pad and via centres and the chords of tracks,
+  arcs and board graphics with two endpoints. It omits fills, text and
+  absolute coordinates. Do not permit an excerpt for restricted geometry.

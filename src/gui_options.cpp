@@ -729,6 +729,14 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 6. Audits & Electrical Sign-Off
     // -----------------------------------------------------------------------
+    add(SpecBuilder("card_base", "--card-base", "Base Directory or Revision", C::AuditsSignoff, "Hardware Change Card", T::String)
+            .desc("Read ci-card.json from the base directory or local Git revision."));
+    add(SpecBuilder("card_head", "--card-head", "Candidate Directory or Revision", C::AuditsSignoff, "Hardware Change Card", T::String)
+            .desc("Compare this directory or local Git revision with the base."));
+    add(SpecBuilder("card_repo", "--card-repo", "Local Git Repository", C::AuditsSignoff, "Hardware Change Card", T::DirPath)
+            .desc("Use two local revisions. Leave this field empty to compare directories."));
+    add(SpecBuilder("card_out", "--card-out", "Card Output Directory", C::AuditsSignoff, "Hardware Change Card", T::DirPath)
+            .out_path().desc("Write Markdown, JSON and permitted SVG data to a new directory outside the work tree."));
     add(SpecBuilder("audit_board", "--audit-board", "Run Whole-Board Audit", C::AuditsSignoff, "Board Audit & Reports", T::BoolFlag)
             .desc("Run read-only impedance, SI, hygiene, fab-drill, open-pin, and decoupling audit on --pcb-in."));
     add(SpecBuilder("audit_land_patterns", "--audit-land-patterns", "Land Pattern Directory", C::AuditsSignoff, "Board Audit & Reports", T::DirPath)
@@ -1804,6 +1812,12 @@ std::vector<GuiFilterMatch> gui_filter_options(const GuiOptionState& state,
     return matches;
 }
 
+static bool gui_card_mode(const GuiOptionState& state) {
+    for (const auto* id : {"card_base", "card_head", "card_repo", "card_out"})
+        if (!state.value(id).str_val.empty()) return true;
+    return false;
+}
+
 std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) {
     if (state.value("view_only").bool_val) {
         if (!inspect::inspection_command(gui_build_cli_args(state)))
@@ -1822,6 +1836,13 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
 
     if (state.value("ai_npus").bool_val) {
         if (state.modified_count() != 1) add_err("ai_npus", "Use --ai-npus alone");
+        return issues;
+    }
+    if (gui_card_mode(state)) {
+        for (const auto* id : {"card_base", "card_head", "card_out"})
+            if (state.value(id).str_val.empty()) add_err(id, "Supply both inputs and a new output directory.");
+        if (state.modified_count() > 3u + !state.value("card_repo").str_val.empty() + state.value("threads").is_set)
+            add_err("card_out", "Use only card options and the thread count.");
         return issues;
     }
     const auto& prompt = state.value("prompt").str_val;
@@ -2252,6 +2273,7 @@ bool gui_has_validation_errors(const std::vector<GuiValidationIssue>& issues) {
 
 std::vector<std::string> gui_build_cli_args(const GuiOptionState& state) {
     std::vector<std::string> args;
+    if (gui_card_mode(state)) args.push_back("ci-card");
     for (const auto& spec : gui_option_catalog()) {
         const auto& val = state.value(spec.id);
         if (spec.id == "doctor") {
@@ -2440,6 +2462,7 @@ bool gui_parse_cli_args(const std::vector<std::string>& args,
         }
     }
 
+    if (start < args.size() && args[start] == "ci-card") ++start;
     for (std::size_t i = start; i < args.size(); ++i) {
         const std::string& a = args[i];
         if (a == "--doctor") {

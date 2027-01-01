@@ -465,6 +465,7 @@ add_library(kr_core STATIC
   src/step_mesh_solder.cpp
   src/doctor.cpp
   src/cli.cpp
+  src/ci_card.cpp
   src/job_spec.cpp
   src/worker_protocol.cpp
   src/worker_server.cpp

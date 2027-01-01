@@ -390,6 +390,7 @@ add_executable(kr_tests
   test_ai_cost_cliff_native.cpp
   test_ai_board_optimizer.cpp
   test_shop_preview.cpp
+  test_ci_card.cpp
   test_native_build_replay.cpp
   test_phase_cq_apple_metal_cpu.cpp
   test_phase_cq_zen5_longtail.cpp

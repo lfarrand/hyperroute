@@ -1238,6 +1238,68 @@ Use `python3 tools/panel_build.py --help` for a row of rectangular KiCad 10 boar
 The tool adds rails, fiducials, tool holes and either perforated tabs or straight score lines.
 Supply the shop limits and a new output name. See "Build a panel" in `docs/USER_GUIDE.md`.
 
+## Review a hardware change offline
+
+Use `ci-card` to compare two directories or two commits in a local Git repository.
+Install KiCad CLI 10.0.9. For Git input, use Git with support for `--no-lazy-fetch`.
+Put the project files and `ci-card.json` at the root of each input.
+Select a new output directory outside both inputs and all Git work trees.
+
+```sh
+hyperroute ci-card --card-base ../old --card-head ../new --card-out /tmp/review-1
+hyperroute ci-card --card-repo . --card-base HEAD~1 --card-head HEAD --card-out /tmp/review-2
+```
+
+In the GUI, select **Hardware Change Card** under **Audits & Sign-Off**.
+Set the base, candidate and output. Set the repository only for Git input.
+Read `card.md` and `findings.json`. Exit 0 (`clean`) means that the check
+found no regression from the base. The base can have existing faults.
+Exit 1 (`regressed`) means that a check found a regression. Exit 2
+(`incomplete`) means that you must check the inputs, local tools or output path.
+Do not approve an incomplete check. The command does not change either input,
+write to Git or send a comment. Keep the output outside version control.
+
+### Card input
+
+This example uses `unit.kicad_pcb`, `unit.kicad_sch` and `unit.kicad_pro`.
+Use one sheet. Include `unit.kicad_dru` on both sides if the project uses custom rules.
+
+```json
+{
+  "schema_version": 1, "project": "unit", "variant": "", "allow_svg": false,
+  "connectors": [["J1.2", "D1.2"]],
+  "devices": [{"ref":"D1", "type":"diode", "forward_mv":600,
+               "leads":[["1","A","U1.1",0], ["2","K","J1.2",100]]}],
+  "firmware": [["U1.1", "D1.1", "input"]],
+  "i2c": [{"pin":"U2.1", "strap":"R2", "ground":"J1.2",
+           "low":80, "high":81, "expected":80}],
+  "tariff": {
+    "shop":"local", "issued":"2026-11-01T00:00:00Z", "as_of":"2026-11-02T00:00:00Z",
+    "quantity":10, "finish":"ENIG", "area_um2":100, "limits":[50,1000,1000,50,16],
+    "fees":[[1,"area",100,220]], "quote":[]
+  }
+}
+```
+
+- Identify each pin by reference and pad number. Give each connector pin and
+  its required peer. For firmware, also give the required KiCad pad function.
+  Give at least one connector, one firmware pin and one I2C target.
+- For each discrete lead, give the pad number, package terminal, peer and
+  off-state voltage in mV. Use A and K for a diode, B, C and E for `npn` or
+  `pnp`, and G, D and S for `nmos` or `pmos`. Set the board pad function to
+  the circuit terminal. Use an empty device list if there are no discrete checks.
+- An empty variant selects the base assembly. Connect strap pads 1 and 2
+  between the address pin and ground. The fitted strap selects the low address.
+  The open strap selects the high address. Give all addresses in decimal.
+- Give the maximum slot classes, finish area in square micrometres, drill hits,
+  drill tools and copper layers in this order. Each fee gives the zero-based
+  measure index, line ID, exclusive threshold and cents. Give the quoted
+  `[line ID, cents]` pairs for all applicable fees. For example, for area 101
+  the example quote must be `[["area",220]]`.
+- Set `allow_svg` to true on both sides only if you can disclose a local view
+  of the change. Only a change to supported geometry can produce `change.svg`.
+  See [the operating limits](docs/ARCHITECTURE.md#hardware-change-card) before use.
+
 ## Compare KiCad boards with Git
 
 Run `hyperroute --board-facts board.kicad_pcb` to print a summary. Use this
@@ -1437,6 +1499,10 @@ The terminal reads the last complete progress line in each file.
 | `--verify-against-input FILE` | | Compare a native `.kicad_pcb` against reference input `FILE`. Checks component references, copper layers, 2D rigid pad poses, pad geometry and drills, courtyards, locks, outline, cutouts, net partitions, and multilayer zone-family semantic signatures. Use standalone with `--pcb-in` (read-only) or before `--pcb-out` write-back. |
 | `--eco-in FILE` | | Read an item 70 or item 125 ECO JSON file that lists permitted pin swaps or equal-part swaps for `--verify-against-input`. |
 | `--no-verify-against-input` | off | Disable the automatic input board check before `--pcb-out` write-back in `--autoroute` and `--plan`. |
+| `--card-base A` | | Set the base directory or local revision for `ci-card`. |
+| `--card-head B` | | Set the candidate directory or local revision for `ci-card`. |
+| `--card-repo DIR` | | Read both revisions from this local Git repository. Omit for directories. |
+| `--card-out DIR` | | Write the card to a new directory outside the inputs and Git work trees. |
 | `--audit-board` | off | Run read-only whole-board stackup impedance, signal-integrity, hygiene, fab-drill, open-pin, and decoupling proximity audits on `--pcb-in` (standalone without `--input`, or post-route on the routed copper) and print a concise summary and verdict. |
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report, including `passive_entry`, to `FILE` (implies `--audit-board`; never aliases another input or output file). |
 | `--position-csv FILE` | off | Compare a KiCad 10 position CSV with the selected assembly. Supply `--pcb-in` and the adjacent project. |
