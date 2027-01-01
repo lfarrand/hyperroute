@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "native_plan.hpp"
-#include "kr/teardrops_parity.hpp"
+#include "teardrop_review.hpp"
 #include "kr/native_plan.hpp"
 #include "strict_json.hpp"
 #include "board_shapes.hpp"
@@ -1244,7 +1244,7 @@ void apply_native_stage(const RoutingPlan& plan, const PlanStage& stage, PlanSta
         base.project_json = inputs.project;
         auto options = parse_teardrop_options(cleanup->teardrop_options, std::move(base));
         options.length_matched_nets.insert(keep.begin(), keep.end());
-        auto result = preview_teardrops(text, options, &inputs.rules);
+        auto result = checked_teardrop_preview(text, options, inputs.rules, inputs.dru_text);
         text = std::move(result.after);
         out.note += ", teardrops=" + std::to_string(result.added) +
                     ", removed=" + std::to_string(result.removed) +
