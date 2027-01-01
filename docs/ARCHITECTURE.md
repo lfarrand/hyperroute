@@ -8258,7 +8258,7 @@ pass their SHA-256 to `apply`. The host checks revision and bytes again and stag
 one `GuiCommand`. Undo and redo use the same document history. The in-memory audit
 records the manifest digest and board digests for each preview and history change.
 
-## Native inference worker (items 755, 762, 773 and 777a)
+## Native inference worker (items 755, 762, 773, 777a and 812)
 
 `hyperroute-ai-worker` is a separate executable. The host uses
 `kr::ai_worker_proto::NativeWorkerClient` in `include/kr/ai_native_worker_protocol.hpp`
@@ -8278,6 +8278,7 @@ stream before the next job. Writes are synchronous. Destruction stops and reaps 
 | --- | --- |
 | `probe_capabilities` | `capabilities` gives the compiled `llamacpp`, `mtmd` and `onnxruntime` flags, available `devices`, `fixture`, `sandbox_enforced`, `chat_user` and `locality`. |
 | `load_model` | Give a single GGUF `pack_path`, its lowercase `sha256`, `backend` (auto, cpu, metal, vulkan, rocm or cuda), `context_size` per sequence and `kv_slots`. The `loaded` reply identifies the backend. Optional `draft_model_path` requires `draft_sha256`. The worker verifies both files and checks token IDs and rollback support before replacing the model. |
+| `engineering` | Give a nonempty ID, `prompt`, a JSON string in `snapshot`, optional `max_steps` and optional `replay`. A single `done` returns the verified report and snapshot digest. |
 | `prewarm_board` | Give a nonempty ID, `board_sha256`, `prefix_text` and optionally `slot_id` (only 0). A successful `done` reports `prewarmed`. |
 | `infer_stream` | Send a nonempty `id`, `board_sha256`, `prompt`, optional GBNF `grammar`, `max_tokens` and `speculative_k` (default 4, range 0–16). Greedy decoding fixes temperature and seed at zero. Concatenate `token` text through `done`, which reports `generated_tokens`, `kv_cache_hit`, `reused_tokens` and `cancelled`. |
 | `load_vision` | After loading the text model, give a local `mmproj_path` and the trusted lowercase `expected_sha256`. A failed replacement leaves vision unloaded. |
@@ -8305,10 +8306,63 @@ container. A direct Windows launch outside this confinement, a failed sandbox
 or diagnostic `--sandbox=off` reports false and prevents real model loads.
 The sandbox restricts network access. It does not validate model provenance.
 
+### Engineering questions (item 812)
+
+Use `NativeWorkerClient::send_engineering` for a verified answer. The host
+selects a board revision, checks consent and constructs the snapshot. Keep
+the exact snapshot bytes until the reply arrives. Match the request ID and
+`snapshot_sha256` to the current selection before you display a result or
+open a target. Invalidate the selection when the board, rules, BOM or source
+pages change.
+
+`src/ai_engineering_rpc.cpp` reads the snapshot in the sandbox. It accepts
+a JSON object with `grants` and optional `dsn` text, `links`, `cells`,
+`requires_datasheet` and `requires_3d_em`. The host sets the two flags for
+required evidence even when the question uses different words. A DSN must
+parse without warnings or unresolved pins. The limit is 16384 pads. Use
+zero-based indices from the parsed board. Each link is an approved
+`{"from":2,"to":3}` cross-pin connection. The limit is 4096 links.
+
+Each grant has a `tool` and the fields below. Set `required` to false only
+for optional calls. Code assigns trace, mission, circuit and edit indices
+in input order within each type. Dimensions are in micrometres.
+
+| Tool | Inputs and operating limits |
+| --- | --- |
+| `query_net_topology` | Give `from` and `to` pad indices. The logical path can contain up to 128 pads. A shared package does not establish connectivity. |
+| `measure_pad_distance` | Give `from` and `to`. An optional `return` pair requests the planar loop perimeter. Both legs must have continuous routed copper. |
+| `compute_trace_impedance` | Give `topology` (`microstrip` or symmetric `stripline`), `height_um`, `er`, `thickness_um`, `width_um` and optional `gap_um`. The stackup solver checks its validity limits. |
+| `check_clearance` | Give `a`, `b` and `minimum_um`. Each object has one index key, `pad`, `wire` or `keepout`. The tool measures copper edges on a common layer. |
+| `run_ngspice_probe` | Give a probe `node`, `max_steps` (1 to 1000) and up to 128 `elements`. Each has `type` (R, V or I), numeric nodes `a` and `b`, and an SI `value`. The worker generates one DC operating point in a private directory. A missing solver or a process restriction, including the Windows single-process job, causes refusal. |
+| `extract_datasheet_table` | Give `part`, `table` (`pin`, `abs_max` or `thermal`) and `row`. Supply up to 1024 indexed cells in `cells`. Each has that key, a PDF base name in `file`, a positive `page`, a `field` and a numeric `value` with `unit`, or a pin name. Only a unique matching cell can supply the answer. The host must verify the source page before it grants the cell. |
+| `check_bom_derating` | Select a component by `pad`. Give `class` (`resistor` or `mosfet`), `ambient_c`, `theta_ja`, ratings (`voltage_v`, `power_w`, `max_temperature_c`, and `current_a` for a MOSFET), and up to 1000 `waveform` samples (`t_s`, `voltage_v`, `current_a`). Supply the MOSFET `soa` curve as up to 128 pairs of `width_s` and `power_w`. The commercial and industrial policy applies. |
+| `run_drc_copy` | Give `from`, `to`, `layer` and `width_um` for a straight trace between pads on one net. The CPU route verifier checks the proposed segment against the snapshot. This check covers route clearances. It cannot certify a complete board for fabrication. |
+
+`include/kr/ai_tool_orchestrator.hpp` and `src/ai_tool_orchestrator.cpp`
+generate a new GBNF rule at each step. Only unused grants and a complete
+citation list can enter that rule. The model sees the question, typed calls
+and verified numbers. Board text, sheet text, paths and simulator commands
+cannot enter the grammar. The limits are 64 grants, 16384 question bytes,
+256 generated tokens per step and 1 to 12 steps including the final frame
+(default 6). For replay, supply an array of exact JSON frame strings. Both
+paths check the same alternatives. A repeat, partial answer, invented
+number or incorrect citation discards all rows.
+
+The `engineering_answer` string contains a JSON object. Each evidence row
+binds all its numbers and fields to its ordered `citations` and `targets`.
+`src/ai_answer_verifier.cpp` checks the labels. A pad target includes its
+board index, reference, pin, net when connected, origin and available
+copper bounds in DSN coordinates. Use the target index in the same snapshot
+to navigate. A page target selects the indexed PDF page. On refusal, show
+the explanation and the `buttons` with their supplied labels. Dispatch only
+known action IDs after a click. The worker never opens a file from a label
+or starts an EM solve. Reports larger than one third of the frame limit
+fail before transmission.
+
 ### Live memory planning and idle context (item 777a)
 
 The native worker compiles the item 767, 768 and 769 implementations privately.
-It does not link the router or the older AI executable. The v1 `probe_capabilities`
+It links the static core for the engineering solvers. The v1 `probe_capabilities`
 operation (also `probe`) adds `recommended_tier`, `kv_quant_supported` and
 `moe_offload_supported`. The tier uses the host's RAM and first recognized GPU.
 The flags describe compiled features. A particular model or device can still

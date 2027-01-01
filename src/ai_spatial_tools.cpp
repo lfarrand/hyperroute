@@ -241,6 +241,13 @@ Path leg(const Board& b, int net, const string& from, const string& to) {
 }
 }  // namespace
 
+std::optional<Box> pad_bounds(const Pad& pad) {
+    Box box;
+    for (const auto& layer : pad.copper) box.add(layer.shape.bbox());
+    if (box.empty()) return std::nullopt;
+    return box;
+}
+
 std::optional<double> routed_pad_length_um(const Board& b, std::size_t from, std::size_t to) {
     if (from >= b.pads.size() || to >= b.pads.size()) return std::nullopt;
     const auto& a = b.pads[from];

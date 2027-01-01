@@ -58,6 +58,11 @@ const Pad& pin(const Board& b, size_t id, Row& row) {
     const auto& p = b.pads.at(id);
     require(p.ref.find('.') == string::npos && p.pin.find('.') == string::npos);
     row.citations.push_back("[" + label(p.ref) + ".pin" + label(p.pin) + "]");
+    CitationTarget target{"pad", id, p.ref, p.pin};
+    if (p.net >= 0) target.net = label(b.nets.at(p.net).name);
+    target.position = p.pos;
+    target.bounds = ai_spatial::pad_bounds(p);
+    row.targets.push_back(std::move(target));
     return p;
 }
 
@@ -145,6 +150,7 @@ void execute(const EngineeringHost& h, Topology q, Row& row) {
     for (auto i = end; i != start; i = parent[i]) path.push_back(i);
     path.push_back(start);
     std::reverse(path.begin(), path.end());
+    require(path.size() <= 128);
     for (auto i : path) {
         const auto& p = pin(b, i, row);
         row.facts.fields.emplace("net_" + to_string(row.citations.size()), label(b.nets.at(p.net).name));
@@ -178,6 +184,7 @@ void execute(const EngineeringHost& h, TraceImpedance q, Row& row) {
     const auto z = solve_impedance(t.geometry, t.width_um, t.gap_um);
     if (!z.ok || (t.gap_um && !z.z_diff_ohm))
         throw Missing{"stackup", "Check the layer stack and the impedance model's validity bounds."};
+    row.targets.push_back({"trace", q.trace});
     row.citations.push_back("[trace:" + to_string(q.trace) + "]");
     row.facts.numbers["z0"] = {z.z0_ohm, "Ohm"};
     if (z.z_diff_ohm) row.facts.numbers["zdiff"] = {*z.z_diff_ohm, "Ohm"};
@@ -188,11 +195,20 @@ std::vector<LayerShape> shapes(const Board& b, Obstacle o, Row& row) {
     if (o.kind == Obstacle::Kind::Keepout) {
         const auto& k = b.keepouts.at(o.index);
         row.citations.push_back("[keepout:" + to_string(o.index) + "]");
+        CitationTarget target{"keepout", o.index};
+        target.bounds = k.shape.bbox();
+        row.targets.push_back(std::move(target));
         return {{k.layer, k.shape}};
     }
     const auto& w = b.fixed_wires.at(o.index);
     require(w.width > 0 && std::isfinite(w.width) && !w.pts.empty());
     row.citations.push_back("[wire:" + to_string(o.index) + "]");
+    CitationTarget target{"wire", o.index};
+    if (w.net >= 0) target.net = label(b.nets.at(w.net).name);
+    Box bounds;
+    for (auto point : w.pts) bounds.add(point);
+    target.bounds = bounds.inflated(w.width / 2);
+    row.targets.push_back(std::move(target));
     std::vector<LayerShape> out;
     if (w.pts.size() == 1) out.push_back({w.layer, Shape::circle(w.pts.front(), w.width / 2)});
     for (size_t i = 1; i < w.pts.size(); ++i)
@@ -222,6 +238,7 @@ void execute(const EngineeringHost& h, NgspiceProbe q, Row& row) {
     auto result = h.ngspice(h.board, q);
     if (!result || !result->steps_used || result->steps_used > q.max_steps || result->numbers.empty())
         throw Missing{"converged_probe", "The circuit probe returned no verified result.", Action::RunProbe};
+    row.targets.push_back({"circuit", q.circuit});
     row.citations.push_back("[circuit:" + to_string(q.circuit) + "]");
     row.facts.numbers = std::move(result->numbers);
 }
@@ -233,6 +250,10 @@ void execute(const EngineeringHost& h, Datasheet q, Row& row) {
         !cell->page || !cell->file.ends_with(".pdf") || cell->file.find('/') != string::npos)
         missing_sheet();
     row.citations.push_back("[" + label(cell->file) + " p." + to_string(cell->page) + "]");
+    CitationTarget target{"datasheet", q.part};
+    target.file = cell->file;
+    target.page = cell->page;
+    row.targets.push_back(std::move(target));
     const auto& field = label(cell->field);
     if (auto* value = std::get_if<ai_reasoning::Quantity>(&cell->value))
         row.facts.numbers[field] = *value;
@@ -256,6 +277,14 @@ void execute(const EngineeringHost& h, Derating q, Row& row) {
     }
     if (!part.missing.empty()) missing_sheet();
     row.citations.push_back("[" + label(part.reference) + "]");
+    CitationTarget target{"component", q.mission, part.reference};
+    Box bounds;
+    for (const auto& pad : h.board.pads) {
+        if (pad.ref != part.reference) continue;
+        if (auto copper = ai_spatial::pad_bounds(pad)) bounds.add(*copper);
+    }
+    if (!bounds.empty()) target.bounds = bounds;
+    row.targets.push_back(std::move(target));
     for (const auto& check : part.checks) {
         const auto& metric = check.metric;
         string unit;
@@ -285,6 +314,7 @@ void execute(const EngineeringHost& h, DrcCopy q, Row& row) {
     std::sort(before->begin(), before->end());
     std::sort(after->begin(), after->end());
     bool safe = std::includes(before->begin(), before->end(), after->begin(), after->end());
+    row.targets.push_back({"edit", q.edit});
     row.citations.push_back("[edit:" + to_string(q.edit) + "]");
     row.facts.fields["status"] = safe ? "no_regression" : "regression";
     row.facts.numbers["before"] = {static_cast<double>(before->size()), "1"};
@@ -314,12 +344,17 @@ void prerequisites(const EngineeringQuestion& question, const EngineeringHost& h
                                                   "radiation pattern", "radiated emissions"}))
         throw Missing{"3d_em", "A planar calculation cannot verify this field solution. Run a 3D EM cutout.",
                       Action::Run3dEmCutout};
-    if (question.requires_datasheet || mentions(text, {"datasheet", "data sheet", "absolute maximum",
-                                                      "abs max", "abs-max", "abs_max"})) {
-        if (!host.lookup || std::none_of(question.grants.begin(), question.grants.end(), [](const EngineeringGrant& g) {
-                return g.required && std::holds_alternative<Datasheet>(g.call);
-            })) missing_sheet();
+    // Refuse a missing required page before decoding or running another tool.
+    bool granted = false;
+    for (const auto& grant : question.grants) {
+        const auto* sheet = std::get_if<Datasheet>(&grant.call);
+        if (!sheet || !grant.required) continue;
+        if (!host.lookup || !host.lookup(*sheet)) missing_sheet();
+        granted = true;
     }
+    if (!granted && (question.requires_datasheet ||
+        mentions(text, {"datasheet", "data sheet", "absolute maximum", "abs max", "abs-max", "abs_max"})))
+        missing_sheet();
 }
 
 void verify(const Row& row) {
@@ -347,7 +382,7 @@ void drive(const EngineeringQuestion& q, const EngineeringHost& host,
         if (grant.required) ++required;
     }
 
-    const size_t budget = std::min<size_t>(q.max_steps, 12);
+    const size_t budget = std::min(q.max_steps, ai_reasoning::hard_step_limit);
     std::vector<bool> used(frames.size());
     std::vector<Row> records;
     string prompt = "Choose one listed JSON frame. Cite the verified results when complete.\nQuestion: " +
@@ -391,6 +426,7 @@ void drive(const EngineeringQuestion& q, const EngineeringHost& host,
         Row row{i, frames[i].name, {}, {}};
         std::visit([&](auto arg) { execute(host, arg, row); }, grant.call);
         verify(row);
+        require(verified_targets(row, host, grant.call));
         // Never feed arbitrary net names, component values, comments, sheet
         // cells or adapter text back to the decoder. Only host IDs and numbers.
         prompt += "Verified " + to_string(records.size() + 1) + " " + answer + " <numbers>";
@@ -422,13 +458,31 @@ EngineeringAnswer EngineeringToolOrchestrator::run(const EngineeringQuestion& q,
 string EngineeringAnswer::json() const {
     static constexpr std::array actions{"drop_datasheet", "run_3d_em_cutout", "supply_board_evidence",
                                         "run_probe", "review_edit"};
-    string out = "{\"abstained\":";
+    string out = "{\"steps\":" + to_string(steps) + ",\"abstained\":";
     out += abstained ? "true" : "false";
     out += ",\"missing_evidence\":" + plot_json_string(missing_evidence) +
            ",\"explanation\":" + plot_json_string(explanation) + ",\"suggested_actions\":[";
     for (size_t i = 0; i < suggested_actions.size(); ++i) {
         if (i) out += ',';
         out += plot_json_string(actions.at(static_cast<size_t>(suggested_actions[i])));
+    }
+    out += "],\"buttons\":[";
+    auto button = [&](const char* id, const char* title) {
+        if (out.back() != '[') out += ',';
+        out += "{\"id\":" + plot_json_string(id) + ",\"label\":" + plot_json_string(title) + "}";
+    };
+    for (auto action : suggested_actions) {
+        switch (action) {
+        case Action::DropDatasheet: button("attach_datasheet", "Attach datasheet"); break;
+        case Action::Run3dEmCutout:
+            button("run_palace", "Run Palace 3D EM cutout");
+            button("run_openems", "Run openEMS");
+            button("run_pypeec", "Run PyPEEC");
+            break;
+        case Action::SupplyBoardEvidence: button("select_board", "Select board data"); break;
+        case Action::RunProbe: button("run_probe", "Run circuit probe"); break;
+        case Action::ReviewEdit: button("review_edit", "Review edit"); break;
+        }
     }
     out += "],\"evidence\":[";
     for (size_t i = 0; i < evidence.size(); ++i) {
@@ -439,6 +493,24 @@ string EngineeringAnswer::json() const {
         for (size_t j = 0; j < row.citations.size(); ++j) {
             if (j) out += ',';
             out += plot_json_string(row.citations[j]);
+        }
+        out += "],\"targets\":[";
+        for (size_t j = 0; j < row.targets.size(); ++j) {
+            const auto& t = row.targets[j];
+            if (j) out += ',';
+            out += "{\"citation\":" + plot_json_string(row.citations.at(j)) +
+                   ",\"kind\":" + plot_json_string(t.kind) + ",\"index\":" + to_string(t.index);
+            if (!t.ref.empty()) out += ",\"ref\":" + plot_json_string(t.ref);
+            if (!t.pin.empty()) out += ",\"pin\":" + plot_json_string(t.pin);
+            if (!t.net.empty()) out += ",\"net\":" + plot_json_string(t.net);
+            if (t.page) out += ",\"file\":" + plot_json_string(t.file) + ",\"page\":" + to_string(t.page);
+            if (t.position) out += ",\"x_um\":" + number(t.position->x) + ",\"y_um\":" + number(t.position->y);
+            if (t.bounds) {
+                const auto& b = *t.bounds;
+                out += ",\"bbox_um\":[" + number(b.x0) + "," + number(b.y0) + "," +
+                       number(b.x1) + "," + number(b.y1) + "]";
+            }
+            out += '}';
         }
         out += "],\"numbers\":{";
         for (const auto& [key, value] : row.facts.numbers) {

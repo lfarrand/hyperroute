@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_answer_verifier.hpp"
+#include "kr/ai_tool_orchestrator.hpp"
 
 #include "kr/board_input.hpp"
 #include "kr/current_sizing.hpp"
@@ -369,3 +370,60 @@ void AnswerReview::reject() {
     report_.clear();
 }
 }  // namespace kr::activity
+
+namespace kr::ai {
+// Check each display label against the object that the tool selected.
+// The board index also distinguishes duplicate physical pad numbers.
+bool verified_targets(const EngineeringEvidence& row, const EngineeringHost& host, const EngineeringCall& call) {
+    const auto& b = host.board;
+    if (row.targets.empty() || row.targets.size() != row.citations.size()) return false;
+    for (std::size_t i = 0; i < row.targets.size(); ++i) {
+        const auto& t = row.targets[i];
+        std::string name;
+        if (t.kind == "pad") {
+            if (t.index >= b.pads.size()) return false;
+            const auto& p = b.pads[t.index];
+            if (p.ref != t.ref || p.pin != t.pin || !t.position ||
+                t.position->x != p.pos.x || t.position->y != p.pos.y ||
+                (p.net >= 0 ? b.nets.at(p.net).name != t.net : !t.net.empty())) return false;
+            if (std::holds_alternative<Topology>(call)) {
+                auto it = row.facts.fields.find("net_" + std::to_string(i + 1));
+                if (it == row.facts.fields.end() || it->second != t.net) return false;
+            }
+            name = p.ref + ".pin" + p.pin;
+        } else if (t.kind == "component") {
+            const auto* part = std::get_if<Derating>(&call);
+            if (!part || part->mission != t.index || t.index >= host.missions.size() ||
+                host.missions[t.index].reference != t.ref) return false;
+            name = t.ref;
+        } else if (t.kind == "datasheet") {
+            const auto* sheet = std::get_if<Datasheet>(&call);
+            if (!sheet || !host.lookup) return false;
+            const auto source = host.lookup(*sheet);
+            if (!source || sheet->part != t.index || source->key.part != t.index || source->key.table != sheet->table ||
+                source->key.row != sheet->row || source->file != t.file || source->page != t.page) return false;
+            if (const auto* value = std::get_if<ai_reasoning::Quantity>(&source->value)) {
+                const auto it = row.facts.numbers.find(source->field);
+                if (it == row.facts.numbers.end() || it->second.unit != value->unit ||
+                    it->second.value != value->value) return false;
+            } else {
+                const auto it = row.facts.fields.find(source->field);
+                if (it == row.facts.fields.end() || it->second != std::get<std::string>(source->value)) return false;
+            }
+            name = t.file + " p." + std::to_string(t.page);
+        } else {
+            const auto* circuit = std::get_if<NgspiceProbe>(&call);
+            const auto* edit = std::get_if<DrcCopy>(&call);
+            const auto* trace = std::get_if<TraceImpedance>(&call);
+            if (!((t.kind == "circuit" && circuit && circuit->circuit == t.index) ||
+                  (t.kind == "edit" && edit && edit->edit == t.index) ||
+                  (t.kind == "wire" && t.index < b.fixed_wires.size()) ||
+                  (t.kind == "keepout" && t.index < b.keepouts.size()) ||
+                  (t.kind == "trace" && trace && trace->trace == t.index && t.index < host.traces.size()))) return false;
+            name = t.kind + ":" + std::to_string(t.index);
+        }
+        if (row.citations[i] != "[" + name + "]") return false;
+    }
+    return true;
+}
+}  // namespace kr::ai

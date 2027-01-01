@@ -192,6 +192,12 @@ TEST_CASE("Repeated calls, oversized batches and exhausted steps halt determinis
     });
     CHECK(zero.stop == StopReason::DuplicateToolLoop);
     Budgets b;
+    b.max_steps = b.max_total_tool_calls = 1000;
+    auto capped = run({}, {}, [](auto&, const History& h) -> ModelStep {
+        return ToolCalls{{std::to_string(h.size()), {}}};
+    }, b);
+    CHECK(capped.stop == StopReason::StepBudgetExhausted);
+    CHECK(capped.steps == 12);
     b.max_steps = 1;
     CHECK(run({}, tools(), repeat, b).stop == StopReason::StepBudgetExhausted);
     b.max_steps = 6;

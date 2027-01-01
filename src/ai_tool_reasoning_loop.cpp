@@ -381,7 +381,7 @@ StopReason advance(Trace& trace, const ToolFixture& fixture, const ModelStepCall
     const auto& b = trace.budgets;
     if (!(b.relative_tolerance >= 0 && b.relative_tolerance < 1)) return StopReason::InvalidBudget;
     std::set<std::string> seen;
-    while (trace.steps < b.max_steps) {
+    while (trace.steps < std::min(b.max_steps, hard_step_limit)) {
         ++trace.steps;
         ModelStep step;
         try {

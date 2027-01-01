@@ -294,6 +294,30 @@ TEST_CASE("Indexed sheets must match the exact table, row and page", "[ai-orches
     refused(one(h, limit), Action::DropDatasheet);
 }
 
+TEST_CASE("Engineering targets reject a different object or page value", "[ai-orchestrator]") {
+    auto b = fixture();
+    EngineeringHost h{b};
+    const Topology path{{0, 1}};
+    auto row = one(h, path).evidence.at(0);
+    CHECK(verified_targets(row, h, path));
+    row.facts.fields["net_1"] = "GND";
+    CHECK_FALSE(verified_targets(row, h, path));
+    row.facts.fields["net_1"] = "VCC";
+    row.targets.front().position->x += 1;
+    CHECK_FALSE(verified_targets(row, h, path));
+    const Datasheet limit{0, Table::AbsoluteMaximum, 2};
+    h.lookup = [](Datasheet k) { return SheetCell{k, "datasheet.pdf", 14, "max", Quantity{6, "V"}}; };
+    row = one(h, limit).evidence.at(0);
+    row.facts.numbers.at("max").value = 999;
+    CHECK_FALSE(verified_targets(row, h, limit));
+    row.facts.numbers.at("max").value = 6;
+    row.targets.front().page = 15;
+    row.citations.front() = "[datasheet.pdf p.15]";
+    CHECK_FALSE(verified_targets(row, h, limit));
+    row.citations.clear();
+    CHECK_FALSE(verified_targets(row, h, limit));
+}
+
 TEST_CASE("Required evidence cannot be bypassed with unrelated facts", "[ai-orchestrator]") {
     auto b = fixture();
     EngineeringHost h{b};

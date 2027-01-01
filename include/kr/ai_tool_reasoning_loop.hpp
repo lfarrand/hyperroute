@@ -127,6 +127,7 @@ using ToolCalls = std::vector<ToolCall>;
 using ModelStep = std::variant<ToolCalls, FinalAnswer, Abstain>;
 using ModelStepCallback = std::function<ModelStep(const Question&, const std::vector<Record>&)>;
 
+inline constexpr std::size_t hard_step_limit = 12;
 struct Budgets {
     std::size_t max_steps = 6;
     std::size_t max_tool_calls_per_step = 4;
