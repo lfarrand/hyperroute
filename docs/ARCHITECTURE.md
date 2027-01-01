@@ -8972,6 +8972,63 @@ before commit. The workbook checks the embedded stack manifest at the material r
 frequency. Without a manifest, the native stack must match the sampled stack at the
 profile frequency. The profile supplies the stack if the board has none.
 
+## Adaptive circuit blocks (item 895)
+
+Use the C++ API in `include/kr/adaptive_block_reuse.hpp`.
+The engine in `src/adaptive_block_reuse.cpp` checks each layout separately.
+
+1. Describe the schematic once in a `kr::reuse::Block`.
+2. Give each net one source pin and one sink pin.
+3. Set the impedance targets, tolerance, frequency, clearance, edge distance and delay limit.
+4. Set the skew limit for each pair.
+5. Set the minimum width for each power link.
+6. Supply a named `Layout` for each board.
+7. Map each logical net to one physical net and its two lands in source order.
+8. Supply the stack, region, signal layer, outline, cutouts, keepouts and process limits.
+9. Call `kr::reuse::qualify(block, layouts, workers)`.
+10. Read the tab-separated report from `kr::reuse::format_matrix`.
+11. Save each passing row's `board_text` as a separate `.kicad_pcb` file.
+12. Save its `project_text` in a new `.kicad_pro` file with the same base name.
+13. Run `kicad-cli pcb drc --refill-zones --severity-all --exit-code-violations` on each board.
+
+Keep the two files together. KiCad uses the project edge clearance when it fills the reference planes.
+Do not replace an existing project with these minimum rules.
+
+Use printable ASCII identifiers without spaces for nets, terminals and footprints.
+Use micrometres in the KiCad board frame. Put vertices, round lands and project floors on the 1 nm grid.
+Each physical terminal has a unique reference and pad number.
+An optional return net connects two plated lands to the reference planes.
+Without that net, the reference zones have no net assignment.
+
+The engine applies the largest applicable floor.
+Standalone KiCad 10.0.9 boards use at least 200 µm for track width and clearance.
+They use 500 µm for edge clearance, 300 µm for drill diameter and 100 µm for the annular ring.
+The engine uses the item 741 process grid and the dispersion solver.
+It rounds the width before it solves for the gap.
+Set `movable_mates` only for a layout that permits movement of both secondary lands.
+The engine measures the final gap at the actual pitch.
+It uses the pair delay rate only along the overlap.
+It uses the single-ended rate along the rest of each leg.
+
+Each report row gives the board result and the individual check result.
+A negative margin gives the shortfall in the stated unit.
+Geometry margins give the minimum over the tracks and lands of each named net.
+Obstacle numbers start at zero. An invalid mapping or stack stops the affected layout.
+A failed row has no board data. An invalid logical contract or duplicate layout name stops the batch.
+
+The model covers one planar signal layer per layout.
+Use microstrip or symmetric or asymmetric stripline.
+Use plated terminals for inner layers.
+Single traces can bend. Pair legs must be straight, parallel and overlap in the same direction.
+The engine checks copper and round lands against polygons. It does not check package bodies.
+It assumes continuous reference planes. It excludes package delay, via delay and plane discontinuities.
+The estimates apply at the specified frequency. They do not certify current capacity or manufacturing variation.
+Check the final assembly with its project rules.
+
+Set `KR_REUSE_BOARDS` to an existing output directory.
+Run `kr_tests "[reuse]"` to write the example boards and matrix.
+The examples are in `tests/test_phase_cw_p1_reuse_cam_hazard.cpp`.
+
 ## Design limits from formulas (item 599)
 
 Pass the text of a local table to `evaluate_rule_formulas`. Use one row for each

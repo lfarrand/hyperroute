@@ -71,8 +71,10 @@ struct Qualification {
     std::vector<std::string> failures;
     // Signed minimum slack per feature. A negative value fails the row.
     std::map<std::string, double> margins_um;
-    std::string board_text; // Standalone KiCad board. Empty on failure.
-    bool pass() const { return failures.empty() && !board_text.empty(); }
+    // Save both files with the same base name. KiCad uses the project rules
+    // when it refills the reference planes. Both strings are empty on failure.
+    std::string board_text, project_text;
+    bool pass() const { return failures.empty() && !board_text.empty() && !project_text.empty(); }
 };
 using Matrix = std::map<std::string, Qualification>;
 
