@@ -581,7 +581,7 @@ struct GuiLocalAiPanel::State {
     std::mutex index_lock;
     Snapshot incoming, library;
     std::unique_ptr<rag::Watch> watcher;
-    void track(fs::path project, fs::path folder);
+    void track(fs::path project_root, fs::path folder);
     void show_library();
     string search, part_filter, previous_search, previous_part;
     std::vector<rag::Hit> results;
@@ -1775,8 +1775,8 @@ GuiLocalAiPanel::State::Snapshot GuiLocalAiPanel::State::stored_pdf(const string
     return index;
 }
 
-void GuiLocalAiPanel::State::track(fs::path project, fs::path folder) {
-    if (watcher && sources.project_root == project && sources.dropped_folder == folder) {
+void GuiLocalAiPanel::State::track(fs::path project_root, fs::path folder) {
+    if (watcher && sources.project_root == project_root && sources.dropped_folder == folder) {
         watcher->refresh();
         return;
     }
@@ -1787,7 +1787,7 @@ void GuiLocalAiPanel::State::track(fs::path project, fs::path folder) {
     page.reset();
     results.clear();
     search.clear();
-    sources = {std::move(folder), std::move(project), {}};
+    sources = {std::move(folder), std::move(project_root), {}};
     if (sources.project_root.empty() && sources.dropped_folder.empty()) return;
     const auto private_location = [&](const fs::path& root) {
         if (root.empty()) return true;

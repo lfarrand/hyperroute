@@ -3,6 +3,7 @@
 #include "kr/ai_bench_multimodal_diag.hpp"
 #include "kr/ai_native_worker_protocol.hpp"
 #include "assisted_fixture.hpp"
+#include "test_environment.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -397,11 +398,11 @@ TEST_CASE("Local vision can corroborate only an exact grounded witness", "[bench
 
 TEST_CASE("Sandboxed local worker without loaded vision falls back to measured evidence",
           "[bench825][mtmd]") {
-    const char* path = std::getenv("KR_BENCH_MTMD_WORKER");
-    if (!path || !*path) SKIP("Set KR_BENCH_MTMD_WORKER to a local mtmd build");
+    const auto path = krtest::environment("KR_BENCH_MTMD_WORKER");
+    if (!path || path->empty()) SKIP("Set KR_BENCH_MTMD_WORKER to a local mtmd build");
     using namespace kr::ai_worker_proto;
     using namespace std::chrono_literals;
-    NativeWorkerClient worker(path);
+    NativeWorkerClient worker(*path);
     Request req;
     req.id = "bench825";
     worker.send(req);

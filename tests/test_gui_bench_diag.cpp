@@ -7,8 +7,8 @@
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_local_ai_panel.hpp"
 #include "kr/gui_schematic_editor.hpp"
+#include "test_environment.hpp"
 #include <catch2/catch_test_macros.hpp>
-#include <cstdlib>
 #include <fstream>
 #include <random>
 #include <sstream>
@@ -122,10 +122,10 @@ TEST_CASE_METHOD(Bench, "A thermal drop maps to a live trace and a verified priv
     CHECK_FALSE(session.edit(0, review));
     const auto applied = review.snapshot();
     CHECK(applied.pcb == edit->replacement);
-    if (const char* dir = std::getenv("KR_BENCH_ARTIFACTS")) {
+    if (const auto dir = krtest::environment("KR_BENCH_ARTIFACTS")) {
         for (auto [name, bytes] : {std::pair{"before", base.pcb}, {"after", applied.pcb}}) {
-            std::ofstream(fs::path(dir) / (std::string(name) + ".kicad_pcb"), std::ios::binary) << bytes;
-            std::ofstream(fs::path(dir) / (std::string(name) + ".kicad_pro")) << p.project_json;
+            std::ofstream(fs::path(*dir) / (std::string(name) + ".kicad_pcb"), std::ios::binary) << bytes;
+            std::ofstream(fs::path(*dir) / (std::string(name) + ".kicad_pro")) << p.project_json;
         }
     }
     REQUIRE(review.undo());
@@ -275,18 +275,18 @@ TEST_CASE_METHOD(Bench, "The local panel accepts a drop and opens the two live p
 }
 
 TEST_CASE_METHOD(Bench, "A sandboxed mtmd worker reads the bench PNG", "[.live-bench]") {
-    const char* dir = std::getenv("KR_BENCH_PACK");
+    const auto dir = krtest::environment("KR_BENCH_PACK");
     REQUIRE(dir);
     thermal();
     VisionPack pack;
     pack.executable = KR_NATIVE_WORKER;
     pack.scratch = root;
     pack.model.op = Operation::load_model;
-    pack.model.pack_path = (fs::path(dir) / "SmolVLM-256M-Instruct-Q8_0.gguf").string();
+    pack.model.pack_path = (fs::path(*dir) / "SmolVLM-256M-Instruct-Q8_0.gguf").string();
     pack.model.sha256 = "2a31195d3769c0b0fd0a4906201666108834848db768af11de1d2cef7cd35e65";
     pack.model.context_size = 8192;
     pack.projector.op = Operation::load_vision;
-    pack.projector.mmproj_path = (fs::path(dir) / "mmproj-SmolVLM-256M-Instruct-f16.gguf").string();
+    pack.projector.mmproj_path = (fs::path(*dir) / "mmproj-SmolVLM-256M-Instruct-f16.gguf").string();
     pack.projector.expected_sha256 = "0802360aca1748f112ea510b8ff277c65b1361c8ef30ed89b83c9c7a60d08e96";
     Worker worker(pack.executable, false);
     REQUIRE_FALSE(worker.caps.fixture);
@@ -295,7 +295,7 @@ TEST_CASE_METHOD(Bench, "A sandboxed mtmd worker reads the bench PNG", "[.live-b
     local_ai_manager::Manifest manifest;
     manifest.files = {{"mmproj-SmolVLM-256M-Instruct-f16.gguf", pack.projector.expected_sha256},
                       {"SmolVLM-256M-Instruct-Q8_0.gguf", pack.model.sha256}};
-    worker.load(dir, manifest);
+    worker.load(*dir, manifest);
     CHECK(worker.loaded());
     CHECK(worker.vision(pack.executable, root).executable.empty());
     std::atomic_bool cancel{false};
