@@ -34,11 +34,15 @@ struct EmFieldRecord {
     double hz = 0;
     std::vector<EmFieldCell> cells;
     std::vector<std::vector<EmDomainPiece>> domains;
+    bool has_j = true;  // A dump without J must refuse any expression that uses J.
 };
 struct EmRecipe {
     // Arithmetic, E H J eps mu sigma Rs tanD omega, conj re im mag phase
     // (radians), dot cross, IntegrateLine/Surface/Volume(domainIndex,expr).
-    // Line and surface project vectors on the tangent and normal.
+    // Line and surface integrals project vectors on the tangent and normal.
+    // Use normal only in a surface integral. Poynting is in W/m^2.
+    // SurfaceLoss is in W/m^2. DielectricLoss is in W/m^3.
+    // We and Wm are time-average energy densities in J/m^3.
     std::string expression;
     EmDimensions expected{};
 };
