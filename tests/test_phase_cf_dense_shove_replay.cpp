@@ -239,7 +239,7 @@ TEST_CASE("A frozen repeatability gate detects a seeded slowdown without timing 
     std::vector<DenseSample> raw(100);
     for (std::size_t i = 0; i < raw.size(); ++i) {
         raw[i].gesture = Gesture::Pair;
-        raw[i].frame_ms = i + 1;
+        raw[i].frame_ms = static_cast<double>(i + 1);
         raw[i].markers_ms = 20 + baseline[i % 3];
         raw[i].total_ms = baseline[i % 3];
     }

@@ -31,8 +31,8 @@ Path box(I64 x0, I64 y0, I64 x1, I64 y1) {
 kr::Vec2 vec(Point p) { return {static_cast<double>(p.x), static_cast<double>(p.y)}; }
 
 kr::Shape geometry(const Stamp& s) {
-    if (s.path.size() == 1) return kr::Shape::circle(vec(s.path[0]), s.radius);
-    if (s.path.size() == 2) return kr::Shape::capsule(vec(s.path[0]), vec(s.path[1]), s.radius);
+    if (s.path.size() == 1) return kr::Shape::circle(vec(s.path[0]), static_cast<double>(s.radius));
+    if (s.path.size() == 2) return kr::Shape::capsule(vec(s.path[0]), vec(s.path[1]), static_cast<double>(s.radius));
     auto vertices = [](const Path& path) {
         std::vector<kr::Vec2> out;
         for (auto v : path) out.push_back(vec(v));
@@ -58,7 +58,7 @@ void check_router(const Board& b, const Result& result, bool brute = true) {
             for (const auto& s : shapes) {
                 const auto test = s.test == Test::Closed ? ref::Test::Closed :
                                   s.test == Test::Ring ? ref::Test::Ring : ref::Test::Clearance;
-                const auto m = ref::mask(audit, grid, geometry(s), test, s.clearance);
+                const auto m = ref::mask(audit, grid, geometry(s), test, static_cast<double>(s.clearance));
                 for (int i = 0; i < n; ++i) out[i] |= m[i];
             }
             return out;

@@ -193,7 +193,7 @@ Settings probe(float x, float y) {
 TEST_CASE("Rays cross drilled and milled voids and see plated walls", "[studio][rt]") {
     auto b = bake(coupon());
     for (auto xy : {kr::Vec2{4000, 2000}, {6000, 2000}, {8000, 6000}, {9000, 4000}}) {
-        auto f = render(b, probe(xy.x, xy.y));
+        auto f = render(b, probe(static_cast<float>(xy.x), static_cast<float>(xy.y)));
         REQUIRE(f.albedo[0] == Float3{});
         REQUIRE(f.rgb[0].y > 0);
     }

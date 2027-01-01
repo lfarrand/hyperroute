@@ -65,9 +65,9 @@ Model ellipse(int na, int nr, int nz, bool quadratic) {
                     face(mesh, a - r - t, a - t, a, a - r);
                 else if (k) {
                     size_t v = a - r - t - 1;
-                    for (auto [x, y, z] : std::array<std::array<size_t, 3>, 6>{
+                    for (auto [x, y, dz] : std::array<std::array<size_t, 3>, 6>{
                              {{t, r, 1}, {r, t, 1}, {1, r, t}, {r, 1, t}, {t, 1, r}, {1, t, r}}})
-                        mesh.cells.push_back({{v, v + x, v + x + y, v + x + y + z}});
+                        mesh.cells.push_back({{v, v + x, v + x + y, v + x + y + dz}});
                 }
             }
     if (quadratic)

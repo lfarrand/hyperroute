@@ -55,7 +55,7 @@ TEST_CASE("Palace applies the tangential wave vector to both periodic translatio
         const auto start = json.find(R"("FloquetWaveVector":[)");
         REQUIRE(start != std::string::npos);
         std::istringstream vector(json.substr(json.find('[', start) + 1));
-        double kx, ky;
+        double kx = 0, ky = 0;
         char comma;
         REQUIRE(vector >> kx >> comma >> ky);
         const double expected = std::numbers::pi * 100 / std::sqrt(2.);
