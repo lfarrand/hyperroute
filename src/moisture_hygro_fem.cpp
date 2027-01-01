@@ -4,8 +4,8 @@
 #include "kr/msl_reflow_audit.hpp"
 #include "kr/multiphysics_materials.hpp"
 #include <algorithm>
-#include <future>
 #include <cmath>
+#include <future>
 #include <numbers>
 #include <numeric>
 #include <stdexcept>
@@ -52,7 +52,7 @@ using Table = std::vector<std::vector<SorptionData>>;
 Table prepare(const Moisture& m, unsigned workers) {
     require(workers > 0 && workers <= 64, "invalid worker count");
     for (const auto& s : m.schedule)
-        require(s.steps > 0 && s.seconds > 0 && std::isfinite(s.seconds) &&
+        require(s.steps > 0 && s.seconds / s.steps > 0 && std::isfinite(s.seconds) &&
                     s.temperature_c > -273.15 && std::isfinite(s.temperature_c),
                 "invalid climate");
     const size_t count = m.materials.size();
@@ -263,8 +263,8 @@ MoistureReport diffuse(const Moisture& m, unsigned workers) try {
                 next = op.advance(w, old, dt, false);
             }
             for (double& v : next) {
-                require(v >= -1e-10 && v <= 1 + 1e-10, "wetness out of range");
-                v = std::clamp(v, 0., 1.);
+                require(v >= 0 && v <= 1 + 1e-10, "wetness out of range");
+                v = std::min(1., v);
             }
             double inward = dt * op.flux(next, w, old, dt, second);
             last = second ? (2 * inward + last) / 3 : inward;
@@ -309,6 +309,43 @@ Report hygrothermal(const Moisture& m, std::vector<Material> materials, Stage st
     model.materials = std::move(materials);
     model.stages.push_back(std::move(stage));
     return solve(model, workers);
+}
+
+JointScreen joint_opening(const JointStrip& package, const JointStrip& board, double limit_mm,
+                          unsigned workers) try {
+    require(limit_mm >= 0 && std::isfinite(limit_mm), "invalid opening limit");
+    auto span = [](const JointStrip& strip) {
+        const auto& mesh = strip.moisture.mesh;
+        require(mesh.mode == Mode::plane_stress || mesh.mode == Mode::plane_strain,
+                "expected planar joint strip");
+        auto [left, mid, right] = strip.face;
+        const auto& p = mesh.points;
+        require(std::max({left, mid, right}) < p.size(), "unknown joint node");
+        const double length = p[right][0] - p[left][0];
+        const double tolerance = 1e-10 * length;
+        require(length > 0 && std::isfinite(length) &&
+                    std::abs(p[mid][0] - std::midpoint(p[left][0], p[right][0])) <= tolerance &&
+                    std::abs(p[mid][1] - p[left][1]) <= tolerance &&
+                    std::abs(p[right][1] - p[left][1]) <= tolerance,
+                "expected a straight joint face with a centre node");
+        return length;
+    };
+    const double length = span(package);
+    require(std::abs(length - span(board)) <= 1e-10 * length, "different joint spans");
+    auto evaluate = [&](const JointStrip& strip) {
+        const auto r = hygrothermal(strip.moisture, strip.materials, strip.stage, workers);
+        if (!r.unassessed.empty())
+            throw std::invalid_argument(r.unassessed);
+        auto [left, mid, right] = strip.face;
+        return bow(r.history.back(), left, mid, right);
+    };
+    const double top = evaluate(package);
+    const double bottom = evaluate(board);
+    const double gap = top - bottom;
+    require(std::isfinite(limit_mm - gap), "invalid joint opening");
+    return {{}, top, bottom, gap, limit_mm - gap};
+} catch (const std::invalid_argument& e) {
+    return {e.what()};
 }
 
 VaporScreen reflow_vapor(const MoistureReport& report, const ReflowProfile& profile, double limit_mpa) {

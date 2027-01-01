@@ -25,8 +25,8 @@ struct Surface {
     double transfer_mm_s = 0;
 };
 struct Climate {
-    double temperature_c, seconds;
-    int steps;
+    double temperature_c = Stage::unset_c, seconds = 0;
+    int steps = 0;
     std::vector<Surface> surfaces;
 };
 struct Moisture {
@@ -58,6 +58,23 @@ MoistureReport diffuse(const Moisture&, unsigned workers = 1);
 // Use the moisture mesh, with the same material indices and specified supports.
 // The last climate supplies the uniform end temperature and swelling field.
 Report hygrothermal(const Moisture&, std::vector<Material>, Stage, unsigned workers = 1);
+
+// Use the same span and the same positive y direction for both joint faces.
+// Supply the left, centre and right node indices on each face.
+struct JointStrip {
+    Moisture moisture;
+    std::vector<Material> materials;
+    Stage stage;
+    std::array<size_t, 3> face{};
+};
+struct JointScreen {
+    std::string unassessed;
+    double package_bow_mm = 0, board_bow_mm = 0;
+    double opening_mm = 0; // Positive when the gap at the centre increases.
+    double margin_mm = 0;  // Negative when the opening exceeds the process limit.
+};
+JointScreen joint_opening(const JointStrip& package, const JointStrip& board, double limit_mm,
+                          unsigned workers = 1);
 
 struct VaporScreen {
     std::string unassessed;

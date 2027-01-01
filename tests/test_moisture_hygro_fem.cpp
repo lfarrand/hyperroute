@@ -182,6 +182,13 @@ TEST_CASE("943 rejects incomplete or invalid material data in any stage", "[mois
     CHECK(diffuse(m).unassessed.empty());
     m.initial.assign(m.mesh.points.size(), -1e-12);
     CHECK(diffuse(m).unassessed == "invalid initial wetness");
+    m.initial.assign(m.mesh.points.size(), 1.01);
+    CHECK(diffuse(m).unassessed == "invalid initial wetness");
+    m.initial.clear();
+    m.schedule.back() = {};
+    CHECK(diffuse(m).unassessed == "invalid climate");
+    m.schedule.back() = {85, std::numeric_limits<double>::denorm_min(), 2, {}};
+    CHECK(diffuse(m).unassessed == "invalid climate");
 }
 
 TEST_CASE("943 integrates the surface area of a cylinder and a tetrahedron", "[moisture943]") {
@@ -229,11 +236,17 @@ TEST_CASE("943 cannot change a handling decision on a dry package", "[moisture94
     p.dry_pack = DryPack::Verified;
     p.rated_peak_c = 260;
     p.max_reflow_passes = 3;
-    p.thickness_mm = 1;
-    p.body_volume_mm3 = 50;
+    p.thickness_mm = 3;
+    p.body_volume_mm3 = 500;
     auto audit = MslReflowAuditor::audit(pcb, {{"U1", p}}, {{ReflowStage::Top, 169 * 3600, {}}});
     REQUIRE_FALSE(audit.clear());
-    REQUIRE(audit.parts.front().bake_required);
+    const auto& part = audit.parts.front();
+    REQUIRE(part.bake_required);
+    REQUIRE(part.exposures.front().classification_c == 245);
+    REQUIRE(std::any_of(part.findings.begin(), part.findings.end(), [](const auto& finding) {
+        return finding.code == "classification_peak_exceeded" &&
+               finding.severity == ReflowSeverity::Conflict;
+    }));
     auto before = audit.json();
     auto m = slab();
     m.schedule = {{125, 1, 2, {}}};
@@ -295,6 +308,46 @@ TEST_CASE("943 reverses signed bow when the stack is upside down", "[moisture943
     CHECK(shift < .05);
     // The strain mismatch is 0.0006 from temperature and 0.0017 from moisture.
     CHECK(std::abs(fine / thermal - .0023 / .0006) < 1e-8);
+}
+
+TEST_CASE("943 compares the two joint faces against the process limit", "[moisture943]") {
+    auto make = [](double span, bool package) {
+        JointStrip s;
+        auto& m = s.moisture;
+        m.mesh = stack(span, {{1, 0}, {1, 1}}, 20, 3);
+        m.materials = {selected(polymer()), selected(polymer(1, package ? .003 : .002))};
+        m.initial.assign(m.mesh.points.size(), .85);
+        m.schedule = {{85, .01, 1, {}}};
+        s.materials = {elastic(10e-6), elastic(20e-6)};
+        s.stage.activation_c = 25;
+        double y = package ? 0 : 2;
+        s.face = {node(m.mesh, 0, y), node(m.mesh, span / 2, y), node(m.mesh, span, y)};
+        s.stage.fixed = {{s.face[0], 0, 0}, {s.face[0], 1, 0}, {s.face[2], 1, 0}};
+        return s;
+    };
+    auto package = make(10, true), board = make(10, false);
+    auto r = joint_opening(package, board, .001, 4);
+    REQUIRE(r.unassessed.empty());
+    CHECK(r.package_bow_mm > r.board_bow_mm);
+    CHECK(r.board_bow_mm > 0);
+    CHECK(r.opening_mm == r.package_bow_mm - r.board_bow_mm);
+    CHECK(r.margin_mm < 0);
+    auto serial = joint_opening(package, board, .001);
+    CHECK(serial.package_bow_mm == r.package_bow_mm);
+    CHECK(serial.board_bow_mm == r.board_bow_mm);
+    CHECK(serial.margin_mm == r.margin_mm);
+    CHECK(joint_opening(package, board, .1).margin_mm > 0);
+    auto incomplete = board;
+    incomplete.face = {};
+    CHECK_FALSE(joint_opening(package, incomplete, .1).unassessed.empty());
+    CHECK_FALSE(joint_opening(package, board, -1).unassessed.empty());
+    CHECK_FALSE(joint_opening(package, make(8, false), .1).unassessed.empty());
+    board.moisture.materials[0] = {};
+    CHECK_FALSE(joint_opening(package, board, .1).unassessed.empty());
+    board.face[1] = board.face[0];
+    CHECK_FALSE(joint_opening(package, board, .1).unassessed.empty());
+    board.face[1] = board.moisture.mesh.points.size();
+    CHECK_FALSE(joint_opening(package, board, .1).unassessed.empty());
 }
 
 // Compare the bytes of the fields. Exclude object padding and allocation addresses.

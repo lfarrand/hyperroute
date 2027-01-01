@@ -4897,7 +4897,7 @@ uses the logarithms of both coordinates and values. It uses linear
 interpolation between cure states. An empty axis means that the property
 is independent of that coordinate. One point specifies one coordinate.
 
-A selection keeps a copy of the record and its context. The five solver
+A selection keeps a copy of the record and its context. The six solver
 interfaces check the units and reject extrapolation. Without a selection,
 they use their original input data.
 
@@ -4907,6 +4907,7 @@ they use their original input data.
 | [Stackup](../src/stackup_dispersion.cpp) | Read Dk and Df at each trace frequency. Do not apply a second dispersion model. Reject scalar manifest export if a record is active. |
 | [Board mechanics](../src/board_reliability_mech.cpp) | Check the reference temperature and both faces of each ply. Use the mean face temperature for its isotropic modulus, Poisson ratio and CTE. |
 | [Package mechanics](../src/package_micromech_fem.cpp) | Integrate free strain through the temperature knots. Resolve stiffness and relaxation at each stage. |
+| [Moisture](../src/moisture_hygro_fem.cpp) | Read diffusivity, saturation and swelling at each stage temperature. |
 | [FDTD](../src/fdtd_materials.cpp) | Check Dk and Df at both band limits. Fit the passive model at the reference frequency. Use the same model for each cell of the region. |
 
 See the [data limits and calculation checks](MULTIPHYSICS_MATERIALS.md).
@@ -4984,6 +4985,64 @@ the origin. The free residual uses the equations after periodic ties.
 For a full ring, radial forces and moments cancel. Check the
 [package tests](../tests/test_package_micromech_fem.cpp) and the
 [NAFEMS cases](../tests/test_phase_dc_mech_moisture_gasket.cpp) for examples.
+
+## Moisture, joint opening and reflow pressure (item 943)
+
+Use the [moisture interface](../include/kr/moisture_hygro_fem.hpp) offline.
+The [solver](../src/moisture_hygro_fem.cpp) uses linear triangles for a
+plane section or an axisymmetric section. Use linear tetrahedra for a solid.
+Give the planar depth in mm. For an axisymmetric section, use radius and
+height in mm. The solver integrates the full circumference.
+
+Set `Sorption::record` to an Item 940 selection for each material.
+The solver reads `D_m` in m^2/s, `C_sat` in kg/m^3 and `beta_m` in m^3/kg.
+It converts diffusivity to mm^2/s. One kg/m^3 equals one microgram/mm^3.
+A selected record replaces all direct data. A missing value, an incorrect
+unit or a temperature outside the data range gives `unassessed` for the
+full schedule. Direct tests can supply a table in degrees C and mm^2/s,
+a positive saturation and a nonnegative swelling coefficient. The report
+gives the source and the three values for each material at each stage.
+One to 64 workers can read the data. Assembly always follows mesh order.
+
+Give each climate a temperature in degrees C, a duration in seconds and
+a step count. Apply a prescribed wetness or a surface transfer coefficient
+in mm/s to each exposed face. Use a fraction for relative humidity.
+All other faces are sealed. Start with the specified nodal wetness or a
+dry mesh. At a change of saturation, keep the water mass at each node.
+The solver rejects a change that needs supersaturation.
+
+The nodal variable is `w = C / C_sat`. Each cell contributes a lumped
+capacity from `C_sat` and a diffusion matrix from `D_m * C_sat`.
+Adjacent cells share wetness and exchange equal and opposite flux.
+Concentrations can differ at the same node. The solver adds symmetric
+edge diffusion on obtuse meshes to keep wetness in range. Check mesh
+convergence when this correction is active. Use backward Euler or select
+BDF2. Each stage starts with backward Euler. A BDF2 step that goes outside
+the wetness range repeats with backward Euler.
+
+At each step, compare `mass - initial_mass` with `exchange` in micrograms.
+Use `interface_nodes` to read wetness on faces between different materials.
+The report also gives the maximum interface wetness at each step.
+The final field supplies `beta_m * C_sat * (w - reference_w)` to Item 942.
+Supply the stress-free temperature and supports for the mechanical solve.
+The final climate sets the temperature. The solve excludes earlier stress
+relaxation. Include a stage at the peak for a bow check at reflow.
+
+For `joint_opening`, use the package underside and the board top. Use the
+same span and point positive y from the board to the package. Specify the
+two ends and the centre of each face. The opening is the signed package
+bow minus the signed board bow. A negative margin requires review for
+head-in-pillow or a non-wet open. The calculation excludes solder contact.
+
+For `reflow_vapor`, supply the Item 676 profile and a measured limit for
+water vapor partial pressure in MPa. The screen uses the IAPWS saturation
+pressure equation from 273.16 K to 647.096 K. It assumes no loss of water
+during heating. It sets water activity equal to the final maximum interface
+wetness. A ratio of one or more requires review for delamination.
+This estimate excludes crack growth, cavity volume and adhesion changes.
+It cannot give reflow permission. Item 676 keeps all J-STD-020F checks,
+floor time and bake evidence separate. See the
+[verification tests](../tests/test_moisture_hygro_fem.cpp).
 
 ## Passive field materials (item 919)
 
