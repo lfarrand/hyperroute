@@ -104,6 +104,183 @@ struct Workspace {
     }
 };
 
+struct Keyboard : Workspace {
+    std::string clipboard;
+
+    Keyboard() {
+        io.UserData = this;
+        ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext* ctx, const char* text) {
+            static_cast<Keyboard*>(ctx->IO.UserData)->clipboard = text;
+        };
+        ImGui::GetPlatformIO().Platform_GetClipboardTextFn = [](ImGuiContext* ctx) {
+            return static_cast<Keyboard*>(ctx->IO.UserData)->clipboard.c_str();
+        };
+        frame();
+    }
+    void key(ImGuiKey k) {
+        io.AddKeyEvent(k, true);
+        frame();
+        io.AddKeyEvent(k, false);
+        frame();
+    }
+    std::uint64_t now() const { return static_cast<std::uint64_t>(ImGui::GetTime() * 1000); }
+    void command(const std::string& id) {
+        const auto& keys = app.keymap().bindings().at(id);
+        for (const auto& stroke : keys) {
+            const auto name = stroke.substr(stroke.rfind('+') + 1);
+            const auto primary = io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+            io.AddKeyEvent(primary, stroke.starts_with("Ctrl+") || stroke.starts_with("Cmd+"));
+            io.AddKeyEvent(ImGuiMod_Shift, stroke.find("Shift+") != std::string::npos);
+            io.AddKeyEvent(ImGuiMod_Alt, stroke.find("Alt+") != std::string::npos);
+            ImGuiKey k = ImGuiKey_Tab;
+            while (k < ImGuiKey_Oem102 && ImGui::GetKeyName(k) != name) k = static_cast<ImGuiKey>(k + 1);
+            REQUIRE(k != ImGuiKey_Oem102);
+            key(k);
+            io.AddKeyEvent(primary, false);
+            io.AddKeyEvent(ImGuiMod_Shift, false);
+            io.AddKeyEvent(ImGuiMod_Alt, false);
+            frame();
+        }
+    }
+};
+
+TEST_CASE_METHOD(Keyboard, "Chord hints appear immediately and clear without another stroke", "[keymap][gui_workspace]") {
+    app.keymap().select(kr::KeymapPreset::AltiumTwoKeyChords);
+    io.AddKeyEvent(ImGuiKey_P, true);
+    frame();
+    CHECK(app.keymap().prefix(now()) == "P");
+    CHECK(app.keymap().hints(now()).size() == 3);
+    const int vertices = ImGui::GetForegroundDrawList()->VtxBuffer.Size;
+    CHECK(vertices > 0);
+    io.AddKeyEvent(ImGuiKey_P, false);
+    key(ImGuiKey_Escape);
+    CHECK(app.keymap().hints(now()).empty());
+    CHECK(ImGui::GetForegroundDrawList()->VtxBuffer.Size < vertices);
+    key(ImGuiKey_P);
+    io.DeltaTime = 1.3f;
+    frame();
+    io.DeltaTime = 1.f / 60;
+    CHECK(app.keymap().prefix(now()).empty());
+    CHECK(ImGui::GetForegroundDrawList()->VtxBuffer.Size < vertices);
+    key(ImGuiKey_P);
+    io.AddFocusEvent(false);
+    frame();
+    CHECK(app.keymap().prefix(now()).empty());
+    io.AddFocusEvent(true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_E, true);
+    io.AddKeyEvent(ImGuiKey_M, true);
+    frame();
+    CHECK(app.fast_placement_open());
+    CHECK(app.keymap().hints(now()).empty());
+}
+
+TEST_CASE_METHOD(Keyboard, "Search and modal text input retain every chord character", "[keymap][gui_workspace]") {
+    app.keymap().select(kr::KeymapPreset::AltiumTwoKeyChords);
+    key(ImGuiKey_P);
+    REQUIRE(app.keymap().prefix(now()) == "P");
+    SECTION("Search") {
+        tap("##HeaderBar", "##GlobalSearch");
+    }
+    SECTION("Modal before and after focus") {
+        tap("##HeaderBar", "Import CLI");
+        key(ImGuiKey_P);
+        CHECK(app.keymap().prefix(now()).empty());
+        auto* modal = find_pane("Import CLI Command");
+        click(modal->Pos.x + 80, modal->Pos.y + 95);
+    }
+    REQUIRE(context->InputTextState.ID != 0);
+    REQUIRE(context->InputTextState.ID == context->ActiveId);
+    CHECK(app.keymap().prefix(now()).empty());
+    io.AddKeyEvent(io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl, true);
+    key(ImGuiKey_A);
+    io.AddKeyEvent(io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl, false);
+    frame();
+    for (char c : std::string("pptvemdroute")) {
+        io.AddInputCharacter(c);
+        key(static_cast<ImGuiKey>(ImGuiKey_A + (c - 'a')));
+        CHECK(app.keymap().hints(now()).empty());
+    }
+    CHECK(std::string(context->InputTextState.TextA.Data) == "pptvemdroute");
+    CHECK_FALSE(app.fast_placement_open());
+}
+
+TEST_CASE_METHOD(Keyboard, "Shortcut popup imports and exports only validated edits", "[keymap][gui_workspace]") {
+    io.DisplaySize = {1600, 1500};
+    frame();
+    tap("##SidebarScroll", "Keyboard shortcuts...");
+    clipboard = R"({"route":["V"]})";
+    tap("##Popup_", "Import JSON from clipboard");
+    CHECK(app.keymap().export_json() == "{}");
+    clipboard = R"({"route":["f","t"]})";
+    tap("##Popup_", "Import JSON from clipboard");
+    tap("##Popup_", "Copy JSON");
+    CHECK(clipboard == R"({"route":["F","T"]})");
+    tap("##Popup_", "Timeout");
+    CHECK(app.keymap().timeout() != 1200);
+    tap("##Popup_", "Preset");
+    auto* combo = find_pane("##Combo_");
+    click(combo->Pos.x + 30, combo->WorkRect.Min.y + 1.5f * ImGui::GetTextLineHeightWithSpacing());
+    CHECK(app.keymap().preset() == kr::KeymapPreset::KiCad10);
+    CHECK(app.keymap().export_json() == "{}");
+}
+
+TEST_CASE_METHOD(Keyboard, "Custom prefixes take priority over search and zoom", "[keymap][gui_workspace]") {
+    const auto primary = io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+    const std::string mod = io.ConfigMacOSXBehaviors ? "Cmd+" : "Ctrl+";
+    app.set_ui_zoom(1.25f, false, false);
+    app.keymap().import_json(R"({"fit":[],"via":[")" + mod + R"(0","V"],"move":[")" + mod + R"(F","M"]})");
+    io.AddKeyEvent(primary, true);
+    key(ImGuiKey_0);
+    CHECK(app.ui_zoom() == 1.25f);
+    CHECK(app.keymap().prefix(now()) == mod + "0");
+    key(ImGuiKey_Escape);
+    key(ImGuiKey_F);
+    io.AddKeyEvent(primary, false);
+    frame();
+    CHECK(app.keymap().prefix(now()) == mod + "F");
+    key(ImGuiKey_M);
+    CHECK(app.fast_placement_open());
+}
+
+TEST_CASE_METHOD(Keyboard, "Unbound search and zoom shortcuts retain their desktop actions", "[keymap][gui_workspace]") {
+    app.set_ui_zoom(1.25f, false, false);
+    app.keymap().select(kr::KeymapPreset::KiCad10);
+    io.AddKeyEvent(io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl, true);
+    key(ImGuiKey_0);
+    CHECK(app.ui_zoom() == 1.0f);
+    key(ImGuiKey_F);
+    frame();
+    CHECK(context->ActiveId == find_pane("##HeaderBar")->GetID("##GlobalSearch"));
+}
+
+TEST_CASE_METHOD(Keyboard, "GUI shortcuts route one event to one tool", "[keymap][gui_workspace]") {
+    command("copy-cli");
+    CHECK(clipboard.find("hyperroute") != std::string::npos);
+    CHECK_FALSE(ImGui::FindWindowByName("Local copilot"));
+    command("export-gerber");
+    for (const auto* id : {"route", "via", "rules", "drc", "ripup", "clear", "copy", "delete", "save", "save-as"})
+        command(id);
+    app.set_ui_zoom(1.25f, false, false);
+    command("fit");
+    CHECK(app.ui_zoom() == 1.0f);
+    app.keymap().select(kr::KeymapPreset::KiCad10);
+    command("grid");
+    CHECK(app.app_mode() == kr::GuiAppMode::QuickStart);
+    REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
+    command("fit");
+    command("undo");
+    command("redo");
+    app.keymap().select(kr::KeymapPreset::EagleAliases);
+    command("ratsnest");
+    CHECK(app.app_mode() == kr::GuiAppMode::QuickStart);
+    app.keymap().select(kr::KeymapPreset::AltiumTwoKeyChords);
+    command("route");
+    CHECK(app.app_mode() == kr::GuiAppMode::AllOptions);
+    command("part");
+    CHECK(app.fast_placement_open());
+}
+
 TEST_CASE_METHOD(Workspace, "Scaled button groups keep their gaps and stay inside the toolbar", "[gui_workspace]") {
     const float zoom = GENERATE(1.0f, 1.5f, 2.0f);
     const float width = GENERATE(1024.0f, 1440.0f, 1920.0f);

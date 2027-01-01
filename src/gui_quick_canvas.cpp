@@ -125,7 +125,7 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     dl->AddRectFilled(cmin, cmax, dark ? IM_COL32(11, 15, 20, 255) : IM_COL32(236, 240, 245, 255));
 
     // Adaptive millimeter grid
-    {
+    if (qstate.show_grid) {
         float grid_mm = 10.0f;
         if (qstate.cam2d.px_per_mm >= 18.0f) grid_mm = 1.0f;
         else if (qstate.cam2d.px_per_mm >= 6.0f) grid_mm = 5.0f;

@@ -779,6 +779,30 @@ At high zoom, scroll the board toolbar for more actions. Choose **All Options** 
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
 
+### Change keyboard shortcuts
+
+1. Select **All Options**.
+2. Scroll to **Keyboard shortcuts...** in the sidebar.
+3. Select **HyperRoute**, **KiCad 10**, **Altium two-key chords** or **EAGLE aliases**.
+4. Set the time between keys from 100 to 5000 ms. The default is 1200 ms.
+5. Close the menu. Press the first key to see the next keys. Press **Esc** to cancel.
+
+In Altium mode, press **P** then **T** for routing options. Use **P** then **V** for
+via options. Use **E** then **M** for Fast Placement. Use **D** then **R** for
+clearance options. In EAGLE mode, type `route` outside a text field.
+These commands open tools. They do not change copper.
+
+To change bindings, copy a JSON object such as `{"route":["F6","T"],"via":[]}`.
+Select **Import JSON from clipboard**. This example sets the route keys to **F6**
+then **T**. It disables the via shortcut. Use the command names in the menu.
+Use physical modifier names such as `Ctrl+Shift+R` or `Cmd+R`. The built-in
+shortcuts use Command on the Mac. The GUI reserves Escape and the zoom keys.
+A failed import keeps the previous settings.
+
+Select **Copy JSON** to copy the current overrides. Save them before you change
+presets or close the application. The settings apply to this session only.
+Import the overrides with the same preset. Import `{}` to restore its defaults.
+
 <a name="view-a-schematic"></a>
 
 ### Edit a schematic

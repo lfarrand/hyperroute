@@ -10251,6 +10251,21 @@ for the current desktop workflow.
   `adaptive_block_reuse.cpp`, `cam_compare_aoi_audit.cpp`, and `gui_hazard_explorer.cpp`
   (items 895–897), `daily_edit_ergonomics.cpp`, `layer_direction_profile.cpp`,
   `undo_toast_lib_repair.cpp`, and `keymap_presets.cpp` (items 908–910, 915).
+- **Keyboard shortcuts (item 915).** `keymap_presets.hpp` and `keymap_presets.cpp` build
+  one prefix tree for the selected preset. Each command has one sequence of up to
+  32 strokes. An empty array disables the command. The importer checks the complete
+  replacement before it installs the tree. It rejects duplicate sequences and
+  sequences that hide a longer sequence. The error identifies both commands and keys.
+  `gui_keymap.cpp` reads ImGui key events in order. It draws hints on the foreground
+  layer. It checks for active controls and popups before and after widget submission.
+  Focus loss, text input, a popup, Escape or a timeout cancels the prefix.
+  The GUI uses milliseconds. The router does not read this clock.
+  The desktop maps routing, via, clearance, reroute, audit and fabrication commands
+  to their option panels. Part and move open Fast Placement. Connections opens X-Ray.
+  Grid controls the Quick Start 2D grid. Clear removes viewer error messages.
+  Copy uses the selected search result. The board viewer cannot delete copper.
+  These shortcuts do not place individual tracks or vias, run DRC or export Gerbers.
+  Save and history use the local board. A pending preview blocks them.
 - **Full-wave 3D EM, materials, and continuum multiphysics (Phases CZ, DB, DC):**
   `fdtd_materials.cpp` and `fdtd_materials_metal.mm` implement dispersive, magnetic, and
   SIBC FDTD material models on CPU/NEON/Metal (item 919); `em3d_cma.cpp`,

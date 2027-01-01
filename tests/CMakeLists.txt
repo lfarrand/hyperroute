@@ -389,6 +389,7 @@ add_executable(kr_tests
   test_phase_cw_p1_reuse_cam_hazard.cpp
   test_phase_cx_p1_ergo_dir_repair.cpp
   test_phase_cz_cx_fdtd_materials_keymaps.cpp
+  test_keymap_presets.cpp
   test_phase_da_canvas_carousel_quickfill.cpp
   test_em3d_floquet_array.cpp
   test_phase_db_cma_floquet_thermal.cpp
