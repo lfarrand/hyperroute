@@ -109,8 +109,14 @@ struct Replica {
     std::vector<std::string> chain;
 
     Replica(GuiSnapshot start, int workers)
-        : initial(start), threads(std::clamp(workers, 1, 32)), healer(threads),
-          view{start.design->board, input_sha256(start.design->board), {}, {}}, chain{genesis(*start.design)} {}
+        : initial(start), threads(std::clamp(workers, 1, 32)), healer(threads) {
+        check(initial.design && !initial.design->board.empty());
+        view.board = initial.design->board;
+        view.sha256 = input_sha256(view.board);
+        view.log.reserve(max_entries);
+        chain.reserve(max_entries + 1);
+        chain.push_back(genesis(*initial.design));
+    }
 
     void authorize(const Entry& e, const Run& run, const KiCadPcb& pcb) const {
         const auto& lease = view.seats.at(e.actor).lease;
@@ -144,6 +150,7 @@ struct Replica {
     void append(Entry e, bool replay) {
         check(e.revision == view.revision() + 1 && e.revision <= max_entries);
         auto next = active;
+        std::optional<GuiInteractiveRouter> verifier;
         const auto pcb = read_kicad_pcb(view.board, UnknownBoardToken::Preserve);
         if (e.undo) {
             check(next.contains(e.undo) && view.log.at(e.undo - 1).actor == e.actor);
@@ -156,12 +163,14 @@ struct Replica {
             const auto& r = e.route;
             check(!r.net.empty() && r.path.size() >= 2 &&
                   route_anchor(pcb, r.layer, um(r.path.front()), 0.0001, r.net).has_value());
-            GuiInteractiveRouter router(initial, {r.net, um(r.path.front())}, false, threads);
-            Run run{r, router.dimensions(r.layer).width_um};
+            verifier.emplace(initial, RouteAnchor{r.net, um(r.path.front())}, false, threads);
+            Run run{r, verifier->dimensions(r.layer).width_um};
             if (!replay) authorize(e, run, pcb);
             for (std::size_t i = 1; i < r.path.size(); ++i) {
                 const auto a = r.path[i - 1], b = r.path[i];
                 check(a != b);
+                for (std::size_t j = 1; j < i; ++j)
+                    check(exact::crossing(a, b, r.path[j - 1], r.path[j]) != exact::Crossing::Overlap);
                 for (const auto& s : pcb.segments)
                     if (s.layer == r.layer && s.net_name == r.net) {
                         auto nm = [](Vec2 p) -> Point { return {std::llround(p.x * 1000), std::llround(p.y * 1000)}; };
@@ -188,9 +197,11 @@ struct Replica {
                 s.end_um = um(r.path[i]);
             }
         }
-        const auto& first = ordered.empty() ? active.at(e.undo).route : ordered.front()->route;
-        GuiInteractiveRouter verifier(initial, {first.net, um(first.path.front())}, false, threads);
-        auto board = verifier.checked_tracks(std::move(tracks), healer);
+        if (!verifier) {
+            const auto& first = ordered.empty() ? active.at(e.undo).route : ordered.front()->route;
+            verifier.emplace(initial, RouteAnchor{first.net, um(first.path.front())}, false, threads);
+        }
+        auto board = verifier->checked_tracks(std::move(tracks), healer);
         auto hash = input_sha256(board);
         if (replay) check(hash == e.sha256);
         if (e.undo && e.undo == view.revision())
