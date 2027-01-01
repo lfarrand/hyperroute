@@ -293,12 +293,36 @@ void GuiInteractiveRouter::commit(GuiDocument& document) {
         throw std::logic_error("Start the route again.");
     auto edits = std::move(*draft_);
     draft_.reset();
+    verify_edits(edits, copper_.get());
+    GuiCommand command;
+    command.base_revision = revision_;
+    command.edits = std::move(edits);
+    document.stage(command);
+    try {
+        document.accept();
+    } catch (...) {
+        document.cancel();
+        throw;
+    }
+}
+
+std::string GuiInteractiveRouter::checked_tracks(std::vector<KiCadSegment> tracks,
+                                                  zone::IncrementalCopperHealer& healer) const {
+    KiCadEditSet edits;
+    edits.add_segments = std::move(tracks);
+    healer.update(copper_sample(edits));
+    if (edits.add_segments.empty()) return source_->board;
+    return verify_edits(edits, copper_ ? &healer : nullptr).raw_text;
+}
+
+KiCadPcb GuiInteractiveRouter::verify_edits(KiCadEditSet& edits,
+                                           const zone::IncrementalCopperHealer* healer) const {
     const auto& b = layout_.board;
     const auto& pcb = model_.pcb;
     // Verify the actual file coordinates. Check changed runs against the
     // old copper and against each other, including all shove victims.
-    if (copper_) zone::append_healed_fills(pcb, copper_->board(), copper_->fills(), edits);
-    const auto readback = read_kicad_pcb(pcb.write_with_edits(edits), UnknownBoardToken::Preserve);
+    if (healer) zone::append_healed_fills(pcb, healer->board(), healer->fills(), edits);
+    auto readback = read_kicad_pcb(pcb.write_with_edits(edits), UnknownBoardToken::Preserve);
     RouteResult before, trial;
     before.nets.resize(b.nets.size());
     for (const auto& a : layout_.arcs) before.nets.at(a.net).arcs.push_back(a.arc);
@@ -327,7 +351,7 @@ void GuiInteractiveRouter::commit(GuiDocument& document) {
     auto options = model_.options();
     options.threads = threads_;
     auto check = b;
-    if (copper_) {
+    if (healer) {
         if (check_zone_fills(readback).has_stale_fills())
             throw std::invalid_argument("The healed copper touches another net.");
         for (const auto& zone : readback.zones) {
@@ -346,16 +370,7 @@ void GuiInteractiveRouter::commit(GuiDocument& document) {
     for (int n : changed)
         if (!route_tidy_connectivity_preserved(b, before, trial, n) || !copper_connected(b, trial, n, true))
             throw std::invalid_argument("The net has an open connection.");
-    GuiCommand command;
-    command.base_revision = revision_;
-    command.edits = std::move(edits);
-    document.stage(command);
-    try {
-        document.accept();
-    } catch (...) {
-        document.cancel();
-        throw;
-    }
+    return readback;
 }
 
 void GuiTrunkRouter::preview(const GuiSnapshot& source, const std::string& layer,
