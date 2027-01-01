@@ -432,6 +432,7 @@ add_executable(kr_tests
   test_phase_cu_pbr_post.cpp
   test_phase_cx_dfm_replay_tutorial.cpp
   test_phase_cy_cx_timemachine_viewonly.cpp
+  test_em3d_sbr.cpp
   test_phase_db_sbr_fieldcalc_comp.cpp
   test_phase_dc_thermal_mqs_vibro.cpp
   test_gui_ai_design_review_board.cpp
@@ -522,6 +523,7 @@ if(MSVC)
   set_source_files_properties(test_hr_format.cpp test_ai_device_select.cpp PROPERTIES COMPILE_OPTIONS "/W4")
   target_link_libraries(kr_tests PRIVATE dxgi)
   target_compile_options(kr_tests PRIVATE /bigobj)
+  set_property(SOURCE test_em3d_sbr.cpp APPEND PROPERTY COMPILE_OPTIONS /W4)
   set_property(SOURCE test_rf_copper.cpp APPEND PROPERTY COMPILE_OPTIONS /W4)
   set_source_files_properties(test_idx_exchange.cpp PROPERTIES COMPILE_OPTIONS /W4)
   set_source_files_properties(test_ai_repair_ranker.cpp PROPERTIES COMPILE_OPTIONS /W4)

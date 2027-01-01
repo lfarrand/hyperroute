@@ -32,6 +32,7 @@ struct EmSbrScene {
     std::vector<EmPoint> look;                      // unit directions, boresight first
     unsigned density = 8, bounces = 4, threads = 1; // density squared tubes per tile, then twice that count
     // Optional matched far-zone receiver on the first look direction.
+    // Keep at least one wavelength between the source and each scatterer.
     double separation_m = 0, receive_gain = 1;
 };
 struct EmSbrResult {
@@ -45,4 +46,10 @@ struct EmSbrResult {
 // Local flat-stack GO, exit-aperture PO and leading PEC half-plane
 // fringe waves. No resonant near-field or multiple edge diffraction.
 EmSbrResult solve_em3d_sbr(const EmSbrScene&);
+
+// Item 711 supplies the frequency, incident power and phase center.
+// Leave the tile list empty. Use zero or the bin value for hz and incident_w.
+// The sphere has density rows and twice as many azimuth cells per row.
+// Only a valid source power budget can release a valid installed gain.
+EmSbrResult solve_em3d_sbr(EmSbrScene, const RadiationBin&);
 } // namespace kr

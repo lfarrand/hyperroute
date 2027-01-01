@@ -122,6 +122,42 @@ struct Tree {
         }
         return index;
     }
+    // Require a gap of at least one wavelength on a separating axis.
+    // The box check excludes distant nodes. The face and edge axes also
+    // detect a close triangle when all its vertices are far from the tile.
+    void check_gap(P p, P u, P v, double gap, std::size_t index = 0) const {
+        const auto& n = nodes[index];
+        auto clear = [&](P axis, double low, double high) {
+            double radius = .5 * (std::abs(dot(axis, u)) + std::abs(dot(axis, v)));
+            double limit = radius + gap * length(axis);
+            return limit > 0 && (low >= limit || high <= -limit);
+        };
+        for (int a = 0; a < 3; ++a) {
+            P axis{};
+            axis[a] = 1;
+            if (clear(axis, n.lo[a] - p[a], n.hi[a] - p[a])) return;
+        }
+        if (n.left) {
+            check_gap(p, u, v, gap, n.left);
+            check_gap(p, u, v, gap, n.right);
+            return;
+        }
+        for (auto i = n.begin; i < n.end; ++i) {
+            const auto& f = mesh[order[i]];
+            auto separated = [&](P axis) {
+                double a = dot(f.a - p, axis), b = dot(f.b - p, axis), c = dot(f.c - p, axis);
+                return clear(axis, std::min({a, b, c}), std::max({a, b, c}));
+            };
+            auto normal = cross(f.b - f.a, f.c - f.a);
+            if (separated(normal) || separated(cross(u, v))) continue;
+            bool safe = false;
+            for (auto edge : {f.b - f.a, f.c - f.b, f.a - f.c})
+                safe |= separated(cross(edge, u)) || separated(cross(edge, v)) ||
+                        separated(cross(edge, normal));
+            if (!safe)
+                throw std::invalid_argument("em.sbr: source gap below one wavelength requires full-wave analysis");
+        }
+    }
     void trace(P p, P d, Hit& hit, std::size_t index = 0) const {
         auto& n = nodes[index];
         if (!n.intersects(p, d, hit.t)) return;
@@ -181,17 +217,42 @@ struct Sum {
     bool truncated = false;
     explicit Sum(std::size_t n) : field(n), free(n) {}
 };
+// Interpolate in Cartesian coordinates across the azimuth seam and poles.
+// Remove the small longitudinal component after interpolation.
+V polarized(const FarFieldGrid& g, P d) {
+    double t = std::acos(std::clamp(d[2], -1., 1.)) * g.theta_intervals / pi;
+    double f = std::atan2(d[1], d[0]) * g.phi_count / (2 * pi);
+    if (f < 0) f += g.phi_count;
+    auto row = std::min(static_cast<unsigned>(t), g.theta_intervals - 1);
+    auto col = static_cast<unsigned>(f);
+    auto sample = [&](unsigned r, unsigned c) {
+        c %= g.phi_count;
+        double theta = pi * r / g.theta_intervals, phi = 2 * pi * c / g.phi_count;
+        const auto& field = g.fields[std::size_t(r) * g.phi_count + c];
+        P et{std::cos(theta) * std::cos(phi), std::cos(theta) * std::sin(phi), -std::sin(theta)};
+        P ep{-std::sin(phi), std::cos(phi), 0};
+        return et * field.e_theta + ep * field.e_phi;
+    };
+    auto ring = [&](unsigned r) {
+        return sample(r, col) * (1 - (f - col)) + sample(r, col + 1) * (f - col);
+    };
+    V e = ring(row) * (1 - (t - row)) + ring(row + 1) * (t - row);
+    return e - d * dot(e, d);
+}
 struct Solver {
     const EmSbrScene& s;
     Tree tree;
     double k;
+    const RadiationBin* bin;
+
     // Equivalent electric and magnetic currents on the exiting wavefront.
     void tube(P p, P d, V e, double area, unsigned depth, Sum& out, P exit_normal,
-              const EmRayTile* launch = nullptr) const {
+              const EmRayTile* launch = nullptr, double path = 0) const {
         if (!launch && power(e) == 0) return;
         Hit hit;
         tree.trace(p, d, hit);
         if (!std::isfinite(hit.t)) {
+            if (bin) return; // The sphere already supplies the direct field.
             for (std::size_t i = 0; i < s.look.size(); ++i) {
                 auto l = s.look[i];
                 // Each outgoing sheet radiates only into its own exterior half space.
@@ -221,9 +282,26 @@ struct Solver {
              b = fresnel(material, cosine, k, true, reverse);
         P q = p + d * hit.t;
         C phase = std::exp(-j * k * hit.t), es = dot(te, e) * phase, ep = dot(tm, e) * phase;
-        tube(q, reflected, te * (es * a.r) - cross(te, reflected) * (ep * b.r), area, depth + 1, out, normal);
+        V reflected_e = te * (es * a.r) - cross(te, reflected) * (ep * b.r);
+        V transmitted_e = te * (es * a.t) + tm * (ep * b.t);
+        path += hit.t;
+        if (bin) {
+            // Radial tubes carry rE and solid angle. The area is
+            // r^2 dOmega / cos(i). Integrate the jumps in H and E on
+            // each face. For PEC this gives J = 2 n x H and M = 0.
+            V delta = e * phase - transmitted_e;
+            V electric = cross(normal, cross(d, delta) + cross(reflected, reflected_e)) * (1 / eta);
+            V magnetic = cross(normal, delta + reflected_e) * -1.;
+            C weight = j * k * (path * area / (4 * pi * cosine));
+            for (std::size_t i = 0; i < s.look.size(); ++i) {
+                auto l = s.look[i];
+                out.field[i] = out.field[i] + radiation(l, electric, magnetic) *
+                               (weight * std::exp(j * k * dot(l, q)));
+            }
+        }
+        tube(q, reflected, reflected_e, area, depth + 1, out, normal, nullptr, path);
         if (!material.stack.empty())
-            tube(q, d, te * (es * a.t) + tm * (ep * b.t), area, depth + 1, out, normal * (-1.));
+            tube(q, d, transmitted_e, area, depth + 1, out, normal * (-1.), nullptr, path);
     }
     // First-order PTD fringe current on exposed straight PEC rims. Clip
     // the edge against each projected launch tile. Subtract the PO pole
@@ -243,13 +321,48 @@ struct Solver {
             if (opposite.size() != 1) continue;
             auto [a, b] = pair;
             auto z = unit(b - a), x = unit(opposite[0] - a - z * dot(opposite[0] - a, z));
-            for (auto& tile : s.source) {
-                auto d = tile.direction;
-                V e = radiation(d, tile.j, tile.m) * .5;
-                if (power(e) == 0) continue;
+            auto segment = [&](P mid, P d, V e, double distance, double width) {
+                if (power(e) == 0) return;
                 auto y = cross(z, x);
                 if (dot(d, y) > 0) y = y * (-1.);
-                if (dot(d, y) > -1e-9) continue;
+                if (dot(d, y) > -1e-9) return;
+                Hit hit;
+                tree.trace(mid - d * distance, d, hit);
+                if (hit.t < distance - 1e-9) return;
+                double incidence = std::atan2(-dot(d, y), -dot(d, x));
+                auto soft = unit(z - d * dot(d, z));
+                for (std::size_t i = 0; i < s.look.size(); ++i) {
+                    auto l = s.look[i];
+                    if (dot(l, y) <= 1e-9) continue;
+                    double obs = std::atan2(dot(l, y), dot(l, x));
+                    // sec(t)-tan(t) in its regular form at the reflection boundary.
+                    auto residual = [](double t) { return std::cos(t) / (1 + std::sin(t)); };
+                    double m = residual((obs - incidence) * .5), p = residual((obs + incidence) * .5);
+                    auto axis = unit(z - l * dot(l, z));
+                    auto wave =
+                        axis * (dot(e, soft) * (m - p)) + cross(l, axis) * (dot(e, cross(d, soft)) * (m + p));
+                    double arg = .5 * k * width * dot(l - d, z);
+                    double span = width * (arg == 0 ? 1 : std::sin(arg) / arg);
+                    out.field[i] =
+                        out.field[i] - wave * (span / (4 * pi) * std::exp(j * k * (dot(l, mid) - distance)));
+                    ++out.edges;
+                }
+            };
+            if (bin) {
+                // Resolve the change in spherical phase along each rim.
+                double span = length(b - a);
+                auto pieces = static_cast<unsigned>(std::ceil(2 * k * span / pi));
+                double width = span / pieces;
+                for (unsigned i = 0; i < pieces; ++i) {
+                    auto mid = a + z * ((i + .5) * width);
+                    auto ray = mid - bin->origin_m;
+                    double distance = length(ray);
+                    auto d = unit(ray);
+                    segment(mid, d, polarized(bin->grid, d) * (1 / distance), distance, width);
+                }
+            }
+            for (auto& tile : s.source) {
+                auto d = tile.direction;
                 double lo = 0, hi = length(b - a);
                 auto clip = [&](P axis, double low, double high) {
                     double p = dot(a - tile.centre_m, axis), q = dot(z, axis);
@@ -267,47 +380,36 @@ struct Solver {
                 if (hi <= lo) continue;
                 auto mid = a + z * ((hi + lo) * .5);
                 double distance = dot(mid - tile.centre_m, d);
-                Hit hit;
-                tree.trace(mid - d * distance, d, hit);
-                if (hit.t < distance - 1e-9) continue;
-                double incidence = std::atan2(-dot(d, y), -dot(d, x));
-                auto soft = unit(z - d * dot(d, z));
-                for (std::size_t i = 0; i < s.look.size(); ++i) {
-                    auto l = s.look[i];
-                    if (dot(l, y) <= 1e-9) continue;
-                    double obs = std::atan2(dot(l, y), dot(l, x));
-                    // sec(t)-tan(t) in its regular form at the reflection boundary.
-                    auto residual = [](double t) { return std::cos(t) / (1 + std::sin(t)); };
-                    double m = residual((obs - incidence) * .5), p = residual((obs + incidence) * .5);
-                    auto axis = unit(z - l * dot(l, z));
-                    auto wave =
-                        axis * (dot(e, soft) * (m - p)) + cross(l, axis) * (dot(e, cross(d, soft)) * (m + p));
-                    double arg = .5 * k * (hi - lo) * dot(l - d, z);
-                    double span = (hi - lo) * (arg == 0 ? 1 : std::sin(arg) / arg);
-                    out.field[i] =
-                        out.field[i] - wave * (span / (4 * pi) * std::exp(j * k * (dot(l, mid) - distance)));
-                    ++out.edges;
-                }
+                segment(mid, d, radiation(d, tile.j, tile.m) * .5, distance, hi - lo);
             }
         }
     }
     Sum run(unsigned factor) const {
         unsigned n = s.density;
         std::size_t per_tile = n * n * factor;
-        std::size_t count = s.source.size() * per_tile;
+        std::size_t count = (bin ? 2 : s.source.size()) * per_tile;
         // Fixed reduction blocks independent of the worker count.
         std::vector<Sum> parts(std::min<std::size_t>(count, 64), Sum(s.look.size()));
         auto work = [&](unsigned worker) {
             for (auto block = std::size_t(worker); block < parts.size(); block += s.threads) {
                 auto& sum = parts[block];
                 for (auto r = block; r < count; r += parts.size()) {
-                    auto& t = s.source[r / per_tile];
-                    auto d = t.direction;
                     // Two opposite quarter-cell offsets refine both marginals.
                     // Alternate the diagonal to avoid a preferred orientation.
-                    auto x = r / factor % n, y = r / factor / n % n;
+                    unsigned columns = bin ? 2 * n : n;
+                    auto x = r / factor % columns, y = r / factor / columns % n;
                     double du = factor == 1 ? 0 : r % 2 ? .25 : -.25;
                     double dv = (x + y) % 2 ? -du : du;
+                    if (bin) {
+                        double step = pi / n, phi = step * (x + .5 + du);
+                        double theta = step * (y + .5 + dv);
+                        P d{std::sin(theta) * std::cos(phi), std::sin(theta) * std::sin(phi), std::cos(theta)};
+                        double solid = 2 * step * std::sin(theta) * std::sin(step / (2 * factor));
+                        tube(bin->origin_m, d, polarized(bin->grid, d), solid, 0, sum, {});
+                        continue;
+                    }
+                    auto& t = s.source[r / per_tile];
+                    auto d = t.direction;
                     auto p = t.centre_m + t.u_m * ((x + .5 + du) / n - .5) + t.v_m * ((y + .5 + dv) / n - .5);
                     double area = length(cross(t.u_m, t.v_m)) / per_tile;
                     V e = radiation(d, t.j, t.m) * .5;
@@ -336,21 +438,32 @@ struct Solver {
                 total.free[i] = total.free[i] + part.free[i];
             }
         }
+        if (bin) {
+            for (std::size_t i = 0; i < s.look.size(); ++i) {
+                auto l = s.look[i];
+                total.free[i] = polarized(bin->grid, l) * std::exp(j * k * dot(l, bin->origin_m));
+                total.field[i] = total.field[i] + total.free[i];
+            }
+        }
         fringe(total);
         return total;
     }
 };
 
-void validate(const EmSbrScene& s, double lambda) {
+void validate(const EmSbrScene& s, double lambda, const RadiationBin* bin) {
     require(s.hz > 0 && std::isfinite(s.hz) && s.incident_w > 0 && std::isfinite(s.incident_w));
-    require(!s.look.empty() && s.look.size() <= 4096 && !s.source.empty() && s.source.size() <= 65536);
+    require(!s.look.empty() && s.look.size() <= 4096 && (bin || !s.source.empty()) && s.source.size() <= 65536);
     require(s.threads > 0 && s.threads <= 64 && s.density > 0 && s.density <= 1024 && s.bounces > 0 &&
             s.bounces <= 12);
     require(s.receive_gain > 0 && std::isfinite(s.receive_gain) && std::isfinite(s.separation_m) &&
             s.separation_m >= 0);
     for (auto l : s.look)
         require(std::abs(length(l) - 1) < 1e-10);
+    if (s.separation_m > 0 && s.separation_m < lambda)
+        throw std::invalid_argument("em.sbr: receiver below one wavelength requires full-wave analysis");
+    require(s.separation_m <= std::min(1., 250 * lambda));
     Box scene;
+    if (bin) scene.include(bin->origin_m);
     for (auto& t : s.source) {
         auto d = t.direction, u = unit(t.u_m), v = unit(t.v_m);
         require(std::abs(length(d) - 1) < 1e-10 &&
@@ -404,18 +517,21 @@ void validate(const EmSbrScene& s, double lambda) {
     }
     require(length(scene.hi - scene.lo) <= std::min(1., 250 * lambda));
 }
-} // namespace
-EmSbrResult solve_em3d_sbr(const EmSbrScene& s) {
+EmSbrResult solve(const EmSbrScene& s, const RadiationBin* bin) {
     double lambda = light / s.hz;
-    validate(s, lambda);
-    Solver solver{s, Tree(s.mesh), 2 * pi / lambda};
+    validate(s, lambda, bin);
+    Solver solver{s, Tree(s.mesh), 2 * pi / lambda, bin};
+    if (bin) solver.tree.check_gap(bin->origin_m, {}, {}, lambda);
+    for (const auto& t : s.source)
+        solver.tree.check_gap(t.centre_m, t.u_m, t.v_m, lambda);
     auto coarse = solver.run(1), fine = solver.run(2);
     EmSbrResult out;
     out.hits = fine.hits;
     out.edge_terms = fine.edges;
     out.field = std::move(fine.field);
     out.shift_db = std::abs(db(power(coarse.field[0])) - db(power(out.field[0])));
-    if (out.shift_db <= .5 && !fine.truncated && !coarse.truncated && power(out.field[0]) > 1e-30)
+    bool sampled = !bin || s.mesh.empty() || (fine.hits && coarse.hits);
+    if (sampled && out.shift_db <= .5 && !fine.truncated && !coarse.truncated && power(out.field[0]) > 1e-30)
         out.status = FdtdGain::valid;
     std::vector<double> delta;
     for (std::size_t i = 0; i < s.look.size(); ++i) {
@@ -434,5 +550,21 @@ EmSbrResult solve_em3d_sbr(const EmSbrScene& s) {
         require(std::isfinite(*out.abs_s21));
     }
     return out;
+}
+} // namespace
+
+EmSbrResult solve_em3d_sbr(const EmSbrScene& s) {
+    return solve(s, nullptr);
+}
+
+EmSbrResult solve_em3d_sbr(EmSbrScene s, const RadiationBin& bin) {
+    require(s.source.empty() && (s.hz == 0 || s.hz == bin.hz) &&
+            (s.incident_w == 0 || s.incident_w == bin.power.incident_w));
+    s.hz = bin.hz;
+    s.incident_w = bin.power.incident_w;
+    auto gain = far_field_metrics(bin.grid, bin.s11, bin.power).gain;
+    auto result = solve(s, &bin);
+    if (result.status == FdtdGain::valid) result.status = gain;
+    return result;
 }
 } // namespace kr

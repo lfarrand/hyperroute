@@ -2658,6 +2658,56 @@ withhold gain. The analytic checks in `tests/test_em3d_radiation.cpp` and
 adapter tests in `tests/python/test_em3d_radiation.py` establish numerical
 controls. They do not provide a chamber calibration.
 
+## Installed antennas and radomes (item 936)
+
+`include/kr/em3d_sbr.hpp` and `src/em3d_sbr.cpp` contain the CPU solver.
+Supply a triangle mesh in meters and unit observation vectors. Put the
+boresight first.
+
+Use a consistent face order for each dielectric stack.
+The first layer faces the positive normal. An empty stack specifies a
+conductor. Zero conductivity selects a perfect electric conductor (PEC).
+
+Use one of two sources.
+
+- `solve_em3d_sbr(scene)` takes rectangular tiles with complex electric
+  and magnetic currents. Each tile launches parallel rays. The solver
+  integrates the currents on the exit aperture.
+
+- `solve_em3d_sbr(scene, bin)` takes an item 711 `RadiationBin` and an
+  empty tile list. The bin supplies the frequency, incident power and
+  phase center.
+
+  The solver interpolates the complex Cartesian field on
+  the sphere. Each radial tube carries the field times distance and a
+  solid angle. The solver adds the direct field once. At each hit,
+  it integrates the physical optics currents from the differences in
+  tangential fields across the face. The source power checks still apply.
+
+The BVH selects the first hit. Geometrical
+optics gives the reflected and transmitted waves for both polarizations.
+Each dielectric stack uses a local plane approximation. The physical
+theory of diffraction correction covers exposed straight PEC edges
+with direct illumination. It excludes multiple edge diffraction.
+
+The scene diagonal and the optional receiver distance must each stay
+within 1 m and 250 free-space wavelengths. Each connected object must
+span at least one wavelength on one coordinate axis. The BVH must also
+show a gap of at least one wavelength between the source and each face.
+
+This conservative check can reject a diagonal gap. Use a full-wave
+model for smaller objects or gaps. Use the spherical source and the
+matched receiver only in their far zones. The wavelength limit alone
+does not establish the far zone.
+
+The solver compares the nominal ray count with twice that count. A
+boresight change above 0.5 dB or a path beyond the reflection limit
+gives `unresolved`. A sphere that misses the entire mesh at either
+density also gives `unresolved`. Fixed sums preserve the order across
+thread counts. Use the finer result for the gain pattern, boresight
+loss, peak angle, shadow ripple and optional matched `|S21|`. Use
+these values only for diagnosis unless the status is `valid`.
+
 ## Paired EM field slices (item 727)
 
 `include/kr/em3d_field_slices.hpp` and `src/em3d_field_slices.cpp` implement the offline
