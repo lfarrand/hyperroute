@@ -10,6 +10,7 @@
 #include <unordered_map>
 
 #include "kr/kicad_pcb.hpp"
+#include "kr/power_layer_route_guard.hpp"
 #include "kr/via_spans.hpp"
 
 namespace kr::detail {
@@ -1680,10 +1681,11 @@ std::vector<uint8_t> PolicyContext::class_members(const Board& b, const std::str
 
 PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, const EscalatedNetFloorMap* escalated) {
     PolicyContext ctx;
+    const auto power = PowerLayerRouteGuard::automatic_masks(b, opt);
     const bool has_esc = escalated != nullptr && !escalated->empty();
     if (!opt.dru_engine && !opt.poured_inner_layers && opt.layer_cost_multipliers.empty() &&
         opt.net_layer_restrictions.empty() && opt.keep_away_rules.empty() && opt.no_neckdown_classes.empty() &&
-        opt.sense_taps.empty() && !has_esc) {
+        opt.sense_taps.empty() && !has_esc && power.empty()) {
         return ctx;
     }
 
@@ -1778,6 +1780,17 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
                                    ? glob_match_ci(r.pattern, b.nets[static_cast<std::size_t>(ni)].name)
                                    : class_matches_pattern(all_classes[static_cast<std::size_t>(ni)], r.pattern);
             if (match) ctx.net_allowed_layers[static_cast<std::size_t>(ni)] &= rmask;
+        }
+    }
+    if (!power.empty()) {
+        for (std::size_t n = 0; n < power.size(); ++n) ctx.net_allowed_layers[n] &= power[n];
+        for (std::size_t l = 0; l < b.layers.size(); ++l) {
+            if (!b.layers[l].power) continue;
+            const auto skipped = std::count_if(power.begin(), power.end(), [l](uint64_t mask) {
+                return !(mask & (uint64_t{1} << l));
+            });
+            if (skipped) ctx.warnings.push_back("power layer: skip " + b.layers[l].name + " for " +
+                                                std::to_string(skipped) + " net(s)");
         }
     }
     for (int ni = 0; ni < ctx.nn; ++ni) {

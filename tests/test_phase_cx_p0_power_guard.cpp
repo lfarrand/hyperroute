@@ -6,6 +6,8 @@
 #include "kr/native_board_model.hpp"
 #include "kr/power_layer_route_guard.hpp"
 #include "kr/routing_plan.hpp"
+#include "native_checkpoint.hpp"
+#include "native_plan.hpp"
 #include "route_checks.hpp"
 
 #include <algorithm>
@@ -60,8 +62,9 @@ TEST_CASE("Guarded native detours preserve connectivity and allow plated crossin
                 CHECK(write_routed_kicad_pcb(b, parallel, model.pcb, true) == bytes);
                 CHECK(parallel.notes == r.notes);
                 CHECK(parallel.expansions == r.expansions);
-                for (const auto* layer : {"In1.Cu", "In2.Cu"}) {
-                    const std::string note = std::string("power layer: skip ") + layer + " for 1 net(s)";
+                for (const auto* layer : {"Plane A", "In2.Cu"}) {
+                    const std::string note = std::string("policy warning: power layer: skip ") + layer + " for 1 net(s)";
+                    CAPTURE(layer, r.notes);
                     CHECK(std::count(r.notes.begin(), r.notes.end(), note) == 1);
                 }
                 const auto output = read_kicad_pcb(bytes);
@@ -179,6 +182,46 @@ TEST_CASE("Only the plane owner or an exact plan grant can use the short path", 
         opt.net_layer_restrictions.push_back({NetLayerRestriction::Target::Net, "GND", {"B.Cu"}});
         check(route_board(b, opt), opt, 3 + 2 * static_cast<int>(six));
     }
+}
+
+TEST_CASE("The input stack and the final copper use the same power layer rules", "[power_guard]") {
+    auto model = make_native_board_for_routing(read_kicad_input(fixture(false, false), "power.kicad_pcb"));
+    auto& b = model.board;
+    const int n = b.net_index("DATA");
+    b.layers[1] = {"Plane A", false};
+    b.layers[2].power = false;
+    match_rule_areas(b, model.pcb);
+    REQUIRE(b.layers[1].power);
+    REQUIRE(b.layers[2].power);
+    RouterOptions opt;
+    opt.verify = false;
+    opt.power_width_fallback = true;
+    const auto result = route_board(b, opt);
+    CHECK(verify_routes(b, result, opt).empty());
+    CHECK(krtest::copper_connected(b, result, n, true));
+    auto bad = result;
+    bad.nets.at(n).arcs.emplace_back().layer = 2;
+    CHECK_THROWS_AS(PowerLayerRouteGuard::check_output(b, opt, bad), std::logic_error);
+    b.planes.push_back({n, 2, {}, {}, true});
+    CHECK_THROWS_AS(PowerLayerRouteGuard::check_output(b, opt, bad), std::logic_error);
+    opt.plane_specs = {"DATA:In2.Cu"};
+    CHECK_NOTHROW(PowerLayerRouteGuard::check_output(b, opt, bad));
+    bad.nets.at(n).wires.emplace_back().layer = 1;
+    CHECK_THROWS_AS(PowerLayerRouteGuard::check_output(b, opt, bad), std::logic_error);
+    const auto key = build_native_checkpoint_options_json(opt, {});
+    opt.power_layer_allowlist = {"DATA:Plane A"};
+    CHECK(build_native_checkpoint_options_json(opt, {}) != key);
+    CHECK_NOTHROW(PowerLayerRouteGuard::check_output(b, opt, bad));
+    b.layers[1].name = "wrong";
+    CHECK_THROWS_AS(match_rule_areas(b, model.pcb), std::invalid_argument);
+    b.layers.resize(65);
+    CHECK_THROWS_AS(PowerLayerRouteGuard::automatic_masks(b, opt), std::invalid_argument);
+
+    auto plan = make_default_autoroute_plan();
+    plan.power_layer_allowlist = {"DATA"};
+    CHECK_FALSE(validate_routing_plan(plan).empty());
+    plan.power_layer_allowlist = {"DATA:In2.Cu"};
+    CHECK_THROWS_AS(serialize_plugin_routing_plan_json(plan), std::invalid_argument);
 }
 
 TEST_CASE("Exact grants never widen a rule or classify a similarly named signal as a rail", "[power_guard]") {

@@ -56,6 +56,44 @@ PowerLayerRouteGuard::PowerLayerRouteGuard(const Board& board, const KiCadPcb& p
     }
 }
 
+std::vector<Mask> PowerLayerRouteGuard::automatic_masks(const Board& board, const RouterOptions& options) {
+    if (std::none_of(board.layers.begin(), board.layers.end(), [](const Layer& l) { return l.power; })) return {};
+    if (board.layers.size() > 64) throw std::invalid_argument("Power layer protection supports up to 64 copper layers");
+    Mask power = 0;
+    for (std::size_t l = 0; l < board.layers.size(); ++l)
+        if (board.layers[l].power) power |= bit(l);
+    std::vector<Mask> masks(board.nets.size(), ~power);
+    // Only an input pour or an exact assignment identifies the owner. Never infer it from the net name.
+    for (const auto& p : board.planes)
+        if (!p.generated && p.net >= 0 && static_cast<std::size_t>(p.net) < masks.size() &&
+            p.layer >= 0 && static_cast<std::size_t>(p.layer) < board.layers.size())
+            masks[p.net] |= bit(p.layer);
+    for (const auto* specs : {&options.plane_specs, &options.power_layer_allowlist}) {
+        for (const auto& spec : *specs) {
+            PlaneSpec grant;
+            std::string error;
+            if (!parse_plane_spec(spec, grant, error)) continue;
+            const int n = board.net_index(grant.net_name), l = board.layer_index(grant.layer_name);
+            if (n >= 0 && l >= 0) masks[n] |= bit(l);
+        }
+    }
+    return masks;
+}
+
+void PowerLayerRouteGuard::check_output(const Board& board, const RouterOptions& options, const RouteResult& result) {
+    // Include post-processing and runs with the optional clearance check off. Reject the whole result.
+    const auto masks = automatic_masks(board, options);
+    if (masks.empty()) return;
+    for (std::size_t n = 0; n < result.nets.size(); ++n) {
+        const auto check = [&](int layer) {
+            if (layer < 0 || static_cast<std::size_t>(layer) >= board.layers.size() || !(masks.at(n) & bit(layer)))
+                throw std::logic_error("Automatic track on a forbidden layer for net " + board.nets.at(n).name);
+        };
+        for (const auto& wire : result.nets[n].wires) check(wire.layer);
+        for (const auto& arc : result.nets[n].arcs) check(arc.layer);
+    }
+}
+
 void PowerLayerRouteGuard::restrict_layers(std::span<Mask> masks) const {
     if (masks.size() != masks_.size()) throw std::invalid_argument("Wrong layer mask count");
     for (std::size_t i = 0; i < masks.size(); ++i) masks[i] &= masks_[i];
@@ -72,6 +110,9 @@ RouterOptions PowerLayerRouteGuard::filtered(RouterOptions options) const {
         for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         if (folded.emplace(key, masks_[net]).first->second != masks_[net])
             throw std::invalid_argument("Case-sensitive grants require direct mask intersection");
+        for (std::size_t i = 0; i < layers_.size(); ++i)
+            if (power_ & masks_[net] & bit(i))
+                options.power_layer_allowlist.push_back(board_.nets[net].name + ":" + names[i]);
         if ((masks_[net] & power_) == power_) continue;
         NetLayerRestriction rule;
         rule.pattern = board_.nets[net].name;

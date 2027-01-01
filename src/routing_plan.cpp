@@ -4143,7 +4143,7 @@ void promote_planes(Board& board, const PowerPlanePlanReport& accepted, const Ro
                     return z.net == zone.net && (z.layers.empty() ? z.layer == layer :
                         std::find(z.layers.begin(), z.layers.end(), layer) != z.layers.end());
                 })) return;
-            board.planes.push_back({zone.net, layer, zone.outline_dsn, {}});
+            board.planes.push_back({zone.net, layer, zone.outline_dsn, {}, true});
             if (layer == 0 || layer == last || zone.topology != PlaneTopology::Whole) return;
             for (const auto& pad : board.pads) {
                 if (pad.net >= 0 && pad.net != zone.net && !pad.copper.empty() &&
@@ -4845,6 +4845,12 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
         if (!std::isfinite(gl.max_loop_area_mm2) || gl.max_loop_area_mm2 < 0.0) {
             push_err(errors, join_path(gp, "max_loop_area_mm2"), "max_loop_area_mm2 must be non-negative");
         }
+    }
+    for (std::size_t i = 0; i < plan.power_layer_allowlist.size(); ++i) {
+        PlaneSpec grant;
+        std::string error;
+        if (!parse_plane_spec(plan.power_layer_allowlist[i], grant, error))
+            push_err(errors, index_path("power_layer_allowlist", i), error);
     }
     if (plan.stages.empty()) {
         push_err(errors, "stages", "plan must contain at least one stage");
@@ -5818,6 +5824,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_xsignal_discoveries_array(v, res.plan.xsignal_discoveries, res.errors);
         } else if (k == "zone_families") {
             parse_zone_families(v, res.plan, res.errors);
+        } else if (k == "power_layer_allowlist") {
+            read_trimmed_non_empty_array(v, k, res.plan.power_layer_allowlist, res.errors);
         } else if (k == "no_neckdown_classes") {
             read_trimmed_non_empty_array(v, k, res.plan.no_neckdown_classes, res.errors);
         } else if (k == "protected_areas") {
@@ -5832,7 +5840,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
         } else {
             push_unknown_key(res.errors, k, v, "top-level key", k,
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
-                              "sense_taps", "decoupling_loops", "channels", "zone_families",
+                              "sense_taps", "decoupling_loops", "channels", "zone_families", "power_layer_allowlist",
                               "no_neckdown_classes", "protected_areas", "gate_loops", "protection_checks", "ground_joins",
                               "copper_overlap", "parallel_runs", "xsignals", "xsignal_groups", "xsignal_discoveries",
                               "rail_voltages", "passive_margins", "pdn_rails", "fail_fast", "stages"});
@@ -6085,6 +6093,11 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
             os << "    }";
         }
         os << "\n  ],\n";
+    }
+    if (!plan.power_layer_allowlist.empty()) {
+        os << "  \"power_layer_allowlist\": ";
+        write_string_array(os, plan.power_layer_allowlist);
+        os << ",\n";
     }
     if (!plan.no_neckdown_classes.empty()) {
         os << "  \"no_neckdown_classes\": ";
@@ -6767,6 +6780,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan, const Ro
 }
 
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
+    if (!plan.power_layer_allowlist.empty())
+        throw std::invalid_argument("the plugin plan cannot represent power_layer_allowlist");
     if (!plan.gate_loops.empty())
         throw std::invalid_argument("the plugin plan cannot represent gate_loops");
     if (!plan.sense_taps.empty() || !plan.decoupling_loops.empty())
@@ -7343,6 +7358,10 @@ namespace {
 
 // Copy the rules of the plan that apply to each stage and to the checks.
 void add_plan_rules(const RoutingPlan& plan, RouterOptions& options) {
+    for (const auto& grant : plan.power_layer_allowlist) {
+        auto& grants = options.power_layer_allowlist;
+        if (std::find(grants.begin(), grants.end(), grant) == grants.end()) grants.push_back(grant);
+    }
     for (const auto& fam : plan.zone_families) {
         options.zone_families.push_back(fam);
     }

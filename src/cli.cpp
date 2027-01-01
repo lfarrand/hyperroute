@@ -10026,7 +10026,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return fail(code, object, issue.message);
         }
     }
-    if (pcb_in_doc && !native_pcb_only) match_rule_areas(board, *pcb_in_doc);
+    if (pcb_in_doc && !native_pcb_only) {
+        try {
+            match_rule_areas(board, *pcb_in_doc);
+        } catch (const std::invalid_argument& e) {
+            err << "error: " << e.what() << "\n";
+            return fail("input.invalid", pcb_in, e.what());
+        }
+    }
     if (opt.reroute_box && board.net_index(opt.reroute_nets.front()) < 0) {
         const auto& name = opt.reroute_nets.front();
         err << "error: --reroute-box names an unknown net '" << name << "'.\n";
@@ -10401,6 +10408,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
     }
     std::unique_ptr<CheckpointWriter> ckpt;
+    // The final CLI checks use the same permissions as the plan stages.
+    if (parsed_plan) opt.power_layer_allowlist = parsed_plan->power_layer_allowlist;
     RouterOptions route_opt = opt;
     std::optional<AiRoutingGuidance::NetOrder> guidance;
     constexpr auto unused_alpha = "--ai-guide-alpha has no effect without --ai-guide";

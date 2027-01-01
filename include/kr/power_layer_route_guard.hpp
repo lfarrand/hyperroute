@@ -35,6 +35,10 @@ class PowerLayerRouteGuard {
 public:
     PowerLayerRouteGuard(const Board& board, const KiCadPcb& pcb, const PowerLayerPermissions& permissions = {});
 
+    // An empty vector means that the stack has no power layers.
+    static std::vector<std::uint64_t> automatic_masks(const Board& board, const RouterOptions& options);
+    static void check_output(const Board& board, const RouterOptions& options, const RouteResult& result);
+
     // Identical policy at every stage. Intersect after resolving rules and before
     // snapshotting worker state. A zero mask means the net cannot be routed.
     std::uint64_t allowed(std::size_t net) const { return masks_.at(net); }

@@ -284,6 +284,7 @@ void GridRouter::apply_power_planes(RouteResult& res) {
             if (pz_li < 0 || pz_li >= nl) continue;
             Plane pl;
             pl.net = pz.net;
+            pl.generated = true;
             pl.layer = pz_li;
             pl.outline = pz.outline_dsn;
             if (!pz.family_id.empty()) {

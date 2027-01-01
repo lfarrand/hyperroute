@@ -143,9 +143,9 @@ RouteResult run_with_budget(const Board& b, const RouterOptions& raw, long long 
 
 TEST_CASE("Negotiation, endgame and repair keep signal tracks off power layers", "[power_guard]") {
     for (int layers : {4, 6}) {
-        auto b = crowded_board(1);
-        for (int l = 1; l < layers - 1; ++l)
-            b.layers.insert(b.layers.begin() + l, {krtest::layer_name(l, layers), l <= 2});
+        CAPTURE(layers);
+        auto b = crowded_board(3, true, layers);
+        b.layers[1].power = b.layers[2].power = true;
         auto o = base_opts();
         o.max_iterations = 1;
         o.parallel_endgame = true;

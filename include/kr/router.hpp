@@ -226,6 +226,7 @@ struct RouterOptions {
     std::vector<ZoneFamilySpec> zone_families;   // declarative priority-nested power-stage zone families (Item 192)
     bool allow_split_planes = true;
     bool edge_pad_windows = false;
+    std::vector<std::string> power_layer_allowlist;  // Exact NET:LAYER grants for automatic tracks.
     std::vector<std::string> plane_specs;        // explicit NET:LAYER assignments
     double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
     std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals

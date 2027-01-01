@@ -837,11 +837,17 @@ bool needs_native_board(const RoutingPlan& plan) {
 
 void match_rule_areas(Board& board, const KiCadPcb& pcb) {
     const auto layers = pcb.copper_layer_names();
-    if (layers.size() != board.layers.size()) return;
+    const bool matched = layers.size() == board.layers.size() &&
+        std::equal(layers.begin(), layers.end(), board.layers.begin(), [&](const auto& name, const Layer& layer) {
+            return layer.name == name || pcb.find_layer(name)->user_name == layer.name;
+        });
+    // The DSN can omit a power declaration. Keep the stricter type from either input.
     for (std::size_t i = 0; i < layers.size(); ++i) {
-        const auto* layer = pcb.find_layer(layers[i]);
-        if (board.layers[i].name != layers[i] && (!layer || layer->user_name != board.layers[i].name)) return;
+        if (pcb.find_layer(layers[i])->kind != KiCadLayerKind::Power) continue;
+        if (!matched) throw std::invalid_argument("Cannot match the power layers of the PCB to the DSN stack.");
+        board.layers[i].power = true;
     }
+    if (!matched) return;
     // Match in KiCad's integer nanometres. Do not snap a rounded DSN export to
     // a nearby native outline. Keep the vertex order and every window.
     using Ring = std::vector<std::pair<double, double>>;

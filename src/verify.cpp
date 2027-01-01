@@ -547,7 +547,8 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
     detail::PolicyContext local_pol;
     const detail::PolicyContext* pol = ext_policy;
     if (!pol && (opt.dru_engine || !opt.layer_cost_multipliers.empty() || !opt.net_layer_restrictions.empty() ||
-                 !opt.keep_away_rules.empty() || !opt.no_neckdown_classes.empty())) {
+                 !opt.keep_away_rules.empty() || !opt.no_neckdown_classes.empty() ||
+                 std::any_of(b.layers.begin(), b.layers.end(), [](const Layer& layer) { return layer.power; }))) {
         local_pol = detail::PolicyContext::build(b, opt);
         pol = &local_pol;
     }
@@ -991,7 +992,8 @@ detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt, c
     if (policy) {
         policy_ptr_ = policy;
     } else if (opt.dru_engine || !opt.layer_cost_multipliers.empty() || !opt.net_layer_restrictions.empty() ||
-               !opt.keep_away_rules.empty() || !opt.no_neckdown_classes.empty()) {
+               !opt.keep_away_rules.empty() || !opt.no_neckdown_classes.empty() ||
+               std::any_of(b.layers.begin(), b.layers.end(), [](const Layer& layer) { return layer.power; })) {
         owned_policy_ = std::make_unique<PolicyContext>(PolicyContext::build(b, opt));
         policy_ptr_ = owned_policy_.get();
     }

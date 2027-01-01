@@ -156,6 +156,7 @@ struct Plane {
     int layer = -1;
     std::vector<Vec2> outline;
     std::vector<std::vector<Vec2>> windows;  // holes in the pour
+    bool generated = false;  // A proposed pour cannot give permission to route tracks.
 };
 
 // Where a pad's copper lies against the board outline (plan item 36). Only OnBoard pads are
