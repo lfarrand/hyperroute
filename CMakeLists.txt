@@ -1360,7 +1360,7 @@ if(KR_BUILD_GUI)
       set_property(SOURCE src/gui_ai_engineering.cpp TARGET_DIRECTORY ${target} APPEND PROPERTY
         COMPILE_DEFINITIONS KR_GUI_KICAD_CLI="${KR_GUI_KICAD_CLI}")
     endif()
-    target_sources(${target} PRIVATE src/gui_ai_worker.cpp src/gui_ai_engineering.cpp src/gui_visual_lasso.cpp)
+    target_sources(${target} PRIVATE src/gui_ai_worker.cpp src/gui_ai_engineering.cpp src/gui_visual_lasso.cpp src/gui_bench_diag.cpp)
     target_link_libraries(${target} PRIVATE kr_ai_native kr_autopilot)
     target_link_libraries(${target} PRIVATE kr_ai)
     add_dependencies(${target} hyperroute-ai-worker)
@@ -1703,6 +1703,7 @@ if(KR_BUILD_TESTS)
       src/gui_schematic_subsheet_nav.cpp
       tests/test_gui_local_ai_panel.cpp
       tests/test_gui_datasheet_digitizer.cpp
+      tests/test_gui_bench_diag.cpp
       tests/test_order_file_gate.cpp
       tests/test_gui_multiboard_systems_page.cpp
       tests/test_gui_onboarding_wizard.cpp
@@ -1717,7 +1718,7 @@ if(KR_BUILD_TESTS)
       set_source_files_properties(tests/test_order_file_gate.cpp TARGET_DIRECTORY kr_gui_tests
         PROPERTIES COMPILE_DEFINITIONS KR_TEST_ED25519=1)
     endif()
-    set_property(SOURCE tests/test_gui_local_ai_panel.cpp tests/test_gui_datasheet_digitizer.cpp TARGET_DIRECTORY kr_gui_tests APPEND PROPERTY
+    set_property(SOURCE tests/test_gui_local_ai_panel.cpp tests/test_gui_datasheet_digitizer.cpp tests/test_gui_bench_diag.cpp TARGET_DIRECTORY kr_gui_tests APPEND PROPERTY
       COMPILE_DEFINITIONS KR_NATIVE_WORKER="$<TARGET_FILE:hyperroute-ai-worker>")
     if(MSVC)
       target_compile_options(kr_gui_tests PRIVATE /W4 /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)

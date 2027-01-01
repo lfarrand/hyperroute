@@ -47,6 +47,11 @@ struct ProbeRegistration {
     Vec2 offset_mm;
     double angle_deg;
     bool calibrated = false, magnitude_only = true;
+
+    Vec2 board_mm(Vec2 probe_mm) const {
+        const Vec2 u = rotate({1, 0}, angle_deg);
+        return offset_mm + u * probe_mm.x + Vec2{-u.y, u.x} * probe_mm.y;
+    }
 };
 struct ProbeResidual {
     Vec2 board_mm;
