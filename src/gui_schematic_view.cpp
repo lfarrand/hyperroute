@@ -501,6 +501,8 @@ void GuiSchematicView::toolbar() {
         e.run_erc();
     });
     if (!split_) {
+        place(button_width("Quick-Place"));
+        if (!e.pending()) daily_.schematic(e);
         place(button_width("Fit"));
         if (ImGui::Button("Fit")) e.sheet().camera.scale = 0;
     }
@@ -514,7 +516,7 @@ void GuiSchematicView::toolbar() {
         if (e.dirty()) request_ = Request::Discard;
         else ImGui::CloseCurrentPopup();
     }
-    if (!split_ && keys && !io.KeyCtrl && !io.KeyAlt) {
+    if (!split_ && keys && !io.KeyCtrl && !io.KeySuper && !io.KeyAlt) {
         for (const auto& t : tools) if (pressed(t.key)) attempt([&] { activate(t.tool); });
         if (pressed(ImGuiKey_R)) attempt([&] { e.rotate(); });
         if (pressed(ImGuiKey_X)) attempt([&] { e.mirror('x'); });
@@ -606,20 +608,20 @@ void GuiSchematicCoach::draw(GuiSchematicEditor& editor) {
         ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * .48f);
         ImGui::InputText("Bus net", &bus);
         ImGui::InputText("Pull-up rail", &rail);
-        ImGui::InputDouble("Supply V", &pull.voltage_v);
-        ImGui::InputDouble("Load pF", &pull.capacitance_pf);
+        measurements.input("Supply V", pull.voltage_v, "V");
+        measurements.input("Load pF", pull.capacitance_pf, "pF");
         int speed = static_cast<int>(pull.speed);
         constexpr const char* speeds[]{"100 kHz", "400 kHz", "1 MHz"};
         if (ImGui::Combo("I2C", &speed, speeds, 3)) pull.speed = static_cast<I2cSpeed>(speed);
         ImGui::InputText("Reference", &ref);
         ImGui::InputText("Pin", &pin);
-        ImGui::InputDouble("Driver V", &limits.driver_v);
-        ImGui::InputDouble("Input max V", &limits.max_input_v);
+        measurements.input("Driver V", limits.driver_v, "V");
+        measurements.input("Input max V", limits.max_input_v, "V");
         ImGui::InputText("TVS value", &limits.tvs_value);
         ImGui::InputText("Buck output", &output);
-        ImGui::InputDouble("Feedback V", &reference_v);
+        measurements.input("Feedback V", reference_v, "V");
         ImGui::PopItemWidth();
-        if (ImGui::Button("Check limits")) {
+        if (ImGui::Button("Check limits") && measurements.valid()) {
             if (!bus.empty()) {
                 pull.rail = rail;
                 intent.buses[bus] = pull;
@@ -765,7 +767,10 @@ void GuiSchematicView::inspector() {
     ImGui::SeparatorText("Properties");
     ImGui::PushItemWidth(-ImGui::GetFontSize() * 5.4f);
     if (const auto* selected = e.selected()) {
-        if (draft_.id != selected->id || revision_ != e.document().revision()) draft_ = *selected;
+        if (draft_.id != selected->id || revision_ != e.document().revision()) {
+            draft_ = *selected;
+            geometry_ = {};
+        }
         auto& o = draft_;
         bool changed = false;
         const auto text = [&](const char* name, std::string& value) {
@@ -773,8 +778,7 @@ void GuiSchematicView::inspector() {
             changed |= ImGui::IsItemDeactivatedAfterEdit();
         };
         const auto number = [&](const char* name, double& value) {
-            ImGui::InputDouble(name, &value, 0, 0, "%.3f");
-            changed |= ImGui::IsItemDeactivatedAfterEdit();
+            changed |= geometry_.input(name, value, "mm");
         };
         ImGui::PushID(o.id.c_str());
         if (o.kind == Kind::Symbol) {
@@ -811,7 +815,7 @@ void GuiSchematicView::inspector() {
             number("End Y", o.b.y);
             number("Width", o.width);
         }
-        if (changed || ImGui::Button("Apply", {-1, 0})) attempt([&] { e.edit(o); });
+        if ((changed || ImGui::Button("Apply", {-1, 0})) && geometry_.valid()) attempt([&] { e.edit(o); });
         ImGui::PopID();
     } else {
         draft_.id.clear();

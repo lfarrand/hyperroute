@@ -32,13 +32,14 @@ public:
 
     void rotate(double theta_deg);
     void nudge(Arrow arrow);
+    // Clear invalid input without losing the grid position or closing the card.
+    void discard_preview();
     void cancel();
     void commit();
 
 private:
     struct Source;
     void update(double theta_deg, Vec2 position);
-    void discard_preview();
 
     GuiDocument& document_;
     std::unique_ptr<Source> source_;

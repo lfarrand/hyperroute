@@ -438,6 +438,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `os_accessibility` | Item 521. `include/kr/os_accessibility.hpp` and `src/os_accessibility.cpp` convert host settings into UI colors, motion and status cues. Keep the copper palette separate. Send the initial OS values and each change to the monitor on the UI thread. Pass the DPI from WM_DPICHANGED to `windows_dpi_changed`. Use the larger of the OS and app text sizes. Measure complete labels with tabular digits and scroll the full area. Keep errors and warnings until dismissal or resolution. `tests/test_os_accessibility.cpp` checks the policy without a display. The host must still read OS settings, connect events, draw controls and use the queue. |
 | `a11y_tree_nav` | Item 522. `include/kr/a11y_tree_nav.hpp` and `src/a11y_tree_nav.cpp` project shell and canvas nodes for NSAccessibility, UIA and AT-SPI2. Send keyboard and assistive actions to the same controller. The host must publish the tree, apply requests, supply updated screen bounds and state, draw the focus ring and return focus on exit. `tests/test_a11y_tree_nav.cpp` checks the core without a display. |
 | `gui_daily_ergonomics` | Item 908. `include/kr/gui_daily_ergonomics.hpp` and `src/gui_daily_ergonomics.cpp` use the edit functions in `include/kr/daily_edit_ergonomics.hpp` and `src/daily_edit_ergonomics.cpp`. See [Daily edits](#daily-edits) and `tests/test_gui_daily_ergonomics.cpp`. |
+| `gui_daily_ergonomics_panel` | Item 908. `src/gui_daily_ergonomics_panel.hpp` and `src/gui_daily_ergonomics_panel.cpp` connect the controllers to the desktop. `tests/test_gui_daily_ergonomics_panel.cpp` sends key and mouse events to the widgets. |
 | `gui_history` | Item 910. `src/gui_history.cpp` compares the two board revisions at acceptance. It stores the action and the union of the old and new canvas bounds in micrometres. The native menu can supply the action name. A schematic repair uses matching board references when available. It uses pad copper, part origins, track widths, via diameters, arc chords, zone outlines and board edges. A board setting uses the full board extent. An empty board has no camera target. `include/kr/undo_toast_lib_repair.hpp` and `src/undo_toast_lib_repair.cpp` calculate an aspect-preserving view. `Show` changes only the camera. |
 | `library_repair` | Item 910. `include/kr/library_repair.hpp` and `src/library_repair.cpp` scan the open KiCad board and its same-name root sheet. The resource audit follows local child sheets. It reads the project library tables and model files. The scan reports unresolved local references. It cannot verify global or remote libraries. The repair changes bindings only. It retains cached drawings. It requires the same count and sorted list of pin or pad identifiers for each instance. It rejects missing identifiers and inherited symbol targets. It checks model availability only. |
 | `gui_history_panel` | Item 910. `src/gui_history_panel.hpp` and `src/gui_history_panel.cpp` show Undo, Redo and the five-second notice. Save the board and schematic first. Select **Scan libraries**. Enter a local target for each selected group. Select **Preview repair**. Check the groups and files. Select **Repair all selected**. The file transaction checks the source bytes and rolls back failed writes. **Restore** reverses the latest repair in one step. Undo and Redo also write the repair files. Keep the same document and path open. The snapshot exists only in memory. The transaction cannot protect against a power loss. `tests/test_gui_history.cpp` checks history, camera movement, repair and byte recovery. |
@@ -627,7 +628,26 @@ target range. It accepts values up to 10^9 fF. The tests use synthetic declarati
 
 ## Daily edits
 
-These controllers run without a display. The host supplies the selection, key events and project rule check.
+The desktop connection is complete. The controllers also run without a display.
+The desktop supports Ctrl and the Mac Command key.
+
+- Press Ctrl+P in the schematic editor. Enter the part. Click the sheet to place it.
+  The editor assigns the reference. It keeps the footprint ID and the ratings.
+- Press Ctrl+P in Local Board. Set the coordinates in mm. Press Enter to place the part.
+  The panel reads the two-pad footprint from a local KiCad library.
+  It searches the project folder, its `footprints` folder, `KICAD10_FOOTPRINT_DIR` and the system library in that order.
+  The new pads have no net.
+- Press Ctrl+E in Local Board. Select the parts. Select **Edit**.
+  Use Tab and Shift+Tab to move between values. Press Enter to apply all values in one step.
+- Select a part or pad. Press Ctrl+R. Enter the angle in degrees or radians.
+  Leave the angle field to use the arrow keys. Each arrow moves the part to the next 0.1 mm grid line.
+  Press Enter to apply the preview. Press Esc to cancel.
+  The preview uses the largest project clearance as a conservative limit. It checks saved copper fills.
+  Run KiCad DRC after you refill the board.
+- A number without a unit uses the field unit. Invalid text stays visible.
+  The field keeps the last valid number until the operator corrects the input.
+
+The controllers use these rules.
 
 - `parse_quick_place` reads a value, a package and optional ratings. It returns a local
   `Device:R`, `Device:C` or `Device:L` symbol with a KiCad footprint ID. Set its reference

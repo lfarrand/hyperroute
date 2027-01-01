@@ -59,6 +59,7 @@ public:
     const auto& part() const { return part_; }
     const auto& ghost() const { return ghost_; }
     void choose(const std::string& id);
+    void choose_quick_part(SchematicSymbol part);
     double grid() const { return grid_; }
     void set_grid(double mm);
     Snap snap_target(Point p, double radius = 0.55) const;
@@ -100,6 +101,7 @@ private:
     std::string root_, part_ = "Device:R";
     schematic::Viewer viewer_;
     schematic::Sheet ghost_;
+    std::optional<SchematicSymbol> quick_part_;
     std::map<std::string, SchematicLibSymbol> library_, imported_;
     std::vector<std::string> recent_;
     std::set<std::string> references_, selected_;

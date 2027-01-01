@@ -363,7 +363,7 @@ void GuiApp::notify_export_png_result(bool ok, const std::string& path, const st
 bool GuiApp::trigger_run() {
     if (runner_.is_running()) return false;
     const auto issues = gui_validate_state(state_);
-    if (gui_build_cli_args(state_).empty() || gui_has_validation_errors(issues)) {
+    if (!measurements_.valid() || gui_build_cli_args(state_).empty() || gui_has_validation_errors(issues)) {
         toast_message_ = "Fix validation errors before running HyperRoute.";
         toast_until_time_ = ImGui::GetTime() + 4.0;
         return false;
@@ -1112,6 +1112,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
                 GuiOptionState loaded;
                 if (read_text_file(picked, raw, err) && gui_parse_preset_json(raw, loaded, err)) {
                     state_ = std::move(loaded);
+                    measurements_ = {};
                     gui_prefs_record_recent(prefs_.recent_presets, picked);
                     save_prefs_if_enabled();
                     toast_message_ = "Loaded preset from " + gui_path_text(gui_path(picked).filename());
@@ -1142,6 +1143,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
         ImGui::SameLine(0.0f, gap_sm);
         if (ImGui::Button("Reset", ImVec2(w_reset, 0.0f))) {
             state_.reset_all();
+            measurements_ = {};
             toast_message_ = "All options reset to defaults.";
             toast_until_time_ = ImGui::GetTime() + 3.0;
         }
@@ -1358,6 +1360,7 @@ void GuiApp::render_sidebar(float width, float height) {
         const std::string btn = preset.title + "##Preset_" + preset.id;
         if (ImGui::Button(btn.c_str(), ImVec2(preset_btn_w, preset_btn_h))) {
             state_.apply_preset(preset.id);
+            measurements_ = {};
             active_category_ = preset.landing_category;
             board_view_ = false;
             search_query_.clear();
@@ -1608,7 +1611,8 @@ void GuiApp::render_document() {
         }
         ImGui::EndDisabled();
         ImGui::Separator();
-        if (pcb_.value_pending()) {
+        if (daily_.rotating()) ImGui::TextUnformatted("Rotation preview");
+        else if (pcb_.value_pending()) {
             ImGui::TextWrapped("Check the part value in the inspector.");
         } else if (staged) {
             ImGui::TextWrapped("Set board property %s to \"%s\".", property_name_.c_str(), property_value_.c_str());
@@ -1629,6 +1633,11 @@ void GuiApp::render_document() {
             });
             ImGui::EndDisabled();
         }
+    }
+    if (loaded) {
+        const auto revision = document_.revision();
+        daily_.board(document_, pcb_);
+        if (document_.revision() != revision) document_action([&] { sync_document_view(false); });
     }
     if (!document_error_.empty()) ImGui::TextWrapped("%s", document_error_.c_str());
     ImGui::Separator();
@@ -2335,9 +2344,7 @@ void GuiApp::render_option_row(const GuiOptionSpec& spec, bool has_error, const 
         case GuiOptionType::Double: {
             ImGui::SetNextItemWidth(ctrl_w);
             double dv = val.double_val;
-            const double step = spec.id == "ai_guide_alpha" ? 0.05 : (spec.unit == "mm") ? 0.5 : (spec.unit == "um" ? 10.0 : 1.0);
-            const double fast_step = step * 10.0;
-            if (ImGui::InputDouble("##Dbl", &dv, step, fast_step, "%.6g")) {
+            if (measurements_.option(spec, dv)) {
                 if (spec.id == "ai_guide_alpha") dv = std::clamp(dv, 0.0, 1.0);
                 state_.set_double(spec.id, dv);
             }
@@ -2403,6 +2410,7 @@ void GuiApp::render_option_row(const GuiOptionSpec& spec, bool has_error, const 
         ImGui::PushStyleColor(ImGuiCol_Border, to_imvec4(tokens_.border_subtle));
         ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.text_muted));
         if (ImGui::Button("Reset", ImVec2(reset_btn_w, 0.0f))) {
+            measurements_.drafts.erase(spec.id);
             state_.reset_option(spec.id);
         }
         ImGui::PopStyleColor(3);
@@ -2432,7 +2440,7 @@ void GuiApp::render_execution_dock(float width, float height) {
     const std::string bin_display = router_binary_.empty() ? "hyperroute" : gui_path_text(gui_path(router_binary_).filename());
     const std::string cmd_str = gui_format_cli_command(bin_display, cli_args, shell_style_);
     const auto issues = gui_validate_state(state_);
-    const bool has_errors = cli_args.empty() || gui_has_validation_errors(issues);
+    const bool has_errors = !measurements_.valid() || cli_args.empty() || gui_has_validation_errors(issues);
 
     // Top Action Bar inside Execution Dock
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -2710,6 +2718,7 @@ void GuiApp::render_import_cli_modal() {
                 GuiOptionState parsed;
                 if (gui_parse_cli_args(tokens, parsed, import_cli_errors_)) {
                     state_ = std::move(parsed);
+                    measurements_ = {};
                     toast_message_ = "Imported CLI command into GUI controls.";
                     toast_until_time_ = ImGui::GetTime() + 3.0;
                     ImGui::CloseCurrentPopup();

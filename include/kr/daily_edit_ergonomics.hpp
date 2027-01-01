@@ -30,6 +30,7 @@ public:
     std::string_view current() const;
     std::string_view current_value() const;
     void tab(std::string_view value);
+    void previous();
     GuiCommand finish() const;
     void commit(GuiDocument& document) const;
 

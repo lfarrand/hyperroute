@@ -12,6 +12,7 @@
 #include "gui_project_files_panel.hpp"
 #include "gui_hazard_explorer_panel.hpp"
 #include "gui_padstack_editor.hpp"
+#include "gui_daily_ergonomics_panel.hpp"
 #include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "gui_tdr.hpp"
@@ -182,6 +183,8 @@ private:
     GuiDocument document_;
     GuiHistoryPanel history_panel_;
     GuiProjectFilesPanel project_files_;
+    DailyEdits daily_;
+    MeasurementFields measurements_;
     bool sync_quick_document(const std::string& path);
     bool opening_quick_board_ = false;
     GuiLocalAiPanel local_ai_;

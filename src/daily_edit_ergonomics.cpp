@@ -217,10 +217,16 @@ std::string_view ValueTabs::current_value() const {
 void ValueTabs::tab(std::string_view value) {
     if (value.empty() || value.find_first_of("\r\n\0", 0, 3) != value.npos) throw std::invalid_argument("invalid value");
     auto& edits = command_.edits.replace_top_level_raw;
-    const auto& f = fields_.at(edits.size());
+    auto& f = fields_.at(edits.size());
     auto raw = f.raw;
     raw.replace(f.offset, f.length, quote_kicad_string(value));
+    f.value = value;
     edits.emplace_back(f.index, std::move(raw));
+}
+
+void ValueTabs::previous() {
+    auto& edits = command_.edits.replace_top_level_raw;
+    if (!edits.empty()) edits.pop_back();
 }
 
 GuiCommand ValueTabs::finish() const {
