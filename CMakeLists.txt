@@ -518,6 +518,7 @@ add_library(kr_core STATIC
   src/ai_datasheet_rag_bboxes.cpp
   src/ai_fastpath_prefix_delta.cpp
   src/ai_ghost_diff_preview.cpp
+  src/prototype_rework.cpp
   src/ai_gpu_arbiter.cpp
   src/ai_hw_fw_copilot.cpp
   src/ai_hw_fw_project.cpp

@@ -202,6 +202,21 @@ void verify(const fs::path& dir, const std::string& root, const std::string& pcb
 
 }  // namespace
 
+void check_private_board(const std::string& pcb, const std::string& sheet, const std::string& kicad_cli) {
+    PrivateCopy copy;
+    copy.populate({{"board.kicad_pcb", pcb}, {"board.kicad_sch", sheet}});
+    run_tool(kicad_cli, {"pcb", "drc", "--schematic-parity", "--severity-all", "--format", "json",
+                         "--output", "drc.json", "board.kicad_pcb"}, copy.dir);
+    JsonValue report;
+    std::string error;
+    const auto bytes = read_file(copy.dir / "drc.json");
+    check(detail::StrictJsonParser(bytes).parse(report, error), "Invalid DRC report.");
+    check(report.obj_val.at("source").str_val == "board.kicad_pcb" &&
+          report.obj_val.at("kicad_version").str_val == "10.0.9", "Wrong KiCad board or version.");
+    for (const auto* key : {"violations", "unconnected_items", "schematic_parity"})
+        check(array(report, key).empty(), std::string("KiCad found ") + key);
+}
+
 SyncSchPcbWorkflow::SyncSchPcbWorkflow(SyncCommand command, const fs::path& root_sheet,
                                        const BoardSyncOptions& options)
     : dir_(fs::canonical(fs::absolute(root_sheet).parent_path())), root_(root_sheet.filename().string()),

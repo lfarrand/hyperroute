@@ -372,6 +372,7 @@ add_executable(kr_tests
   test_gui_xray_view.cpp
   test_ai_datasheet_rag_bboxes.cpp
   test_ai_ghost_diff_and_hs_qual.cpp
+  test_prototype_rework.cpp
   test_ai_slot0_speculative_arbiter.cpp
   test_ai_visual_lasso_vlm.cpp
   test_item217_vulkan_placer.cpp
