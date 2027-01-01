@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
+#include <iosfwd>
 #include <optional>
 #include <span>
 #include <string>
@@ -13,7 +14,8 @@
 namespace kr {
 
 struct RouteSite {
-    int x_nm = 0, y_nm = 0, layer = 0;
+    std::int64_t x_nm = 0, y_nm = 0;
+    int layer = 0;
     bool operator==(const RouteSite&) const = default;
 };
 
@@ -55,7 +57,7 @@ private:
     std::vector<std::int64_t> expansions_, history_;
 };
 
-enum class RouteEventKind { AttemptStart, RejectedPath, BlockerSite, PassSnapshot, Verdict, OverflowResync };
+enum class RouteEventKind { AttemptStart, RejectedPath, BlockerSite, PassSnapshot, Verdict, OverflowResync, End };
 enum class AttemptOutcome { None, Failed, Improved, BudgetExhausted, Success };
 struct RouteEvent {
     std::int64_t seq = 0;
@@ -118,5 +120,6 @@ struct ReplayLog {
 // --live-replay can start at any recorded offset. Without KR_HAS_ZSTD
 // the same canonical JSONL is written uncompressed. Reader auto-detects.
 std::string replay_frame(const RouteEvent&, bool compress = true);
-ReplayLog read_replay(std::string_view bytes);
+ReplayLog read_replay(std::string_view bytes, std::size_t* consumed = nullptr);
+bool replay_stream(std::istream& in, std::ostream& out, std::ostream& err);
 }  // namespace kr

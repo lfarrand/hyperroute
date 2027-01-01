@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/live_stall_replay.hpp"
 
 namespace kr {
 
@@ -150,6 +151,8 @@ public:
     void scene_error(std::string message);
     void publish_scene(std::string glb);
     void append_log(const std::string& line);
+    void append_event(const RouteEvent& event);
+    std::string events_after(std::int64_t seq) const;
 
     // Interactive stop flag (set by authenticated POST /api/stop or request_stop()).
     bool stop_requested() const { return stop_requested_.load(std::memory_order_acquire); }
@@ -174,6 +177,9 @@ private:
     static std::string build_details_json(const Board& board, const LiveBoardDetails* details);
     static std::string build_dynamic_json(const LiveSnapshot& snap, const std::vector<LivePassMetric>& history);
 
+    mutable std::mutex event_mu_;
+    std::deque<std::pair<std::int64_t, std::string>> events_;
+    std::size_t event_bytes_ = 0;
     mutable std::mutex mu_;
     std::condition_variable done_cv_;
     bool scene_pending_ = false;
@@ -201,6 +207,17 @@ private:
     int bound_port_ = 0;
     std::intptr_t listen_fd_ = -1;
     std::thread worker_;
+};
+
+class LiveRecording {
+public:
+    explicit LiveRecording(std::ostream& out, LiveViewServer* viewer = nullptr);
+    std::string finish();
+    RouteEventQueue queue{4096};
+private:
+    bool complete_ = false;
+    std::string error_;
+    std::jthread worker_;
 };
 
 }  // namespace kr

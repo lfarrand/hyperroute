@@ -76,6 +76,7 @@
 #include <unordered_map>
 
 #include "kr/router.hpp"
+#include "kr/live_stall_replay.hpp"
 #include "kr/rnd_tree.hpp"
 #include "kr/wave_replay.hpp"
 #include "obstacles.hpp"
@@ -1212,6 +1213,8 @@ private:
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
     struct Ctx {
         TableBounds bounds;
+        std::optional<HeatGrid> live_heat;
+        int live_last = -1;
         // Two-level 32x32 tile-paged per-worker search scratch (plan item 75, Step MC3).
         // nodes, sites, occ_memo, and forbid allocate slabs lazily through the router's page pool
         // when --large-pages is active; fheur is likewise tile-paged on first Stage-2 escalation.
@@ -3097,6 +3100,19 @@ private:
     std::vector<long long> batch_expansions_;
     std::vector<std::array<int, 4>> batch_read_;  // and the union of its searches' windows
     bool net_inside_clip(int net) const;  // RouterOptions::profile_nets
+    // Each worker owns its net during a batch. Reduce only after the join.
+    struct LiveAttempt {
+        long long expansions = 0;
+        bool limited = false;
+        std::vector<int> failed_path;
+    };
+    std::vector<LiveAttempt> live_attempts_;
+    std::vector<std::pair<int, int>> live_best_;
+    int live_serial_ = 0;
+    void publish_attempts(const std::vector<int>& todo, const std::vector<std::pair<int, std::vector<int>>>& found,
+                          long long expansions, bool interrupted);
+    PassageProbe live_probe(int net, int node, bool horizontal, detail::QueryScratch& scratch) const;
+    RouteSite live_site(int node) const;
     int pass_index_ = 0;                  // the negotiation pass under way, from 0
     // Plan item 12's experiment: the size of this pass's snapshot groups, 0 when the pass
     // forms batches of disjoint windows.

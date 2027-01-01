@@ -1953,7 +1953,20 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
     }
     const long long e0 = cx.expansions, he0 = cx.heur_expansions, ce0 = cx.coarse_expansions;
     if (cx.wave_log) log_wave_search(cx, net, sources, rx0, ry0, rx1, ry1);
+    cx.live_last = -1;
     const bool found = search_window(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path);
+    if (cx.live_heat) {
+        auto& attempt = live_attempts_[net];
+        attempt.expansions += cx.expansions - e0;
+        if (!found) {
+            attempt.limited |= cx.limit_hit;
+            auto& trace = attempt.failed_path;
+            trace.clear();
+            for (int n = cx.live_last; n >= 0 && trace.size() <= 65536; n = cx.nodes.get_idx(n).parent)
+                trace.push_back(n);
+            std::reverse(trace.begin(), trace.end());
+        }
+    }
     if (cx.wave_log) cx.wave_log->searches.back().result = wave_result(cx, found, path, cx.expansions - e0);
     if (pass_corr_prof_ && cx.corr_pass_order >= 0) {
         const long long total_ex = (cx.expansions - e0) + (cx.coarse_expansions - ce0) + cx.corr_pending_coarse;
@@ -3568,6 +3581,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         }
 #endif
         if (prof_corr) cx.corr_expanded_raw.push_back({y, x, x});
+        if (cx.live_heat) {
+            cx.live_heat->add_cell(x, y, nx_, ny_, 1, 0);
+            cx.live_last = n;
+        }
         // A replica (plan item 13) or parallel repair worker (plan item 64): its unit is no
         // longer wanted, so the search stops. What it leaves behind is thrown away with the unit.
         if ((nodes_done & 1023) == 0) {

@@ -6,6 +6,8 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <istream>
+#include <ostream>
 #include <memory>
 #include <queue>
 #include <utility>
@@ -214,7 +216,7 @@ std::optional<RouteEvent> StallFreeze::dismiss_and_catch_up() {
 
 namespace {
 constexpr std::size_t max_frame = 4 * 1024 * 1024;
-constexpr std::array kinds{"AttemptStart", "RejectedPath", "BlockerSite", "PassSnapshot", "Verdict", "OverflowResync"};
+constexpr std::array kinds{"AttemptStart", "RejectedPath", "BlockerSite", "PassSnapshot", "Verdict", "OverflowResync", "End"};
 
 std::string encode(const RouteEvent& e) {
     if (e.seq <= 0 || e.expansions < 0 || e.path.size() > 65536)
@@ -275,7 +277,7 @@ int number(const Json& v) {
 }
 
 RouteSite decode_site(const Json& v) {
-    return {number(v.arr_val.at(0)), number(v.arr_val.at(1)), number(v.arr_val.at(2))};
+    return {integer(v.arr_val.at(0)), integer(v.arr_val.at(1)), number(v.arr_val.at(2))};
 }
 
 RouteEvent decode(std::string_view line) {
@@ -331,7 +333,7 @@ std::string replay_frame(const RouteEvent& e, bool compress) {
     return line;
 }
 
-ReplayLog read_replay(std::string_view bytes) {
+ReplayLog read_replay(std::string_view bytes, std::size_t* consumed) {
     ReplayLog log;
     const auto total = bytes.size();
     while (!bytes.empty()) {
@@ -388,6 +390,40 @@ ReplayLog read_replay(std::string_view bytes) {
             break;
         }
     }
+    if (consumed) *consumed = total - bytes.size();
     return log;
+}
+
+// Decode a bounded batch at a time. Keep only the incomplete last frame.
+// A suffix read by read_replay() may start anywhere. A file must start at 1.
+bool replay_stream(std::istream& in, std::ostream& out, std::ostream& err) {
+    std::int64_t last = 0;
+    bool end = false, missing = false;
+    std::string pending;
+    std::array<char, 65536> chunk;
+    while (in.read(chunk.data(), chunk.size()) || in.gcount()) {
+        pending.append(chunk.data(), static_cast<std::size_t>(in.gcount()));
+        std::size_t used = 0;
+        const auto log = read_replay(pending, &used);
+        for (const auto& e : log.events) {
+            if (end || e.seq <= last || e.seq - last != 1 || e.kind == RouteEventKind::OverflowResync) {
+                err << "Missing or out-of-order frames at event " << e.seq << '\n';
+                missing = true;
+            }
+            out << replay_frame(e, false);
+            last = e.seq;
+            end = e.kind == RouteEventKind::End;
+        }
+        pending.erase(0, used);
+        if (log.invalid || pending.size() > max_frame * 2) {
+            err << "Invalid or unsupported frame. Playback is incomplete.\n";
+            return false;
+        }
+    }
+    if (!in.eof() || in.bad() || !out || !pending.empty() || !end) {
+        err << "Empty, truncated or unreadable recording. Missing frames after " << last << ".\n";
+        return false;
+    }
+    return !missing;
 }
 }  // namespace kr

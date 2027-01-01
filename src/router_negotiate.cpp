@@ -2346,6 +2346,127 @@ void GridRouter::apply_wide_batch_gpu_mis(const std::vector<int>& wave,
     }
 }
 
+RouteSite GridRouter::live_site(int node) const {
+    const auto p = center(node_x(node), node_y(node));
+    return {std::llround(p.x * 1000), std::llround(p.y * 1000), node_l(node)};
+}
+
+PassageProbe GridRouter::live_probe(int net, int node, bool horizontal, detail::QueryScratch& scratch) const {
+    int l, x, y;
+    decode(node, l, x, y);
+    // Probe a complete three-by-three window. A via or a width-dependent
+    // rule cannot be diagnosed with this monotone, single-layer test.
+    if (x < 1 || x + 1 >= nx_ || y < 1 || y + 1 >= ny_ || policy_.dru_active) return {};
+    const double width = net_layer_width(net, l, false) * 1000;
+    if (!(width > 0 && width < INT_MAX)) return {};
+    const int required = static_cast<int>(std::ceil(width));
+    std::vector<PassageCell> cells;
+    // Each edge gets its own vertex so a legal endpoint cannot hide a pinch.
+    // Test only widths available to this attempt (no track widening).
+    for (int j = -1; j <= 1; ++j)
+        for (int i = -1; i <= 1; ++i)
+            cells.push_back({live_site(static_cast<int>(idx(l, x + i, y + j))), required, required, {}});
+    auto edge = [&](int a, int b) {
+        const int ax = x + a % 3 - 1, ay = y + a / 3 - 1, bx = x + b % 3 - 1, by = y + b / 3 - 1;
+        auto capacity = [&](bool fixed) {
+            int lo = 0, hi = required;
+            while (lo < hi) {
+                const int mid = lo + (hi - lo + 1) / 2;
+                const double w = mid * 0.001;
+                const bool fits = fixed ? exact_ok_ro(scratch, net, l, center(ax, ay), center(bx, by), w)
+                                        : !segment_exact_conflict(net, l, ax, ay, bx, by, w);
+                if (fits) lo = mid;
+                else hi = mid - 1;
+            }
+            return lo;
+        };
+        cells[a].neighbours.push_back(cells.size());
+        cells[b].neighbours.push_back(cells.size());
+        cells.push_back({cells[b].site, capacity(true), capacity(false),
+                         {static_cast<std::size_t>(a), static_cast<std::size_t>(b)}});
+    };
+    for (int i = 0; i < 9; ++i) {
+        if (i % 3 < 2) edge(i, i + 1);
+        if (i < 6) edge(i, i + 3);
+    }
+    return probe_passage(cells, horizontal ? 3 : 1, horizontal ? 5 : 7, required, 2 * cells.size());
+}
+
+void GridRouter::publish_attempts(const std::vector<int>& todo,
+                                  const std::vector<std::pair<int, std::vector<int>>>& found,
+                                  long long expansions, bool interrupted) {
+    auto& queue = *opt_.live_events;
+    std::vector<const std::vector<int>*> blockers(plans_.size());
+    RouteEvent snapshot;
+    snapshot.pass = pass_index_ + 1;
+    snapshot.kind = RouteEventKind::PassSnapshot;
+    snapshot.expansions = expansions;
+    snapshot.path = {live_site(0), live_site(static_cast<int>(idx(0, nx_ - 1, ny_ - 1)))};
+    auto& heat = snapshot.heat.emplace(std::min(nx_, 128), std::min(ny_, 128));
+    for (auto& cx : ctx_) {
+        const auto& counts = cx.live_heat->counts(false);
+        for (int i = 0; i < heat.columns() * heat.rows(); ++i)
+            heat.add(i % heat.columns(), i / heat.columns(), counts[i], 0);
+        cx.live_heat.reset();
+    }
+    for (const auto& [net, cells] : found) {
+        blockers[net] = &cells;
+        for (int n : cells) heat.add_cell(node_x(n), node_y(n), nx_, ny_, 0, 1);
+    }
+    queue.publish(std::move(snapshot));
+    detail::QueryScratch scratch;
+    for (int net : todo) {
+        const auto& attempt = live_attempts_[net];
+        const auto& st = states_[net];
+        const auto* bad = blockers[net];
+        RouteEvent e;
+        e.net = net;
+        e.pass = pass_index_ + 1;
+        e.attempt = ++live_serial_;
+        e.expansions = attempt.expansions;
+        queue.publish(e);
+        const bool limited = interrupted || (!bad && attempt.limited);
+        const bool failed = bad || st.routed < st.connections;
+        if (failed && !limited) {
+            const auto* path = &attempt.failed_path;
+            if (bad) {
+                for (const auto& c : st.conns)
+                    if (std::find(c.nodes.begin(), c.nodes.end(), bad->front()) != c.nodes.end()) {
+                        path = &c.nodes;
+                        break;
+                    }
+            }
+            if (path->size() > 65536) {
+                e.kind = RouteEventKind::OverflowResync;
+                queue.publish(e);
+            } else if (!path->empty()) {
+                e.kind = RouteEventKind::RejectedPath;
+                for (int n : *path) e.path.push_back(live_site(n));
+                const int site = bad ? bad->front() : path->back();
+                const auto it = std::find(path->begin(), path->end(), site);
+                if (it != path->end() && path->size() > 1) {
+                    const int other = it == path->begin() ? it[1] : it[-1];
+                    if (node_l(other) == node_l(site))
+                        e.probe = live_probe(net, site, node_x(other) != node_x(site), scratch);
+                }
+                queue.publish(e);
+                e.kind = RouteEventKind::BlockerSite;
+                e.path = {live_site(site)};
+                queue.publish(e);
+                e.path.clear();
+            }
+        }
+        const std::pair score{st.routed, bad ? -static_cast<int>(bad->size()) : 0};
+        auto& best = live_best_[net];
+        const bool improved = best.first >= 0 && score > best;
+        if (!limited) best = std::max(best, score);
+        e.kind = RouteEventKind::Verdict;
+        e.outcome = limited ? AttemptOutcome::BudgetExhausted : !failed ? AttemptOutcome::Success :
+                    improved ? AttemptOutcome::Improved : AttemptOutcome::Failed;
+        queue.publish(std::move(e));
+    }
+}
+
 void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
     if (ai_trace_) trace_pass(todo, partial);
     if (opt_.wide_batch && !hard_) {
@@ -3420,6 +3541,12 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         pass_corr_prof_ = opt_.profile_corridors;
         if (pass_corr_prof_) pass_corr_recs_.clear();
         distance_bound_active_ = opt_.static_distance_bound && !contract_on();
+        const bool capture = opt_.live_events && !spec_master_;
+        if (capture) {
+            live_best_.resize(plans_.size(), {-1, 0});
+            live_attempts_.assign(plans_.size(), {});
+            for (auto& worker : ctx_) worker.live_heat.emplace(std::min(nx_, 128), std::min(ny_, 128));
+        }
         route_pass(todo, (opt_.partial_negotiation || tail) && iter > 0);
         if (opt_.wave_occupancy_bound || distance_bound_active_) finish_bounds();
         const bool pass_interrupted = out_of_time() || live_stop_requested();
@@ -3512,6 +3639,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             corridor_hits += w.corridor_hits;
         }
         std::ostringstream ss;
+        if (capture) publish_attempts(todo, found, expansions, pass_interrupted);
         ss << "iteration " << iter + 1 << ": " << todo.size() << " nets routed, " << next.size()
            << " still in conflict (" << searches << " searches, " << expansions / 1000 << "k expansions, "
            << corridor_hits << "/" << corridors << " corridor hits, "
