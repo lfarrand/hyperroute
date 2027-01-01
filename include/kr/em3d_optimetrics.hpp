@@ -40,7 +40,7 @@ struct Evaluation {
     Status status = Status::failed;
     Point objectives = {};  // All minimized, in the same order as the supplied weights.
     std::string reason = {};
-    std::uint64_t elements = 0;  // The Em3dSolver bridge supplies mesh evidence.
+    std::uint64_t elements = 0;  // Required for optimization. The fine count must increase.
     bool operator==(const Evaluation&) const = default;
 };
 
