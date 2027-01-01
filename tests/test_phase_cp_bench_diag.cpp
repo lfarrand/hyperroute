@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_bench_multimodal_diag.hpp"
 #include "kr/ai_native_worker_protocol.hpp"
+#include "assisted_fixture.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -470,19 +471,33 @@ TEST_CASE("Rev B descriptors bind exact targets, escape identifiers and repeat b
 }
 
 TEST_CASE("Private copy must improve the target without any new DRC or ERC and preserve undo", "[bench825]") {
+    // The studio checks PCB byte hashes. The editor also binds the sheet and enclosure.
+    const auto original = assisted_fixture::design();
+    const auto wider = assisted_fixture::widen(original).replacement;
+    const auto base = input_sha256(original.pcb), copy = input_sha256(wider);
     Lab l;
-    auto eco = l.run().proposals.at(0);
-    const std::string base = l.design().sha256, copy(64, 'b');
+    l.board.fixed_wires = {{2, 0, 210, {{6000, 6500}, {34000, 6500}}}};
+    l.board.nets[2].name = "CLK";
+    l.board.pads[6] = {"U1", "3", 2, {6000, 6500}, {{0, Shape::circle({6000, 6500}, 200)}}};
+    std::fill(l.pixels.begin(), l.pixels.end(), 0);
+    l.pixels[5 * 20 + 9] = 110;
+    for (auto& mark : l.fid) mark.mm = mark.pixel + Vec2{1, 1.5};
+    auto eco = diagnose({l.board, l.parts, base}, l.photo).proposals.at(0);
+    REQUIRE(eco.request.target.message == "widen_hot_copper");
+    REQUIRE(eco.request.target.net == "CLK");
     std::string live = base;
-    std::optional<Board> scratch;
+    std::optional<std::string> scratch;
     bool incomplete = false, stale = false, unresolved = false;
     std::optional<studio::Discipline> regression;
     studio::Callbacks host;
     host.apply = [&](const studio::Patch& patch) {
         CHECK(patch.operations == eco.patch.operations);
-        scratch = l.board;
-        scratch->pads[0].copper[0].shape.r += 50;
+        scratch = wider;
         return studio::Preview{stale ? copy : base, copy, patch.objects};
+    };
+    host.copper_inputs = [&] {
+        return studio::CopperInputs{original, scratch.value(), assisted_fixture::project(),
+                                    assisted_fixture::turn(original)};
     };
     host.verify = [&](const std::string& digest, studio::Discipline discipline) {
         studio::Verification report{digest, {}, !incomplete};
@@ -533,12 +548,21 @@ TEST_CASE("Private copy must improve the target without any new DRC or ERC and p
         auto preview = eco.preview(host);
         REQUIRE(preview->audit().status == studio::Status::ReadyForHumanApproval);
         REQUIRE(scratch);
-        CHECK(scratch->pads[0].copper[0].shape.r == 400);
-        CHECK(l.board.pads[0].copper[0].shape.r == 350);
+        REQUIRE(preview->audit().attempts.at(0).verified);
+        CHECK(input_sha256(*scratch) == copy);
+        CHECK(input_sha256(original.pcb) == base);
         CHECK(live == base);
         CHECK(preview->approve_and_commit(base));
         CHECK(live == copy);
         CHECK(preview->undo());
+        CHECK(live == base);
+    }
+    SECTION("An unverified copy cannot enter the board history") {
+        host.copper_inputs = {};
+        auto preview = eco.preview(host);
+        REQUIRE_FALSE(preview->audit().attempts.at(0).verified);
+        CHECK_FALSE(preview->approve_and_commit(base));
+        CHECK_FALSE(preview->undo());
         CHECK(live == base);
     }
     SECTION("Rejection discards the scratch copy") {
