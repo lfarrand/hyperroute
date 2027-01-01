@@ -29,6 +29,7 @@ struct Finding {
     std::size_t page = 0; // one-based, zero if no document evidence
     std::string rail;
     std::optional<double> observed, bound;
+    std::optional<double> baseline = {};
 };
 
 struct Match {
@@ -46,7 +47,8 @@ struct Index {
 // Read only local regular PDFs in project_root and below project_root/datasheets. No project
 // memory is written. Callers can ingest the cited records under stable IDs.
 Index index(const std::filesystem::path& project_root, std::span<const Component> components,
-            const pdf_datasheet::OcrPageCallback& ocr = {}, pdf_datasheet::Limits limits = {});
+            const pdf_datasheet::OcrPageCallback& ocr = {}, pdf_datasheet::Limits limits = {},
+            bool require_boxes = false);
 std::string to_json(const Index&);
 
 } // namespace kr::bom_datasheet

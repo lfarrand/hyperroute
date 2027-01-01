@@ -472,7 +472,7 @@ Result ProjectMemoryStore::query(const BoardSnapshot& board, const Query& reques
                                " source_sha256=" + s.pdf_sha256 +
                                " page=" + std::to_string(f.page) + " section=" + quote(f.section);
                 Hit hit{id, std::move(snippet), n.category, false, {}, board.board_sha256,
-                        Citation{s.pdf_sha256, f.page, f.section}};
+                        Citation{s.pdf_sha256, f.page, f.section}, f.text};
                 rows.push_back({std::move(hit), exact, words(data + " " + f.section)});
             };
             groups(s, [&](const char* name, const auto& facts) {

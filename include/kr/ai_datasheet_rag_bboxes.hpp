@@ -23,6 +23,7 @@ enum class Kind { Text, Pin, AbsoluteMaximum, ThetaJA, ThetaJC, LandPattern, Lay
 struct Chunk {
     CitationAnchor citation;
     pdf_datasheet::Box media_box{};
+    double baseline = 0;
     Kind kind = Kind::Text;
     std::string mpn, pin_number, name, unit;
     std::optional<double> minimum, typical, maximum;
@@ -48,6 +49,8 @@ struct Sources {
 };
 
 Index scan(const Sources&);
+Index from_extraction(const std::filesystem::path&, const pdf_datasheet::Extraction&);
+Index read_pdf(const std::filesystem::path&);
 
 // The worker publishes complete immutable snapshots, including removals.
 // Destroy the handle on the owner thread to stop and join. The callback runs
@@ -85,6 +88,13 @@ struct ViewerCrop {
 };
 std::optional<ViewerCrop> compute_viewer_crop(const Chunk&, double width, double height,
                                               double dpi_scale = 1);
+
+// PDF points to logical pixels. Centre the evidence and keep a context margin.
+struct Zoom {
+    double scale, left, top;
+    pdf_datasheet::Box project(const CitationAnchor&) const;
+};
+std::optional<Zoom> zoom_to(const Chunk&, double width, double height);
 
 struct VerifiedPage {
     std::string pdf_bytes; // render these exact bytes to avoid a reopen race

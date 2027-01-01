@@ -14,6 +14,7 @@
 #include <limits>
 #include <map>
 #include <mutex>
+#include <numeric>
 #include <set>
 #include <stdexcept>
 #include <thread>
@@ -161,6 +162,7 @@ void extract_rows(Index& out, const fs::path& path, const Extraction& pdf) {
             } while (i < pdf.spans.size() && pdf.spans[i].page == page && pdf.spans[i].y_pt == first.y_pt);
 
             Chunk row;
+            row.baseline = first.y_pt;
             row.media_box = pdf.media_boxes[page - 1];
             if (box)
                 row.citation = {path, pdf.pdf_sha256, page, (*box)[0], (*box)[1], (*box)[2], (*box)[3], text};
@@ -253,6 +255,7 @@ struct Codec {
             real(a.x1);
             real(a.y1);
             for (auto& v : row.media_box) real(v);
+            real(row.baseline);
             string(a.excerpt);
             const auto kind = integer(static_cast<unsigned>(row.kind));
             if (kind > static_cast<unsigned>(Kind::LayoutRule) || !valid(row)) throw BadCache{};
@@ -349,7 +352,24 @@ std::vector<std::string> tokens(View text) {
 
 } // namespace
 
-Index scan(const Sources& sources) {
+Index from_extraction(const fs::path& path, const Extraction& pdf) {
+    Index file;
+    if (pdf.status == Status::Ok && pdf.media_boxes.size() == pdf.pages.size())
+        extract_rows(file, path, pdf);
+    return file;
+}
+
+Index read_pdf(const fs::path& path) {
+    Index file;
+    if (auto bytes = read_file(path)) parse(file, path, *bytes);
+    else file.diagnostics.push_back({path, "missing_or_unreadable_pdf"});
+    return file;
+}
+
+namespace {
+using Recent = std::map<std::string, Index>;
+Index refresh_index(const Sources& sources, Recent* previous) {
+    Recent next;
     Index out;
     Paths files;
     if (!sources.dropped_folder.empty()) gather(sources.dropped_folder, files, out);
@@ -376,24 +396,39 @@ Index scan(const Sources& sources) {
             continue;
         }
         const auto hash = input_sha256(*bytes);
-        const auto cache = dir / ("rag-v1-" + hash + ".bin");
+        const auto cache = dir / ("rag-v2-" + hash + ".bin");
         Index file;
-        if (persistent && load_cache(file, cache, path, hash))
+        if (previous && previous->contains(hash)) {
+            file = previous->at(hash);
+            for (auto& row : file.chunks) row.citation.pdf_path = path;
+            for (auto& issue : file.diagnostics) issue.path = path;
+            ++out.cache_hits;
+        } else if (persistent && load_cache(file, cache, path, hash))
             ++out.cache_hits;
         else {
             ++out.parsed;
             parse(file, path, *bytes);
-            if (persistent && (!local_path(dir) || !save_cache(file, cache, hash)))
-                out.diagnostics.push_back({path, "cache_write_failed"});
+            if (persistent) {
+                try {
+                    if (!local_path(dir) || !save_cache(file, cache, hash)) throw BadCache{};
+                } catch (BadCache) {
+                    out.diagnostics.push_back({path, "cache_write_failed"});
+                }
+            }
         }
+        if (previous) next.try_emplace(hash, file);
         for (auto& row : file.chunks) out.chunks.push_back(std::move(row));
         for (auto& issue : file.diagnostics) out.diagnostics.push_back(std::move(issue));
     }
     std::sort(out.diagnostics.begin(), out.diagnostics.end(), [](const auto& a, const auto& b) {
         return std::tie(a.path, a.page, a.code) < std::tie(b.path, b.page, b.code);
     });
+    if (previous) *previous = std::move(next);
     return out;
 }
+} // namespace
+
+Index scan(const Sources& sources) { return refresh_index(sources, nullptr); }
 
 struct Watch::State {
     std::mutex mutex;
@@ -407,10 +442,11 @@ Watch::Watch(Sources sources, Publish publish, std::chrono::milliseconds interva
     if (!publish) throw std::invalid_argument("Missing datasheet watch callback");
     state_->worker =
         std::thread([s = state_.get(), sources = std::move(sources), publish = std::move(publish), interval] {
+            Recent recent;
             for (;;) {
                 auto result = std::make_shared<Index>();
                 try {
-                    *result = scan(sources);
+                    *result = refresh_index(sources, &recent);
                 } catch (const fs::filesystem_error& e) {
                     result->diagnostics.push_back({e.path1(), "scan_failed"});
                 }
@@ -534,6 +570,21 @@ std::optional<ViewerCrop> compute_viewer_crop(const Chunk& row, double width, do
                           static_cast<int>(std::ceil(x(a.x1))), static_cast<int>(std::ceil(y(a.y0)))};
     if (crop.right <= crop.left || crop.bottom <= crop.top) return {};
     return crop;
+}
+
+Box Zoom::project(const CitationAnchor& a) const {
+    return {(a.x0 - left) * scale, (top - a.y1) * scale,
+            (a.x1 - left) * scale, (top - a.y0) * scale};
+}
+
+std::optional<Zoom> zoom_to(const Chunk& row, double width, double height) {
+    if (!valid(row) || !(width >= 1 && height >= 1 && width <= 32768 && height <= 32768)) return {};
+    const auto& a = row.citation;
+    const double scale = std::min({8., .84 * width / (a.x1 - a.x0), .6 * height / (a.y1 - a.y0)});
+    const Zoom zoom{scale, std::midpoint(a.x0, a.x1) - .5 * width / scale,
+                    std::midpoint(a.y0, a.y1) + .5 * height / scale};
+    if (!std::isfinite(zoom.left) || !std::isfinite(zoom.top)) return {};
+    return zoom;
 }
 
 VerifiedPage resolve(const Index& index, const CitationAnchor& a, double width, double height, double dpi) {

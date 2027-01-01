@@ -26,6 +26,7 @@ public:
     struct Object {
         Kind kind = Kind::Symbol;
         std::string id, reference, value, footprint, datasheet, mirror, library;
+        std::string mpn = {};
         Tool label = Tool::Label;
         Point a, b;
         double angle = 0, width = 0;
@@ -74,6 +75,8 @@ public:
     const auto& selection() const { return selected_; }
     const Object* hit(Point p, double radius = 0.55) const;
     const Object* selected() const;
+    // Use the selected symbol's part number. Never dereference its Datasheet URL.
+    std::string datasheet_part() const;
     void select_box(Point a, Point b);
     void move(Point delta);
     void edit(const Object& replacement);

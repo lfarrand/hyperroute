@@ -376,7 +376,7 @@ TEST_CASE("Invalid cache payloads cannot inject results or hide parse failures",
     const auto bytes = modern();
     const auto hash = kr::input_sha256(bytes);
     write_bytes(f.drop / "a.pdf", bytes);
-    const auto file = f.cache / ("rag-v1-" + hash + ".bin");
+    const auto file = f.cache / ("rag-v2-" + hash + ".bin");
     write_bytes(file, kr::input_sha256(hash) + hash);
     auto data = scan(f.sources);
     CHECK(data.parsed == 1);
@@ -393,3 +393,83 @@ TEST_CASE("Invalid cache payloads cannot inject results or hide parse failures",
 }
 
 } // namespace
+
+TEST_CASE("Three replays centre every verified cell and retain the exact source bytes", "[rag]") {
+    Folder folder;
+    const auto path = folder.drop / "BX4508.pdf";
+    const auto bytes = modern();
+    write_bytes(path, bytes);
+    std::vector<CitationAnchor> expected;
+    for (int pass = 0; pass < 3; ++pass) {
+        auto index = scan(folder.sources);
+        REQUIRE(index.chunks.size() == 14);
+        CHECK(index.parsed == (pass == 0 ? 1 : 0));
+        std::vector<CitationAnchor> anchors;
+        for (const auto& row : index.chunks) {
+            auto& a = anchors.emplace_back(row.citation);
+            auto zoom = zoom_to(row, 640, 240);
+            REQUIRE(zoom);
+            const auto [left, top, right, bottom] = zoom->project(a);
+            CHECK(std::abs(left + right - 640) < 1e-8);
+            CHECK(std::abs(top + bottom - 240) < 1e-8);
+            CHECK(left > 0);
+            CHECK(top > 0);
+            CHECK(std::abs(right - left - zoom->scale * (a.x1 - a.x0)) < 1e-8);
+            CHECK(std::abs(bottom - top - zoom->scale * (a.y1 - a.y0)) < 1e-8);
+            CHECK(resolve(index, a, 640, 240).pdf_bytes == bytes);
+        }
+        if (!pass) expected = anchors;
+        CHECK(anchors == expected);
+        auto pin = find_row(index, "1 VIN");
+        CHECK(pin.baseline == 730);
+        auto zoom = zoom_to(pin, 640, 240);
+        REQUIRE(zoom);
+        CHECK(zoom->scale == 8);
+        CHECK(zoom->project(pin.citation) == Box{132, 80, 508, 160});
+        CHECK_FALSE(zoom_to(pin, 0, 240));
+        pin.citation.x1 = pin.citation.x0;
+        CHECK_FALSE(zoom_to(pin, 640, 240));
+        CHECK(resolve(index, pin.citation, 640, 240).error == "unknown_citation");
+    }
+    CHECK(issue(read_pdf(folder.root / "missing.pdf"), "missing_or_unreadable_pdf"));
+    CHECK(issue(read_pdf("https://example.invalid/a.pdf"), "missing_or_unreadable_pdf"));
+}
+
+TEST_CASE("A watch without writable storage retains unchanged PDFs across refreshes", "[rag]") {
+    Folder folder;
+    folder.sources.cache_directory.clear();
+    const auto path = folder.drop / "chip.pdf";
+    write_bytes(path, modern());
+    std::promise<std::shared_ptr<const Index>> ready[3];
+    unsigned step = 0;
+    Watch watch(folder.sources, [&](auto index) { ready[step++].set_value(index); }, std::chrono::hours(1));
+    REQUIRE(ready[0].get_future().get()->parsed == 1);
+    fs::rename(path, folder.drop / "chip2.pdf");
+    watch.refresh();
+    auto cached = ready[1].get_future().get();
+    CHECK(cached->parsed == 0);
+    CHECK(cached->cache_hits == 1);
+    REQUIRE(cached->chunks.at(0).citation.pdf_path.filename() == "chip2.pdf");
+    fs::remove(folder.drop / "chip2.pdf");
+    watch.refresh();
+    CHECK(ready[2].get_future().get()->chunks.empty());
+}
+
+TEST_CASE("The desktop BOM audit withholds numeric rows without PDF geometry", "[rag]") {
+    Folder folder;
+    const auto path = folder.project / "datasheets/BX4508.pdf";
+    const std::vector<kr::bom_datasheet::Component> parts{
+        {"U1", "BX4508", "", {"VIN"}, 3, {{"VIN", 60}}}};
+    auto audit = [&] { return kr::bom_datasheet::index(folder.project, parts, {}, {}, true); };
+    write_bytes(path, file_bytes(tree(regulator)));
+    auto located = audit();
+    REQUIRE(located.records.size() == 1);
+    CHECK(located.records.front().abs_max_ratings.front().text == "VIN -0.3 42 V");
+    for (const auto& finding : located.components.front().findings) REQUIRE(finding.baseline);
+    write_bytes(path, file_bytes(tree({"BT 18 TL (Pin Configuration) Tj (1 VIN) ' "
+                                      "(Absolute Maximum Ratings) ' (VIN 5 V) ' (R_thetaJA 41 C/W) ' ET"})));
+    auto refused = audit();
+    CHECK(refused.records.empty());
+    REQUIRE(refused.components.front().findings.size() == 1);
+    CHECK(refused.components.front().findings.front().code == "no_cited_facts");
+}

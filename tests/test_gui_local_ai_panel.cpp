@@ -1076,3 +1076,135 @@ TEST_CASE_METHOD(Workspace, "Native worker binds KV/MoE plan, idle offload and X
     CHECK_FALSE(worker.has_warm_prefix());
     REQUIRE_THROWS(worker.stream(req, board_hash, [](const auto&) {}));
 }
+
+TEST_CASE_METHOD(Workspace, "A dropped folder and the project yield clickable offline Copilot rows", "[gui_rag]") {
+    namespace rag = kr::datasheet_rag;
+    const auto project = root / "project";
+    fs::create_directories(project / "datasheets");
+    const auto vendor = root / "vendor";
+    fs::create_directories(vendor);
+    const auto source = vendor / "buck.pdf";
+    const auto bytes = file_bytes(tree(compressed, "/Filter /FlateDecode"));
+    std::ofstream(source, std::ios::binary) << bytes;
+    std::ofstream(project / "datasheets/broken.PDF", std::ios::binary) << "bad";
+    path = project / "board.kicad_pcb";
+    std::ofstream(path) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    Frame frame;
+    GuiLocalAiPanel panel;
+    panel.initialize(root / "prefs");
+    const auto render = [&] { frame.render(panel, doc, view); };
+    auto wait = [&](auto done) {
+        const auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+        do {
+            render();
+            if (done()) return;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (std::chrono::steady_clock::now() < timeout);
+        FAIL(panel.status());
+    };
+    wait([&] { return panel.datasheet_index() != nullptr; });
+    REQUIRE(panel.datasheet_index()->diagnostics.at(0).code == "invalid_pdf");
+    CHECK_FALSE(panel.open());
+    panel.drop(vendor);
+    wait([&] { return panel.datasheet_index() && !panel.datasheet_index()->chunks.empty(); });
+    REQUIRE(panel.open());
+    auto index = panel.datasheet_index();
+    REQUIRE(index->diagnostics.at(0).code == "invalid_pdf");
+    CHECK_FALSE(fs::exists(project / ".hyperroute-memory.json"));
+    CHECK_FALSE(fs::exists(project / (input_sha256(bytes) + ".pdf")));
+    auto hits = rag::query(*index, {"VIN", "BX4508", "1"});
+    REQUIRE(hits.size() == 1);
+    const auto pin = hits.front().chunk.citation;
+    CHECK(pin.page == 2);
+    CHECK(pin.pdf_path == source);
+    REQUIRE(panel.open_citation(pin));
+    render();
+    REQUIRE(panel.citation_preview());
+    CHECK(*panel.citation_preview() == pin);
+    CHECK_FALSE(frame.ctx->OpenPopupStack.empty());
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+    render();
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+    render();
+    CHECK_FALSE(panel.citation_preview());
+    panel.ask("U1 thermal resistance theta_JA theta_JC");
+    wait([&] { return panel.transcript()->state() != ai_copilot::TurnState::Streaming; });
+    const auto& cites = panel.transcript()->citations();
+    INFO(panel.transcript()->buffer());
+    std::set<std::string> quoted;
+    for (std::size_t i = 0; i < cites.size(); ++i) {
+        if (cites[i].target != ai_copilot::Target::DatasheetPage) continue;
+        REQUIRE(panel.follow(i, doc, view, frame.hit));
+        REQUIRE(panel.citation_preview());
+        auto& a = *panel.citation_preview();
+        CHECK(a.page == cites[i].page);
+        CHECK(a.pdf_path == source);
+        CHECK(panel.transcript()->buffer().find(a.excerpt) != std::string::npos);
+        quoted.insert(a.excerpt);
+        render();
+    }
+    CHECK(quoted.contains("theta_JA 36.5 \xc2\xb0" "C/W"));
+    CHECK(quoted.contains("theta_JC 7 C/W"));
+    std::ofstream(source, std::ios::binary) << "edited";
+    CHECK_FALSE(panel.open_citation(pin));
+    CHECK(panel.status().find("source_changed") != std::string::npos);
+    fs::remove(source);
+    CHECK_FALSE(panel.open_citation(pin));
+    CHECK(panel.status().find("missing_or_unreadable_pdf") != std::string::npos);
+    panel.drop("//server/share");
+    render();
+    CHECK(panel.status().find("unsafe") != std::string::npos);
+    CHECK_FALSE(doc.dirty());
+}
+
+TEST_CASE_METHOD(Workspace, "The schematic alone supplies a project and a local symbol filter", "[gui_rag]") {
+    GuiSchematicEditor editor;
+    editor.new_schematic();
+    editor.choose("Device:R");
+    editor.click({25.4, 25.4});
+    editor.save_as(root / "symbol.kicad_sch");
+    CHECK(editor.datasheet_part().empty());
+    editor.select_box({20, 20}, {30, 30});
+    REQUIRE(editor.selected());
+    auto symbol = *editor.selected();
+    symbol.value = "BX4508";
+    symbol.datasheet = "https://invalid.example/no.pdf";
+    editor.edit(symbol);
+    editor.select_box({20, 20}, {30, 30});
+    CHECK(editor.datasheet_part() == "BX4508");
+    fs::create_directory(root / "datasheets");
+    std::ofstream(root / "datasheets/buck.pdf", std::ios::binary) << file_bytes(tree(regulator));
+    Frame frame;
+    GuiDocument blank;
+    GuiPcb view;
+    GuiLocalAiPanel panel;
+    panel.set_schematic(editor);
+    panel.toggle();
+    auto render = [&] {
+        ImGui::NewFrame();
+        panel.render(blank, view, frame.hit, GuiThemeId::Dark, 50, false);
+        ImGui::Render();
+    };
+    const auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    do {
+        render();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (!panel.datasheet_index() && std::chrono::steady_clock::now() < timeout);
+    REQUIRE(panel.datasheet_index());
+    REQUIRE_FALSE(panel.datasheet_index()->chunks.empty());
+    auto* drawer = ImGui::FindWindowByName("Local copilot");
+    REQUIRE(drawer);
+    auto results = ImHashStr("PDF results", 0, drawer->ID);
+    const int first = 1;
+    ImGui::ActivateItemByID(ImHashStr("Verify page 1", 0, ImHashData(&first, sizeof(first), results)));
+    render();
+    render();
+    REQUIRE(panel.citation_preview());
+    CHECK(panel.citation_preview()->page == 1);
+    CHECK_FALSE(frame.ctx->OpenPopupStack.empty());
+    CHECK(editor.selected()->datasheet == symbol.datasheet);
+}
