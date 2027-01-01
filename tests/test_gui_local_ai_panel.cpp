@@ -1615,6 +1615,7 @@ TEST_CASE_METHOD(GhostWindow, "PCB commands preview real copper and publish one 
     app.show_local_board();
     auto& bar = app.commands();
     auto& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     auto& limits = review.inputs().limits;
     limits = project();
     limits.paths.clear();
@@ -1706,10 +1707,64 @@ TEST_CASE_METHOD(GhostWindow, "PCB commands preview real copper and publish one 
         press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
         REQUIRE(review.browsing());
         CHECK_FALSE(review.preview()->can_accept());
+        CHECK_FALSE(review.preview()->geometry().after.empty());
         key(ImGuiKey_Enter);
         CHECK_FALSE(review.browsing());
         CHECK_FALSE(review.preview());
         CHECK(review.reject());
+    }
+    SECTION("The engineer can approve fixed loads for this source") {
+        limits = {};
+        press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
+        key(ImGuiKey_Enter);
+        auto& inputs = review.inputs();
+        inputs.limits = project();
+        inputs.limits.paths.clear();
+        inputs.limits.models = {};
+        inputs.decks.fill(project().models(base).spice_deck);
+        inputs.loads.fill("U3 0.1");
+        const auto press = [&](const char* button) {
+            auto* window = ImGui::FindWindowByName("Review AI edit");
+            REQUIRE(window);
+            ImGui::ActivateItemByID(window->GetID(button));
+            render();
+        };
+        press("Use fixed loads for canvas commands on this revision");
+        inputs.loads[1] = "U3 0.2";
+        press("Check on CPU");
+        CHECK_FALSE(review.preview());
+        inputs.loads[1] = inputs.loads[0];
+        press("Check on CPU");
+        REQUIRE(review.preview());
+        REQUIRE(review.preview()->can_accept());
+        press("Reject");
+        render();
+        press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
+        REQUIRE(review.browsing());
+        CHECK(review.preview()->can_accept());
+        key(ImGuiKey_Escape);
+    }
+    SECTION("A drag selects a region and a right drag only pans") {
+        auto* window = canvas_window("##Board2D");
+        const auto at = window->Rect().GetCenter();
+        for (int button : {0, 1}) {
+            io.AddMousePosEvent(at.x-50, at.y-40);
+            render();
+            io.AddMouseButtonEvent(button, true);
+            render();
+            io.AddMousePosEvent(at.x+50, at.y+40);
+            render();
+            io.AddMouseButtonEvent(button, false);
+            render();
+            CHECK_FALSE(bar.open());
+        }
+        press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
+        CHECK(bar.open());
+        io.AddMousePosEvent(window->Rect().Max.x-30,window->Rect().Max.y-30);
+        render();
+        io.AddMouseButtonEvent(0,true);
+        render();
+        CHECK_FALSE(bar.open());
     }
     SECTION("Text input and a separate modal keep the keyboard") {
         auto* search = canvas_window("##Board3D");
@@ -1796,6 +1851,13 @@ TEST_CASE_METHOD(Workspace, "Sheet commands keep the original sheet until Enter"
             editor.click({50.8,50.8});
         }
     }
+    review.inputs().limits = {};
+    press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
+    REQUIRE(review.browsing());
+    CHECK_FALSE(review.preview()->can_accept());
+    CHECK_FALSE(review.preview()->geometry().after.empty());
+    press_key(ImGuiKey_Escape, render);
+    review.inputs().limits = project();
     // Moving the RESET label off its wire adds a dangling endpoint.
     editor.click({63.5,54.61});
     press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
@@ -1811,6 +1873,7 @@ TEST_CASE_METHOD(Workspace, "Sheet commands keep the original sheet until Enter"
     press_key(ImGuiKey_K, render, ImGuiMod_Ctrl);
     INFO(review.message());
     REQUIRE(bar.choices().at(0).kind == GuiCommandBar::Kind::Stroke);
+    CHECK(bar.choices().at(0).label.starts_with("VCC"));
     REQUIRE(review.browsing());
     REQUIRE(review.preview()->can_accept());
     const auto hash = review.preview()->delta().after_sha256;
@@ -1864,6 +1927,10 @@ TEST_CASE_METHOD(GhostWindow, "Canvas commands follow native targets, nets, regi
         REQUIRE(a.size() == 3);
         return a.front();
     };
+    pcb.pick(pcb.camera().screen({5000,5000}));
+    REQUIRE(pcb.selected());
+    CHECK(pcb.selected()->kind == GuiPcbKind::Pad);
+    CHECK(actions().label.find("TX_P") != std::string::npos);
     pcb.pick(pcb.camera().screen({20000,6500}));
     CHECK(actions().index == 2);
     pcb.pick(pcb.camera().screen({41000,6000}));
@@ -1905,6 +1972,17 @@ TEST_CASE_METHOD(GhostWindow, "Canvas commands follow native targets, nets, regi
     CHECK(items.front().kind == Kind::Coach);
     CHECK(items.front().label.starts_with("pull-up"));
     CHECK(review.snapshot() == base);
+    if (krtest::environment("KR_ITEM420_LIVE_DIR")) {
+        e.new_schematic();
+        e.choose("Device:R");
+        e.click({50.8,50.8});
+        e.run_erc();
+        REQUIRE_FALSE(e.document().markers().empty());
+        e.jump(0);
+        const auto repairs = GuiCommandBar::sheet_actions(e, {}, {});
+        REQUIRE(repairs.size() == 3);
+        CHECK(repairs.front().label.starts_with("ERC "));
+    }
 }
 
 TEST_CASE_METHOD(GhostWindow, "Replay canvas commands with one and four workers", "[838]") {
@@ -1952,5 +2030,54 @@ TEST_CASE_METHOD(GhostWindow, "Measure native canvas synthesis on the fixture bo
     };
     measure("PCB", [&] { return GuiCommandBar::pcb_actions(app.pcb(), nullptr, {20000,6500}); });
     measure("Schematic", [&] { return GuiCommandBar::sheet_actions(app.sheet(), {}, {50.8,50.8}); });
+}
+} // namespace
+
+namespace {
+TEST_CASE_METHOD(GhostWindow, "Right-click keeps the selected board marker and checks the exact candidate", "[838]") {
+    const auto base = trace_design();
+    load(base);
+    auto pcb = app.pcb();
+    GuiCommandBar bar;
+    std::optional<BoardSearchHit> hit{std::in_place};
+    hit->object_key = "clearance/14";
+    hit->target.kind = BoardObjectKind::AuditResult;
+    hit->target.finding_number = 14;
+    hit->target.has_position = true;
+    hit->target.position_um = {25000,20000};
+    review.inputs().limits = project();
+    review.inputs().limits.paths.clear();
+    ImVec2 at;
+    auto render = [&] {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({10,10});
+        ImGui::SetNextWindowSize({1300,850});
+        ImGui::Begin("Board marker");
+        const auto origin = ImGui::GetCursorScreenPos();
+        const auto size = ImGui::GetContentRegionAvail();
+        pcb.resize({size.x, size.y});
+        ImGui::InvisibleButton("Canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+        const auto point = pcb.camera().screen({25000,20000});
+        at = {origin.x+static_cast<float>(point.x), origin.y+static_cast<float>(point.y)};
+        bar.pcb(review, pcb, hit, origin, GuiThemeId::Dark);
+        ImGui::End();
+        ImGui::Render();
+    };
+    render();
+    right_click(at, render);
+    REQUIRE(bar.open());
+    CHECK(bar.choices().front().label.starts_with("DRC 14 / OUT"));
+    auto& io = ImGui::GetIO();
+    io.AddMousePosEvent(at.x+8*ctx->FontSize, at.y+2*ctx->FontSize);
+    render();
+    REQUIRE(bar.index() == 2);
+    REQUIRE(review.preview()->can_accept());
+    const auto after = review.preview()->delta().after_sha256;
+    io.AddMouseButtonEvent(0,true);
+    render();
+    CHECK_FALSE(bar.open());
+    CHECK(review.snapshot().sha256() == after);
+    REQUIRE(review.undo());
+    CHECK(review.snapshot() == base);
 }
 } // namespace

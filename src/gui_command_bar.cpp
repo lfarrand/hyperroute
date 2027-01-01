@@ -30,12 +30,17 @@ std::string mm(double value) {
 }
 
 Choices best(Choices choices) {
-    // Native file order breaks score ties. A repeated proposal never takes two slots.
-    std::stable_sort(choices.begin(), choices.end(), [](const auto& a, const auto& b) {
-        return a.score > b.score;
-    });
-    if (choices.size() > 3) choices.resize(3);
-    return choices;
+    // Native file order breaks score ties.
+    Choices result;
+    for (auto& choice : choices) {
+        if (result.size() == 3 && choice.score <= result.back().score) continue;
+        const auto pos = std::find_if(result.begin(), result.end(), [&](const auto& other) {
+            return choice.score > other.score;
+        });
+        result.insert(pos, std::move(choice));
+        if (result.size() > 3) result.pop_back();
+    }
+    return result;
 }
 
 int proximity(Vec2 point, Vec2 cursor, double units) {
@@ -157,12 +162,32 @@ GuiCommandBar::Choices GuiCommandBar::sheet_actions(const GuiSchematicEditor& e,
         cursor = {m.x_mm, m.y_mm};
         marker = "ERC " + m.type + " / ";
     }
+    // Carry the selection across wire endpoints and symbol pins. Local
+    // labels identify the net at the contact without a new netlist export.
+    using Contact = std::pair<double, double>;
+    const auto contact = [](schematic::Point p) { return Contact{p.x, p.y}; };
+    std::map<Contact, std::string> labels;
+    std::map<Contact, int> messages;
+    for (const auto& pin : e.viewer().current().pins)
+        if (e.selection().contains(pin.symbol_id)) {
+            auto& value = messages[contact(pin.contact)];
+            value = weights.accumulate(value, true, false);
+        }
+    for (const auto& o : e.objects()) {
+        if (o.kind == GuiSchematicEditor::Kind::Label) labels[contact(o.a)] = o.value;
+        if (e.selection().contains(o.id)) {
+            for (auto point : {o.a, o.b}) {
+                auto& value = messages[contact(point)];
+                value = weights.accumulate(value, true, false);
+            }
+        }
+    }
     for (std::size_t i = 0; i < coach.advice.findings.size(); ++i) {
         const auto& f = coach.advice.findings[i];
         if (!f.patch || f.patch->revision != doc.revision()) continue;
         const bool selected = std::ranges::any_of(e.objects(), [&](const auto& o) {
             return e.selection().contains(o.id) &&
-                   ((!o.reference.empty() && o.reference == f.where.ref) || o.value == f.where.net);
+                   ((!o.reference.empty() && o.reference == f.where.ref) || (!f.where.net.empty() && o.value == f.where.net));
         });
         choices.push_back({Kind::Coach, i, {}, f.code + "  " + f.where.ref + " " + f.where.net,
                            130 + 1000*selected + weights.residual(weights.accumulate(0, selected, true), true)});
@@ -170,12 +195,16 @@ GuiCommandBar::Choices GuiCommandBar::sheet_actions(const GuiSchematicEditor& e,
     for (std::size_t i = 0; i < e.objects().size(); ++i) {
         const auto& o = e.objects()[i];
         const bool hit = e.selection().contains(o.id);
+        const int connected = std::max(messages[contact(o.a)], messages[contact(o.b)]);
         const int rank = 1000*hit + proximity({o.a.x, o.a.y}, cursor, 1) +
-            weights.residual(weights.accumulate(0, hit, !marker.empty()), o.segment());
+            weights.residual(weights.accumulate(connected, hit, !marker.empty()), o.segment());
         if (o.segment()) {
+            auto label = labels.find(contact(o.a));
+            if (label == labels.end()) label = labels.find(contact(o.b));
+            const auto name = label == labels.end() ? marker : marker + label->second + "  ";
             for (int n = 1; n <= 3; ++n) {
                 const auto width = std::max(.15, o.width) + .05*n;
-                choices.push_back({Kind::Stroke, i, {width, 0}, marker + "Set line " + to_string(i+1) +
+                choices.push_back({Kind::Stroke, i, {width, 0}, name + "Set line " + to_string(i+1) +
                                    " to " + mm(width) + " mm", rank + 40 - 30*n});
             }
         } else if (o.kind == GuiSchematicEditor::Kind::Symbol || o.kind == GuiSchematicEditor::Kind::Label) {
@@ -211,6 +240,7 @@ bool GuiCommandBar::shortcut() {
 
 void GuiCommandBar::close(GuiGhostReview& review) {
     if (open_ && review.browsing()) review.reject();
+    right_down_ = false;
     open_ = false;
     shown_.reset();
     choices_.clear();
@@ -223,7 +253,8 @@ bool GuiCommandBar::start(GuiGhostReview& review) {
         return false;
     }
     const auto& io = ImGui::GetIO();
-    const bool right = ImGui::IsItemHovered() && ImGui::IsMouseReleased(1) &&
+    if (ImGui::IsMouseClicked(1)) right_down_ = ImGui::IsItemClicked(1);
+    const bool right = right_down_ && ImGui::IsItemHovered() && ImGui::IsMouseReleased(1) &&
                        io.MouseDragMaxDistanceSqr[1] < io.MouseDragThreshold*io.MouseDragThreshold &&
                        ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     if (!right && !shortcut()) return false;
@@ -233,6 +264,7 @@ bool GuiCommandBar::start(GuiGhostReview& review) {
     radial_ = right;
     index_ = 0;
     anchor_ = right ? io.MousePos : ImGui::GetItemRectMin();
+    base_.clear();
     try { base_ = review.snapshot().sha256(); }
     catch (const std::exception& e) { error_ = e.what(); }
     return true;
@@ -243,23 +275,39 @@ bool GuiCommandBar::pcb(GuiGhostReview& review, GuiPcb& view, std::optional<Boar
     const auto& cam = view.camera();
     const auto world = [&](ImVec2 p) { return cam.world({p.x-origin.x, p.y-origin.y}); };
     const auto& io = ImGui::GetIO();
-    if (!open_ && ImGui::IsItemClicked()) region_ = {};
+    if (view.revision() != revision_) {
+        revision_ = view.revision();
+        region_ = {};
+        search_.clear();
+    }
+    const auto selection = hit ? hit->object_key : std::string{};
+    bool changed = !open_ && (selection != search_ || ImGui::IsItemClicked());
+    search_ = selection;
+    if (changed) region_ = {};
+    if (!open_ && ImGui::IsItemActive() && ImGui::IsMouseDragging(0) && !ImGui::IsKeyDown(ImGuiKey_Space))
+        ImGui::GetWindowDrawList()->AddRect(io.MouseClickedPos[0], io.MousePos, ImGui::GetColorU32(ImGuiCol_Text));
     if (!open_ && ImGui::IsItemHovered() && ImGui::IsMouseReleased(0) &&
         io.MouseDragMaxDistanceSqr[0] >= io.MouseDragThreshold*io.MouseDragThreshold &&
         !ImGui::IsKeyDown(ImGuiKey_Space)) {
+        changed = true;
         region_ = {};
         region_.add(world(io.MouseClickedPos[0]));
         region_.add(world(io.MousePos));
         view.clear_selection();
         hit.reset();
+        search_.clear();
     }
-    if (start(review)) {
-        if (radial_) {
+    const bool opening = start(review);
+    if (changed || opening) {
+        const auto point = opening && radial_ ? world(anchor_) : cam.center;
+        const bool on_marker = hit && hit->target.has_position &&
+            norm(point - hit->target.position_um)*cam.scale <= 10;
+        if (opening && radial_ && !on_marker && !region_.contains(point)) {
             region_ = {};
             hit.reset();
             view.pick({anchor_.x-origin.x, anchor_.y-origin.y});
         }
-        choices_ = pcb_actions(view, hit ? &*hit : nullptr, radial_ ? world(anchor_) : cam.center, region_);
+        choices_ = pcb_actions(view, hit ? &*hit : nullptr, point, region_);
     }
     if (!open_) return false;
     return draw(review, theme, [&](const Choice& c) { return copper(view.board(), c, base_); },
@@ -269,10 +317,13 @@ bool GuiCommandBar::pcb(GuiGhostReview& review, GuiPcb& view, std::optional<Boar
 void GuiCommandBar::sheet(GuiGhostReview& review, GuiSchematicEditor& e, const GuiSchematicCoach& coach,
                           Vec2 origin, GuiThemeId theme) {
     const auto scale = e.sheet().camera.scale;
-    if (start(review)) {
-        const auto cursor = radial_ ? (Vec2{anchor_.x, anchor_.y} - origin)*(1/scale) :
+    const bool opening = start(review);
+    const auto marker = e.document().selection();
+    if (opening || (!open_ && (marker != marker_ || (ImGui::IsItemHovered() && ImGui::IsMouseReleased(0))))) {
+        marker_ = marker;
+        const auto cursor = opening && radial_ ? (Vec2{anchor_.x, anchor_.y} - origin)*(1/scale) :
                                      Vec2{e.sheet().camera.center.x, e.sheet().camera.center.y};
-        if (radial_) e.click({cursor.x, cursor.y}, std::clamp(7/scale, .08, 1.25));
+        if (opening && radial_) e.click({cursor.x, cursor.y}, std::clamp(7/scale, .08, 1.25));
         choices_ = sheet_actions(e, coach, cursor);
     }
     if (!open_) return;
@@ -346,14 +397,17 @@ bool GuiCommandBar::draw(GuiGhostReview& review, GuiThemeId theme,
         for (std::size_t i = 0; i < n; ++i)
             if (key(static_cast<ImGuiKey>(ImGuiKey_1 + i))) index_ = i;
     }
-    if (n && shown_ != index_) {
+    if (n && !base_.empty() && shown_ != index_) {
         if (review.browsing()) review.reject();
         shown_ = index_;
         try {
             if (review.snapshot().sha256() != base_) throw std::invalid_argument("The selection is stale.");
             review.browse(prepare(choices_[index_]));
             error_.clear();
-        } catch (const std::exception& e) { error_ = e.what(); }
+        } catch (const std::exception& e) {
+            if (review.browsing()) review.reject();
+            error_ = e.what();
+        }
     }
     const auto* preview = review.browsing() ? review.preview() : nullptr;
     const bool enter = key(ImGuiKey_Enter) || key(ImGuiKey_KeypadEnter) || click;
@@ -369,8 +423,9 @@ bool GuiCommandBar::draw(GuiGhostReview& review, GuiThemeId theme,
         }
     }
     overlay();
-    list->AddRectFilled({x,y}, {x+w,y+h}, bg, .45f*em);
-    list->AddRect({x,y}, {x+w,y+h}, focus, .45f*em);
+    // Leave the centre of the wheel clear so the change stays visible at the cursor.
+    list->AddRectFilled({x+wheel,y}, {x+w,y+h}, bg, .45f*em);
+    list->AddRect({x+wheel,y}, {x+w,y+h}, focus, .45f*em);
     const auto line = [&](float left, float top, ImU32 color, const std::string& s) {
         list->PushClipRect({left,top}, {x+w-.3f*em,top+1.2f*em}, true);
         list->AddText({left,top}, color, s.c_str());
@@ -385,10 +440,12 @@ bool GuiCommandBar::draw(GuiGhostReview& review, GuiThemeId theme,
         line(x+wheel+.5f*em, top+.5f*em, color, number + "  " + choices_[i].label);
         if (radial_) {
             const float angle = -IM_PI/2 + static_cast<float>(i)*sector;
-            list->PathLineTo(center);
-            list->PathArcTo(center, 2.8f*em, angle-sector/2+.03f, angle+sector/2-.03f);
-            if (i == index_) list->PathFillConvex(focus);
-            else list->PathStroke(text, ImDrawFlags_Closed, .09f*em);
+            const auto arc = [&](float r, ImU32 ink, float thickness) {
+                list->PathArcTo(center, r*em, angle-sector/2+.04f, angle+sector/2-.04f);
+                list->PathStroke(ink, 0, thickness*em);
+            };
+            arc(1.725f, focus, 2.15f);
+            if (i != index_) arc(1.725f, bg, 1.94f);
             list->AddText({center.x + (1.75f*std::cos(angle)-.25f)*em, center.y + (1.75f*std::sin(angle)-.5f)*em},
                           i == index_ ? bg : text, number.c_str());
         }
@@ -398,14 +455,20 @@ bool GuiCommandBar::draw(GuiGhostReview& review, GuiThemeId theme,
         const auto& d = preview->delta();
         state = review.message();
         if (d.complete) {
-            line(x+.5f*em, y+6.1f*em, text, "DRC " + to_string(d.drc_before) + " -> " + to_string(d.drc_after) +
+            line(x+wheel+.5f*em, y+6.1f*em, text, "DRC " + to_string(d.drc_before) + " -> " + to_string(d.drc_after) +
                  "    ERC " + to_string(d.erc_before) + " -> " + to_string(d.erc_after));
-            line(x+.5f*em, y+7.3f*em, text, "HPWL " + mm((d.after.at("hpwl_um")-d.before.at("hpwl_um"))/1000) +
-                 " mm    Peak " + mm(d.thermal_delta_c) + " C");
-            if (preview->can_accept()) state = "Enter  Apply     Tab  Next     Esc  Close";
-        } else state = "Enter  Set project inputs     Esc  Close";
+            std::ostringstream reading;
+            reading.imbue(std::locale::classic());
+            reading << std::showpos << "HPWL " << (d.after.at("hpwl_um")-d.before.at("hpwl_um"))/1000
+                    << " mm    Peak " << d.thermal_delta_c << " C";
+            line(x+wheel+.5f*em, y+7.3f*em, text, reading.str());
+            if (preview->can_accept() && state.empty()) state = "Enter  Apply     Tab  Next     Esc  Close";
+        } else {
+            line(x+wheel+.5f*em, y+6.1f*em, text, "Unverified edit");
+            state = "Enter  Set project inputs     Esc  Close";
+        }
     }
-    line(x+.5f*em, y+8.6f*em, focus, state);
+    line(x+wheel+.5f*em, y+8.6f*em, focus, state);
     return false;
 }
 } // namespace kr

@@ -688,7 +688,7 @@ editor, use the Select tool. Press **Ctrl+K** or **Command+K** to see up to
 three edits. Right-click to open the radial menu. A right drag pans the view.
 
 Point to an edit or use the arrow keys, Tab, Shift+Tab or 1 to 3. The canvas
-shows the proposed change after the CPU checks. Compare the DRC and ERC counts,
+shows the proposed geometry. An unverified edit has no solver readings. Compare the DRC and ERC counts,
 the change in pad HPWL and the change in peak temperature. Press **Esc** to
 discard the preview. Press **Enter** or click an edit to repeat the checks and
 apply it. Use **Undo** in the review to restore the original document.
