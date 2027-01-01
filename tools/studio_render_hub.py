@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Opt-in studio viewer. Use LAN mode only on a trusted network (plain HTTP).
+"""Start the signed Studio viewer. Importing this module opens no sockets.
 
-The public page contains no project data. All API calls require a bearer token.
-POST /api/render returns image/png. X-Studio-Metadata holds compact JSON with
-the request parameters and the PNG digest. POST /api/cancel takes the job ID.
-A runner(board_snapshot, settings, cancel_event) returns complete PNG bytes.
-Use --executable to select the HyperRoute CLI. A generated local token is shown once at startup.
+The original Python Hub API is for loopback clients only. Both command-line
+entry points use the signed mobile handler on loopback and on the LAN.
 """
 
-import argparse
 import hashlib
 import hmac
 import ipaddress
@@ -23,7 +19,6 @@ import socketserver
 import stat
 import struct
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -97,6 +92,21 @@ def command_runner(executable):
         command = [executable, "--studio-render", str(board), "--output", str(output),
                    "--camera", options["camera"], "--width", str(options["width"]),
                    "--height", str(options["height"]), "--spp", str(options["spp"])]
+        if "mask" in options:
+            mask = options["mask"]
+            finish = options["finish"]
+            command.extend(["--mask-color", "black" if mask == "MatteBlack" else mask.lower(),
+                            "--finish", "silver" if finish == "Silver" else finish,
+                            "--stage", options["stage"], "--tone-map", options["tone"],
+                            "--studio-device", options["device"]])
+            for flag, field in (("orbit-yaw", "yaw"), ("orbit-pitch", "pitch"), ("studio-zoom", "zoom"),
+                                ("pan-x", "panX"), ("pan-y", "panY")):
+                command.extend(["--" + flag, str(options[field])])
+            if options["focus"] is not None:
+                x, y = options["focus"]
+                command.extend(["--focus-x", str(x), "--focus-y", str(y)])
+            if options["spp"] == 1:
+                command.extend(["--denoise", "off"])
         deadline = time.monotonic() + 300
         with subprocess.Popen(command, cwd=board.parent, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
@@ -120,8 +130,8 @@ class Hub(socketserver.ThreadingMixIn, HTTPServer):
         self.root = Path(project).resolve(strict=True)
         if not self.root.is_dir() or not 1 <= concurrency <= 4:
             raise ValueError("Expected a project directory and 1 to 4 render slots")
-        if bind_lan and not token:
-            raise ValueError("--bind-lan requires --token")
+        if bind_lan:
+            raise ValueError("Use the signed viewer with --allow-lan-interface")
         self.token = secrets.token_urlsafe(32) if token is None else token
         if not re.fullmatch(r"[!-~]{1,256}", self.token):
             raise ValueError("Invalid bearer token")
@@ -132,7 +142,7 @@ class Hub(socketserver.ThreadingMixIn, HTTPServer):
         self.lock = threading.Lock()
         self.concurrency = concurrency
         self.clients = threading.BoundedSemaphore(concurrency + 8)
-        super().__init__(("0.0.0.0" if bind_lan else "127.0.0.1", port), Handler)
+        super().__init__(("127.0.0.1", port), Handler)
 
     def verify_request(self, request, client_address):
         address = ipaddress.ip_address(client_address[0])
@@ -387,25 +397,12 @@ el('cancel').onclick=async()=>{try{await api('cancel',{id:job})}catch(e){say(e.m
 </script></html>"""
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", required=True, type=Path)
-    parser.add_argument("--bind-lan", action="store_true", help="Trusted networks only, HTTP is unencrypted")
-    parser.add_argument("--token")
-    parser.add_argument("--port", type=int, default=8080)
-    parser.add_argument("--concurrency", type=int, choices=range(1, 5), default=1)
-    parser.add_argument("--executable", default="hyperroute")
-    args = parser.parse_args()
-    if args.bind_lan and not args.token:
-        parser.error("--bind-lan requires --token")
-    with Hub(**vars(args)) as server:
-        if args.token is None:
-            print("Local access token", server.token, file=sys.stderr)
-        print("Listening on", *server.server_address, file=sys.stderr)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
+def main(argv=None):
+    if __package__:
+        from . import studio_render_mobile_hub as mobile
+    else:
+        import studio_render_mobile_hub as mobile
+    mobile.main(argv)
 
 
 if __name__ == "__main__":
