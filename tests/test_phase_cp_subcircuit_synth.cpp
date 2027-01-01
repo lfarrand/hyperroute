@@ -516,7 +516,8 @@ string page(const string& rows) {
 }
 
 struct Drop {
-    fs::path root = fs::canonical(fs::temp_directory_path()) / ("hr-823-" + std::to_string(std::random_device{}()));
+    fs::path root =
+        fs::canonical(fs::temp_directory_path()) / ("hr-823-" + std::to_string(std::random_device{}()));
     PdfJob job;
     string ic, parts;
     explicit Drop(Topology k) {
@@ -526,7 +527,8 @@ struct Drop {
         job.destination = root / "bundle";
         ic = "MPN: U-823\nFootprint: Package_TO_SOT_SMD:SOT-23-5\n"
              "Absolute Maximum Ratings\nVIN -0.3 36 V\nVOUT 12 V\n"
-             "IOUT " + string(k == lowpass ? "20 mA" : "6 A") +
+             "IOUT " +
+             string(k == lowpass ? "20 mA" : "6 A") +
              "\nRecommended Operating Conditions\nVIN 2.5 12 30 V\nIOUT 0 - " +
              string(k == lowpass ? "10 mA" : "4 A") + "\n";
         parts = R"(R.footprint Resistor_SMD:R_0603_1608Metric
@@ -545,7 +547,8 @@ ceramic.ripple_rms 2 A
         if (k == lowpass) {
             ic += "Topology SallenKeyLowPass\nGBW 1 MHz\nSlew 1 V/us\n"
                   "Pin 1 VIN\nPin 2 GND\nPin 3 IN+\nPin 4 IN-\nPin 5 OUT\n";
-            parts += "ceramic.kind ClassII\nceramic.bias_loss 3 %\nceramic.aging 0.5 %/dec\nceramic.test_rms 0.1 V\n";
+            parts += "ceramic.kind ClassII\nceramic.bias_loss 3 %\nceramic.aging 0.5 %/dec\nceramic.test_rms "
+                     "0.1 V\n";
             return;
         }
         ic += "VFB - 1000 - mV\nThermal Characteristics\ntheta_JA 40 C/W\nT_j_max 125 C\n"
@@ -569,7 +572,8 @@ Cout.heating_interval 10 C
         } else {
             ic += "Topology SynchronousBuck\nElectrical Characteristics\nFSW 400 500 600 kHz\n"
                   "Buck_loss 0.8 W\nCompensation external\nPin Configuration\n"
-                  "1 VIN Power Input\n2 GND Ground Return\n3 FB Input Feedback\n4 SW Output Switch\n5 COMP Output Control\n";
+                  "1 VIN Power Input\n2 GND Ground Return\n3 FB Input Feedback\n4 SW Output Switch\n5 COMP "
+                  "Output Control\n";
             parts += R"(L.footprint Inductor_SMD:L_1210_3225Metric
 L.voltage 50 V
 L.minimum 0.1 uH
@@ -590,7 +594,8 @@ Cout.test_rms 100 mV
         if (split) {
             job.passives = root / "parts.pdf";
             REQUIRE(std::ofstream(job.passives, std::ios::binary) << file_bytes(tree({page(parts)})));
-        } else pages.push_back(page(parts));
+        } else
+            pages.push_back(page(parts));
         REQUIRE(std::ofstream(job.ic, std::ios::binary) << file_bytes(tree(pages)));
     }
     ~Drop() {
@@ -610,17 +615,71 @@ Cout.test_rms 100 mV
 
 TEST_CASE("A PDF needs a single cited value with the correct dimension", "[subcircuit][pdf823]") {
     Drop f(sync_buck);
-    SECTION("missing V_FB") { f.ic.erase(f.ic.find("VFB"), string("VFB - 1000 - mV").size()); f.reject("missing V_FB"); }
-    SECTION("missing f_SW") { f.ic.erase(f.ic.find("FSW"), string("FSW 400 500 600 kHz").size()); f.reject("missing f_SW"); }
-    SECTION("duplicate") { f.ic += "V_FB 3 V\n"; f.reject("Expected V"); }
-    SECTION("wrong unit") { f.ic.replace(f.ic.find("kHz"), 3, "mA"); f.reject("Expected Hz"); }
-    SECTION("invalid number") { f.ic.replace(f.ic.find("1000"), 4, "-"); f.reject("Invalid number"); }
-    SECTION("unknown topology") { f.ic.replace(f.ic.find("SynchronousBuck"), 15, "Boost"); f.reject("Unsupported"); }
-    SECTION("ambiguous columns") { f.ic.replace(f.ic.find("400 500"), 7, "500"); f.reject("columns"); }
-    SECTION("missing evidence") { f.parts = "Qualification"; f.reject("missing Isat"); }
-    SECTION("voltage") { f.job.target.vin = 40; f.reject("V_IN_abs_max"); }
-    SECTION("current") { f.job.target.iout = 5; f.reject("I_OUT_max"); }
-    SECTION("path") { f.job.ic = "//invalid/file.pdf"; refusal(synthesize_pdf(f.job), "local"); }
+    SECTION("missing file") {
+        REQUIRE(kr::datasheet_rag::scan_selected({f.job.ic}).diagnostics.at(0).code ==
+                "missing_or_unreadable_pdf");
+    }
+    SECTION("absolute pin voltage cannot supply V_FB") {
+        f.ic.insert(f.ic.find("VIN -0.3"), "VFB 6 V\n");
+        f.ic.erase(f.ic.find("VFB -"), string("VFB - 1000 - mV").size());
+        f.reject("missing V_FB");
+    }
+    SECTION("reversed columns") {
+        f.ic.insert(f.ic.find("VIN 2.5"), "Parameter Max Typ Min Unit\n");
+        f.reject("column order");
+    }
+    SECTION("two VIN rows") {
+        f.ic.insert(f.ic.find("VIN 2.5"), "VIN 3 5 6 V\n");
+        f.reject("Ambiguous V_IN_min");
+    }
+    SECTION("bad footprint") {
+        f.ic.insert(f.ic.find("SOT-23"), "other ");
+        f.reject("Expected one identifier");
+    }
+    SECTION("missing V_FB") {
+        f.ic.erase(f.ic.find("VFB"), string("VFB - 1000 - mV").size());
+        f.reject("missing V_FB");
+    }
+    SECTION("missing f_SW") {
+        f.ic.erase(f.ic.find("FSW"), string("FSW 400 500 600 kHz").size());
+        f.reject("missing f_SW");
+    }
+    SECTION("duplicate") {
+        f.ic += "V_FB 3 V\n";
+        f.reject("Duplicate V_FB");
+    }
+    SECTION("wrong unit") {
+        f.ic.replace(f.ic.find("kHz"), 3, "mA");
+        f.reject("Expected Hz");
+    }
+    SECTION("invalid number") {
+        f.ic.replace(f.ic.find("1000"), 4, "-");
+        f.reject("Invalid number");
+    }
+    SECTION("unknown topology") {
+        f.ic.replace(f.ic.find("SynchronousBuck"), 15, "Boost");
+        f.reject("Unsupported");
+    }
+    SECTION("ambiguous columns") {
+        f.ic.replace(f.ic.find("400 500"), 7, "500");
+        f.reject("columns");
+    }
+    SECTION("missing evidence") {
+        f.parts = "Qualification";
+        f.reject("missing Isat");
+    }
+    SECTION("voltage") {
+        f.job.target.vin = 40;
+        f.reject("V_IN_abs_max");
+    }
+    SECTION("current") {
+        f.job.target.iout = 5;
+        f.reject("I_OUT_max");
+    }
+    SECTION("path") {
+        f.job.ic = "//invalid/file.pdf";
+        refusal(synthesize_pdf(f.job), "local");
+    }
     SECTION("damaged PDF") {
         REQUIRE(std::ofstream(f.job.ic) << "%PDF-1.7\n");
         refusal(synthesize_pdf(f.job), "truncated_pdf");
@@ -653,6 +712,7 @@ TEST_CASE("Live PDF synthesis passes both corners and KiCad ERC", "[.ngspice][pd
             CHECK(m.phase_margin_deg >= 55);
             CHECK(m.gain_margin_db >= 6);
             CHECK(m.ripple_mv < 30);
+            if (k != lowpass) CHECK(m.bank_rms_a > 0);
             CHECK(m.droop_mv <= f.job.target.droop_mv);
             if (k == lowpass) {
                 CHECK(m.cutoff_hz > 950);
@@ -676,8 +736,8 @@ TEST_CASE("Live PDF synthesis passes both corners and KiCad ERC", "[.ngspice][pd
             CHECK(part.derated_margin == std::min(part.corner_margin[0], part.corner_margin[1]));
             for (const auto& c : part.pdf_citations) {
                 const auto [x, y, u, v] = c.bbox_pt;
-                const kr::datasheet_rag::CitationAnchor a{c.pdf_path, c.sha256, static_cast<size_t>(c.page_number),
-                                                         x, y, u, v, c.excerpt};
+                const kr::datasheet_rag::CitationAnchor a{
+                    c.pdf_path, c.sha256, static_cast<size_t>(c.page_number), x, y, u, v, c.excerpt};
                 REQUIRE(std::ranges::any_of(data.chunks, [&](const auto& row) { return row.citation == a; }));
                 CHECK(r.bom_html.find(c.excerpt) != string::npos);
                 cited_rows.insert(c.excerpt);
@@ -687,19 +747,22 @@ TEST_CASE("Live PDF synthesis passes both corners and KiCad ERC", "[.ngspice][pd
             const auto& line = row.citation.excerpt;
             if (line != "Absolute Maximum Ratings" && line != "Recommended Operating Conditions" &&
                 line != "Thermal Characteristics" && line != "Electrical Characteristics" &&
-                line != "Pin Configuration") CHECK(cited_rows.contains(line));
+                line != "Pin Configuration")
+                CHECK(cited_rows.contains(line));
         }
         CHECK(r.bom_html.find("IC%20%231.pdf#page=1&amp;viewrect=") != string::npos);
         CHECK(r.bom_html.find("Year 10 (%)") != string::npos);
+        CHECK(r.bom_html.find("Measured response") != string::npos);
+        CHECK(r.bom_html.find("</details>") != string::npos);
         const auto output = f.job.destination;
-        for (auto name : {"subcircuit.kicad_sch", "bom.html", "placement.csv"})
+        for (auto name : {"subcircuit.kicad_sch", "bom.html", "placement_cluster.csv"})
             REQUIRE(fs::file_size(output / name) > 0);
         const auto sch = output / "subcircuit.kicad_sch";
         const auto report = output / "erc.rpt";
         const auto child = fork();
         if (child == 0) {
-            execlp("kicad-cli", "kicad-cli", "sch", "erc", "--severity-error", "--exit-code-violations",
-                   "-o", report.c_str(), sch.c_str(), static_cast<char*>(nullptr));
+            execlp("kicad-cli", "kicad-cli", "sch", "erc", "--severity-error", "--exit-code-violations", "-o",
+                   report.c_str(), sch.c_str(), static_cast<char*>(nullptr));
             _exit(127);
         }
         REQUIRE(child > 0);
@@ -712,9 +775,10 @@ TEST_CASE("Live PDF synthesis passes both corners and KiCad ERC", "[.ngspice][pd
         REQUIRE(status == 0);
         refusal(synthesize_pdf(f.job), "new local output");
         f.job.destination.clear();
-        for (int width : {1, 4}) {
+        for (int width : {1, 1, 4}) {
             std::vector<std::future<Result>> workers;
-            for (int i = 0; i < width; ++i) workers.push_back(std::async(std::launch::async, synthesize_pdf, f.job));
+            for (int i = 0; i < width; ++i)
+                workers.push_back(std::async(std::launch::async, synthesize_pdf, f.job));
             for (auto& worker : workers) {
                 const auto replay = worker.get();
                 CHECK(replay.schematic == r.schematic);
@@ -744,12 +808,18 @@ TEST_CASE("The aged bank can fail after Day 1 passes", "[.ngspice][pdf823][subci
     hot.job.target.ambient_c = 80;
     hot.job.target.attempts = 1;
     hot.reject("seal life");
+    Drop weak(ldo);
+    weak.job.target.attempts = 1;
+    weak.parts.replace(weak.parts.find("Cout.ripple_rms 2 A"), string("Cout.ripple_rms 2 A").size(),
+                       "Cout.ripple_rms 1 mA");
+    weak.reject("Cout RMS current");
     Drop slow(lowpass);
     slow.ic.replace(slow.ic.find("1 V/us"), 6, "1 V/s");
     slow.reject("slew V/s");
 }
 
-TEST_CASE("The approved circuit probe returns two live corners and writes no file", "[.ngspice][pdf823][subcircuit]") {
+TEST_CASE("The approved circuit probe returns two live corners and writes no file",
+          "[.ngspice][pdf823][subcircuit]") {
     Drop f(lowpass);
     f.save();
     kr::Board board;
@@ -758,12 +828,12 @@ TEST_CASE("The approved circuit probe returns two live corners and writes no fil
     CHECK_FALSE(host.ngspice(board, {8, 24}));
     CHECK_FALSE(host.ngspice(board, {7, 23}));
     auto reply = kr::ai::EngineeringToolOrchestrator::run({"measure", {{kr::ai::NgspiceProbe{7, 24}}}}, host,
-        [](std::string_view, std::string_view grammar) {
-            std::istringstream in{string(grammar)};
-            string root, op, call;
-            in >> root >> op >> std::quoted(call);
-            return call;
-        });
+                                                          [](std::string_view, std::string_view grammar) {
+                                                              std::istringstream in{string(grammar)};
+                                                              string root, op, call;
+                                                              in >> root >> op >> std::quoted(call);
+                                                              return call;
+                                                          });
     REQUIRE_FALSE(reply.abstained);
     const auto& facts = reply.evidence.at(0).facts.numbers;
     CHECK(facts.at("day1_phase_margin").value >= 55);
