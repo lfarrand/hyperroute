@@ -316,6 +316,29 @@ bool same_field(const Change& a, const Change& b) {
 
 }  // namespace
 
+std::vector<collab::Conflict> CausalOpLog::concurrent_conflicts(std::size_t first) const {
+    std::vector<Conflict> conflicts;
+    for (auto i = first; i < accepted_.size(); ++i) {
+        const auto& a = accepted_[i];
+        if (std::holds_alternative<Undo>(a.edit.change)) continue;
+        const auto& clock = by_hash_.at(a.hash).clock;
+        for (std::size_t j = 0; j < i; ++j) {
+            const auto& b = accepted_[j];
+            // Integration is topological. Only the later arrival can observe the earlier one.
+            if (observes(clock, b.op_id) || std::holds_alternative<Undo>(b.edit.change)) continue;
+            if (a.edit.entity == b.edit.entity) {
+                if (independent_properties(a.edit.change, b.edit.change)) continue;
+            } else {
+                const auto x = copper(a.edit.change), y = copper(b.edit.change);
+                if (!x || !y || !collision(*x, *y)) continue;
+            }
+            const bool wins = a.op_id > b.op_id;
+            conflicts.push_back({"CONCURRENT_CONFLICT_RECORD", wins ? a : b, wins ? b : a});
+        }
+    }
+    return conflicts;
+}
+
 collab::BoardState CausalOpLog::replay(const std::set<std::string>& excluded) const {
     std::vector<const Operation*> order;
     for (const auto& op : accepted_) {

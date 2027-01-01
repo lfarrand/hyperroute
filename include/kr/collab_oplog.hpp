@@ -117,6 +117,9 @@ public:
     const std::vector<collab::Operation>& operations() const { return accepted_; }
     std::size_t pending() const { return pending_.size(); }
     std::size_t rejected_pending() const { return rejected_; }
+    // Return concurrent pairs that involve at least one new operation.
+    // Include pairs that a later edit or a third winner hides on the board.
+    std::vector<collab::Conflict> concurrent_conflicts(std::size_t first) const;
     // Keep the causal history intact when a reviewer rejects a layout change.
     collab::BoardState replay(const std::set<std::string>& excluded = {}) const;
 

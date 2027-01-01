@@ -34,6 +34,14 @@ struct TemplateApproval {
 };
 std::string pinout_digest(const AssemblyPinMap&);
 
+// The template revision is independent of the part revision.
+struct ManagedTemplate {
+    std::string name;
+    std::int64_t version = 1;
+    std::string symbol_sha256, footprint_sha256;
+    void validate(const Component&, const TemplateApproval&) const;
+};
+
 class DbLib {
   public:
     // These explicit imports replace the snapshot only after validation.
@@ -44,11 +52,14 @@ class DbLib {
     void save_sqlite(const std::filesystem::path&) const;
     std::string save_git(const std::filesystem::path&) const;
     void commit(Component, const TemplateApproval&);
+    void add_template(const ManagedTemplate&);
+    const auto& templates() const { return templates_; }
     const auto& parts() const { return parts_; }
     parts_db::Snapshot snapshot(std::string published_utc) const;
 
   private:
     std::map<std::string, Component> parts_;
+    std::map<std::string, ManagedTemplate> templates_;
 };
 
 struct Probe {
@@ -122,6 +133,7 @@ class ReviewSession {
     collab::LeaseGrant acquire(const collab::RegionLease&);
     void advance(collab::Tick);
     bool release(const std::string& peer, collab::Tick id);
+    auto now() const { return now_; }
     const auto& leases() const { return active_; }
     void comment(std::string id, collab::Point point_nm, std::string refdes, std::string text);
     const auto& threads() const { return threads_; }
@@ -130,13 +142,14 @@ class ReviewSession {
     void load_git(const std::filesystem::path&, std::string commit = {});
 
   private:
-    void remember();
+    void remember(std::size_t first);
     std::set<std::string> excluded() const;
     std::map<ConflictKey, ReviewEntry> reviews_;
     std::string peer_, genesis_;
     CollabSessionEngine session_;
     RegionLeaseManager manager_;
     collab::Tick now_ = 0;
+    bool local_leases_known_ = false;
     std::map<collab::Tick, ActiveLease> active_;
     std::map<std::string, Thread> threads_;
 };

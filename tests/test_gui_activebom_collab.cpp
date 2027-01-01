@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_activebom_collab.hpp"
 #include "kr/input_sha256.hpp"
+#include "cross_probe_files.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -344,5 +345,275 @@ TEST_CASE("Replay is causal across delivery orders and lease expiry is exact", "
     CHECK_FALSE(a.release("b", left.id));
     CHECK(a.release("a", left.id));
     CHECK(a.leases().empty());
+}
+} // namespace
+
+#ifdef KR_TEST_BOM_PANEL
+namespace {
+TEST_CASE("The offline panel binds parts and records review actions in ImGui", "[activebom][gui]") {
+    struct Context {
+        Context() { ImGui::CreateContext(); }
+        ~Context() { ImGui::DestroyContext(); }
+    } context;
+    auto& io = ImGui::GetIO();
+    io.DisplaySize = {1800, 2400};
+    io.IniFilename = nullptr;
+    unsigned char* pixels = nullptr;
+    int w = 0, h = 0;
+    io.Fonts->GetTexDataAsAlpha8(&pixels, &w, &h);
+    ActiveBomWindow window;
+    window.peer = "a";
+    window.genesis = "base";
+    auto frame = [&](const char* button = nullptr, const string& first_id = {}, const string& second_id = {}) {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize({1500, 2200});
+        if (button) {
+            const auto* win = ImGui::FindWindowByName("ActiveBOM and collaborative review");
+            REQUIRE(win);
+            auto id = win->ID;
+            if (!first_id.empty()) id = ImHashStr(first_id.c_str(), 0, id);
+            if (!second_id.empty()) id = ImHashStr(second_id.c_str(), 0, id);
+            auto& ctx = *ImGui::GetCurrentContext();
+            ctx.NavActivateId = ctx.NavActivateDownId = ImHashStr(button, 0, id);
+        }
+        window.draw();
+        ImGui::Render();
+    };
+    frame();
+    CHECK_FALSE(window.open);
+    io.AddKeyEvent(ImGuiKey_F8, true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_F8, false);
+    frame("Start offline session");
+    REQUIRE(window.panel);
+    auto& p = *window.panel;
+    Scratch temp;
+    p.repository = (temp.dir / "session.git").string();
+    p.source = (temp.dir / "catalog.csv").string();
+    p.published = first;
+    p.link = link;
+    std::ofstream(p.source, std::ios::binary) << catalog().csv();
+    frame();
+    CHECK(p.bom.database().parts().empty());
+    CHECK_FALSE(fs::exists(p.repository));
+    frame("Refresh local snapshot");
+    frame("Bind");
+    REQUIRE(p.message.empty());
+    frame("Cross-probe", "U1");
+    REQUIRE(p.selected);
+    CHECK(p.selected->pcb_id == "pcb/1");
+    p.declaration = declaration;
+    p.as_of = "2026-03-01";
+    frame("Add declaration");
+    REQUIRE(p.auditor);
+    frame("Add declaration");
+    frame("Clear evidence");
+    frame("Use alternate","U1","C");
+    CHECK(p.bom.probe("U1").key == "C");
+    frame("Managed templates");
+    REQUIRE(p.page == ActiveBomPanel::Page::Templates);
+    p.pattern = pattern;
+    p.draft = part("E");
+    p.approval = proof;
+    p.pin_table = "1,IN\n2,GND";
+    p.published = later;
+    frame("Validate and add part");
+    CHECK(p.bom.database().parts().contains("E"));
+    p.pattern = {};
+    frame("Use template", "Regulator");
+    CHECK(p.pattern.symbol_sha256 == pattern.symbol_sha256);
+    frame("ActiveBOM");
+    if (has_local_git()) {
+        frame("Commit parts to local Git");
+        CHECK_FALSE(p.part_commit.empty());
+    }
+    frame("Collaborative review");
+    REQUIRE(p.page == ActiveBomPanel::Page::Review);
+    p.entity = "U1";
+    frame("Record move");
+    frame("Causal history");
+    ReviewSession peer("b","base");
+    p.review.receive(peer.edit(move(2)));
+    frame("Acquire");
+    CHECK(p.review.leases().size() == 1);
+    frame("Release##1");
+    CHECK(p.review.leases().empty());
+    p.now = 2;
+    frame("Advance");
+    REQUIRE(p.review.reviews().size() == 1);
+    const auto key = p.review.reviews().begin()->first;
+    frame("Accept remote", key.first, key.second);
+    CHECK(p.review.board().conflicts.empty());
+    frame();
+    if (has_local_git()) {
+        frame("Commit review");
+        CHECK_FALSE(p.commit.empty());
+        frame("Replay local Git");
+    }
+    CHECK(p.message.empty());
+    frame("ActiveBOM");
+    p.boards = 0;
+    frame();
+    CHECK_FALSE(p.message.empty());
+    p.boards = 2;
+    frame("Dismiss");
+    CHECK(p.message.empty());
+}
+} // namespace
+#endif
+
+namespace {
+TEST_CASE("A buffered child cannot hide its parents' conflict", "[activebom]") {
+    ReviewSession a("a","base"), b("b","base"), reader("reader","base");
+    const auto first_op = a.edit(move(1));
+    const auto other = b.edit(move(2));
+    a.receive(other);
+    const auto joined = a.edit(move(3));
+    CHECK(reader.receive(joined) == Receipt::Buffered);
+    CHECK_THROWS(reader.replay_bytes());
+    reader.receive(first_op);
+    reader.receive(other);
+    CHECK(reader.replay_bytes() == a.replay_bytes());
+    CHECK(reader.log().replay().conflicts.empty());
+    CHECK(reader.board().conflicts.size() == 1);
+    CHECK(reader.reviews().begin()->first == a.reviews().begin()->first);
+}
+
+TEST_CASE("Local Git combines peer histories without losing reviews or leases", "[activebom]") {
+    if (!has_local_git()) return;
+    Scratch tmp;
+    const auto repo = tmp.dir / "review.git";
+    ReviewSession a("a","base"), b("b","base");
+    a.edit(move(1));
+    a.advance(2);
+    a.acquire({"a", BBoxMm{0.25, 1, 2, 4}, "", "F.Cu", 8});
+    a.comment("a", {0,0}, "U1", "A");
+    const auto left = a.save_git(repo);
+    b.edit(move(2));
+    b.acquire({"b", {}, "RF", "F.Cu", 4});
+    b.comment("b", {1,1}, "U2", "B");
+    b.load_git(repo, left);
+    REQUIRE(b.board().conflicts.size() == 1);
+    REQUIRE(b.leases().size() == 2);
+    CHECK(b.leases().begin()->second.request.region_bbox_mm->left == 0.25);
+    CHECK(b.threads().size() == 2);
+    const auto open = b.save_git(repo);
+    a.load_git(repo, open);
+    CHECK(a.leases().size() == 2);
+    CHECK(a.board().sha256 == b.board().sha256);
+    CHECK(a.replay_bytes() == b.replay_bytes());
+    a.resolve(a.board().conflicts.at(0), Decision::AcceptLocal);
+    a.load_git(repo, open);
+    CHECK(a.board().conflicts.empty());
+    b.resolve(b.board().conflicts.at(0), Decision::Reject);
+    const auto rival = b.save_git(repo);
+    CHECK_THROWS(a.load_git(repo, rival));
+    CHECK(a.reviews().begin()->second.decision == Decision::AcceptLocal);
+    a.advance(10);
+    a.load_git(repo, left);
+    CHECK(a.leases().empty());
+    CHECK(a.reviews().size() == 1);
+    ReviewSession fork("a", "base");
+    fork.edit(move(42));
+    CHECK_THROWS(fork.load_git(repo, left));
+    CHECK(fork.log().operations().size() == 1);
+}
+} // namespace
+
+namespace {
+TEST_CASE_METHOD(probe_test::Files, "ActiveBOM selects a part on a repeated sheet by both IDs", "[activebom]") {
+    auto data = bytes(board);
+    data.insert(data.find("(path \"/b/chip"), "(uuid right) ");
+    write(board, data);
+    ActiveBomPanel panel("a", "base");
+    panel.schematic = root.string();
+    Probe target{"U1", "chip", "right", "A", link.pinout_sha256};
+    panel.cross_probe(target);
+    REQUIRE(panel.split);
+    CHECK(panel.split->sheet() == 2);
+    CHECK(panel.split->focus()->pad.first == 1);
+    target.schematic_id = "wrong";
+    CHECK_THROWS(panel.cross_probe(target));
+    CHECK_FALSE(panel.split);
+    target.pcb_id = "missing";
+    CHECK_THROWS(panel.cross_probe(target));
+    panel.schematic = "//remote/design.kicad_sch";
+    CHECK_THROWS(panel.cross_probe(target));
+}
+} // namespace
+
+namespace {
+TEST_CASE("Every peer sees every concurrent pair in any delivery order", "[activebom]") {
+    ReviewSession a("a", "base"), b("b", "base"), c("c", "base");
+    const std::array ops{a.edit(move(1)), b.edit(move(2)), c.edit(move(3))};
+    std::array indices{0, 1, 2};
+    std::set<ConflictKey> keys;
+    do {
+        ReviewSession reader("reader", "base");
+        for (auto index : indices) reader.receive(ops.at(index));
+        REQUIRE(reader.board().conflicts.size() == 3);
+        for (const auto& [key, entry] : reader.reviews()) keys.insert(key);
+        CHECK(keys.size() == 3);
+    } while (std::next_permutation(indices.begin(), indices.end()));
+    a.receive(ops[1]);
+    a.resolve(a.board().conflicts.front(), Decision::AcceptLocal);
+    a.receive(ops[2]);
+    CHECK(a.board().conflicts.size() == 2);
+    CHECK(a.reviews().size() == 3);
+}
+
+TEST_CASE("A buffered track replacement preserves clearance review", "[activebom]") {
+    ReviewSession a("a", "base"), b("b", "base"), reader("reader", "base");
+    const auto root = a.edit({"left", AddVia{"A", {0, 0}, 10, 10}});
+    b.receive(root);
+    const auto hit = b.edit({"right", AddVia{"B", {2, 2}, 10, 10}});
+    const auto clear = b.edit({"right", AddVia{"B", {200, 200}, 10, 10}});
+    reader.receive(clear);
+    reader.receive(hit);
+    reader.receive(root);
+    REQUIRE(reader.board().conflicts.size() == 1);
+    CHECK(reader.board().conflicts.front().code == "CLEARANCE_CONFLICT_RECORD");
+    CHECK(reader.log().replay().conflicts.empty());
+    ReviewSession c("c", "base");
+    a.receive(c.edit({"right", AddVia{"B", {1, 1}, 10, 10}}));
+    const auto conflict = a.board().conflicts.at(0);
+    CHECK_THROWS(a.resolve(conflict, Decision::Merge, move(2)));
+    CHECK_THROWS(a.resolve(conflict, Decision::Merge, Edit{"left", AddVia{"A", {9, 9}, 10, 10}}));
+    CHECK(a.board().conflicts.size() == 1);
+}
+
+TEST_CASE("A local Git restart restores a lease once", "[activebom]") {
+    if (!has_local_git()) return;
+    Scratch tmp;
+    const auto repo = tmp.dir / "session.git";
+    ReviewSession a("a","base"), restored("a","base");
+    a.acquire({"a", {}, "RF", "F.Cu", 10});
+    const auto commit = a.save_git(repo);
+    restored.load_git(repo, commit);
+    REQUIRE(restored.leases().size() == 1);
+    CHECK(restored.release("a", restored.leases().begin()->first));
+    restored.load_git(repo, commit);
+    CHECK(restored.leases().empty());
+}
+} // namespace
+
+namespace {
+TEST_CASE("The template version gate survives a Git restart and a CSV refresh", "[activebom]") {
+    if (!has_local_git()) return;
+    Scratch tmp;
+    ActiveBomWorkbench a, b;
+    auto v2 = pattern;
+    v2.version = 2;
+    a.author(v2, part("X"), proof, first);
+    const auto repo = tmp.dir / "library.git";
+    a.database().save_git(repo);
+    DbLib db;
+    db.refresh_git(repo);
+    b.refresh(db, first);
+    CHECK(b.database().templates().at("Regulator").version == 2);
+    b.refresh(catalog(), later);
+    CHECK_THROWS(b.author(pattern, part("Y"), proof, "2026-04-01T00:00:00Z"));
+    CHECK_FALSE(b.database().parts().contains("Y"));
+    CHECK(b.database().templates().at("Regulator").version == 2);
 }
 } // namespace

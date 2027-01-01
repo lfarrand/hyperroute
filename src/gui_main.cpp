@@ -55,6 +55,17 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 namespace fs = std::filesystem;
 
 namespace {
+void draw_bom(kr::workbench::ActiveBomWindow& window, const kr::GuiApp& app) {
+    window.draw();
+    if (!window.open || !window.panel || !window.panel->split) return;
+    bool show = true;
+    ImGui::SetNextWindowSize({960, 640}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("ActiveBOM cross-probe", &show))
+        kr::draw_cross_probe(*window.panel->split, app.tokens());
+    ImGui::End();
+    if (!show) window.panel->split.reset();
+}
+
 
 struct GuiLaunchArgs {
     bool no_onboarding = false;
@@ -743,7 +754,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         ImGui::NewFrame();
 
         app.render_frame();
-        active_bom.draw();
+        draw_bom(active_bom, app);
 
         ImGui::Render();
         const auto& bg = app.tokens().canvas_bg;
@@ -968,7 +979,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         ImGui::NewFrame();
 
         app.render_frame();
-        active_bom.draw();
+        draw_bom(active_bom, app);
 
         ImGui::Render();
         int fb_w = 0;

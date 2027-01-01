@@ -9022,6 +9022,29 @@ library against the source definitions.
   autopilot, tool orchestration, DRU rule authoring, subcircuit synthesis, voice companion,
   speculative stream framing, pack lifecycle guards, bench bring-up diagnosis, PDF citation
   thumbnails, house-rules briefs, guided design review, and spatial overlays.
+- **Offline ActiveBOM and collaborative review (item 869).** Press F8 in the native GUI.
+  Enter a peer ID and the same base board ID on each computer. The window in
+  `gui_activebom_collab_panel.cpp` reads a snapshot only when you select **Refresh local
+  snapshot**. Enter its publication time in UTC. Use a later time for each changed snapshot.
+  `gui_activebom_collab.cpp` checks the bound parts with the parts database engine.
+  A change to the pinout, symbol, footprint, package or ratings puts the affected references
+  on hold. The previous snapshot stays in use. To clear the hold, load a compatible snapshot.
+  The order uses total demand for each part. Prices are in millionths of the selected currency
+  at 1, 10, 100 and 1000 units. The panel checks the exact pinout SHA-256 again before a swap.
+  To see both views, enter the local schematic path, symbol UUID and footprint UUID.
+  **Cross-probe** opens the schematic and its companion PCB in the split viewer.
+  It does not change the design files.
+
+  `workbench_activebom_dblib_collab.cpp` reads CSV without an external library. CMake enables
+  SQLite and local Git when it finds SQLite and libgit2 respectively. Use a dedicated local
+  bare repository with a `.git` suffix. The `components` branch stores parts and template
+  revisions. A new template revision is necessary to change a symbol or footprint digest.
+  The `reviews` branch stores the operation log, layout digest, comments, decisions and leases.
+  A blank commit field selects the branch tip. The panel does not fetch, push or poll.
+  The log orders operations by Lamport tick, peer and sequence. The review keeps each
+  conflicting pair of operation hashes until an explicit decision. A later edit can replace
+  the visible geometry without closing the review. **Keep both** retains both proposals
+  in the log and uses the legal replay result for the layout.
 - **Routing, CAD studio, rendering, multiphysics, and EM3D (Phases CS–CX, DB–DC):**
   `land_pattern_audit.cpp`, `component_rules.cpp`, `layer_stack_advisor.cpp`,
   `session_replay_gpu_backoff.cpp`, `trace_style_neck_report.cpp`,
