@@ -39,6 +39,7 @@ reuse::Layout carrier(std::string name, int layers, double height, bool notch = 
     l.layer = "F.Cu";
     l.movable_mates = true;
     l.min_width_um = 125;
+    if (layers == 6) l.min_edge_um = 900;
     l.keepouts.push_back({{4000, 5000}, {4000, 5500}, {5000, 5500}, {5000, 5000}});
     l.stackup.library.materials["core"] = {2116, 55, 4, 0.015, 1e9};
     for (int i = 0; i < layers; ++i) {
@@ -86,7 +87,7 @@ TEST_CASE("One logical block adapts to distinct carriers in a stable order", "[r
     CHECK(table == reuse::format_matrix(replay));
     CHECK(table.find("compact\tPASS\t4\tP\tcompact_P") != std::string::npos);
     CHECK(table.find("missing\tFAIL") != std::string::npos);
-    CHECK(table.find("net count") != std::string::npos);
+    CHECK(table.find("net count: missing CLK") != std::string::npos);
     if (const auto* dir = std::getenv("KR_REUSE_BOARDS")) {
         std::ofstream file(std::filesystem::path(dir) / "matrix.tsv", std::ios::binary);
         file << table;
@@ -108,6 +109,12 @@ TEST_CASE("One logical block adapts to distinct carriers in a stable order", "[r
         CHECK(row.nets.at("RETURN").width_um == 200);
         CHECK(row.nets.at("POWER").width_um >= 350);
         CHECK(row.board_text == replay.at(l.name).board_text);
+        CHECK(row.project_text == parallel.at(l.name).project_text);
+        CHECK(row.project_text == replay.at(l.name).project_text);
+        const auto rules = parse_kicad_project_rules(row.project_text).board_rules;
+        CHECK(rules.min_track_width_um == 200);
+        CHECK(rules.min_clearance_um == 200);
+        CHECK(rules.min_copper_edge_clearance_um == (row.layers == 6 ? 900 : 500));
 
         // Solve the Item 741 class profile independently of the reuse pipeline.
         RoutingProfile profile;
@@ -168,6 +175,10 @@ TEST_CASE("One logical block adapts to distinct carriers in a stable order", "[r
         }
         if (const auto* dir = std::getenv("KR_REUSE_BOARDS")) {
             std::ofstream file(std::filesystem::path(dir) / (l.name + ".kicad_pcb"), std::ios::binary);
+            std::ofstream project(std::filesystem::path(dir) / (l.name + ".kicad_pro"), std::ios::binary);
+            project << row.project_text;
+            project.close();
+            REQUIRE(project.good());
             file << text;
             file.close();
             REQUIRE(file.good());
@@ -209,6 +220,10 @@ TEST_CASE("Process floors and fixed lands survive qualification", "[reuse]") {
         old.key() = "spare";
         l.routes.insert(std::move(old));
     }
+    SECTION("extra physical route") { l.routes["extra"] = l.routes.at("P"); }
+    SECTION("fractional project floor") { l.min_edge_um = 601.0004; }
+    SECTION("unrepresentable foil") { l.stackup.regions.at("board").foils[0].thickness_um = 18.0004; }
+    SECTION("same-net drill spacing") { l.routes.at("RETURN").path.back().x = 3649; }
     SECTION("invalid material") { l.stackup.library.materials.clear(); }
     SECTION("missing electrical data") {
         block.links.front().single_ohm = 0;
@@ -219,12 +234,23 @@ TEST_CASE("Process floors and fixed lands survive qualification", "[reuse]") {
     const auto row = reuse::qualify(block, {l}).at("fixed");
     CHECK_FALSE(row.pass());
     CHECK(row.board_text.empty());
+    CHECK(row.project_text.empty());
     if (l.min_clearance_um == 201 || block.clearance_um == 201) {
         CHECK(row.margins_um.at("P minimum gap") == Approx(-1));
         CHECK(row.margins_um.at("P clearance N") == Approx(-1));
     }
     if (l.min_edge_um == 1101) CHECK(row.margins_um.at("RETURN outline") == Approx(-1));
     if (l.max_gap_um == 199) CHECK(row.margins_um.at("P maximum gap") == Approx(-1));
+}
+
+TEST_CASE("An exact gap limit survives quantisation at the board offset", "[reuse]") {
+    auto l = carrier("limit", 4, 160);
+    l.min_clearance_um = l.max_gap_um = 204.843;
+    const auto row = reuse::qualify(circuit(), {l}).at(l.name);
+    CAPTURE(row.failures);
+    REQUIRE(row.pass());
+    CHECK(row.margins_um.at("P minimum gap") == 0);
+    CHECK(row.margins_um.at("P maximum gap") == 0);
 }
 
 TEST_CASE("Report simultaneous failures without leaking an invalid board", "[reuse]") {
@@ -239,6 +265,7 @@ TEST_CASE("Report simultaneous failures without leaking an invalid board", "[reu
     const auto& row = matrix.at("bad");
     REQUIRE_FALSE(row.pass());
     CHECK(row.board_text.empty());
+    CHECK(row.project_text.empty());
     const auto& p = row.nets.at("P");
     CHECK(p.pair_margin_ohm == Approx(2 - std::abs(p.pair_delta_ohm)));
     CHECK(p.pair_margin_ohm < 0);
@@ -304,6 +331,7 @@ TEST_CASE("Bad mappings, infeasible geometry and electrical excursions fail clos
     const auto row = reuse::qualify(block, {l}).at("test");
     REQUIRE_FALSE(row.pass());
     CHECK(row.board_text.empty());
+    CHECK(row.project_text.empty());
     if (!l.movable_mates) CHECK(std::abs(row.nets.at("N").pair_delta_ohm) > 2);
     if (n.path.back().x == 14500) CHECK(row.nets.at("N").skew_margin_ps < 0);
 }
