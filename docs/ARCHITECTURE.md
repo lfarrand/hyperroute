@@ -621,6 +621,62 @@ Use the project checks before fabrication if the project adds rules.
 Undo restores the exact input bytes only if the approved revision is current.
 Set `KR_REWORK_KICAD` to the KiCad CLI path to run the live approval test.
 
+## Power and reset sequences (item 959)
+
+The library entry point is `kr::power_tree::check` in `include/kr/power_tree_smt.hpp`.
+The implementation is in `src/power_tree_smt.cpp`.
+The caller supplies the rail model, clamp limits, reset tree and fault scenarios.
+
+The checker reads each `min_sequence_us` pin from the Item 840 contract.
+For `A:B`, PGOOD on B must rise at least the specified time after PGOOD on A.
+During shutdown, PGOOD on B must fall at or before PGOOD on A.
+Other contract metrics and the static checks in items 459, 460 and 792 stay separate.
+
+The solver selects each combination of low and high ramp rates and reset delays.
+It keeps these values for a full power cycle.
+Each corner includes a normal cycle and each specified fault cycle.
+
+The fault interval includes the start edge and excludes the end edge.
+A dip or surge changes the voltage target.
+A loss removes the drive. A short takes the rail to zero in one period.
+The model permits simultaneous faults on different rails.
+
+Each clock edge samples PGOOD with UVLO and OVLO hysteresis.
+The enable gates use the previous sample. Reset gates use the new sample in parent order.
+A reset can require a discharge to or below its rearm threshold after a fault.
+
+The checker reports a recovery failure if any rail or reset stays invalid at the last power-on edge.
+This deadline bounds the deadlock check. All rails must reach zero by the last shutdown edge.
+
+Between two edges the rails follow linear ramps.
+The solver reduces the clamp query to linear real arithmetic with one real clock per interval.
+It intersects rational time bounds for the isolation switch and checks the strict voltage limit at the maximum.
+Thus a peak before the switch opens can fail even if both clock samples pass.
+The proof covers the specified endpoints and event schedules only. It excludes intermediate component values and unspecified faults.
+
+The limits are 16 rails, 16 resets, 32 clamps, 64 sequence pins and 64 scenarios with 64 events each.
+A period is 1 to 10,000 microseconds. A cycle has at most 512 periods.
+The default budget is 100,000 transitions per check.
+Invalid input or an incomplete search gives `Unknown`.
+Only a complete proof with native confirmation gives `VerifiedSafe`.
+
+Item 639 `PreparedSpice` integrates charge pulses on the rail and timer capacitors at four samples per period.
+The deck uses the switch schedule from the model.
+The resistor branch measures the positive current above the clamp threshold without load feedback.
+The model excludes nonlinear diode curves and analog propagation delay.
+
+The witness includes the runnable deck, corner, clock samples, event times and peak voltage difference.
+A disagreement gives `Unconfirmed`. The checker retains the counterexample if the formal check found one.
+
+The synthesizer checks up to four designs on copies.
+It can add reset inputs, automatic retry, delay capacitors, PGOOD gates, isolation, UVLO changes and discharge resistors.
+The delay model uses a 1 mA source and a 1 V threshold.
+The linear discharge estimate uses the bleed current at the UVLO threshold.
+
+The proposal identifies the revision and contract by SHA-256.
+`for_review` checks the tree from a private schematic copy and repeats the proof before it returns a schematic `GhostEdit`.
+The host must supply the extraction function and obtain approval through Ghost Fix. The checker never writes project files.
+
 ## Specialty inputs
 
 Use `parse_specialty` to read one JSON object.

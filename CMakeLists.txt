@@ -668,6 +668,7 @@ add_library(kr_core STATIC
   src/placer_hip.cpp
   src/power_domain_backpower.cpp
   src/backpower_audit.cpp
+  src/power_tree_smt.cpp
   src/sleep_leakage.cpp
   src/power_layer_route_guard.cpp
   src/project_git_sidebar.cpp
@@ -1961,6 +1962,7 @@ if(KR_BUILD_TESTS)
     PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W4>")
   target_sources(kr_tests PRIVATE tests/test_emc_system_receiver.cpp)
   target_sources(kr_tests PRIVATE tests/test_backpower_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_power_tree_smt.cpp)
   target_sources(kr_tests PRIVATE tests/test_sleep_leakage.cpp)
   target_sources(kr_tests PRIVATE tests/test_mcu_cosim_bridge.cpp)
   if(MSVC)
