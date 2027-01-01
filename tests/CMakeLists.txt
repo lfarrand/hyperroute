@@ -441,6 +441,7 @@ add_executable(kr_tests
   test_phase_cv_p1p2_si_console_dock.cpp
   test_phase_cw_final_rom_msri_reqif.cpp
   test_phase_cw_p1_pdn_swizzle_multiboard.cpp
+  test_multiboard_system_matcher.cpp
   test_phase_cx_git_kicad11.cpp
   test_phase_cx_p0_power_guard.cpp
   test_phase_da_stream_framing_lifecycle.cpp

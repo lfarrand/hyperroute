@@ -322,6 +322,7 @@ System chain() {
     add("C", "boardC", false, true);
     for (unsigned i : {1, 2}) {
         s.connections.push_back({{"A", i}, {"L", i}, Kind::Connector});
+        s.conductors.emplace(Pin{"L", i}, Pin{"R", 3 - i});
         s.connections.push_back({{"L", i}, {"R", 3 - i}, Kind::Cable});
         s.connections.push_back({{"R", i}, {"B1", i}, Kind::Connector});
         s.connections.push_back({{"B1", i}, {"B2", i}, Kind::Trace});

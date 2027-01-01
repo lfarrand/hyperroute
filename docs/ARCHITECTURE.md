@@ -126,6 +126,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `adaptive_rdl_lithography` | Item 1035. `include/kr/adaptive_rdl_lithography.hpp` and `src/adaptive_rdl_lithography.cpp` use panel fiducials and post-mold die marks to correct one redistribution layer. The compiler compares nominal, panel and die alignment. It checks capture, clearance and continuity after raster import for all permitted pad positions. Only escape windows can change. External lands stay fixed. The result gives replacement rows or one reason for refusal. The compiler cannot enable exposure. `tests/test_adaptive_rdl_lithography.cpp` uses synthetic measurements and continuity coupons. |
 | `mcad_interactive_bridge` | Item 693. [Live assembly review](#live-assembly-review-item-693) over private pipes, with IDX fallback. See `include/kr/mcad_interactive_bridge.hpp`, `src/mcad_interactive_bridge.cpp` and `tests/test_mcad_interactive_bridge.cpp`. |
 | `multiboard` | The [stack check](MULTIBOARD.md) (item 614, `include/kr/multiboard.hpp`, `src/multiboard.cpp`, `src/multiboard_main.cpp`) propagates rigid connector frames, checks each mate and measures signed clearances with the enclosure checker. `tools/multiboard_check.py` resolves the fitted solids and pad nets for each board revision. It sends the resulting connections to the cable check for power and signal limits. |
+| `multiboard_system_matcher` | Item 900. [Logical multi-board systems](#logical-multi-board-systems-item-900) use `include/kr/multiboard_system_matcher.hpp` and `src/multiboard_system_matcher.cpp`. See `tests/test_multiboard_system_matcher.cpp` and `tests/test_phase_cw_p1_pdn_swizzle_multiboard.cpp`. |
 | `multiboard_eco_prop` | Item 689 (`include/kr/multiboard_eco_prop.hpp`, `src/multiboard_eco_prop.cpp`, `tests/test_multiboard_eco_prop.cpp`) traces reviewed pin edits through board-local nets and mated contact rows. It checks keying, continuity, drivers, limits and adjacent differential pairs across the whole assembly before exposing reversible per-instance patches. Apply and undo compare the entire live system with the expected revision and swap in the staged system only after the last cancellation check. The result SHA-256 identifies the projected in-memory revision from its parent digest and ordered edits. Saving child design files and hashing their bytes belongs to the caller. |
 | `assembly_view_3d` | Item 728. `include/kr/assembly_view_3d.hpp` and `src/assembly_view_3d.cpp` provide the headless `AssemblyView3dController`. It takes resolved rigid mate frames and closed convex pieces per instance (one piece per wall around a port). The mechanical checker computes signed interference witnesses in the assembled frame at construction. Spread translates motion groups for display and picking. The section plane clips selected groups in display space. Picking uses the same triangles and caps as the depth-writing and transparent passes. Draw witness markers last with depth testing and clipping disabled. Named JSON views bind the revision and full instance paths. OBJ and SVG are display snapshots. See `tests/test_assembly_view_3d.cpp`. |
 | `plug_cable_transit` | The assembly audit (`include/kr/plug_cable_transit.hpp`, `src/plug_cable_transit.cpp`, item 456) checks hole and boss axes, plug travel, cable clearance and bend radii. It gives a section at first contact or at the tightest bend. |
@@ -1434,6 +1435,69 @@ Promoting an existing alternate removes its redundant approval. `ProjectEco`
 records both part identities and both snapshot digests. `preview` returns a
 copy, verifies the input and output digests in either direction and never writes
 a release. The caller retains approval authority. See `tests/test_where_used_eol.cpp`.
+
+## Logical multi-board systems (item 900)
+
+Use `kr::system_match::synthesize` before layout.
+Give each board an area limit.
+Give each block an area and a list of permitted boards.
+An empty list permits all boards.
+Declare one source block and one destination block for each net.
+Declare a direct mate, a flex bridge, or a cable for each link.
+
+The search accepts up to 512 blocks.
+It tries 10,000 block placements by default.
+It selects the best complete allocation that it found.
+The cost is the total number of bridge crossings.
+The search uses the link order to resolve equal path lengths.
+Check `placement.truncated` before you use the result.
+The function throws if it finds no complete allocation.
+
+Each used link gets two board headers, `/A` and `/B`.
+Each cable or flex bridge also gets two plugs or sockets, `/L` and `/R`.
+Use separate IDs for boards and harnesses.
+Each header accepts up to 65,535 contacts.
+The net IDs set the initial pin order.
+One header can have both terminal pins and through pins.
+Local nets need no contacts.
+
+Use `assign_csv` for a complete pin list.
+Use the header `connector,pin,signal`.
+Use one row per contact.
+Quote fields that contain commas.
+The import keeps the previous list if any check fails.
+Use the same mating view for both pin-1 marks.
+The keys must have opposite polarity.
+The signal names must agree exactly, including the polarity suffix.
+Use `System::conductors` for the approved cable and flex pairs.
+Put the smaller connector ID first.
+Supply all pairs if you supply a schedule.
+Without a schedule, only equal pin numbers can connect.
+Keep this schedule separate from the measured wires.
+
+Use `match` to locate a fault.
+Use `Proposal` to exchange two signals on the same connector.
+Both signals must use the same set of headers.
+Review the full diff before approval.
+Approval and Undo check the full system snapshot.
+Call `manifest` after a change.
+It returns sorted records with byte counts and a SHA-256 digest.
+The records include the allocation, logical paths, contacts, and wiring.
+This in-memory model does not write board files or the item 788 assembly manifest.
+
+Use `assemble_extracted` for a passive point-to-point lane.
+Supply a nonempty section list for each contact pair on the path.
+Supply separate launch and receive sections.
+Give each section a unique ID.
+Use one Nyquist frequency in GHz for all losses.
+The assembler keeps each section and its contact pair in traversal order.
+An empty contact identifies the driver or load.
+Check `trial.overruns` for delay, loss, skew, and impedance errors.
+For item 801, give `check_reach` the last section ID at the port.
+Supply launch jitter and each section's jitter in ps.
+The reach check adds all downstream losses and jitter once.
+Only a `pass` meets both eye budgets.
+The check does not model active repeaters or extract geometry.
 
 ## Live assembly review (item 693)
 
