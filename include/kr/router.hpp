@@ -28,6 +28,7 @@
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/learned_potential.hpp"
+#include "kr/pad_via_array.hpp"
 #include "kr/page_alloc.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
@@ -228,6 +229,11 @@ struct RouterOptions {
     std::vector<std::string> current_planes;  // Continuous planes that can cool adjacent traces.
     bool power_stage_pours = false;              // opt-in switching power-stage polygon bridges & nested zone families (Item 192)
     std::vector<ZoneFamilySpec> zone_families;   // declarative priority-nested power-stage zone families (Item 192)
+    // Wave 94 Plan Item 1104: opt-in oriented thermal & current via-array synthesis on large
+    // exposed plane pads with IPC-2152 sizing and mandatory VIPPO/wicking disclosure.
+    // Off by default so default routing stays 100% byte-identical.
+    bool pad_vias = false;
+    PadViaArrayConfig pad_via_config;
     bool allow_split_planes = true;
     bool edge_pad_windows = false;
     bool protect_outer_power_layers = false;  // Always protect inner power layers.
@@ -1442,6 +1448,7 @@ struct RouteResult {
     CopperAudit audit;
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
+    PadViaArrayReport pad_vias;
     CurrentSizingReport current_sizing;
     // Plan item 87 (Step C12): negotiation pruning and pass-rollback telemetry counters.
     int pruned_unroutable_nets = 0;

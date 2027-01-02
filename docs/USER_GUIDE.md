@@ -8795,6 +8795,24 @@ After zone refill, the audit measures surviving copper neck width between requir
 terminals against `min_neck_um` and rolls back to the pre-pour board on failure.
 Default routes do not change when `--power-stage-pours` is off and `zone_families` is empty.
 
+## Oriented thermal and current via arrays on exposed pads
+
+Use `--pad-vias` or top-level `pad_vias` in `--plan` to synthesize centered,
+pad-axis-aligned via arrays inside large undrilled single-side exposed pads
+(such as QFN thermal pads and MOSFET drain pads on plane or high-current nets,
+default minimum short side `2.0 mm` and `1.2 mm` pitch).
+Each pad polygon is transformed into its principal `(u, v)` axes so arbitrary
+footprint rotations (`0°`, `45°`, `90°`, and custom angles) receive centered
+grids with every via's full annular ring strictly inside the pad boundary.
+Every candidate site is filtered across the full stackup against opposite-side
+pads, drills and hole-to-hole spacing, keepouts, rule areas, foreign copper,
+and target-plane copper contact.
+Every synthesized array reports IPC-2152 via-barrel ampacity, 1D axial copper
+thermal resistance (`°C/W`), and a mandatory manufacturing disclosure flagging
+either open-hole solder wicking (`open_hole_disclosed`) or IPC-4761 Type VII
+filled-and-capped VIPPO fabrication (`filled_and_capped_vippo`).
+Default routes do not change when `--pad-vias` is off and `pad_vias` is absent.
+
 ## Rated heatsinks and explicit chassis contacts
 
 HyperRoute supports opt-in case-top (`CaseTop`) and outer-face board (`BoardRegion`) contacts

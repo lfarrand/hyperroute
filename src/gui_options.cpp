@@ -647,6 +647,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Auto-detect 4+ layer inner planes and island-verified 2-layer B.Cu GND pours."));
     add(SpecBuilder("power_stage_pours", "--power-stage-pours", "Power-Stage Polygon Bridges", C::PowerPlanes, "Plane Synthesis", T::BoolFlag)
             .desc("Synthesize priority-nested switching power-stage pours (SW, VIN, VOUT, GND)."));
+    add(SpecBuilder("pad_vias", "--pad-vias", "Exposed-Pad Thermal & Current Via Arrays", C::PowerPlanes, "Vias & Thermal Relief", T::BoolFlag)
+            .desc("Synthesize oriented via arrays inside large exposed plane pads (>= 2.0 mm) with IPC-2152 sizing and VIPPO/wicking disclosure."));
     add(SpecBuilder("plane", "--plane", "Explicit Plane Assignments", C::PowerPlanes, "Plane Synthesis", T::RepeatableList)
             .hint("GND:In1.Cu")
             .desc("Assign NET:LAYER power planes explicitly (repeatable or comma-separated; overrides --auto-planes)."));

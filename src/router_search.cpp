@@ -6436,7 +6436,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     NetState& st = state_mut(cx, net);
     const NetPlan& p = plans_[net];
     st.connections = p.fanout_count;
-    st.routed = p.existing;  // pads existing copper already takes to the pour (incremental)
+    st.routed = p.existing + p.pad_via_fanout_count;  // pads existing copper or pad via arrays already take to the pour
     const double base_reach_um = p.planned_plane ? std::max(opt_.plane_fanout_um, 1500.0) : opt_.plane_fanout_um;
     const int reach = std::max(4, detail::ceil_to_cell(base_reach_um / g_));
     double via_r = p.via >= 0 ? b_.vias[p.via].diameter / 2 : 0;
@@ -6473,6 +6473,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
                 continue;
             }
             if (k < p.fanout_existing.size() && p.fanout_existing[k]) continue;
+            if (k < p.fanout_pad_via.size() && p.fanout_pad_via[k]) continue;
             if (!is_hard(cx) && st.unreachable[k]) continue;
             const Pad& pad = b_.pads[bn.pads[k]];
             auto near_pad = [&](Vec2 c) {
@@ -6646,6 +6647,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     for (std::size_t k = 0; k < p.terms.size(); ++k) {
         if (!p.fanout_pad[k] || p.terms[k].empty()) continue;
         if (k < p.fanout_existing.size() && p.fanout_existing[k]) continue;
+        if (k < p.fanout_pad_via.size() && p.fanout_pad_via[k]) continue;
         if (!is_hard(cx) && st.unreachable[k]) continue;
         const int pad_idx = bn.pads[k];
         const Pad& pad = b_.pads[pad_idx];

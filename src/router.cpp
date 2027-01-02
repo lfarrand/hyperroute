@@ -598,11 +598,13 @@ bool GridRouter::prepare(RouteResult& res) {
         if (skipped_ > 0) note(res, std::to_string(skipped_) + " nets skipped as requested (left to copper pours)");
     };
     auto abort_prepare = [&]() -> bool {
-        if (!escapes_.empty()) {
+        if (!escapes_.empty() || !pad_via_vias_.empty()) {
             if (work_.fixed_wires.size() > base_wires_) work_.fixed_wires.resize(base_wires_);
             if (work_.fixed_vias.size() > base_vias_) work_.fixed_vias.resize(base_vias_);
             escapes_.clear();
             escape_fringe_.clear();
+            pad_via_vias_.clear();
+            pad_via_report_ = {};
         }
         prepare_stopped_early_ = true;
         return false;
@@ -1343,6 +1345,7 @@ void GridRouter::live_publish(RouteResult& result, const std::string& phase_name
             for (std::size_t k = 0; k < bn.pads.size(); ++k) {
                 if (p.off(k) || k >= p.fanout_pad.size() || !p.fanout_pad[k]) continue;
                 if (k < p.fanout_existing.size() && p.fanout_existing[k]) continue;
+                if (k < p.fanout_pad_via.size() && p.fanout_pad_via[k]) continue;
                 bool fanned = false;
                 if (has_new_copper && k < p.terms.size()) {
                     for (const auto& c : st.conns) {
@@ -2214,7 +2217,8 @@ std::vector<uint8_t> GridRouter::joined_pads(int net) const {
     std::vector<uint8_t> joined(np, 0);
     if (p.fanout) {
         for (std::size_t k = 0; k < np; ++k) {
-            if (!p.fanout_pad[k] || (k < p.fanout_existing.size() && p.fanout_existing[k])) {
+            if (!p.fanout_pad[k] || (k < p.fanout_existing.size() && p.fanout_existing[k]) ||
+                (k < p.fanout_pad_via.size() && p.fanout_pad_via[k])) {
                 joined[k] = 1;
                 continue;
             }

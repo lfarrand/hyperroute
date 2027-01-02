@@ -317,6 +317,9 @@ struct NetPlan {
     int fanout_count = 0;
     // Incremental: per net pad, existing copper already joins it to the pour (no new fan-out).
     std::vector<uint8_t> fanout_existing;
+    // Plan item 1104: per net pad, pre-route exposed-pad via array already joins it to the pour.
+    std::vector<uint8_t> fanout_pad_via;
+    int pad_via_fanout_count = 0;
     // Incremental routing: per net pad, the group of existing copper it is in (-1 = none) and
     // the group's first pad (the pad itself when none). That pad's terms hold the whole
     // group's terminals: its pads' and the grid cells on its copper. A group's pads join the
@@ -632,6 +635,8 @@ private:
     std::vector<NetPlan> plans_;
     std::vector<NetState> states_;
     PowerPlanePlanReport plane_plan_;
+    PadViaArrayReport pad_via_report_;
+    std::vector<SynthesizedPadVia> pad_via_vias_;
     bool planes_requested_ = false;
     std::vector<uint8_t> soft_plane_layer_;
     std::size_t preexisting_plane_count_ = 0;
@@ -1890,6 +1895,8 @@ private:
     bool escape_clear(const Escape& c) const;
 
     void plan_escapes(RouteResult& res);
+    void plan_pad_via_arrays(RouteResult& res);
+    void finish_pad_via_arrays(RouteResult& res);
     void reserve_bga_power(RouteResult& res);
     void plan_directional_escapes(RouteResult& res);
     void plan_qfn_underpad_escapes(RouteResult& res);

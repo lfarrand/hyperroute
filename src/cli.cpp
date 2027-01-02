@@ -308,6 +308,9 @@ Options:
                          and safe island-verified 2-layer B.Cu GND pours; default off)
   --power-stage-pours    Synthesize priority-nested switching power-stage polygon bridges
                          (SW, VIN, VOUT, GND) and linked parallel output zones (default off).
+  --pad-vias             Synthesize oriented thermal/current via arrays inside large exposed
+                         plane pads (>= 2.0 mm short side) with IPC-2152 sizing and mandatory
+                         VIPPO/solder-wicking manufacturing disclosure (default off).
   --plane SPEC           explicit plane assignment NET:LAYER (repeatable or comma-separated,
                          e.g. GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu); overrides --auto-planes
   --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
@@ -1138,6 +1141,11 @@ RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
     plan.fab_tier = opt.escalation.fab_tier;
     plan.no_neckdown_classes = opt.no_neckdown_classes;
     plan.protected_areas = opt.protected_areas;
+    if (opt.pad_vias || opt.pad_via_config.enabled) {
+        PadViaArrayConfig pv = opt.pad_via_config;
+        pv.enabled = true;
+        plan.pad_vias = std::move(pv);
+    }
     plan.description = "Whole-board deterministic routing pipeline";
 
     if (has_planes) {
@@ -5560,6 +5568,11 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             opt.power_stage_pours = true;
             continue;
         }
+        if (a == "--pad-vias") {
+            opt.pad_vias = true;
+            opt.pad_via_config.enabled = true;
+            continue;
+        }
         if (a == "--plane") {
             if (i + 1 >= args.size()) {
                 err << "error: --plane needs NET:LAYER (e.g. GND:In1.Cu,+3V3:In2.Cu)\n";
@@ -7868,7 +7881,8 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
                 return kExitUsage;
             }
             if (!opt.only_nets.empty() || !opt.only_parts.empty() || !opt.skip_nets.empty() ||
-                opt.auto_planes || opt.power_stage_pours || !opt.plane_specs.empty() || !opt.plane_solid_nets.empty() ||
+                opt.auto_planes || opt.power_stage_pours || opt.pad_vias || opt.pad_via_config.enabled ||
+                !opt.plane_specs.empty() || !opt.plane_solid_nets.empty() ||
                 opt.plane_share_um > 0 || opt.auto_stitch_pitch || opt.stitch_spacing_mm > 0 || protection.net_protected(net)) {
                 err << "error: --reroute-box needs one unprotected net and no other net selection or plane options.\n";
                 return kExitUsage;
@@ -11338,8 +11352,9 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     const auto select_session_checkpoint = [&](RouteResult& res) {
         const int final_viols = static_cast<int>(verify_routes(board, res, opt).size());
         const CheckpointScore final_score = score_route_result(res, final_viols, /*finalized=*/!res.stopped_early);
-        const bool needs_finalized_extras = res.power_planes.enabled || res.current_sizing.enabled || opt.auto_planes ||
-                                            opt.power_stage_pours || !opt.zone_families.empty() ||
+        const bool needs_finalized_extras = res.power_planes.enabled || res.pad_vias.enabled || res.current_sizing.enabled ||
+                                            opt.auto_planes || opt.power_stage_pours || opt.pad_vias ||
+                                            opt.pad_via_config.enabled || !opt.zone_families.empty() ||
                                             !opt.plane_specs.empty() || !opt.net_currents.empty() ||
                                             !opt.widen_kept.empty();
         // A session with planes or current limits needs the data from a complete pass.
@@ -11361,6 +11376,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         res.fixed_via_removed = std::move(best->fixed_via_removed);
         res.fixed_wire_kept_parts = std::move(best->fixed_wire_kept_parts);
         res.power_planes = std::move(best->power_planes);
+        res.pad_vias = std::move(best->pad_vias);
         res.current_sizing = std::move(best->current_sizing);
         res.widen_kept = std::move(best->widen_kept);
         res.notes.push_back("checkpoint: kept better earlier checkpoint from " + stage);
@@ -11380,6 +11396,11 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         (use_plan_runner || !save_plan_file.empty())
             ? std::optional<RoutingPlan>(parsed_plan ? *parsed_plan : build_cli_autoroute_plan(opt))
             : std::nullopt;
+    if (active_plan_to_run && active_plan_to_run->pad_vias) {
+        ensure_pad_via_padstacks(board, *active_plan_to_run->pad_vias, route_opt);
+    } else if (route_opt.pad_vias || route_opt.pad_via_config.enabled) {
+        ensure_pad_via_padstacks(board, route_opt.pad_via_config, route_opt);
+    }
     detail::clear_last_page_stats();
     try {
         if (use_plan_runner) {
@@ -12199,6 +12220,8 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             r << ",\n  \"bus_lane_orders\": " << bus_lane_orders_json(res.bus_lane_orders);
         if (res.power_planes.enabled)
             r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
+        if (res.pad_vias.enabled)
+            r << ",\n  \"pad_vias\": " << format_pad_via_array_json(res.pad_vias);
         const auto clearance = detail::clearance_metrics(board, res, opt);
         const auto old_precision = r.precision(17);
         r << ",\n  \"clearance_min_ratio\": ";

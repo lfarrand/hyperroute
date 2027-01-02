@@ -607,7 +607,7 @@ See [No route](troubleshooting/no-route.md), [Open connection](troubleshooting/o
 
 `--variant-portfolio` runs the normal route and compares five variants. Inspect `variant_portfolio` in the report. All attempts share any time limit. Use a direct route. Do not combine it with a multi-run `--portfolio`, either pass rollback switch, pruning, parallel A*, global routing, bus lane ordering, plan execution, saving a plan, resume or wave replay.
 
-The parser and help for this edition list **457 option names** (455 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
+The parser and help for this edition list **467 option names** (465 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
 
 ### How images work on GitHub
 

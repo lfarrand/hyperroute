@@ -389,6 +389,7 @@ add_library(kr_core STATIC
   src/object_electrical_class.cpp
   src/layer_impedance_preview.cpp
   src/power_stage_pours.cpp
+  src/pad_via_array.cpp
   src/routing_plan.cpp
   src/native_plan.cpp
   src/native_checkpoint.cpp
@@ -2071,6 +2072,7 @@ if(KR_BUILD_TESTS)
     set_source_files_properties(tests/test_studio_gpu_path_tracer.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
   endif()
   target_sources(kr_tests PRIVATE tests/test_easyeda_project_converter.cpp)
+  target_sources(kr_tests PRIVATE tests/test_pad_via_array.cpp)
   if(MSVC)
     set_source_files_properties(tests/test_easyeda_project_converter.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
   endif()

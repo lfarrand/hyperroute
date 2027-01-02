@@ -2236,7 +2236,8 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
         std::vector<uint8_t> joined(np, 0);
         if (p.fanout) {
             for (std::size_t k = 0; k < np; ++k) {
-                if (!p.fanout_pad[k] || (k < p.fanout_existing.size() && p.fanout_existing[k])) {
+                if (!p.fanout_pad[k] || (k < p.fanout_existing.size() && p.fanout_existing[k]) ||
+                    (k < p.fanout_pad_via.size() && p.fanout_pad_via[k])) {
                     joined[k] = 1;
                     continue;
                 }

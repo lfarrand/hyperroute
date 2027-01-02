@@ -289,6 +289,7 @@ struct RoutingPlan {
     std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels;
     std::vector<ZoneFamilySpec> zone_families;
+    std::optional<PadViaArrayConfig> pad_vias;
     std::vector<GateLoopSpec> gate_loops;
     std::vector<ProtectionCheckSpec> protection_checks;
     std::map<std::string, PassiveRailVoltage> rail_voltages;

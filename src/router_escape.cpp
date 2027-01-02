@@ -508,9 +508,75 @@ void GridRouter::plan_directional_escapes(RouteResult& res) {
     }
 }
 
+void GridRouter::plan_pad_via_arrays(RouteResult& res) {
+    pad_via_report_ = {};
+    pad_via_vias_.clear();
+    PadViaArrayConfig cfg = raw_opt_.pad_via_config;
+    if (raw_opt_.pad_vias) cfg.enabled = true;
+    if (!cfg.enabled) return;
+
+    const PowerPlanePlanReport* planned_ptr = plane_plan_.enabled ? &plane_plan_ : nullptr;
+    PadViaSynthesisOutput syn = synthesize_pad_via_arrays(work_, cfg, raw_opt_, planned_ptr);
+    pad_via_report_ = std::move(syn.report);
+    pad_via_vias_ = std::move(syn.vias);
+
+    for (const SynthesizedPadVia& sv : pad_via_vias_) {
+        FixedVia fv;
+        fv.net = sv.net;
+        fv.padstack = sv.padstack;
+        fv.pos = sv.pos_dsn;
+        fv.kind = sv.kind;
+        fv.layer_from = sv.layer_from;
+        fv.layer_to = sv.layer_to;
+        fv.locked = true;
+        work_.fixed_vias.push_back(std::move(fv));
+    }
+
+    // Mark exposed pads that received at least one plane-contacting pad via so fanout
+    // routing does not add a redundant external stub+via for them.
+    for (const PadViaArrayEntry& entry : pad_via_report_.arrays) {
+        if (entry.placed_vias <= 0 || entry.contacted_plane_layers.empty()) continue;
+        if (entry.net < 0 || static_cast<std::size_t>(entry.net) >= plans_.size()) continue;
+        NetPlan& p = plans_[static_cast<std::size_t>(entry.net)];
+        if (!p.fanout) continue;
+        const Net& bn = work_.nets[static_cast<std::size_t>(entry.net)];
+        if (p.fanout_pad_via.size() != bn.pads.size()) p.fanout_pad_via.assign(bn.pads.size(), 0);
+        for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+            if (bn.pads[k] != entry.pad_index) continue;
+            if (k < p.fanout_pad.size() && p.fanout_pad[k] &&
+                !(k < p.fanout_existing.size() && p.fanout_existing[k]) && !p.fanout_pad_via[k]) {
+                p.fanout_pad_via[k] = 1;
+                ++p.pad_via_fanout_count;
+            }
+        }
+    }
+
+    for (const std::string& msg : pad_via_report_.refusals) note(res, "pad vias: " + msg);
+    for (const std::string& msg : pad_via_report_.manufacturing_disclosures) note(res, msg);
+    if (pad_via_report_.total_vias_placed > 0) {
+        note(res, "pad vias: placed " + std::to_string(pad_via_report_.total_vias_placed) + " vias across " +
+                      std::to_string(pad_via_report_.pads_with_arrays) + " exposed pad(s)");
+    }
+}
+
+void GridRouter::finish_pad_via_arrays(RouteResult& res) {
+    if (!pad_via_report_.enabled) return;
+    res.pad_vias = pad_via_report_;
+    for (const SynthesizedPadVia& sv : pad_via_vias_) {
+        if (sv.net < 0 || static_cast<std::size_t>(sv.net) >= res.nets.size()) continue;
+        auto& vias = res.nets[static_cast<std::size_t>(sv.net)].vias;
+        const bool dup = std::any_of(vias.begin(), vias.end(), [&](const RoutedVia& rv) {
+            return rv.padstack == sv.padstack && norm(rv.pos - sv.pos_dsn) <= 1e-3;
+        });
+        if (!dup) vias.push_back({sv.padstack, sv.pos_dsn});
+    }
+}
+
 void GridRouter::plan_escapes(RouteResult& res) {
     base_wires_ = work_.fixed_wires.size();
     base_vias_ = work_.fixed_vias.size();
+    if (deadline_expired()) return;
+    if (raw_opt_.pad_vias || raw_opt_.pad_via_config.enabled) plan_pad_via_arrays(res);
     if (deadline_expired()) return;
     if (opt_.bga_power_reserve && nl_ >= 2 && !b_.planes.empty()) reserve_bga_power(res);
     if ((opt_.escape_lanes && nl_ >= 1) || (opt_.gpu_escape_macros && opt_.escape_planner && nl_ >= 2)) {
@@ -1085,6 +1151,7 @@ void GridRouter::finish_escapes(RouteResult& res) {
     }
     work_.fixed_wires.resize(base_wires_);
     work_.fixed_vias.resize(base_vias_);
+    if (raw_opt_.pad_vias || raw_opt_.pad_via_config.enabled) finish_pad_via_arrays(res);
     if (via_escapes) {
         std::string msg = "escape planner: " + std::to_string(used_vias + used_stubs) + " escapes used";
         if (used_stubs > 0)

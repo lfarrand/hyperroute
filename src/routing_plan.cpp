@@ -1493,6 +1493,154 @@ void validate_pdn_rails(const std::vector<PdnRailTargetSpec>& rails, std::vector
     }
 }
 
+void parse_pad_vias(const JsonValue& obj, std::optional<PadViaArrayConfig>& out,
+                    std::vector<PlanValidationError>& errors) {
+    if (obj.kind != JsonValue::Kind::Object) {
+        push_err(errors, "pad_vias", "expected an object", &obj);
+        return;
+    }
+    PadViaArrayConfig cfg;
+    cfg.enabled = true;  // Explicit top-level "pad_vias" object defaults to enabled unless set false.
+    const auto parse_rule = [&](const JsonValue& arr, const std::string& path) {
+        parse_object_array(
+            arr, path, "pad_vias rule",
+            {"net", "ref", "pin", "enabled", "min_short_side_mm", "pitch_mm", "via_diameter_mm",
+             "drill_mm", "plating_um", "edge_inset_mm", "span", "vippo_mode", "copper_filled_vippo",
+             "target_current_a", "delta_t_c", "ambient_c", "target_layers"},
+            errors, [&] {
+                cfg.rules.emplace_back();
+                return [&](const std::string& key, const JsonValue& val, const std::string& kp) {
+                    auto& r = cfg.rules.back();
+                    double dv = 0.0;
+                    bool bv = false;
+                    std::string sv;
+                    if (key == "net") read_string(val, kp, r.net, errors);
+                    else if (key == "ref") read_string(val, kp, r.ref, errors);
+                    else if (key == "pin") read_string(val, kp, r.pin, errors);
+                    else if (key == "enabled") read_bool(val, kp, r.enabled, errors);
+                    else if (key == "min_short_side_mm") {
+                        if (read_double(val, kp, dv, errors)) r.min_short_side_mm = dv;
+                    } else if (key == "pitch_mm") {
+                        if (read_double(val, kp, dv, errors)) r.pitch_mm = dv;
+                    } else if (key == "via_diameter_mm") {
+                        if (read_double(val, kp, dv, errors)) r.via_diameter_mm = dv;
+                    } else if (key == "drill_mm") {
+                        if (read_double(val, kp, dv, errors)) r.drill_mm = dv;
+                    } else if (key == "plating_um") {
+                        if (read_double(val, kp, dv, errors)) r.plating_um = dv;
+                    } else if (key == "edge_inset_mm") {
+                        if (read_double(val, kp, dv, errors)) r.edge_inset_mm = dv;
+                    } else if (key == "span") {
+                        if (read_string(val, kp, sv, errors)) r.span = sv;
+                    } else if (key == "vippo_mode") {
+                        if (read_string(val, kp, sv, errors)) {
+                            if (const auto m = parse_vippo_mode(sv)) r.vippo_mode = *m;
+                            else push_err(errors, kp,
+                                          "invalid vippo_mode '" + sv +
+                                              "' (expected 'open_hole_disclosed' or 'filled_and_capped_vippo')",
+                                          &val);
+                        }
+                    } else if (key == "copper_filled_vippo") {
+                        if (read_bool(val, kp, bv, errors)) r.copper_filled_vippo = bv;
+                    } else if (key == "target_current_a") {
+                        if (read_double(val, kp, dv, errors)) r.target_current_a = dv;
+                    } else if (key == "delta_t_c") {
+                        if (read_double(val, kp, dv, errors)) r.delta_t_c = dv;
+                    } else if (key == "ambient_c") {
+                        if (read_double(val, kp, dv, errors)) r.ambient_c = dv;
+                    } else if (key == "target_layers") {
+                        read_string_array(val, kp, r.target_layers, errors);
+                    } else {
+                        return false;
+                    }
+                    return true;
+                };
+            });
+    };
+
+    for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+        const std::string& k = obj.obj_keys[i];
+        const JsonValue& v = obj.obj_vals[i];
+        const std::string kp = join_path("pad_vias", k);
+        std::string sv;
+        if (k == "enabled") read_bool(v, kp, cfg.enabled, errors);
+        else if (k == "min_short_side_mm") read_double(v, kp, cfg.min_short_side_mm, errors);
+        else if (k == "pitch_mm") read_double(v, kp, cfg.pitch_mm, errors);
+        else if (k == "via_diameter_mm") read_double(v, kp, cfg.via_diameter_mm, errors);
+        else if (k == "drill_mm") read_double(v, kp, cfg.drill_mm, errors);
+        else if (k == "plating_um") read_double(v, kp, cfg.plating_um, errors);
+        else if (k == "edge_inset_mm") read_double(v, kp, cfg.edge_inset_mm, errors);
+        else if (k == "span") read_string(v, kp, cfg.span, errors);
+        else if (k == "vippo_mode") {
+            if (read_string(v, kp, sv, errors)) {
+                if (const auto m = parse_vippo_mode(sv)) cfg.vippo_mode = *m;
+                else push_err(errors, kp,
+                              "invalid vippo_mode '" + sv +
+                                  "' (expected 'open_hole_disclosed' or 'filled_and_capped_vippo')",
+                              &v);
+            }
+        } else if (k == "copper_filled_vippo") read_bool(v, kp, cfg.copper_filled_vippo, errors);
+        else if (k == "delta_t_c") read_double(v, kp, cfg.delta_t_c, errors);
+        else if (k == "ambient_c") read_double(v, kp, cfg.ambient_c, errors);
+        else if (k == "parallel_sharing_factor") read_double(v, kp, cfg.parallel_sharing_factor, errors);
+        else if (k == "require_target_plane") read_bool(v, kp, cfg.require_target_plane, errors);
+        else if (k == "include_plane_nets") read_bool(v, kp, cfg.include_plane_nets, errors);
+        else if (k == "nets") read_string_array(v, kp, cfg.nets, errors);
+        else if (k == "rules") parse_rule(v, kp);
+        else push_unknown_key(
+            errors, kp, v, "pad_vias field", k,
+            {"enabled", "min_short_side_mm", "pitch_mm", "via_diameter_mm", "drill_mm", "plating_um",
+             "edge_inset_mm", "span", "vippo_mode", "copper_filled_vippo", "delta_t_c", "ambient_c",
+             "parallel_sharing_factor", "require_target_plane", "include_plane_nets", "nets", "rules"});
+    }
+    out = std::move(cfg);
+}
+
+void validate_pad_vias(const std::optional<PadViaArrayConfig>& opt, std::vector<PlanValidationError>& errors) {
+    if (!opt) return;
+    const PadViaArrayConfig& cfg = *opt;
+    auto check_pos = [&](const std::string& path, double v, double lo, double hi) {
+        if (!std::isfinite(v) || v < lo || v > hi) {
+            push_err(errors, path, "must be finite and in [" + std::to_string(lo) + ", " + std::to_string(hi) + "]");
+        }
+    };
+    check_pos("pad_vias.min_short_side_mm", cfg.min_short_side_mm, 0.2, 1000.0);
+    check_pos("pad_vias.pitch_mm", cfg.pitch_mm, 0.2, 100.0);
+    check_pos("pad_vias.via_diameter_mm", cfg.via_diameter_mm, 0.0, 20.0);
+    check_pos("pad_vias.drill_mm", cfg.drill_mm, 0.0, 20.0);
+    if (cfg.via_diameter_mm > 0.0 && cfg.drill_mm > 0.0 && cfg.via_diameter_mm <= cfg.drill_mm) {
+        push_err(errors, "pad_vias.via_diameter_mm", "via_diameter_mm must exceed drill_mm");
+    }
+    check_pos("pad_vias.plating_um", cfg.plating_um, 5.0, 100.0);
+    check_pos("pad_vias.edge_inset_mm", cfg.edge_inset_mm, 0.0, 50.0);
+    check_pos("pad_vias.delta_t_c", cfg.delta_t_c, 1.0, 100.0);
+    check_pos("pad_vias.ambient_c", cfg.ambient_c, -40.0, 125.0);
+    if (!std::isfinite(cfg.parallel_sharing_factor) || cfg.parallel_sharing_factor <= 0.0 ||
+        cfg.parallel_sharing_factor > 1.0) {
+        push_err(errors, "pad_vias.parallel_sharing_factor", "must be finite and in (0, 1]");
+    }
+    for (std::size_t i = 0; i < cfg.nets.size(); ++i) {
+        if (cfg.nets[i].empty()) push_err(errors, index_path("pad_vias.nets", i), "must not be empty");
+    }
+    for (std::size_t i = 0; i < cfg.rules.size(); ++i) {
+        const PadViaRule& r = cfg.rules[i];
+        const std::string rp = index_path("pad_vias.rules", i);
+        if (r.min_short_side_mm) check_pos(join_path(rp, "min_short_side_mm"), *r.min_short_side_mm, 0.2, 1000.0);
+        if (r.pitch_mm) check_pos(join_path(rp, "pitch_mm"), *r.pitch_mm, 0.2, 100.0);
+        if (r.via_diameter_mm) check_pos(join_path(rp, "via_diameter_mm"), *r.via_diameter_mm, 0.0, 20.0);
+        if (r.drill_mm) check_pos(join_path(rp, "drill_mm"), *r.drill_mm, 0.0, 20.0);
+        if (r.via_diameter_mm && r.drill_mm && *r.via_diameter_mm > 0.0 && *r.drill_mm > 0.0 &&
+            *r.via_diameter_mm <= *r.drill_mm) {
+            push_err(errors, join_path(rp, "via_diameter_mm"), "via_diameter_mm must exceed drill_mm");
+        }
+        if (r.plating_um) check_pos(join_path(rp, "plating_um"), *r.plating_um, 5.0, 100.0);
+        if (r.edge_inset_mm) check_pos(join_path(rp, "edge_inset_mm"), *r.edge_inset_mm, 0.0, 50.0);
+        if (r.target_current_a) check_pos(join_path(rp, "target_current_a"), *r.target_current_a, 0.0, 500.0);
+        if (r.delta_t_c) check_pos(join_path(rp, "delta_t_c"), *r.delta_t_c, 1.0, 100.0);
+        if (r.ambient_c) check_pos(join_path(rp, "ambient_c"), *r.ambient_c, -40.0, 125.0);
+    }
+}
+
 void parse_ground_joins(const JsonValue& obj, std::optional<GroundJoinSpec>& out,
                         std::vector<PlanValidationError>& errors) {
     if (obj.kind != JsonValue::Kind::Object) {
@@ -4855,6 +5003,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     validate_parallel_runs(plan.parallel_runs, errors);
     validate_xsignals(plan, errors);
     validate_zone_families(plan, errors);
+    validate_pad_vias(plan.pad_vias, errors);
     validate_protected_areas(plan.protected_areas, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
@@ -5877,6 +6026,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_xsignal_discoveries_array(v, res.plan.xsignal_discoveries, res.errors);
         } else if (k == "zone_families") {
             parse_zone_families(v, res.plan, res.errors);
+        } else if (k == "pad_vias") {
+            parse_pad_vias(v, res.plan.pad_vias, res.errors);
         } else if (k == "protect_outer_power_layers") {
             read_bool(v, k, res.plan.protect_outer_power_layers, res.errors);
         } else if (k == "power_layer_allowlist") {
@@ -5895,7 +6046,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
         } else {
             push_unknown_key(res.errors, k, v, "top-level key", k,
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
-                              "sense_taps", "decoupling_loops", "channels", "zone_families",
+                              "sense_taps", "decoupling_loops", "channels", "zone_families", "pad_vias",
                               "protect_outer_power_layers", "power_layer_allowlist",
                               "no_neckdown_classes", "protected_areas", "gate_loops", "protection_checks", "ground_joins",
                               "copper_overlap", "parallel_runs", "xsignals", "xsignal_groups", "xsignal_discoveries",
@@ -6305,6 +6456,73 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
             os << "}";
         });
         os << ",\n";
+    }
+    if (plan.pad_vias) {
+        const PadViaArrayConfig& pv = *plan.pad_vias;
+        os << "  \"pad_vias\": {"
+           << "\"enabled\": " << (pv.enabled ? "true" : "false")
+           << ", \"min_short_side_mm\": " << json_double(pv.min_short_side_mm)
+           << ", \"pitch_mm\": " << json_double(pv.pitch_mm);
+        if (pv.via_diameter_mm > 0.0) os << ", \"via_diameter_mm\": " << json_double(pv.via_diameter_mm);
+        if (pv.drill_mm > 0.0) os << ", \"drill_mm\": " << json_double(pv.drill_mm);
+        if (std::abs(pv.plating_um - kDefaultViaPlatingUm) > 1e-9)
+            os << ", \"plating_um\": " << json_double(pv.plating_um);
+        if (pv.edge_inset_mm > 0.0) os << ", \"edge_inset_mm\": " << json_double(pv.edge_inset_mm);
+        if (!pv.span.empty() && pv.span != "through") os << ", \"span\": " << json_escape(pv.span);
+        os << ", \"vippo_mode\": " << json_escape(vippo_mode_name(pv.vippo_mode));
+        if (pv.copper_filled_vippo) os << ", \"copper_filled_vippo\": true";
+        if (std::abs(pv.delta_t_c - kDefaultDeltaTC) > 1e-9) os << ", \"delta_t_c\": " << json_double(pv.delta_t_c);
+        if (std::abs(pv.ambient_c - kDefaultAmbientTC) > 1e-9) os << ", \"ambient_c\": " << json_double(pv.ambient_c);
+        if (std::abs(pv.parallel_sharing_factor - 0.75) > 1e-9)
+            os << ", \"parallel_sharing_factor\": " << json_double(pv.parallel_sharing_factor);
+        if (!pv.require_target_plane) os << ", \"require_target_plane\": false";
+        if (!pv.include_plane_nets) os << ", \"include_plane_nets\": false";
+        if (!pv.nets.empty()) {
+            os << ", \"nets\": [";
+            for (std::size_t i = 0; i < pv.nets.size(); ++i) os << (i ? ", " : "") << json_escape(pv.nets[i]);
+            os << "]";
+        }
+        if (!pv.rules.empty()) {
+            os << ", \"rules\": [";
+            for (std::size_t i = 0; i < pv.rules.size(); ++i) {
+                const PadViaRule& r = pv.rules[i];
+                os << (i ? ", {" : "{");
+                bool first = true;
+                auto sep = [&]() {
+                    if (!first) os << ", ";
+                    first = false;
+                };
+                if (!r.net.empty()) { sep(); os << "\"net\": " << json_escape(r.net); }
+                if (!r.ref.empty()) { sep(); os << "\"ref\": " << json_escape(r.ref); }
+                if (!r.pin.empty()) { sep(); os << "\"pin\": " << json_escape(r.pin); }
+                if (!r.enabled) { sep(); os << "\"enabled\": false"; }
+                if (r.min_short_side_mm) { sep(); os << "\"min_short_side_mm\": " << json_double(*r.min_short_side_mm); }
+                if (r.pitch_mm) { sep(); os << "\"pitch_mm\": " << json_double(*r.pitch_mm); }
+                if (r.via_diameter_mm) { sep(); os << "\"via_diameter_mm\": " << json_double(*r.via_diameter_mm); }
+                if (r.drill_mm) { sep(); os << "\"drill_mm\": " << json_double(*r.drill_mm); }
+                if (r.plating_um) { sep(); os << "\"plating_um\": " << json_double(*r.plating_um); }
+                if (r.edge_inset_mm) { sep(); os << "\"edge_inset_mm\": " << json_double(*r.edge_inset_mm); }
+                if (r.span) { sep(); os << "\"span\": " << json_escape(*r.span); }
+                if (r.vippo_mode) { sep(); os << "\"vippo_mode\": " << json_escape(vippo_mode_name(*r.vippo_mode)); }
+                if (r.copper_filled_vippo) {
+                    sep();
+                    os << "\"copper_filled_vippo\": " << (*r.copper_filled_vippo ? "true" : "false");
+                }
+                if (r.target_current_a) { sep(); os << "\"target_current_a\": " << json_double(*r.target_current_a); }
+                if (r.delta_t_c) { sep(); os << "\"delta_t_c\": " << json_double(*r.delta_t_c); }
+                if (r.ambient_c) { sep(); os << "\"ambient_c\": " << json_double(*r.ambient_c); }
+                if (!r.target_layers.empty()) {
+                    sep();
+                    os << "\"target_layers\": [";
+                    for (std::size_t li = 0; li < r.target_layers.size(); ++li)
+                        os << (li ? ", " : "") << json_escape(r.target_layers[li]);
+                    os << "]";
+                }
+                os << "}";
+            }
+            os << "]";
+        }
+        os << "},\n";
     }
     if (plan.ground_joins) {
         const auto& gj = *plan.ground_joins;
@@ -6870,6 +7088,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
         throw std::invalid_argument("the plugin plan cannot represent parallel_runs");
     if (!plan.zone_families.empty())
         throw std::invalid_argument("the plugin plan cannot represent zone_families");
+    if (plan.pad_vias)
+        throw std::invalid_argument("the plugin plan cannot represent pad_vias");
     if (!plan.protected_areas.empty())
         throw std::invalid_argument("the plugin plan cannot represent protected_areas");
     AutoPlanesStageParams ap;
@@ -7435,6 +7655,10 @@ void add_plan_rules(const RoutingPlan& plan, RouterOptions& options) {
     }
     for (const auto& fam : plan.zone_families) {
         options.zone_families.push_back(fam);
+    }
+    if (plan.pad_vias) {
+        options.pad_via_config = *plan.pad_vias;
+        options.pad_vias = plan.pad_vias->enabled;
     }
     for (const auto& pattern : plan.no_neckdown_classes) {
         auto& classes = options.no_neckdown_classes;
@@ -8518,8 +8742,11 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
         os << "\n";
         os << "    }" << (i + 1 < report.stages.size() ? ",\n" : "\n");
     }
-    os << (report.stages.empty() ? "]\n" : "  ]\n");
-    os << "}\n";
+    os << (report.stages.empty() ? "]" : "  ]");
+    if (report.result.pad_vias.enabled) {
+        os << ",\n  \"pad_vias\": " << format_pad_via_array_json(report.result.pad_vias);
+    }
+    os << "\n}\n";
     return os.str();
 }
 

@@ -3129,7 +3129,7 @@ void GridRouter::build_static() {
     // A selection can change both the pitch and the temporary access copper.
     // With no added copper the same stamps serve different selections.
     auto* cache = detail::session_grid_for(input_);
-    if (cache) {
+    if (cache && pad_via_vias_.empty()) {
         if (cancelled()) throw std::runtime_error("cancelled");
         detail::SessionGrid::Key key{nx_, ny_, nl_, gap_reach, origin_.x, origin_.y, g_, w_def_, c_def_, e_max_, {}};
         if (b_.fixed_wires.size() != base_wires_ || b_.fixed_vias.size() != base_vias_)
