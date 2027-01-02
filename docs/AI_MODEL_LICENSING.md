@@ -31,6 +31,18 @@ All inference runs **100% locally on your own GPU or Apple Silicon Mac** — fla
 | **Team / Hardware Lab** | 5–25 seat hardware engineering teams | **$55/seat/mo** or **$550/seat/yr** *(min 5 seats: $2,750/yr)* | Everything in Pro plus **LAN shared `.hrpack` mirror** and centralized offline compliance export (`JSON`/`CSV`) | Multi-seat org `.hrlic` (`seats: N`); **annual perpetual fallback** |
 | **Enterprise / Air-Gapped** | Defence, aerospace, automotive, medical, >25 seats | **$10,000–$35,000+/yr** (custom) | Air-gapped offline bundle delivery (USB/S3 mirror), private house-rules LoRA fine-tuning, signed SBOM and provenance dossier, SLA | Air-gapped org `.hrlic` (`air_gapped: true`); **annual perpetual fallback** |
 
+### Opt-In Remote Cloud AI API Tiers (No Local GPU Required)
+
+HyperRoute stays **100% local-only and air-gapped by default** (`0` network calls, zero silent fallback). For engineers on thin laptops or integrated graphics without enough local VRAM, HyperRoute offers an explicitly opt-in, zero-data-retention HTTPS API hosted on **Google Cloud Run GPU** (`RTX PRO 6000 Blackwell 96 GB` and `L4`, UK/EU and US regional residency, Plan Item `1123`):
+
+| Cloud Plan | Target User | Price (USD / GBP) | Monthly Allowance | Models & Privacy |
+|---|---|---|---|---|
+| **Cloud Starter** | Hobbyists & solo engineers on thin laptops / 8 GB Macs | **$19/mo** or **$190/yr** *(~£15/mo or £150/yr)* | **10M weighted tokens** (hard cap; `$5 / 5M` optional top-up) | `Lite 4B`, `Fast 8B`, `Pro 14B`; Zero Data Retention |
+| **Cloud Pro** | Commercial engineers without a 24–48 GB workstation GPU | **$49/mo** or **$490/yr** *(~£39/mo or £390/yr)* | **35M weighted tokens** + 80% prompt-cache discount | All Starter + **`MoE 30B-A3B`**, **`32B Workstation`**, future **`VLM`**; priority warm pool; Zero Data Retention |
+| **Local + Cloud Hybrid** | Existing Local `.hrlic` owners travelling on laptops | **+$25/mo** *(5M burst included in Annual Local Pro)* | **20M burst tokens/mo** | Matches Local `.hrlic` tier; returns to 100% air-gapped local automatically |
+| **Cloud Team** | 5–25 seat hardware teams without local GPU workstations | **$39/seat/mo** or **$390/seat/yr** (min 5 seats) | **40M pooled tokens / seat** | All models, org API keys, per-seat spend caps, UK/EU or US regional pinning |
+| **Pay-As-You-Go API** | CI/CD automation, MCP agents, batch DRC reviewers | **Metered per 1M tokens** (`$10` prepaid minimum) | Configurable monthly spend cap | `4B`: `$0.25/$0.50` · `8B`: `$0.40/$1.00` · `30B-A3B`: `$0.60/$1.60` · `14B`: `$0.75/$1.80` · `32B`: `$1.20/$3.00` (in/out) |
+
 ---
 
 ## 3. Annual Perpetual Fallback vs. Monthly Plans
@@ -55,7 +67,7 @@ Hardware projects span years and often need deterministic reproduction long afte
 
 ## 4. Offline Cryptographic Validation Architecture
 
-HyperRoute builds directly on its existing Ed25519-signed **`HRPK0001`** bundle format (`include/kr/ai_hrpack_bundle.hpp`) and adds a dedicated, zero-network entitlement module (**`kr::ai_license`**, Plan Item `1119`).
+HyperRoute builds directly on its existing Ed25519-signed **`HRPK0001`** bundle format (`include/kr/ai_hrpack_bundle.hpp`) and adds a dedicated, zero-network entitlement module (**`kr::ai_license`**, Plan Item `1119`), with a planned CNSA 2.0-ready **Hybrid Post-Quantum (`Ed25519 + ML-DSA-65` NIST FIPS 204)** upgrade (Plan Item `1120`) requiring both classical and post-quantum signatures to verify (`AND` semantics).
 
 ![Offline two-key Ed25519 validation flow separating model signing keys from license signing keys with zero runtime network calls](images/ai-licensing/offline-ed25519-validation.svg)
 

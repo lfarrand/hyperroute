@@ -38662,14 +38662,14 @@ Freeze the coefficients before testing additional public board families. Exclude
 
 **Status:** open
 
-**Priority / Source.** `P2` (Lee, 2027-01-02 — enable users without sufficient local GPU VRAM to access HyperRoute's trained Local AI models remotely on paid plans while keeping HyperRoute strictly air-gapped and local-only by default).
+**Priority / Source.** `P2` (Lee, 2027-01-02 — enable users without sufficient local GPU VRAM to access HyperRoute's trained Local AI models remotely on paid plans while keeping HyperRoute strictly air-gapped and local-only by default. **Settled by Lee, 2027-01-02:** target **Google Cloud Run GPU** scale-to-zero `NVIDIA L4` / `RTX PRO 6000 Blackwell 96 GB` with UK/EU & US regional residency as the primary compute farm, and adopt the approved Cloud pricing structure: Cloud Starter `$19/mo` [`10M` weighted tokens], Cloud Pro `$49/mo` [`35M`], Local+Cloud Hybrid `+$25/mo` [`20M` burst], Cloud Team `$39/seat/mo` [`40M/seat` pooled], and Pay-As-You-Go API).
 
 **Depends on.** 749, 1119.
 
-**Why.** HyperRoute's primary AI promise is 100% local, offline, air-gapped execution. However, many hobbyists, students, and travelling engineers work on thin laptops or 8–16 GB machines without enough VRAM to run `Pro (14B)`, `MoE (30B-A3B)`, or `Workstation (32B)` models locally. Providing an explicitly opt-in, zero-data-retention HTTPS web API served over scale-to-zero or warm GPU compute (`Google Cloud Run GPU L4/RTX PRO 6000`, `Fireworks AI Serverless LoRA`, `Modal`, or `RunPod Secure Cloud`) unlocks paid Cloud Starter/Pro/Hybrid/Team plans without compromising the default air-gapped workflow.
+**Why.** HyperRoute's primary AI promise is 100% local, offline, air-gapped execution. However, many hobbyists, students, and travelling engineers work on thin laptops or 8–16 GB machines without enough VRAM to run `Pro (14B)`, `MoE (30B-A3B)`, or `Workstation (32B)` models locally. Providing an explicitly opt-in, zero-data-retention HTTPS web API hosted on **Google Cloud Run GPU** (`RTX PRO 6000 Blackwell 96 GB` / `L4`, scale-to-zero with `$0` idle burn, graduating to warm `min-instances=1` + burst pools at scale) unlocks paid Cloud Starter/Pro/Hybrid/Team plans without compromising the default air-gapped workflow.
 
 **Scope.**
-- **Zero-data-retention OpenAI-compatible API gateway (`tools/remote_ai_gateway.py` + deployable container/worker manifest for `vLLM` / `SGLang` / Fireworks / Cloud Run GPU):**
+- **Zero-data-retention OpenAI-compatible API gateway (`tools/remote_ai_gateway.py` + deployable Google Cloud Run GPU `vLLM` multi-LoRA service manifest):**
   - Expose `/v1/models`, `/v1/chat/completions` (SSE streaming + non-streaming), and `/v1/usage` behind TLS 1.3 and Bearer API-key / JWT authentication linked to paid plan entitlements (`cloud_starter`, `cloud_pro`, `local_hybrid`, `cloud_team`, `payg`).
   - Enforce per-key rate limits, weighted-token monthly credit quotas, hard spend caps (fail-closed `402`/`429` with clear retry/upgrade metadata), model-tier routing (`lite-4b`, `fast-8b`, `pro-14b`, `moe-30b-a3b`, `workstation-32b`), prompt-cache accounting, and grammar/JSON-schema constrained decoding parity with local `llama.cpp`/MLX.
   - Enforce **strict zero-data-retention logging**: persist only `(request_id, org_id, model_id, prompt_tokens, cached_tokens, completion_tokens, latency_ms, http_status)` for billing — never log, cache to disk, or train on prompts, board netlists, or completions.
