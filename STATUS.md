@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**2 January 2027. Items 1116, 1117 and 1118 are open.** The [GPU escape macro check](docs/PLAN.md#1116-qualify-gpu-escape-macros-on-29-boards-and-large-multi-bga-carriers) qualifies or retires `--gpu-escape-macros` across all 29 boards and the ColdFire planner gate and measures end-to-end `KR_GPU_ESCAPE_MACROS=ON` at `>= 1M+` candidates on StudyPC. The [thermal phase profile](docs/PLAN.md#1117-profile-thermal-and-dc-solver-phases-and-small-grid-threading-on-studypc) adds separate assembly, solve and report timings plus small-grid serial-vs-parallel crossover measurements on StudyPC. The [motor-driver classifier](docs/PLAN.md#1118-close-production-motor-driver-region-and-net-role-classification) closes production region grouping and net roles on `splitflap_driver`, `motor_hbridge` and `Buildbotics`.
+
 **2 January 2027. Items 1114 and 1115 are open.** The [estimator check](docs/PLAN.md#1114-verify-estimator-latency-and-predictions-on-independent-boards) needs the full command time on an exclusive PC and predictions for independent board families. The [Copperhead replay](docs/PLAN.md#1115-trace-the-dangling-vcc-track-in-the-copperhead-replay) must explain the VCC warning in the item 105 session and check the current route.
 
 **2 January 2027 · KouRoute v0.7.0 + PR #5 clean-room refresh (Wave 94, items 1103 to 1108 open).** Reviewed [`kouhei1970/KouRoute`](https://github.com/kouhei1970/KouRoute) from `0.2.0` (`10170372f`) through `v0.7.0` (`fe06d8e1f`) and open PR `#5` (`a2cf9da48`) with Parallel CLI (`trun_a9856c0370424028921e3273bf7c7cf7`) against items `1` to `1102` ([notes](docs/research/kouroute-refresh-2027-01-02/NOTES.md)). Added six deduplicated clean-room items in Wave 94: post-route starved-thermal spoke straightening and targeted blocker rip-up (`1103`), oriented IPC-2152 via arrays on large exposed plane pads (`1104`), general variable-width dual-side high-current copper corridors with phase-optimized overlap stitching (`1105`), pre-routed differential-pair escape-trap detection and guard-halo re-routing (`1106`), board-level global-fiducial corner placement and unpulled-part outline containment (`1107`), and a KouRoute `v0.7.0`+ router refresh with a neutral multi-placer KiCad `10.0.9` referee (`1108`).
@@ -103,15 +105,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1115.
+- Items in the plan: 1118.
 
 - Done: 895.
 
-- Not done: 220.
+- Not done: 223.
 
 - In progress: 45.
 
-- Open: 174.
+- Open: 177.
 
 - Blocked: 1.
 
@@ -3266,6 +3268,14 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1114** Verify estimator latency and predictions on independent boards (follows 123, 292).
     <!-- 1115 -->
     - **1115** Trace the dangling VCC track in the Copperhead replay (follows 1061).
+
+97. **Wave 97.** GPU escape macro qualification, thermal phase profiling, and motor classification.
+    <!-- 1116 -->
+    - **1116** Qualify GPU escape macros on 29 boards and large multi-BGA carriers (follows 84, 1046).
+    <!-- 1117 -->
+    - **1117** Profile thermal and DC solver phases and small-grid threading on StudyPC (follows 96, 1093).
+    <!-- 1118 -->
+    - **1118** Close production motor-driver region and net-role classification (follows 96).
 
 <!-- plan_graph: end order -->
 

@@ -2958,6 +2958,9 @@ item's work can be done on a cloud machine.
 | 1113 | Companion mobile and tablet touch client (iOS/iPadOS/Android PWA/shell) for schematic/PCB touch editing, 3D viewing, Git clone, and AI agent | CI, VM, PC | mobile_client, mcp_server, studio_render_hub, tests | 427, 782, 785, 1109 | open |
 | 1114 | Verify estimator latency and predictions on independent boards | PC | CLI, estimator, benchmark records, tests | 123, 292 | open |
 | 1115 | Trace the dangling VCC track in the Copperhead replay | CI, PC | Copperhead, session import, DRC, tests | 105, 111, 1061 | open |
+| 1116 | Qualify GPU escape macros on 29 boards and large multi-BGA carriers | CI, PC | escape planner, CLI, GUI, HIP, tests | 84, 1046 | open |
+| 1117 | Profile thermal and DC solver phases and small-grid threading on StudyPC | PC | thermal_dc, thermal_placement, benchmarks, tests | 96, 1093 | open |
+| 1118 | Close production motor-driver region and net-role classification | CI | region_infer, region labels, tests | 96, 301 | open |
 
 ### Order of work
 
@@ -3075,6 +3078,7 @@ stays in the item table.
 | 94 | KouRoute v0.7.0+ clean-room synthesis: thermal spoke repair, pad via arrays, dual-side wide copper, pair escape guards, fiducials, and multi-placer referee | 1103, 1104, 1105, 1106, 1107, 1108 | Verify each pass with deterministic expansion/iteration budgets, IPC-2152 checks, and zero new KiCad 10.0.9 DRC violations. |
 | 95 | Animated exploded 3D PCB layer stackup, autonomous schematic-to-production bundle, silkscreen optimizer, MCP agent benchmark, and mobile touch client | 1109, 1110, 1111, 1112, 1113 | Inspired by the 2027-01-02 Ked screen-capture gap audit while keeping HyperRoute open-source, offline-first, and KiCad 10.0.9 verified. |
 | 96 | Estimator qualification and Copperhead replay | 1114, 1115 | Verify the command and investigate the archived warning separately. |
+| 97 | GPU escape macro qualification, thermal phase profiling, and motor classification | 1116, 1117, 1118 | Qualify the shipped BGA escape flag, measure solver phases and small-grid threading, and close motor-driver inference separately. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4284,6 +4288,14 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1114** Verify estimator latency and predictions on independent boards (follows 123, 292).
     <!-- 1115 -->
     - **1115** Trace the dangling VCC track in the Copperhead replay (follows 1061).
+
+97. **Wave 97.** GPU escape macro qualification, thermal phase profiling, and motor classification.
+    <!-- 1116 -->
+    - **1116** Qualify GPU escape macros on 29 boards and large multi-BGA carriers (follows 84, 1046).
+    <!-- 1117 -->
+    - **1117** Profile thermal and DC solver phases and small-grid threading on StudyPC (follows 96, 1093).
+    <!-- 1118 -->
+    - **1118** Close production motor-driver region and net-role classification (follows 96).
 
 <!-- plan_graph: end order -->
 
@@ -5666,6 +5678,21 @@ flowchart LR
   subgraph copperhead_replay ["Lane: Copperhead replay"]
     %% 1115
     i1115["1115 Trace the dangling VCC track in the Copperhead replay"]
+  end
+  %% Lane: GPU escape macro qualification
+  subgraph gpu_escape_macro_qualification ["Lane: GPU escape macro qualification"]
+    %% 1116
+    i1116["1116 Qualify GPU escape macros on 29 boards and large multi-BGA carriers"]
+  end
+  %% Lane: Thermal phase profiling
+  subgraph thermal_phase_profiling ["Lane: Thermal phase profiling"]
+    %% 1117
+    i1117["1117 Profile thermal and DC solver phases and small-grid threading on StudyPC"]
+  end
+  %% Lane: Motor-driver classification
+  subgraph motor_driver_classification ["Lane: Motor-driver classification"]
+    %% 1118
+    i1118["1118 Close production motor-driver region and net-role classification"]
   end
   %% Lane: Starved-thermal spoke repair
   subgraph starved_thermal_spoke_repair ["Lane: Starved-thermal spoke repair"]
@@ -8575,6 +8602,12 @@ flowchart LR
   %% 1114 follows 292
   %% 1115 follows 1061
   i1061 --> i1115
+  %% 1116 follows 84
+  %% 1116 follows 1046
+  %% 1117 follows 96
+  %% 1117 follows 1093
+  i1093 --> i1117
+  %% 1118 follows 96
 ```
 
 <!-- plan_graph: end graph -->
@@ -9111,6 +9144,9 @@ file before the next writer starts. File order does not add a technical prerequi
 | Candidate and native zone checks | `kicad_plugin/hyperroute_ipc/hr_core.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_plugin.py`, `tests/python/test_route_preview.py` | **1100** | Keep the visible editor checks in items 92 and 171. |
 | Estimator qualification | `src/cli.cpp`, `src/estimate.cpp`, `tools/fit_estimate.py`, `tests/test_estimate.cpp`, `tests/python/test_fit_estimate.py`, `docs/PERFORMANCE.md` | **1114** | Keep the calibration boards separate from the independent check. |
 | Copperhead replay | `tools/copperhead/run`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `src/ses_writer.cpp`, `tests/python/test_copperhead.py`, `tests/python/test_drc_physical_compare.py`, `tests/test_copperhead.cpp` | **1115** | Preserve both archived sessions and their original reports. |
+| GPU escape macro qualification | `src/cli.cpp`, `src/gui_options.cpp`, `src/router_escape.cpp`, `src/native_checkpoint.cpp`, `tests/test_gpu_bga_escape.cpp`, `docs/NEXT_STEPS.md` | **1116** | Keep item 84 closed for `<= 320k` per-chunk probes; qualify or retire the shipped flag and measure the `>= 1M+` crossover. |
+| Thermal phase profiling | `include/kr/thermal_dc.hpp`, `src/thermal_dc.cpp`, `include/kr/thermal_placement.hpp`, `src/thermal_placement.cpp`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp` | **1117** | Keep multilayer dielectric sublayer resource checks in item 1093. |
+| Motor-driver classification | `include/kr/region_infer.hpp`, `src/region_infer.cpp`, `tests/motor_trial.hpp`, `tests/python/test_region_agreement.py`, `bench/region_labels/motor_hbridge.json` | **1118** | Preserve frozen 29-board verification (`>= 65/66` parts) and `1t == 4t` / input-order determinism. |
 | Starved-thermal spoke repair | `include/kr/zone_refiller.hpp`, `src/zone_refiller.cpp`, `include/kr/drc_refill_repair.hpp`, `src/drc_refill_repair.cpp`, `tests/test_zone_refiller.cpp` | **1103** | Verify typed KiCad DRC identities and exact connectivity before accepting any spoke repair. |
 | Exposed-pad via arrays | `include/kr/power_planes.hpp`, `src/power_planes.cpp`, `include/kr/via_current.hpp`, `src/via_current.cpp`, `tests/test_power_planes.cpp` | **1104** | Report IPC-2152 ampacity and VIPPO or solder-wicking disclosure on every populated pad. |
 | Dual-side wide copper corridors | `include/kr/power_stage_pours.hpp`, `src/power_stage_pours.cpp`, `src/placer.cpp`, `tests/test_power_stage_pours.cpp` | **1105** | Enforce declared minimum-neck and transfer-via ampacity floors; never accept silent narrowing. |
@@ -38460,6 +38496,54 @@ Freeze the coefficients before testing additional public board families. Exclude
 **Tests.** The archived faulty session must expose the warning. Use the clean session as a control. Check a crossing with and without a connecting via. Compare the physical findings, copper connectivity and verifier result. Repeat the current route at one and multiple threads. Never accept a missing or truncated report as clean.
 
 **Done when.** Explain the warning and file the current result. The current session must connect all 14 connections on six nets with zero shorts and no new warnings or errors on either path. Require identical session bytes across thread counts. Apply the full routing gates if routing changes.
+
+### 1116. Qualify GPU escape macros on 29 boards and large multi-BGA carriers
+
+**Status:** open
+
+**Depends on.** 84, 1046.
+
+**Source.** [PR 289](https://github.com/lfarrand/hyperroute/pull/289) closed after [Train 20](https://github.com/lfarrand/hyperroute/pull/472) merged `--gpu-escape-macros` (`src/cli.cpp`, `src/gui_options.cpp`, `src/router_escape.cpp`, `src/native_checkpoint.cpp`). Item 84 closed as a measured NO-GO on 2026-12-31 for `<= 320k` per-chunk probes; the shipped routing flag and large-carrier crossover remain unverified.
+
+**Evidence (2 January 2027).** [StudyPC Slot 3](../bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md) timed `probe_slot3.exe` only at `576` balls / `92,736` escape candidates (`0.37x`, resolved slower) and `320,000` layer candidates (`1.05x` vs `1t` / `0.94x` vs `16t`, not resolved), noting that `>= 1M+` candidates or persistent device-resident queues are needed for HIP offload to beat Zen 5. The Slot 3 `hyperroute.exe` build used `KR_GPU_ESCAPE_MACROS=OFF` and tested only BGA-free `ecc83-pp` without KiCad DRC. Neither the 29 benchmark boards nor the ColdFire `--escape-planner` gate ever ran with `--gpu-escape-macros`, and `docs/NEXT_STEPS.md` still lists item 84 as `in progress`.
+
+**Do.** Keep item 84 closed as a measured NO-GO for `<= 320k` per-chunk probes and keep `--gpu-escape-macros` off by default. Run `--gpu-escape-macros` across all 29 benchmark boards and the ColdFire `--escape-planner` gate with KiCad 10.0.9 DRC and `1t == Nt` determinism to qualify the shipped CPU-authoritative path, or explicitly retire the CLI/GUI flag if CPU-only guidance yields no gain. To satisfy `AGENTS.md` on larger future boards, build with `KR_GPU_ESCAPE_MACROS=ON` and run an exclusive StudyPC Step M2 comparison of end-to-end CPU versus RX 9070 XT HIP escape and layer assignment at `>= 1M+` candidates (or persistent device-resident queues) and on real multi-BGA carriers, recording the crossover size and full routing outcome. Reconcile the stale `GPU2` status row in `docs/NEXT_STEPS.md`.
+
+**Tests.** Unit tests in `tests/test_gpu_bga_escape.cpp` covering CLI/GUI flag handling, `KR_GPU_ESCAPE_MACROS=ON` vs CPU fallback score parity, `copper_connected()`, `verify_routes()`, and `1t == Nt` determinism; 29-board and ColdFire `--escape-planner` KiCad 10.0.9 DRC check (`0` new violations, no lost connections).
+
+**Done when.** Either `--gpu-escape-macros` is qualified across all 29 boards and the ColdFire planner gate with `0` new KiCad 10.0.9 DRC violations and `1t == Nt` determinism (or explicitly retired with tests and docs updated), the exclusive StudyPC M2 `>= 1M+` / real multi-BGA carrier crossover evidence is filed under `bench/sweeps/`, and `docs/NEXT_STEPS.md` matches the plan.
+
+### 1117. Profile thermal and DC solver phases and small-grid threading on StudyPC
+
+**Status:** open
+
+**Depends on.** 96, 1093.
+
+**Source.** [PR 290](https://github.com/lfarrand/hyperroute/pull/290) closed after [Train 20](https://github.com/lfarrand/hyperroute/pull/472) landed the item 96 solver and accuracy changes. [The cross-platform record](../bench/sweeps/2026-12-28_item96-cross-platform/README.md) (`results.json`) left exclusive phase profiles and small-grid serial-versus-parallel timing open.
+
+**Evidence (2 January 2027).** [StudyPC Slot 4](../bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md) (`items_96_745_819_958.json`) timed only total serial wall time for single-layer `501x503` thermal and `501x501` DC multigrid solves and `2,000`-part thermal placement superposition (`1t`, `4t`, `16t`). Neither `include/kr/thermal_dc.hpp` nor `src/thermal_dc.cpp` records separate assembly, solve and report phase timings, and no exclusive StudyPC run has compared serial (`1t`) versus threaded execution on small thermal-placement grids (such as the `8x8` / `16`-candidate and `24`-part cases) to measure thread-pool overhead and the crossover point. Item 1093 tracks multilayer `max_dielectric_sublayers` `0` vs `3` resource checks separately.
+
+**Do.** Add deterministic phase-timing instrumentation (or an explicit profiling harness keeping solver output byte-identical) separating assembly, linear solve and report generation for `solve_thermal_steady` and `solve_dc_net`. Run an exclusive StudyPC Step M2 sweep with ordinary pages, discarded warm-ups and at least three interleaved rounds recording separate assembly, solve and report distributions for thermal and DC solves alongside a small-grid serial (`1t`) versus threaded (`4t`, `16t`) crossover sweep for `ThermalPlacementOptions`. Keep default solver math, fields and hashes unchanged.
+
+**Tests.** Unit tests in `tests/test_thermal_dc.cpp` and `tests/test_thermal_placement.cpp` confirming phase counters are non-negative, finite and leave field hashes, residuals, heat balance and placement poses byte-identical across runs and thread counts.
+
+**Done when.** Exclusive StudyPC M2 records under `bench/sweeps/` report separate assembly, solve and report timing distributions for thermal and DC solves plus small-grid serial-versus-threaded crossover data for thermal placement, with overlapping intervals marked unresolved and byte-identical deterministic outputs verified.
+
+### 1118. Close production motor-driver region and net-role classification
+
+**Status:** open
+
+**Depends on.** 96, 301.
+
+**Source.** [PR 290](https://github.com/lfarrand/hyperroute/pull/290) left the motor-driver classifier trial in `tests/motor_trial.hpp` without changing production `src/region_infer.cpp`. Item 301 raised frozen 29-board verification part agreement to `65/66` (`98.5%`) but kept motor-driver qualification open.
+
+**Evidence (2 January 2027).** At `3249216ca`, production `src/region_infer.cpp` still leaves `splitflap_driver` at `14/16` parts and `1/5` regions (`U3` and `U4` are misclassified as `analog_rf` because `/SENSOR_*` digital hall-switch nets match `"SENSOR"` in `is_analog_or_rf_name()`, and `motorABC`/`motorDEF` each split into two power regions; [motor-results-2026-12-26.txt](../bench/sweeps/2026-12-19_item96-solver-accuracy/motor-results-2026-12-26.txt)), `motor_hbridge` at `8/14` nets (`PWM`/`DIR`/`PWM_U`, `OUT_A`/`OUT_B` and `UART_TX`; `tests/python/test_region_agreement.py`), and the independent `Buildbotics` motor board at `4/28` nets (`STEP`/`DIR` omitted from control tokens and `0/16` inductor-free MOSFET motor outputs recognized as `switching_node`; [buildbotics-results.md](../bench/region_labels/buildbotics-results.md) and [refdes-controls.md](../bench/region_labels/refdes-controls.md) both state `"Keep motor qualification open."`).
+
+**Do.** Generalize `src/region_infer.cpp` using netlist topology, part values, footprints and pin functions only (no board-specific hacks or hardcoded refdes) to: (a) avoid misclassifying digital hall-switch `/SENSOR_*` logic buffers as `analog_rf`, (b) group homogeneous multi-channel motor-driver stages cleanly on `splitflap_driver`, and (c) classify motor control inputs (`PWM`, `DIR`, `STEP`, channelized `PWM_U`) and inductor-free H-bridge / MOSFET motor-phase outputs (`OUT_A`, `OUT_B`, phase outputs) accurately without misclassifying general digital UART lines (`UART_TX`) or breaking duplicate-refdes handling (`REF**`).
+
+**Tests.** Update `tests/python/test_region_agreement.py` and add C++ regression tests covering `splitflap_driver`, `motor_hbridge`, `Buildbotics`, duplicate-refdes negative controls and non-motor digital/analog controls; verify frozen Item 175 / Item 301 29-board corpus scores do not regress (`>= 65/66` verification parts, `>= 28/35` verification regions, `>= 54/58` calibration parts) and confirm `1t == 4t` and input-order determinism.
+
+**Done when.** Production `src/region_infer.cpp` closes the motor-driver region and net-role gaps on `splitflap_driver`, `motor_hbridge` and `Buildbotics` with zero regression on the frozen 29-board corpus, deterministic `1t == 4t` and input-order outputs, and filed evidence under `bench/sweeps/`.
 
 ## 5. Findings for later stages, and left out on purpose
 
