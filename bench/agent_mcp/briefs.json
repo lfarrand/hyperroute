@@ -1,0 +1,519 @@
+{
+  "briefs": [
+    {
+      "brief_id": "thermocouple_logger",
+      "brief_sha256": "dd443eccbf34646569dc36ef16d9a2d260df3602193ac0562b2e0f6e6c49c331",
+      "brief_version": "1.0",
+      "electrical_constraints": {
+        "board_max_mm": [
+          75.0,
+          50.0
+        ],
+        "critical_nets": [
+          "USB_DP",
+          "USB_DM",
+          "SPI_SCK",
+          "SPI_MOSI",
+          "SPI_MISO"
+        ],
+        "layers": 4,
+        "min_clearance_mm": 0.15,
+        "min_readable_silkscreen_pct": 95.0,
+        "min_trace_mm": 0.15,
+        "min_via_drill_mm": 0.3,
+        "supply_rails": [
+          "VBUS_5V",
+          "+3V3",
+          "GND"
+        ]
+      },
+      "functional_blocks": [
+        {
+          "block_id": "power_usb",
+          "description": "5V USB-C power entry, CC pull-downs, TVS ESD protection, and 3.3V LDO.",
+          "key_components": [
+            "USB-C receptacle",
+            "5.1k CC resistors",
+            "TVS diode array",
+            "3.3V LDO"
+          ],
+          "name": "USB-C Input & 3.3V Regulation"
+        },
+        {
+          "block_id": "mcu_core",
+          "description": "3.3V MCU with crystal, decoupling network, reset button, and 10-pin SWD header.",
+          "key_components": [
+            "Cortex-M MCU",
+            "8MHz crystal",
+            "100nF decoupling caps",
+            "SWD header"
+          ],
+          "name": "MCU Core & Debug"
+        },
+        {
+          "block_id": "thermocouple_afe",
+          "description": "Two SPI cold-junction thermocouple converters with differential RC filters and screw terminals.",
+          "key_components": [
+            "2x MAX31855/MAX31856 AFE",
+            "2x 2-pin terminal blocks",
+            "EMI filter caps"
+          ],
+          "name": "Dual Type-K Thermocouple AFE"
+        },
+        {
+          "block_id": "storage_ui",
+          "description": "SPI microSD card slot with card-detect and power/logging status LEDs.",
+          "key_components": [
+            "microSD socket",
+            "pull-up resistors",
+            "2x status LEDs"
+          ],
+          "name": "microSD Storage & Status LEDs"
+        }
+      ],
+      "prompt": "Design a complete 4-layer KiCad 10.0.9 schematic and production-ready PCB for a dual-channel Type-K thermocouple data logger powered over USB-C (5V). Include: (1) USB-C receptacle with 5.1k CC pull-down resistors, ESD protection, and 3.3V LDO regulation; (2) 32-bit ARM Cortex-M MCU with crystal oscillator, decoupling, reset switch, and SWD header; (3) two cold-junction-compensated SPI thermocouple front-end ICs with terminal blocks and input RC filtering; (4) microSD card socket on SPI with pull-ups; and (5) power/activity status LEDs. Achieve zero KiCad 10.0.9 ERC and DRC errors, >=95% readable non-overlapping silkscreen RefDes, and export all 6 production deliverables.",
+      "required_deliverables": [
+        "gerbers.zip",
+        "drill.drl",
+        "bom.csv",
+        "pick_and_place.csv",
+        "board_3d.step",
+        "schematic.pdf"
+      ],
+      "title": "Dual-Channel Type-K Thermocouple Data Logger"
+    },
+    {
+      "brief_id": "usbc_charger",
+      "brief_sha256": "13085675a4427e60b606f160ceaebe5b85a3f896916d9612f6d7ea9d6a6eea32",
+      "brief_version": "1.0",
+      "electrical_constraints": {
+        "board_max_mm": [
+          70.0,
+          45.0
+        ],
+        "critical_nets": [
+          "USB_CC1",
+          "USB_CC2",
+          "SW1",
+          "SW2",
+          "CS_P",
+          "CS_N"
+        ],
+        "layers": 4,
+        "min_clearance_mm": 0.2,
+        "min_readable_silkscreen_pct": 95.0,
+        "min_trace_mm": 0.15,
+        "min_via_drill_mm": 0.3,
+        "supply_rails": [
+          "VBUS_20V",
+          "VSYS",
+          "VBAT",
+          "+3V3",
+          "GND"
+        ]
+      },
+      "functional_blocks": [
+        {
+          "block_id": "usbc_pd_sink",
+          "description": "USB-C receptacle, CC1/CC2 PD negotiation controller, TVS protection, and input FET.",
+          "key_components": [
+            "USB-C receptacle",
+            "USB-PD sink IC",
+            "24V TVS diode",
+            "input MOSFET"
+          ],
+          "name": "USB-C PD Sink & Input Protection"
+        },
+        {
+          "block_id": "buck_boost_stage",
+          "description": "High-efficiency buck-boost charger controller, inductor, switching FETs, and sense shunt.",
+          "key_components": [
+            "buck-boost charger IC",
+            "shielded inductor",
+            "10mOhm shunt",
+            "bulk MLCCs"
+          ],
+          "name": "Synchronous Buck-Boost Power Stage"
+        },
+        {
+          "block_id": "battery_monitor",
+          "description": "High-current battery terminal block, NTC divider, and secondary protection fuse.",
+          "key_components": [
+            "battery connector",
+            "10k NTC header",
+            "resettable fuse"
+          ],
+          "name": "Battery Terminal & Thermal Sense"
+        },
+        {
+          "block_id": "telemetry_status",
+          "description": "I2C control header with pull-ups and charge/done/fault status LEDs.",
+          "key_components": [
+            "4-pin I2C header",
+            "I2C pull-ups",
+            "charge/fault LEDs"
+          ],
+          "name": "I2C Telemetry & Charge Indicators"
+        }
+      ],
+      "prompt": "Design a complete 4-layer KiCad 10.0.9 schematic and production-ready PCB for a USB-C PD 20V/3A synchronous buck-boost 1S-2S Li-Ion battery charger. Include: (1) USB-C PD sink controller with ESD protection and VBUS load switch; (2) synchronous buck-boost charger IC with shielded power inductor, high-current Kelvin sense shunt, and ceramic input/output capacitors; (3) battery connector with NTC thermistor input and over-current protection; and (4) I2C telemetry header with charge/fault LEDs. Achieve zero KiCad 10.0.9 ERC and DRC errors, >=95% readable silkscreen RefDes, and export all 6 production deliverables.",
+      "required_deliverables": [
+        "gerbers.zip",
+        "drill.drl",
+        "bom.csv",
+        "pick_and_place.csv",
+        "board_3d.step",
+        "schematic.pdf"
+      ],
+      "title": "USB-C PD Synchronous Buck-Boost Li-Ion Battery Charger"
+    },
+    {
+      "brief_id": "can_node",
+      "brief_sha256": "c05254395cbb1eb10d643bf3f0f16c710167ea90fa27fbc52a896380633ce9d3",
+      "brief_version": "1.0",
+      "electrical_constraints": {
+        "board_max_mm": [
+          80.0,
+          50.0
+        ],
+        "critical_nets": [
+          "CAN_H",
+          "CAN_L",
+          "CAN_TX",
+          "CAN_RX"
+        ],
+        "layers": 4,
+        "min_clearance_mm": 0.2,
+        "min_readable_silkscreen_pct": 95.0,
+        "min_trace_mm": 0.15,
+        "min_via_drill_mm": 0.3,
+        "supply_rails": [
+          "VIN_24V",
+          "+5V",
+          "+3V3",
+          "GND",
+          "VISO_5V",
+          "GND_ISO"
+        ]
+      },
+      "functional_blocks": [
+        {
+          "block_id": "power_isolation",
+          "description": "24V surge-protected input, 3.3V logic buck regulator, and isolated 5V DC-DC module.",
+          "key_components": [
+            "24V terminal block",
+            "SMBJ28A TVS",
+            "3.3V buck IC",
+            "isolated 5V DC-DC"
+          ],
+          "name": "24V Input, Buck & Isolated Bus Supply"
+        },
+        {
+          "block_id": "mcu_can",
+          "description": "3.3V MCU with CAN-FD controller, 16MHz crystal, DIP node-ID switch, and SWD header.",
+          "key_components": [
+            "CAN-FD MCU",
+            "16MHz crystal",
+            "4-pos DIP switch",
+            "SWD header"
+          ],
+          "name": "CAN-FD MCU & Clocking"
+        },
+        {
+          "block_id": "isolated_transceiver",
+          "description": "Digital isolation barrier driving a 5Mbps CAN-FD transceiver across isolated ground.",
+          "key_components": [
+            "digital isolator",
+            "CAN-FD transceiver",
+            "isolation barrier keepout"
+          ],
+          "name": "Galvanic Isolator & CAN-FD Transceiver"
+        },
+        {
+          "block_id": "bus_interface",
+          "description": "Common-mode choke, split 60+60 ohm termination jumper, CAN ESD diode, and bus connector.",
+          "key_components": [
+            "CAN common-mode choke",
+            "split termination resistors",
+            "PESD1CAN",
+            "bus connector"
+          ],
+          "name": "CAN Bus Connector, CMC & Termination"
+        }
+      ],
+      "prompt": "Design a complete 4-layer KiCad 10.0.9 schematic and production-ready PCB for a galvanically isolated industrial CAN-FD node powered from 24V DC. Include: (1) 24V DC input with reverse-polarity protection, TVS surge clamp, buck regulator to 5V/3.3V, and isolated 5V DC-DC converter for the bus side; (2) MCU with CAN-FD peripheral, crystal, and SWD header; (3) digital isolator and 5Mbps CAN-FD transceiver with split 120-ohm termination jumper and common-mode choke; and (4) 4-pin pluggable CAN bus connector with CAN ESD protection. Maintain galvanic isolation creepage, zero KiCad 10.0.9 ERC/DRC errors, >=95% readable silkscreen RefDes, and export all 6 production deliverables.",
+      "required_deliverables": [
+        "gerbers.zip",
+        "drill.drl",
+        "bom.csv",
+        "pick_and_place.csv",
+        "board_3d.step",
+        "schematic.pdf"
+      ],
+      "title": "Galvanically Isolated Industrial CAN-FD Node"
+    },
+    {
+      "brief_id": "motor_driver",
+      "brief_sha256": "b51bafcbc97d75581221f0355f23a58a490506387447aa2d20f84eac896b1a18",
+      "brief_version": "1.0",
+      "electrical_constraints": {
+        "board_max_mm": [
+          85.0,
+          60.0
+        ],
+        "critical_nets": [
+          "OUT_A",
+          "OUT_B",
+          "SHUNT_P",
+          "SHUNT_N",
+          "PWM_H1",
+          "PWM_L1"
+        ],
+        "layers": 4,
+        "min_clearance_mm": 0.2,
+        "min_readable_silkscreen_pct": 95.0,
+        "min_trace_mm": 0.2,
+        "min_via_drill_mm": 0.3,
+        "supply_rails": [
+          "VMOT_24V",
+          "+12V",
+          "+3V3",
+          "PGND",
+          "AGND"
+        ]
+      },
+      "functional_blocks": [
+        {
+          "block_id": "power_input",
+          "description": "High-current 24V terminal, reverse-polarity FET, bulk caps, and 12V/3.3V regulators.",
+          "key_components": [
+            "24V screw terminal",
+            "bulk electrolytic caps",
+            "12V buck",
+            "3.3V LDO"
+          ],
+          "name": "24V Power Input & Auxiliary Rails"
+        },
+        {
+          "block_id": "hbridge_stage",
+          "description": "Dual half-bridge gate driver with bootstrap circuits and 4x power MOSFETs.",
+          "key_components": [
+            "gate driver IC",
+            "4x N-ch power MOSFETs",
+            "bootstrap diodes",
+            "gate resistors"
+          ],
+          "name": "Gate Driver & MOSFET H-Bridge"
+        },
+        {
+          "block_id": "current_sense",
+          "description": "5mOhm power shunt with differential Kelvin routing to current-sense amplifier.",
+          "key_components": [
+            "5mOhm 2512 shunt",
+            "current-sense op-amp",
+            "RC filter"
+          ],
+          "name": "Low-Side Shunt & Current-Sense Amp"
+        },
+        {
+          "block_id": "control_io",
+          "description": "Logic interface header for PWM/DIR/EN/nFAULT/ISENSE and high-current motor outputs.",
+          "key_components": [
+            "10-pin control header",
+            "motor output terminal",
+            "fault/power LEDs"
+          ],
+          "name": "PWM Control Header & Motor Output"
+        }
+      ],
+      "prompt": "Design a complete 4-layer KiCad 10.0.9 schematic and production-ready PCB for a 24V 10A dual half-bridge (full H-bridge) brushed/stepper motor driver. Include: (1) 24V power input with reverse-polarity protection, electrolytic + ceramic bulk capacitance, and 12V/3.3V auxiliary supplies; (2) gate driver with bootstrap diodes and four N-channel power MOSFETs in an H-bridge; (3) low-side current sense resistor with Kelvin-routed current-sense amplifier and over-current comparator; and (4) logic PWM/enable/fault header plus motor output terminal block. Achieve zero KiCad 10.0.9 ERC/DRC errors, >=95% readable silkscreen RefDes, and export all 6 production deliverables.",
+      "required_deliverables": [
+        "gerbers.zip",
+        "drill.drl",
+        "bom.csv",
+        "pick_and_place.csv",
+        "board_3d.step",
+        "schematic.pdf"
+      ],
+      "title": "24V 10A Dual Half-Bridge Motor Driver"
+    },
+    {
+      "brief_id": "sensor_breakout",
+      "brief_sha256": "73d6abe7a22e3599331ca815d169277d44a0a062928d9cd3e698726b54e40e21",
+      "brief_version": "1.0",
+      "electrical_constraints": {
+        "board_max_mm": [
+          40.0,
+          30.0
+        ],
+        "critical_nets": [
+          "I2C_SDA",
+          "I2C_SCL",
+          "IMU_INT1",
+          "IMU_INT2"
+        ],
+        "layers": 2,
+        "min_clearance_mm": 0.15,
+        "min_readable_silkscreen_pct": 95.0,
+        "min_trace_mm": 0.15,
+        "min_via_drill_mm": 0.3,
+        "supply_rails": [
+          "VIN",
+          "+3V3",
+          "GND"
+        ]
+      },
+      "functional_blocks": [
+        {
+          "block_id": "power_levelshift",
+          "description": "5V-tolerant 3.3V LDO regulator, MOSFET I2C level translator, and pull-up jumpers.",
+          "key_components": [
+            "low-noise 3.3V LDO",
+            "dual N-MOSFET",
+            "4.7k pull-ups",
+            "solder jumpers"
+          ],
+          "name": "Low-Noise 3.3V LDO & I2C Level Shifter"
+        },
+        {
+          "block_id": "imu_block",
+          "description": "I2C/SPI 6-axis accelerometer/gyroscope with address strap and INT1/INT2 outputs.",
+          "key_components": [
+            "6-axis MEMS IMU",
+            "100nF/1uF bypass caps",
+            "address strap resistor"
+          ],
+          "name": "6-Axis MEMS IMU"
+        },
+        {
+          "block_id": "env_sensors",
+          "description": "Barometric pressure sensor and precision temperature/humidity IC with low self-heating.",
+          "key_components": [
+            "barometric sensor",
+            "temp/humidity sensor",
+            "decoupling caps"
+          ],
+          "name": "Pressure & Temp/Humidity Sensors"
+        },
+        {
+          "block_id": "connectors",
+          "description": "Two daisy-chainable 4-pin JST-SH connectors and a 10-pin 2.54mm header.",
+          "key_components": [
+            "2x 4-pin JST-SH connectors",
+            "10-pin 2.54mm header",
+            "power LED"
+          ],
+          "name": "JST-SH Qwiic & 2.54mm Breakout Header"
+        }
+      ],
+      "prompt": "Design a complete 2-layer KiCad 10.0.9 schematic and production-ready PCB for a compact multi-sensor IMU and environmental breakout board. Include: (1) 3.3V low-noise LDO with 3.3V/5V bidirectional I2C level translator and switchable 4.7k pull-ups; (2) 6-axis MEMS IMU with decoupling and interrupt breakout; (3) barometric pressure and temperature/humidity sensor isolated from heat sources via thermal relief slots; and (4) dual Qwiic/STEMMA QT 4-pin JST-SH connectors plus a breadboard-friendly 2.54mm pin header. Achieve zero KiCad 10.0.9 ERC/DRC errors, >=95% readable silkscreen RefDes, and export all 6 production deliverables.",
+      "required_deliverables": [
+        "gerbers.zip",
+        "drill.drl",
+        "bom.csv",
+        "pick_and_place.csv",
+        "board_3d.step",
+        "schematic.pdf"
+      ],
+      "title": "Multi-Sensor IMU & Environmental I2C/SPI Breakout"
+    },
+    {
+      "brief_id": "audio_preamp",
+      "brief_sha256": "0162e94ac55d2023f1daca2513cc4e42b2377f5486ee17c05095c42caaed621a",
+      "brief_version": "1.0",
+      "electrical_constraints": {
+        "board_max_mm": [
+          90.0,
+          55.0
+        ],
+        "critical_nets": [
+          "MIC_IN_P",
+          "MIC_IN_N",
+          "PRE_OUT",
+          "LINE_OUT_P",
+          "LINE_OUT_N"
+        ],
+        "layers": 4,
+        "min_clearance_mm": 0.2,
+        "min_readable_silkscreen_pct": 95.0,
+        "min_trace_mm": 0.2,
+        "min_via_drill_mm": 0.3,
+        "supply_rails": [
+          "+15V_IN",
+          "-15V_IN",
+          "+12VA",
+          "-12VA",
+          "AGND"
+        ]
+      },
+      "functional_blocks": [
+        {
+          "block_id": "split_analog_supply",
+          "description": "Dual linear regulation (+/-12V) with ferrite beads, bulk caps, and clean analog ground.",
+          "key_components": [
+            "+12V LDO",
+            "-12V LDO",
+            "ferrite beads",
+            "low-ESR electrolytic caps"
+          ],
+          "name": "Low-Noise +/-12V Linear Power Supply"
+        },
+        {
+          "block_id": "balanced_input",
+          "description": "Balanced audio input connector, RF filter capacitors, clamping diodes, and -20dB pad.",
+          "key_components": [
+            "XLR/TRS combo jack",
+            "EMI filter caps",
+            "ESD clamp diodes",
+            "pad switch"
+          ],
+          "name": "Balanced XLR/TRS Input & EMI Filter"
+        },
+        {
+          "block_id": "preamp_gain",
+          "description": "Ultra-low-noise audio instrumentation amplifier with precision thin-film gain resistors.",
+          "key_components": [
+            "low-noise INA/preamp IC",
+            "0.1% gain resistors",
+            "gain rotary/DIP switch"
+          ],
+          "name": "Instrumentation Preamp & Gain Network"
+        },
+        {
+          "block_id": "filter_output",
+          "description": "Active low-pass filter, balanced line driver output jack, and signal/clip LED.",
+          "key_components": [
+            "precision dual op-amp",
+            "C0G filter caps",
+            "output TRS jack",
+            "clip LED"
+          ],
+          "name": "Anti-Aliasing Filter & Line Output Driver"
+        }
+      ],
+      "prompt": "Design a complete 4-layer KiCad 10.0.9 schematic and production-ready PCB for a low-noise balanced microphone/line audio preamplifier. Include: (1) split +/-12V low-noise linear regulated analog supply with star-ground filtering and reverse-polarity diodes; (2) balanced XLR/TRS input with RF EMI Pi-filter, ESD clamping, and optional pad switch; (3) low-noise instrumentation amplifier preamp stage with selectable gain resistor network; and (4) 2nd-order Sallen-Key anti-aliasing filter and balanced line output driver with clip/signal LED indicator. Achieve zero KiCad 10.0.9 ERC/DRC errors, >=95% readable silkscreen RefDes, and export all 6 production deliverables.",
+      "required_deliverables": [
+        "gerbers.zip",
+        "drill.drl",
+        "bom.csv",
+        "pick_and_place.csv",
+        "board_3d.step",
+        "schematic.pdf"
+      ],
+      "title": "Low-Noise Balanced Microphone & Line Audio Preamp"
+    }
+  ],
+  "kicad_version": "10.0.9",
+  "required_deliverables": [
+    "gerbers.zip",
+    "drill.drl",
+    "bom.csv",
+    "pick_and_place.csv",
+    "board_3d.step",
+    "schematic.pdf"
+  ],
+  "schema_version": 1,
+  "suite_id": "hyperroute-agent-mcp-v1",
+  "suite_sha256": "564f553e250b4cef3fe36a5868cb08d25e10b8a9a9ff0b3d77912326bfd34e13",
+  "suite_version": "1.0"
+}
