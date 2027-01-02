@@ -487,8 +487,21 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
 
             def _fake_run(in_pcb, _out, _router, router_args, **_kw):
                 routed.append((Path(in_pcb).stem, router_args))
+                clean_drc = {
+                    "kicad_version": "10.0.9",
+                    "coordinate_units": "mm",
+                    "included_severities": ["error", "warning"],
+                    "violations": [],
+                    "unconnected_items": [],
+                }
                 # The number of tracks identifies the board of this result.
-                return {"score": {"routed": 1, "connections": 1}, "copper": {"tracks": len(Path(in_pcb).stem)}}
+                return {
+                    "score": {"routed": 1, "connections": 1},
+                    "copper": {"tracks": len(Path(in_pcb).stem)},
+                    "new_violations": [],
+                    "drc": {"physical_report": clean_drc},
+                    "unrouted_baseline": {"physical_report": clean_drc},
+                }
 
             with tempfile.TemporaryDirectory() as tmp:
                 boards = [Path(tmp) / f"{name}.kicad_pcb" for name in ("video", "ecc83-pp")]
@@ -545,10 +558,19 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
             with self.assertRaises(pe.PlacementEvalError):
                 dps.run_hyperroute_place_only(pcb, router=os.path.join(tmp, "missing_bin"), mode="all")
 
+            clean_drc = {
+                "kicad_version": "10.0.9",
+                "coordinate_units": "mm",
+                "included_severities": ["error", "warning"],
+                "violations": [],
+                "unconnected_items": [],
+            }
             fake_rt_row = {
                 "score": {"routed": 10, "connections": 10, "off_board": 2, "unconnected": 0},
                 "copper": {"vias": 1, "tracks": 12, "track_mm": 45.6},
                 "new_violations": [],
+                "drc": {"physical_report": clean_drc},
+                "unrouted_baseline": {"physical_report": clean_drc},
                 "router": {"expansions": 1234},
                 "baseline_drc_count": 0,
                 "routed_drc_count": 0,

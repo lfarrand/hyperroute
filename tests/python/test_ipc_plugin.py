@@ -2209,7 +2209,28 @@ class HeadlessCheck(unittest.TestCase):
 
         def fake_drc(path, report=None, refill=False, all_track_errors=False):
             drc_calls.append((path, all_track_errors))
-            return {"unconnected": counts[path], "signatures": ["new"] if path in ("bad",) else [], "report": path}
+            viols = []
+            if (path == "routed.kicad_pcb" and "drc route" in ed.faults) or (
+                    path == "rerouted.kicad_pcb" and "drc reroute" in ed.faults):
+                viols.append({
+                    "type": "clearance",
+                    "severity": "error",
+                    "items": [{"description": "Track [A] on F.Cu", "uuid": "u-new",
+                               "pos": {"x": 1.0, "y": 2.0}}],
+                })
+            raw = {
+                "kicad_version": "10.0.9",
+                "coordinate_units": "mm",
+                "included_severities": ["error", "warning"],
+                "violations": viols,
+                "unconnected_items": [],
+            }
+            return {
+                "unconnected": counts[path],
+                "signatures": ["new"] if viols else [],
+                "report": path,
+                "physical_report": raw,
+            }
 
         def exact_count(path, refill=False, off_board=True):
             self.assertEqual((counts[path], refill, off_board), (None, True, False))
@@ -2222,10 +2243,7 @@ class HeadlessCheck(unittest.TestCase):
         with mock.patch.object(hc, "run_action", run_action), mock.patch.object(hc.kr, "drc", fake_drc), \
                 mock.patch.object(hc.kr, "unconnected_count", exact_count), \
                 mock.patch.object(hc, "reference_board", lambda source, work, out_path: "ref"), \
-                mock.patch.object(hc.ic, "board_copper", like_import), \
-                mock.patch.object(hc.kr, "new_violations", lambda after, base: ["v"] if "drc route" in ed.faults else []), \
-                mock.patch.object(hc.ic, "new_violations_by_place",
-                                  lambda a, b: ["v"] if "drc reroute" in ed.faults else []):
+                mock.patch.object(hc.ic, "board_copper", like_import):
             ed.drc_calls = drc_calls
             return hc.check(ed, "router", "python", "out", "Q1", 0.0, 3.0, max_seconds), ed
 

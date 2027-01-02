@@ -97,7 +97,9 @@ def _opens(drc):
 
 def _verify(result, selected, expected_opens, expected_groups):
     before, after = result["before_drc"], result["after_drc"]
-    new = preview.cs.new_drc_violations(after, before)
+    new, audit = rt.drc_comparison({"drc": after, "unrouted_baseline": before}, records=True)
+    if new is None:
+        raise ValueError("Incomplete KiCad DRC evidence: " + " ".join(audit["reasons"]))
     if new:
         raise ValueError("New DRC violations: " + ", ".join(rt.violation_signature(v) for v in new))
     base, final = result["before_snapshot"], result["after_snapshot"]

@@ -774,8 +774,14 @@ def suite_summary(results, bench_rows=None):
         excl = detail.get("excluded_connections") or 0
         tot_off += off_edges
         tot_excl += excl
-        viol = len(brow.get("new_violations", [])) if "new_violations" in brow else None
-        if viol is not None:
+        if brow:
+            drc_ev = rt.evaluate_saved_drc(brow, allow_legacy=True)
+            viol = None if drc_ev.unknown else drc_ev.count
+        else:
+            viol = None
+        if viol is None and brow:
+            tot_viol = None
+        elif viol is not None and tot_viol is not None:
             tot_viol += viol
         if detail.get("timed_out"):
             timed_out_boards += 1

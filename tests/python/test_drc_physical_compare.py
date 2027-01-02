@@ -19,11 +19,12 @@ import ci_regression as ci  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 
 
-def report(count=1, severity="error"):
-    row = {"type": "clearance", "severity": severity, "layers": ["F.Cu", "B.Cu"],
+def report(count=1, severity="error", kind="clearance"):
+    row = {"type": kind, "severity": severity, "layers": ["F.Cu", "B.Cu"],
            "items": [{"description": "Pad 1 [GND] of J1", "uuid": "a", "pos": {"x": 1, "y": -2}},
                      {"description": "Via [A]", "uuid": "b", "pos": {"x": 0, "y": 2}}]}
-    return {"coordinate_units": "mm", "violations": [copy.deepcopy(row) for _ in range(count)],
+    return {"coordinate_units": "mm", "included_severities": ["error", "warning"],
+            "violations": [copy.deepcopy(row) for _ in range(count)],
             "unconnected_items": []}
 
 
@@ -287,13 +288,15 @@ class PhysicalComparison(unittest.TestCase):
         self.assertTrue(compare_reports(second, first).clean)
 
     def test_boundaries(self):
-        for severity in ("error", "warning"):
-            self.assertTrue(compare_reports(report(198, severity), report(198, severity)).clean)
-            for n in (199, 499, 500):
-                capped = report(n, severity)
-                self.unknown(capped, capped)
-                self.unknown(capped, report())
-                self.unknown(report(), capped)
+        for kind, cap in (("track_width", 199), ("clearance", 499)):
+            for severity in ("error", "warning"):
+                below = report(cap - 1, severity, kind=kind)
+                self.assertTrue(compare_reports(below, below).clean)
+                for n in (cap, cap + 1):
+                    capped = report(n, severity, kind=kind)
+                    self.unknown(capped, capped)
+                    self.unknown(capped, report())
+                    self.unknown(report(), capped)
 
     def test_connectivity(self):
         after = report()
@@ -306,9 +309,14 @@ class PhysicalComparison(unittest.TestCase):
         self.assertIsNone(compare_reports(after, after).connectivity["before"].exact)
 
     def test_incomplete(self):
+        missing_sev = report()
+        del missing_sev["included_severities"]
+        self.unknown(missing_sev, report())
+        self.unknown(report(), missing_sev)
         for patch in ({"status": "failed"}, {"complete": False}, {"truncated": True},
-                      {"included_severities": ["error"]}, {"unconnected_items": None},
-                      {"unconnected_truncated": True}, {"violations": 0}, {"coordinate_units": "cm"}):
+                      {"included_severities": ["error"]}, {"included_severities": None},
+                      {"unconnected_items": None}, {"unconnected_truncated": True},
+                      {"violations": 0}, {"coordinate_units": "cm"}):
             self.unknown(report(), dict(report(), **patch))
         self.assertIsNone(compare_reports(dict(report(), complete=False), report()).connectivity["before"].exact)
         for bad in (None, {}, [], {"violations": []}):
@@ -359,6 +367,448 @@ class PhysicalComparison(unittest.TestCase):
                                        check=True, capture_output=True)
                         converted = json.loads((Path(folder) / "converted.json").read_text())
                         self.assertTrue(compare_reports(raw, converted).clean)
+
+
+class Item1061UnifiedReadersAndBoundaries(unittest.TestCase):
+    """Item 1061: Every DRC reader shares one completeness rule and one set of KiCad 10.0.9 limits."""
+
+    @staticmethod
+    def _viol(kind="clearance", severity="error", idx=0, uid=None):
+        return {
+            "type": kind,
+            "severity": severity,
+            "description": f"{kind} #{idx}",
+            "layers": ["F.Cu"],
+            "items": [
+                {
+                    "description": f"Track [SIG] on F.Cu",
+                    "uuid": uid or f"u-{kind}-{severity}-{idx}",
+                    "pos": {"x": float(idx % 50) + 1.0, "y": float(idx // 50) + 2.0},
+                }
+            ],
+        }
+
+    @classmethod
+    def _raw(cls, violations=(), opens=(), *, severities=("error", "warning"),
+             version="10.0.9", units="mm", extra=None):
+        rep = {
+            "coordinate_units": units,
+            "violations": list(violations),
+            "unconnected_items": list(opens),
+        }
+        if version is not None:
+            rep["kicad_version"] = version
+        if severities is not None:
+            rep["included_severities"] = list(severities)
+        if extra:
+            rep.update(extra)
+        return rep
+
+    @staticmethod
+    def _row(before_raw, after_raw, *, routed=5, connections=5):
+        before = kr.drc_summary(before_raw, "input.drc.json") if isinstance(before_raw, dict) else before_raw
+        after = kr.drc_summary(after_raw, "output.drc.json") if isinstance(after_raw, dict) else after_raw
+        row = {
+            "board": "probe",
+            "kicad_version": "10.0.9",
+            "router_exit": 0,
+            "timed_out": False,
+            "route_seconds": 1.0,
+            "score": kr.score(connections, connections - routed),
+            "router": {"connections_routed": routed, "connections": connections, "expansions": 100, "seconds": 0.5},
+            "copper": {"vias": 1, "tracks": 4, "track_mm": 12.0},
+            "unrouted_baseline": before,
+            "drc": after,
+            "provenance": {
+                "status": "complete",
+                "outcome": "ok",
+                "source_unchanged": True,
+                "rules_preserved": True,
+                "network_isolation": {"blocked": True},
+            },
+        }
+        new, audit = kr.drc_comparison(row)
+        row["new_violations"] = new
+        row["drc_comparison"] = audit
+        return row
+
+    def test_all_list_boundaries_one_below_and_at_limit_input_and_output(self):
+        import drc_physical_compare as dpc
+
+        open_item = self._viol("unconnected_items", "error", 0)
+        parity_item = self._viol("schematic_parity", "error", 0)
+
+        # 1. General violation types (198 passes, 199 fails): error, warning, and mixed error+warning.
+        for kind in ("track_width", "track_dangling"):
+            mixed_198 = [self._viol(kind, "error", i) for i in range(99)] + [
+                self._viol(kind, "warning", i) for i in range(99)
+            ]
+            mixed_199 = mixed_198 + [self._viol(kind, "warning", 199)]
+            for below_list, at_list in (
+                ([self._viol(kind, "error", i) for i in range(198)],
+                 [self._viol(kind, "error", i) for i in range(199)]),
+                ([self._viol(kind, "warning", i) for i in range(198)],
+                 [self._viol(kind, "warning", i) for i in range(199)]),
+                (mixed_198, mixed_199),
+            ):
+                below = self._raw(violations=below_list)
+                at_cap = self._raw(violations=at_list)
+                clean = self._raw()
+                self.assertEqual(dpc.compare_reports(below, below).verdict, Verdict.CLEAN)
+                self.assertEqual(dpc.compare_reports(clean, below).verdict, Verdict.NEW)
+                self.assertEqual(dpc.compare_reports(below, clean).verdict, Verdict.CLEAN)
+                for pair in ((at_cap, clean), (clean, at_cap), (at_cap, at_cap)):
+                    comp = dpc.compare_reports(*pair)
+                    self.assertEqual(comp.verdict, Verdict.UNKNOWN)
+                    self.assertIn(kind, comp.capped_types)
+                    self.assertFalse(comp.ci_pass)
+
+        # 2. Clearance (498 passes, 499 fails): error, warning, and mixed error+warning.
+        clr_mixed_498 = [self._viol("clearance", "error", i) for i in range(249)] + [
+            self._viol("clearance", "warning", i) for i in range(249)
+        ]
+        clr_mixed_499 = clr_mixed_498 + [self._viol("clearance", "warning", 499)]
+        for below_list, at_list in (
+            ([self._viol("clearance", "error", i) for i in range(498)],
+             [self._viol("clearance", "error", i) for i in range(499)]),
+            ([self._viol("clearance", "warning", i) for i in range(498)],
+             [self._viol("clearance", "warning", i) for i in range(499)]),
+            (clr_mixed_498, clr_mixed_499),
+        ):
+            below = self._raw(violations=below_list)
+            at_cap = self._raw(violations=at_list)
+            clean = self._raw()
+            self.assertEqual(dpc.compare_reports(below, below).verdict, Verdict.CLEAN)
+            for pair in ((at_cap, clean), (clean, at_cap), (at_cap, at_cap)):
+                comp = dpc.compare_reports(*pair)
+                self.assertEqual(comp.verdict, Verdict.UNKNOWN)
+                self.assertIn("clearance", comp.capped_types)
+
+        # 3. unconnected_items (498 passes, 499 fails) on input-only, output-only, and both.
+        open_498 = self._raw(opens=[open_item] * 498)
+        open_499 = self._raw(opens=[open_item] * 499)
+        clean = self._raw()
+        self.assertEqual(dpc.compare_reports(open_498, clean).verdict, Verdict.CLEAN)
+        self.assertEqual(dpc.compare_reports(clean, open_498).verdict, Verdict.CLEAN)
+        self.assertEqual(dpc.compare_reports(open_498, open_498).verdict, Verdict.CLEAN)
+        self.assertEqual(dpc.compare_reports(open_498, open_498).connectivity["before"].exact, 498)
+        self.assertEqual(dpc.compare_reports(open_498, open_498).connectivity["after"].exact, 498)
+        for pair in ((open_499, clean), (clean, open_499), (open_499, open_499)):
+            comp = dpc.compare_reports(*pair)
+            self.assertEqual(comp.verdict, Verdict.UNKNOWN)
+            self.assertIn("unconnected_items", comp.capped_types)
+
+        # 4. schematic_parity (198 passes, 199 fails) on input-only and output-only.
+        par_198 = self._raw(extra={"schematic_parity": [parity_item] * 198})
+        par_199 = self._raw(extra={"schematic_parity": [parity_item] * 199})
+        self.assertEqual(dpc.compare_reports(par_198, clean).verdict, Verdict.CLEAN)
+        self.assertEqual(dpc.compare_reports(clean, par_198).verdict, Verdict.CLEAN)
+        for pair in ((par_199, clean), (clean, par_199)):
+            comp = dpc.compare_reports(*pair)
+            self.assertEqual(comp.verdict, Verdict.UNKNOWN)
+            self.assertIn("schematic_parity", comp.capped_types)
+
+    def test_cross_reader_agreement_on_all_evidence_fixtures(self):
+        """Every unified reader agrees on clean, unchanged, new warning, new error, missing/null/capped."""
+        import benchmark_graph
+        import connectivity_diff as cd
+        import connectivity_score as cs
+        import drc_physical_compare as dpc
+        import external_bench as eb
+        import gap_report
+        import hard_regions
+        import kelvin_adapter as ka
+        import qualify_optional_modes as qom
+        import review_record as rr
+        import tail_pricing as tp
+        import variant_matrix as vm
+
+        sys.path.insert(0, str(ROOT / "kicad_plugin" / "hyperroute_ipc"))
+        import route_preview as rp
+
+        existing_err = self._viol("clearance", "error", 1, uid="uid-before")
+        existing_churn = self._viol("clearance", "error", 1, uid="uid-after")
+        new_warn = self._viol("track_dangling", "warning", 2, uid="uid-warn")
+        new_err = self._viol("track_width", "error", 3, uid="uid-err")
+
+        fixtures = {
+            "clean": (self._raw(), self._raw(), "clean"),
+            "unchanged_uuid_churn": (self._raw([existing_err]), self._raw([existing_churn]), "clean"),
+            "new_warning": (self._raw([existing_err]), self._raw([existing_churn, new_warn]), "new"),
+            "new_error": (self._raw([existing_err]), self._raw([existing_churn, new_err]), "new"),
+            "missing_severities_in": (self._raw(severities=None), self._raw(), "unknown"),
+            "missing_severities_out": (self._raw(), self._raw(severities=None), "unknown"),
+            "error_only_severities": (self._raw(), self._raw(severities=["error"]), "unknown"),
+            "null_severities": (self._raw(), dict(self._raw(), included_severities=None), "unknown"),
+            "missing_report_in": (None, self._raw(), "unknown"),
+            "missing_report_out": (self._raw(), None, "unknown"),
+            "capped_clearance_out": (self._raw(), self._raw([self._viol("clearance", "error", i) for i in range(499)]), "unknown"),
+            "capped_general_in": (self._raw([self._viol("track_width", "warning", i) for i in range(199)]), self._raw(), "unknown"),
+            "capped_opens_in": (self._raw(opens=[self._viol("unconnected_items", "error", 0)] * 499), self._raw(), "unknown"),
+            "capped_opens_out": (self._raw(), self._raw(opens=[self._viol("unconnected_items", "error", 0)] * 499), "unknown"),
+        }
+
+        for name, (before_raw, after_raw, expected) in fixtures.items():
+            with self.subTest(fixture=name):
+                row = self._row(before_raw, after_raw, routed=5, connections=5)
+                ev = dpc.evaluate_saved_drc(row)
+                self.assertEqual(ev.verdict.value, expected)
+                self.assertEqual(ev.qualified, expected == "clean")
+
+                # kicad_roundtrip.drc_comparison
+                new_sigs, audit = kr.drc_comparison(row)
+                self.assertEqual(audit["new_physical_verdict"], expected)
+                self.assertEqual(new_sigs is None, expected == "unknown")
+
+                # ci_regression.check
+                ci_fails = ci.check([row], {})
+                self.assertEqual(len(ci_fails) == 0, expected == "clean", ci_fails)
+
+                # bench_history.condense & cell & totals
+                cond = history.condense(row)
+                self.assertEqual(cond["drc_comparison"]["new_physical_verdict"], expected)
+                if expected == "unknown":
+                    self.assertIsNone(cond["new_violations"])
+                    self.assertIn("unknown", history.cell(cond))
+                    self.assertIsNone(history.totals({"probe": cond}, ["probe"])[3])
+                elif expected == "clean":
+                    self.assertEqual(cond["new_violations"], 0)
+                    self.assertNotIn("⚠", history.cell(cond))
+                else:
+                    self.assertGreater(cond["new_violations"], 0)
+                    self.assertIn("⚠", history.cell(cond))
+
+                # bench.table
+                md = bench.table([row])
+                if expected == "unknown":
+                    self.assertIn("Physical unknown.", md)
+                    self.assertIn("| unknown |", md)
+                elif expected == "clean":
+                    self.assertIn("| 0 |", md)
+                    self.assertNotIn("Physical unknown.", md)
+                    self.assertNotIn("Physical new.", md)
+                else:
+                    self.assertIn("Physical new.", md)
+
+                # kelvin_adapter.classify_kelvin_row
+                k_status, _ = ka.classify_kelvin_row(row, require_physical=True)
+                self.assertEqual(k_status == ka.STATUS_COMPLETE, expected == "clean")
+
+                # benchmark_graph.summarize
+                hr_row = dict(row, label="hyperroute")
+                comp_row = dict(self._row(self._raw(), self._raw(), routed=5, connections=5), label="freerouting")
+                if expected == "unknown":
+                    with self.assertRaises(ValueError):
+                        benchmark_graph.summarize(["probe"], [hr_row, comp_row], require_physical=True)
+                else:
+                    bg = benchmark_graph.summarize(["probe"], [hr_row, comp_row], require_physical=True)
+                    self.assertEqual(bg["hyperroute"].clean, 1 if expected == "clean" else 0)
+                    self.assertEqual(bg["hyperroute"].errors == 0, expected == "clean")
+
+                # external_bench.hyperroute_score
+                eb_score = eb.hyperroute_score(row)
+                self.assertEqual(eb_score["pass"], expected == "clean")
+                if expected == "unknown":
+                    self.assertIsNone(eb_score["new_violations"])
+
+                # variant_matrix.from_bench
+                vm_row = vm.from_bench(row)
+                if expected == "unknown":
+                    self.assertIsNone(vm_row["new_violations"])
+                elif expected == "clean":
+                    self.assertEqual(vm_row["new_violations"], 0)
+                else:
+                    self.assertGreater(vm_row["new_violations"], 0)
+
+                # hard_regions.classify_region_result
+                self.assertEqual(hard_regions.classify_region_result(row),
+                                 "complete" if expected == "clean" else "failed")
+
+                # gap_report.suite_summary
+                gs = gap_report.suite_summary(
+                    {"probe": {"counts": {}, "kicad_on_board_open": 0}},
+                    [row],
+                )
+                if expected == "unknown":
+                    self.assertIsNone(gs["totals"]["new_violations"])
+                elif expected == "clean":
+                    self.assertEqual(gs["totals"]["new_violations"], 0)
+                else:
+                    self.assertGreater(gs["totals"]["new_violations"], 0)
+
+                # tail_pricing.extract_pass_trace
+                tp_row = dict(row, router={"phases": [{"phase": "negotiate 1", "expansions": 100, "seconds": 0.1}],
+                                           "expansions": 100, "connections_routed": 5, "connections": 5})
+                trace = tp.extract_pass_trace(tp_row)
+                if expected == "unknown":
+                    self.assertIsNone(trace["new_violations"])
+                elif expected == "clean":
+                    self.assertEqual(trace["new_violations"], 0)
+                else:
+                    self.assertGreater(trace["new_violations"], 0)
+
+                # qualify_optional_modes.classify_item173_outcome
+                q_out = qom.classify_item173_outcome(5, 5, ev.count, 0, False)
+                if expected == "clean":
+                    self.assertEqual(q_out, "strict_clean")
+                elif expected == "unknown":
+                    self.assertEqual(q_out, "strict_drc_unknown")
+                    self.assertEqual(qom.classify_item173_outcome(5, 5, ev.count, 0, True), "escalated_pending_drc")
+                else:
+                    self.assertEqual(q_out, "strict_drc_fail")
+
+                # route_preview.classify_drc_findings
+                rp_drc = rp.classify_drc_findings(before_raw, after_raw)
+                self.assertEqual(rp_drc["verdict"], expected)
+                self.assertEqual(rp_drc["complete"], expected != "unknown")
+                if expected == "unknown":
+                    self.assertIsNone(rp_drc["counts"]["new"])
+                elif expected == "clean":
+                    self.assertEqual(rp_drc["counts"]["new"], 0)
+                else:
+                    self.assertGreater(rp_drc["counts"]["new"], 0)
+
+                # review_record.drc_difference (when both raw dicts present)
+                if isinstance(before_raw, dict) and isinstance(after_raw, dict):
+                    rdiff = rr.drc_difference(before_raw, after_raw)
+                    self.assertEqual(rdiff["physical_verdict"], expected)
+                    if expected == "clean":
+                        self.assertEqual(rdiff["new"], [])
+                    elif expected == "new":
+                        self.assertGreater(len(rdiff["new"]), 0)
+
+    def test_full_connection_score_with_incomplete_drc_evidence_never_counts_clean(self):
+        """100% raw routed (0 opens) with incomplete DRC evidence gets 0% clean score and fails every gate."""
+        import connectivity_diff as cd
+        import connectivity_score as cs
+
+        pads = [
+            {"uuid": "p1", "ref": "R1", "pad_number": "1", "x_nm": 1_000_000, "y_nm": 1_000_000,
+             "layers": ["F.Cu"], "net": "SIG", "off_board": False},
+            {"uuid": "p2", "ref": "R2", "pad_number": "1", "x_nm": 5_000_000, "y_nm": 1_000_000,
+             "layers": ["F.Cu"], "net": "SIG", "off_board": False},
+        ]
+        before_snap = {"board": "full_incomp", "pads": pads, "pad_groups_by_net": {"SIG": [["p1"], ["p2"]]}}
+        after_snap = {"board": "full_incomp", "pads": pads, "pad_groups_by_net": {"SIG": [["p1", "p2"]]}}
+
+        clean_drc = self._raw()
+        for label, bad_after in (
+            ("missing_severities", self._raw(severities=None)),
+            ("error_only", self._raw(severities=["error"])),
+            ("missing_report", None),
+            ("capped_clearance", self._raw([self._viol("clearance", "error", i) for i in range(499)])),
+            ("capped_opens", self._raw(opens=[self._viol("unconnected_items", "error", 0)] * 499)),
+        ):
+            with self.subTest(case=label):
+                b_score = cs.score_board_snapshot(
+                    "full_incomp", before_snap, before_snap, require_drc=False
+                )
+                a_score = cs.score_board_snapshot(
+                    "full_incomp", before_snap, after_snap,
+                    baseline_drc=clean_drc, routed_drc=bad_after, require_drc=True,
+                )
+                # Raw connectivity is 100% (1/1), yet clean connectivity MUST be 0/1 (0.0%) and DRC None!
+                self.assertEqual(a_score["independent_connections"]["raw_connected"], 1)
+                self.assertEqual(a_score["independent_connections"]["total"], 1)
+                self.assertEqual(a_score["independent_connections"]["clean_connected"], 0)
+                self.assertEqual(a_score["independent_connections"]["clean_percent"], 0.0)
+                self.assertEqual(a_score["whole_nets"]["raw_complete"], 1)
+                self.assertEqual(a_score["whole_nets"]["clean_complete"], 0)
+                self.assertIsNone(a_score["native_metrics"]["new_drc_violations"])
+                self.assertFalse(a_score["nets"]["SIG"]["drc_clean"])
+                self.assertIsNone(a_score["nets"]["SIG"]["new_drc_violations"])
+
+                # connectivity_diff preserves None and fails max_new_drc_violations=0 floor!
+                diff = cd.compare_board_scores(b_score, a_score)
+                self.assertIsNone(diff["totals"]["candidate_new_drc_violations"])
+                self.assertIsNone(diff["totals"]["delta_new_drc_violations"])
+                floors = cd.evaluate_accepted_floors({"boards": [diff]}, {"max_new_drc_violations": 0})
+                self.assertFalse(floors["evaluation"]["all_floors_met"])
+                self.assertIn("unknown", floors["evaluation"]["board_checks"][0]["failures"][0])
+
+    def test_archived_signature_only_records_kept_separate_from_current_qualification(self):
+        import benchmark_graph
+        import drc_physical_compare as dpc
+        import kelvin_adapter as ka
+
+        legacy_zero = {
+            "board": "b",
+            "routed": 10,
+            "connections": 10,
+            "measure": "kicad",
+            "expansions": 100,
+            "new_violations": 0,
+            "kicad_version": "10.0.9",
+            "router_exit": 0,
+            "timed_out": False,
+            "score": kr.score(10, 0),
+            "provenance": {"status": "complete", "outcome": "ok", "source_unchanged": True,
+                           "rules_preserved": True, "network_isolation": {"blocked": True}},
+        }
+        # Strict current qualification rejects signature-only row.
+        ev_strict = dpc.evaluate_saved_drc(legacy_zero, allow_legacy=False)
+        self.assertEqual(ev_strict.verdict, Verdict.UNKNOWN)
+        self.assertIsNone(ev_strict.count)
+        self.assertTrue(ev_strict.legacy_signature_only)
+        self.assertFalse(ev_strict.qualified)
+
+        # Historical display allows reading legacy count while STILL marking qualified=False!
+        ev_legacy = dpc.evaluate_saved_drc(legacy_zero, allow_legacy=True)
+        self.assertEqual(ev_legacy.count, 0)
+        self.assertTrue(ev_legacy.legacy_signature_only)
+        self.assertFalse(ev_legacy.qualified)
+
+        # Null, missing, or truncated-zero legacy rows NEVER count as zero even with allow_legacy=True!
+        for bad_legacy in (
+            dict(legacy_zero, new_violations=None),
+            {k: v for k, v in legacy_zero.items() if k != "new_violations"},
+            dict(legacy_zero, new_violations=0, drc_truncated=["clearance"]),
+            dict(legacy_zero, new_violations=0, drc_truncated=True),
+        ):
+            ev_bad = dpc.evaluate_saved_drc(bad_legacy, allow_legacy=True)
+            self.assertEqual(ev_bad.verdict, Verdict.UNKNOWN)
+            self.assertIsNone(ev_bad.count)
+            self.assertIsNone(ev_bad.legacy_floor)
+            self.assertFalse(ev_bad.qualified)
+            self.assertIn("unknown", history.cell(bad_legacy))
+
+        # ci_regression.record_problems, kelvin_adapter, benchmark_graph keep legacy separate from require_physical=True.
+        rec = {"routers": {"hyperroute": [legacy_zero]}}
+        base = {"b": {"routed": 10, "kicad": 10, "expansions": 100, "seconds": 1.0}}
+        self.assertEqual(ci.record_problems(rec, base, require_physical=False), [])
+        self.assertTrue(ci.record_problems(rec, base, require_physical=True))
+        self.assertEqual(ka.classify_kelvin_row(legacy_zero, require_physical=False)[0], ka.STATUS_COMPLETE)
+        self.assertEqual(ka.classify_kelvin_row(legacy_zero, require_physical=True)[0], ka.STATUS_FAILED)
+        bg_rows = [
+            dict(legacy_zero, label="hyperroute", route_seconds=1.0, copper={"tracks": 1, "vias": 0}),
+            dict(legacy_zero, label="freerouting", route_seconds=1.0, copper={"tracks": 1, "vias": 0}),
+        ]
+        self.assertEqual(benchmark_graph.summarize(["b"], bg_rows, require_physical=False)["hyperroute"].clean, 1)
+        with self.assertRaises(ValueError):
+            benchmark_graph.summarize(["b"], bg_rows, require_physical=True)
+
+        # Malformed/non-dict rows and inconsistent condensed drc_comparison blocks always fail closed as UNKNOWN.
+        self.assertEqual(dpc.evaluate_saved_drc(None).verdict, Verdict.UNKNOWN)
+        self.assertEqual(dpc.evaluate_saved_drc({"drc_comparison": "bad"}).verdict, Verdict.UNKNOWN)
+        self.assertEqual(dpc.evaluate_saved_drc({"drc_comparison": {"new_physical_verdict": "bogus"}}).verdict,
+                         Verdict.UNKNOWN)
+        good_audit = {"old_uuid_verdict": "clean", "new_physical_verdict": "clean", "reasons": [], "capped_types": []}
+        for bad_condensed in (
+            {"drc_comparison": good_audit},
+            {"drc_comparison": good_audit, "new_violations": None},
+            {"drc_comparison": good_audit, "new_violations": [123]},
+            {"drc_comparison": good_audit, "new_violations": "0"},
+            {"drc_comparison": good_audit, "new_violations": 1},
+            {"drc_comparison": good_audit, "new_violations": 0, "violation_types": {"clearance": 1}},
+            {"drc_comparison": dict(good_audit, new_physical_verdict="new"), "new_violations": 0},
+            {"new_violations": [None]},
+            {"new_violations": "bad"},
+            {"new_violations": 1, "violation_types": {"clearance": 2}},
+        ):
+            ev_m = dpc.evaluate_saved_drc(bad_condensed, allow_legacy=True)
+            self.assertEqual(ev_m.verdict, Verdict.UNKNOWN, bad_condensed)
+            self.assertIsNone(ev_m.count)
+            self.assertFalse(ev_m.passes_gate)
 
 
 if __name__ == "__main__":

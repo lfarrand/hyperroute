@@ -184,14 +184,18 @@ def score_once(board, session, baseline):
         copper = rt.copper_stats(str(routed), reader=READER)
         groups = connectivity.score_board_snapshot(board.stem, snapshot, result, baseline_drc=raw,
                                                    routed_drc=report, include_pads=False)
-    new = sorted(rt.new_violations(after, before))
+    raw_new, drc_audit = rt.drc_comparison({"drc": after, "unrouted_baseline": before})
+    new = None if raw_new is None else sorted(raw_new)
     independent = groups["independent_connections"]
-    row = {"score": score, "copper": copper, "new_violations": new, "pad_groups": independent}
+    row = {"score": score, "copper": copper, "new_violations": new, "drc_comparison": drc_audit,
+           "pad_groups": independent}
+    if new is None:
+        return dict(row, status="failed", reason="Incomplete KiCad DRC evidence: " + " ".join(drc_audit["reasons"]))
     if new:
         return dict(row, status="failed", reason="New KiCad DRC violations.")
     if not groups["reconciliation"]["pad_identities_preserved"] or independent["split_from_baseline"]:
         return dict(row, status="failed", reason="Pad identities or existing connections changed.")
-    if any(n >= (499 if key == "clearance" else 199)
+    if any(n >= rt.drc_limit(key)
            for drc in (before, after) for key, n in drc["violation_types"].items()):
         return dict(row, status="failed", reason="KiCad can truncate the DRC report at this count.")
     return dict(row, status="partial" if score["unconnected"] or independent["open"] else "ok")

@@ -389,7 +389,7 @@ def _default_materialize_changed(stripped_pcb, shared_dir, base_route, head_rout
         drc_path = os.path.join(side_dir, board_name + ".routed.drc.json")
         kr.import_ses(stripped_pcb, rinfo["ses"], routed, reader=reader)
         drc_res = kr.drc(routed, drc_path, refill=False)
-        new_viols = kr.new_violations(drc_res, baseline)
+        new_viols, drc_audit = kr.drc_comparison({"drc": drc_res, "unrouted_baseline": baseline})
         score, _off = kr.scored(stripped_pcb, routed, False, False, rinfo.get("route_data"), reader=reader)
         copper = kr.copper_stats(routed, reader=reader)
         out[side] = {
@@ -402,7 +402,8 @@ def _default_materialize_changed(stripped_pcb, shared_dir, base_route, head_rout
                 "off_board": score.get("off_board", 0),
                 "vias": copper.get("vias"),
                 "track_mm": copper.get("track_mm"),
-                "new_drc_violations": len(new_viols),
+                "new_drc_violations": None if new_viols is None else len(new_viols),
+                "drc_comparison": drc_audit,
                 "route_seconds": rinfo.get("route_seconds"),
             },
         }

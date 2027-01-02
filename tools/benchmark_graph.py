@@ -13,6 +13,7 @@ from html import escape
 from pathlib import Path
 
 from bench import DEMOS
+from drc_physical_compare import evaluate_saved_drc
 
 
 NAMES = {"hyperroute": "HyperRoute", "freerouting": "Freerouting", "fastroute": "fastroute",
@@ -41,7 +42,7 @@ class Result:
     version: str = ""
 
 
-def summarize(boards, rows):
+def summarize(boards, rows, *, require_physical=False):
     """Compare the full suite. Charge failed attempts but never invent missing times."""
     by_pair = {}
     for row in rows:
@@ -76,16 +77,18 @@ def summarize(boards, rows):
             if "error" in row or not row.get("score"):
                 continue
             score = row["score"]
+            ev = evaluate_saved_drc(row, allow_legacy=not require_physical)
             if (any(score.get(k) != baseline.get(k) for k in ("connections", "off_board"))
-                    or not isinstance(row.get("new_violations"), list)
+                    or ev.unknown
                     or any(type(n) is not int or n < 0 for n in
                            (score["connections"], row["copper"]["tracks"], row["copper"]["vias"]))
                     or type(score["routed"]) is not int or score["routed"] > score["connections"]):
                 raise ValueError(f"Inconsistent or invalid score for {label} on {board}")
             result.scored += 1
             result.routed += score["routed"]
-            result.errors += len(row["new_violations"])
-            result.clean += int(score["routed"] == score["connections"] and not row["new_violations"]
+            result.errors += ev.count
+            result.clean += int(score["routed"] == score["connections"]
+                                and (ev.qualified if require_physical else ev.clean)
                                 and (label != "kelvin" or row.get("status") == "complete"))
             result.tracks += row["copper"]["tracks"]
             result.vias += row["copper"]["vias"]

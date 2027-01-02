@@ -70,9 +70,16 @@ class ZoneReplay(unittest.TestCase):
             self.assertEqual(art["verification_errors"], [])
             self.assertEqual((art["zone_count_before"], art["zone_count_after"]), (1, 1))
         else:
+            clean_drc = {
+                "kicad_version": "10.0.9",
+                "coordinate_units": "mm",
+                "included_severities": ["error", "warning"],
+                "violations": [],
+                "unconnected_items": [],
+            }
             art = dict(before_snapshot={"pads": [], "copper_items": self.before[:-1]},
                        after_snapshot={"pads": [], "copper_items": self.after[:-1]},
-                       before_drc={"violations": []}, after_drc={"violations": []},
+                       before_drc=clean_drc, after_drc=clean_drc,
                        zones_refilled=True, zone_count_before=1, zone_count_after=1, pour_count=1)
         preview = rp.build_route_preview("item171", "route_unrouted", **art,
                                          reviewed_changes=self.changes, board_revision=state["board_revision"])

@@ -376,7 +376,8 @@ def route_for(live):
     changes = {"add": [{"kind": "track", "net": name} for name in ("GND", "VBUS_5V")],
                "remove": [{"kind": "track", "net": "GND"}]}
     preview = {"verification": {"ok": True, "errors": []},
-               "drc": {"new": [], "resolved": [dict(FINDING, id="resolved-0")]},
+               "drc": {"verdict": "clean", "complete": True, "new": [],
+                       "resolved": [dict(FINDING, id="resolved-0")]},
                "connectivity": {"opens_delta": -1, "split_group_events": 0},
                "changes_digest": rp._digest(changes)}
     return rp.RoutePreviewController(preview, live=live, action="Auto-Fix",

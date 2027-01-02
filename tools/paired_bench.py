@@ -582,6 +582,7 @@ def canonicalize_arm_result(arm_record):
             if isinstance(arm_record.get("new_violations"), list)
             else arm_record.get("new_violations")
         ),
+        **({"drc_comparison": arm_record["drc_comparison"]} if "drc_comparison" in arm_record else {}),
         "copper": arm_record.get("copper"),
         "error": arm_record.get("error"),
     }
@@ -612,9 +613,11 @@ def compare_pair_arms(board_name, arm_names, canonical_arms):
         elif status == "missing_export":
             outcome = "missing_exports"
         elif status == "ok" and type(rc) is int and rc in (0, 2) and not arm.get("error"):
+            drc_comp = arm.get("drc_comparison")
+            drc_unknown = (isinstance(drc_comp, dict) and kr.evaluate_saved_drc(arm).unknown)
             if not arm.get("session_sha256") and not arm.get("board_export"):
                 outcome = "missing_exports"
-            elif (not arm.get("session_sha256") or not _valid_count(arm.get("expansions"))
+            elif (drc_unknown or not arm.get("session_sha256") or not _valid_count(arm.get("expansions"))
                   or not _valid_count(arm.get("connections_routed"))):
                 outcome = "unverified"
             else:
@@ -1037,12 +1040,16 @@ def _default_arm_runner(
         router_rep = res.get("router") or {}
         err = res.get("error")
         status = "timeout" if res.get("timed_out") else ("error" if err else "ok")
+        drc_ev = kr.evaluate_saved_drc(res) if ("drc" in res or "unrouted_baseline" in res or "drc_comparison" in res) else None
         if _is_crash(rc):
             status = "crash"
         elif status != "timeout" and rc in (0, 2):
             if not kr.session_usable(routed_pcb if board_export else ses_path):
                 status = "missing_export"
                 err = err or "missing router output"
+            elif drc_ev is not None and drc_ev.unknown:
+                status = "error"
+                err = err or ("incomplete KiCad DRC evidence: " + "; ".join(drc_ev.reasons))
             elif not err and (not kr.session_usable(routed_pcb)
                               or res.get("score") is None or res.get("new_violations") is None):
                 status, err = "missing_export", "missing verification output"
@@ -1063,10 +1070,12 @@ def _default_arm_runner(
             "score": res.get("score"),
             "refill_baseline": res.get("refill_baseline"),
             "refill_routed": res.get("refill_routed"),
-            "new_violations": res.get("new_violations"),
+            "new_violations": (None if (drc_ev is not None and drc_ev.unknown) else res.get("new_violations")),
             "copper": res.get("copper"),
             "error": err,
         }
+        if drc_ev is not None and drc_ev.audit is not None:
+            record["drc_comparison"] = drc_ev.audit
         if board_export:
             record["board_export"] = True
         artifacts = {}

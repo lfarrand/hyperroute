@@ -324,10 +324,16 @@ def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
         fail("Route unrouted added no copper")
     routed_file = ed.save_copy("routed.kicad_pcb")
     after = kr.drc(routed_file, refill=True)
-    new = kr.new_violations(after, base)
+    new, drc_audit = kr.drc_comparison({"drc": after, "unrouted_baseline": base})
     routed_unconnected = open_connections(routed_file, after, fail)
-    result["route_unrouted"].update(new_violations=len(new), unconnected=routed_unconnected)
-    if new:
+    result["route_unrouted"].update(
+        new_violations=None if new is None else len(new),
+        drc_comparison=drc_audit,
+        unconnected=routed_unconnected,
+    )
+    if new is None:
+        fail("Route unrouted: incomplete KiCad DRC evidence: " + " ".join(drc_audit["reasons"]))
+    elif new:
         fail("Route unrouted: %d new DRC violations" % len(new))
     # The same session through KiCad's own importer must give the same board: the plugin reads
     # the session itself (tools/session_copper.py) instead.
@@ -370,11 +376,15 @@ def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
         fail("Re-route selected parts took %.1f s, over %s s" % (seconds, max_seconds))
     rerouted_file = ed.save_copy("rerouted.kicad_pcb")
     after = kr.drc(rerouted_file, refill=True, all_track_errors=True)
-    new = ic.new_violations_by_place(after["report"], moved_drc["report"])
+    new, reroute_audit = kr.drc_comparison({"drc": after, "unrouted_baseline": moved_drc})
     rerouted_unconnected = open_connections(rerouted_file, after, fail)
-    step.update(new_violations=len(new), unconnected=rerouted_unconnected)
-    if new:
-        fail("Re-route selected parts: %d new DRC violations" % len(new))
+    if new is None:
+        step.update(new_violations=None, drc_comparison=reroute_audit, unconnected=rerouted_unconnected)
+        fail("Re-route selected parts: incomplete KiCad DRC evidence: " + " ".join(reroute_audit["reasons"]))
+    else:
+        step.update(new_violations=len(new), drc_comparison=reroute_audit, unconnected=rerouted_unconnected)
+        if new:
+            fail("Re-route selected parts: %d new DRC violations" % len(new))
     if None not in (rerouted_unconnected, routed_unconnected) and rerouted_unconnected > routed_unconnected:
         fail("Re-route selected parts left %d unconnected; before the move there were %d"
              % (rerouted_unconnected, routed_unconnected))

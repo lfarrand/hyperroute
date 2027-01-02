@@ -93,11 +93,15 @@ def complete(data):
             native.open_count(opens) is not None and not data.get("truncated") and
             not data.get("schematic_parity"), "Incomplete KiCad check")
     counts = Counter()
-    for finding in errors + opens:
+    for finding in errors:
         require(finding["severity"] in ("error", "warning", "exclusion", "ignore")
                 and isinstance(finding["items"], list) and finding["description"], "Invalid finding")
         counts[finding["type"]] += 1
-    require(all(n < rt.DRC_TYPE_CAP for kind, n in counts.items() if kind != "unconnected_items"),
+    for finding in opens:
+        require(finding["severity"] in ("error", "warning", "exclusion", "ignore")
+                and isinstance(finding["items"], list) and finding["description"], "Invalid finding")
+    require(len(opens) < rt.drc_limit("unconnected_items")
+            and all(n < rt.drc_limit(kind) for kind, n in counts.items()),
             "KiCad can have cut a list of findings short")
     return errors
 

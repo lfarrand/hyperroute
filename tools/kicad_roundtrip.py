@@ -1836,14 +1836,6 @@ def import_ses(board_path, ses_path, out_path, reader=None):
     return out_path
 
 
-# KiCad 10.0.9 stops at 499 clearance or open items. Other types stop at 199.
-DRC_TYPE_CAP = 199
-
-
-def drc_limit(kind):
-    return 499 if kind in ("clearance", "unconnected_items") else DRC_TYPE_CAP
-
-
 def _physical():
     # Some callers load this file by path.
     here = os.path.dirname(os.path.abspath(__file__))
@@ -1853,8 +1845,23 @@ def _physical():
     return drc_physical_compare
 
 
+# KiCad 10.0.9 stops at 499 clearance or open items. Other types stop at 199.
+DRC_TYPE_CAP = _physical().DRC_TYPE_CAP
+DRC_LIMITS = _physical().DRC_LIMITS
+
+
+def drc_limit(kind):
+    return _physical().drc_limit(kind)
+
+
 def _signature(key):
-    return key[0] + "|" + json.dumps(key[1:], separators=(",", ":"))
+    return _physical().physical_signature(key)
+
+
+def evaluate_saved_drc(row, *, allow_legacy=False, records=False, verify_saved=False):
+    return _physical().evaluate_saved_drc(
+        row, allow_legacy=allow_legacy, records=records, verify_saved=verify_saved
+    )
 
 
 def uuid_violation_signature(v):
@@ -1874,77 +1881,27 @@ def violation_signature(v, units="mm"):
 
 
 def _findings(summary, side, reasons, caps, previous, observed):
-    """Check the full list before cancellation. Count both severities for each type."""
-    physical = _physical()
-    try:
-        if not isinstance(summary, dict):
-            raise ValueError("no report")
-        raw = summary.get("physical_report", summary)
-        if not isinstance(raw, dict):
-            raise ValueError("invalid report")
-        if "kicad_version" in raw and raw["kicad_version"] != "10.0.9":
-            reasons.append(f"{side} has unverified KiCad limits")
-        for source in (summary, raw) if raw is not summary else (raw,):
-            if (source.get("complete", True) is not True or source.get("status", "ok") not in ("ok", "complete")
-                    or any(source.get(k) for k in ("truncated", "drc_truncated", "incomplete", "malformed",
-                                                   "missing", "timed_out", "error", "saturated", "refusal_code",
-                                                   "unconnected_truncated"))):
-                detail = f" ({source['error']})" if source.get("error") else ""
-                reasons.append(f"{side} report is incomplete{detail}")
-        if not isinstance(raw["included_severities"], list) or set(raw["included_severities"]) != {"error", "warning"}:
-            reasons.append(f"{side} report does not cover errors and warnings")
-        scale = physical._SCALE[raw["coordinate_units"]]
-        rows, opens = raw["violations"], raw["unconnected_items"]
-        if not isinstance(rows, list) or not isinstance(opens, list):
-            raise ValueError("invalid finding lists")
-        findings = [physical._finding(v, scale, previous, observed) for v in rows]
-        for item in opens:
-            physical._finding(item, scale, {}, {})
-        counts = Counter(f.physical_key[0] for f in findings)
-        counts["unconnected_items"] += len(opens)
-        for kind, n in sorted(counts.items()):
-            if n >= drc_limit(kind):
-                caps.add(kind)
-                reasons.append(f"{side} reached the {kind} limit ({n})")
-        return findings
-    except (KeyError, TypeError, AttributeError, ValueError, ArithmeticError) as exc:
-        reasons.append(f"{side} report is missing or invalid ({exc})")
-        return None
+    """Validate one DRC report using the shared physical completeness rule."""
+    findings, _ = _physical().read_report(summary, side, reasons, caps, previous, observed)
+    return findings
 
 
 def drc_comparison(row, *, records=False):
-    """Replay both reports. Return raw findings for net attribution or signatures for the gate."""
-    reasons, caps, lengths = [], set(), {}
-    before = _findings(row.get("unrouted_baseline"), "input", reasons, caps, {}, lengths)
-    after = _findings(row.get("drc"), "output", reasons, caps, lengths, {})
-    if before is None or after is None:
-        return None, {"old_uuid_verdict": "unknown", "new_physical_verdict": "unknown",
-                      "reasons": reasons, "capped_types": sorted(caps)}
-    remaining = Counter(f.physical_key for f in before)
-    fresh = []
-    for index, finding in enumerate(after):
-        key = finding.physical_key
-        if remaining[key]:
-            remaining[key] -= 1
-        else:
-            if records:
-                raw = row["drc"].get("physical_report", row["drc"])
-                fresh.append(raw["violations"][index])
-            else:
-                fresh.append(_signature(key))
+    """Replay both reports through the shared physical comparator.
 
-    def old_keys(findings):
-        return Counter(f.uuid_signature for f in findings if f.physical_key[1] == "error")
-
-    old = old_keys(after) - old_keys(before)
-    verdict = "unknown" if reasons else "new" if fresh else "clean"
-    if fresh:
-        reasons.append(f"The output has {len(fresh)} additional physical findings.")
-    elif old and verdict == "clean":
-        reasons.append("The UUIDs changed. The physical findings match.")
-    audit = {"old_uuid_verdict": "new" if old else "clean", "new_physical_verdict": verdict,
-             "reasons": reasons, "capped_types": sorted(caps)}
-    return (None if verdict == "unknown" else fresh), audit
+    Returns `(raw_or_signature_list_or_None, audit_dict)`.
+    """
+    physical = _physical()
+    comp = physical.compare_reports(row.get("unrouted_baseline"), row.get("drc"))
+    audit = comp.audit_dict()
+    if comp.verdict == physical.Verdict.UNKNOWN:
+        return None, audit
+    if records:
+        _, raw = physical._unwrap_raw(row.get("drc"))
+        fresh = [raw["violations"][idx] for idx in comp.new_indices]
+    else:
+        fresh = [physical.physical_signature(f.physical_key) for f in comp.new_violations]
+    return fresh, audit
 
 
 def new_violations(routed, baseline):

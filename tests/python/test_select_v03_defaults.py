@@ -137,8 +137,22 @@ class HarnessTests(unittest.TestCase):
               mock.patch.object(study.kr, "import_ses") as imported,
               mock.patch.object(study.kr, "scored", return_value=({"connections": 50, "routed": 39}, {})),
               mock.patch.object(study.kr, "copper_stats", return_value={"vias": 2}),
-              mock.patch.object(study.kr, "drc", return_value={"kicad_version": "10.0.9", "violations": 1,
-                                                             "signatures": ["existing"]}) as checked,
+              mock.patch.object(study.kr, "drc", return_value={
+                  "kicad_version": "10.0.9",
+                  "violations": 1,
+                  "signatures": ["existing"],
+                  "physical_report": {
+                      "kicad_version": "10.0.9",
+                      "coordinate_units": "mm",
+                      "included_severities": ["error", "warning"],
+                      "violations": [{
+                          "type": "clearance",
+                          "severity": "error",
+                          "items": [{"description": "Pad 1 [A]", "uuid": "u1", "pos": {"x": 1.0, "y": 1.0}}],
+                      }],
+                      "unconnected_items": [],
+                  },
+              }) as checked,
               mock.patch.object(study.determinism, "route_once", side_effect=route) as run):
             output = Path(folder) / "result.json"
             args = ["--router", "router", "--output", str(output), "--work", folder + "/run", "--threads", "4"]

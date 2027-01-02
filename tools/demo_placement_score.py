@@ -843,15 +843,19 @@ def route_candidate_identical_rules(
         )
     sc = row.get("score") or {}
     cu = row.get("copper") or {}
-    new_v = list(row.get("new_violations") or [])
+    drc_ev = rt.evaluate_saved_drc(row)
+    new_v = [] if drc_ev.unknown else list(drc_ev.new_violations or [])
     rrep = row.get("router") or {}
     routed = int(sc.get("routed", 0))
     connections = int(sc.get("connections", 0))
     off_board = int(sc.get("off_board", 0))
     unconnected = int(sc.get("unconnected", max(0, connections - routed)))
+    err_msg = row.get("error", "")
+    if not err_msg and drc_ev.unknown:
+        err_msg = "incomplete KiCad DRC evidence: " + "; ".join(drc_ev.reasons)
     return {
-        "ok": "error" not in row,
-        "error": pe._sanitize_text(row.get("error", "")),
+        "ok": ("error" not in row) and (not drc_ev.unknown),
+        "error": pe._sanitize_text(err_msg),
         "routed": routed,
         "connections": connections,
         "off_board_connections": off_board,
@@ -862,7 +866,7 @@ def route_candidate_identical_rules(
         "tracks": int(cu.get("tracks", 0)),
         "track_mm": round(float(cu.get("track_mm", 0.0)), 3),
         "expansions": int(rrep.get("expansions", 0)),
-        "new_drc_violations": len(new_v),
+        "new_drc_violations": None if drc_ev.unknown else drc_ev.count,
         "new_drc_types": bench.violation_types(new_v),
         "baseline_drc_violations": int(row.get("baseline_drc_count", 0)),
         "routed_drc_violations": int(row.get("routed_drc_count", 0)),
@@ -927,7 +931,8 @@ def evaluate_item47_weight_comparison(uniform_cand, inferred_cand):
     u_routed = int(uniform_cand["route"]["routed"])
     i_routed = int(inferred_cand["route"]["routed"])
     i_legal = bool(inferred_cand["checks"]["all_legal"])
-    i_drc = int(inferred_cand["route"]["new_drc_violations"])
+    i_drc_raw = inferred_cand["route"]["new_drc_violations"]
+    i_drc = None if i_drc_raw is None else int(i_drc_raw)
 
     misses = []
     loop_improved = None
@@ -944,7 +949,9 @@ def evaluate_item47_weight_comparison(uniform_cand, inferred_cand):
         misses.append("inferred_placement_illegal")
     if not inferred_cand["route"].get("ok", True):
         misses.append("inferred_routing_failed")
-    if i_drc != 0:
+    if i_drc is None:
+        misses.append("inferred_new_drc=unknown")
+    elif i_drc != 0:
         misses.append(f"inferred_new_drc={i_drc}")
     if i_routed < u_routed:
         misses.append(f"inferred_routed_fewer ({i_routed} < {u_routed})")
@@ -996,13 +1003,13 @@ def compute_candidate_correlation(candidates):
             if abs(sa - sb) <= 1e-6:
                 continue
             key_a = (
-                int(a["route"]["new_drc_violations"]),
+                10**9 if a["route"]["new_drc_violations"] is None else int(a["route"]["new_drc_violations"]),
                 -int(a["route"]["routed"]),
                 int(a["route"]["vias"]),
                 float(a["route"]["track_mm"]),
             )
             key_b = (
-                int(b["route"]["new_drc_violations"]),
+                10**9 if b["route"]["new_drc_violations"] is None else int(b["route"]["new_drc_violations"]),
                 -int(b["route"]["routed"]),
                 int(b["route"]["vias"]),
                 float(b["route"]["track_mm"]),

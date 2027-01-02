@@ -741,9 +741,23 @@ def score_board_snapshot(
         routed_pads, _, _ = assign_physical_pad_ids(routed_raw_pads)
 
     ids_ok, id_issues = _check_pad_identity_preservation(base_pads, routed_pads)
-    # The connectivity controls use pad snapshots only. Board replays require both reports.
-    if require_drc or any("coordinate_units" in (r or {}) for r in (baseline_drc, routed_drc)):
-        new_viols, _ = rt.drc_comparison({"drc": routed_drc, "unrouted_baseline": baseline_drc}, records=True)
+    # The connectivity controls use pad snapshots only. Any physical/metadata report or
+    # `require_drc=True` replays both reports through the shared physical DRC comparator.
+    _physical_keys = (
+        "coordinate_units", "included_severities", "unconnected_items", "physical_report",
+        "complete", "status", "truncated", "drc_truncated", "incomplete", "malformed",
+        "missing", "timed_out", "error", "saturated", "refusal_code", "unconnected_truncated",
+        "kicad_version",
+    )
+    use_physical = require_drc or any(
+        isinstance(r, dict) and any(k in r for k in _physical_keys)
+        for r in (baseline_drc, routed_drc)
+    )
+    drc_audit = None
+    if use_physical:
+        new_viols, drc_audit = rt.drc_comparison(
+            {"drc": routed_drc, "unrouted_baseline": baseline_drc}, records=True
+        )
     else:
         new_viols = new_drc_violations(routed_drc, baseline_drc)
     drc_attr = attribute_drc_violations(
@@ -813,7 +827,7 @@ def score_board_snapshot(
             "raw_complete": raw_comp,
             "clean_complete": clean_comp,
             "drc_clean": net_drc_clean,
-            "new_drc_violations": len(net_viols),
+            "new_drc_violations": None if new_viols is None else len(net_viols),
             "new_drc_by_type": net_vtypes,
             "baseline_pad_groups": bg,
             "pad_groups": rg,
@@ -899,6 +913,8 @@ def score_board_snapshot(
         },
         "nets": nets_out,
     }
+    if drc_audit is not None:
+        result["drc_comparison"] = drc_audit
     if include_pads:
         result["pads"] = base_pads
     return result

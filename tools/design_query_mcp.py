@@ -1931,17 +1931,31 @@ class DesignProject:
                 if isinstance(rdrc, dict) and isinstance(rdrc.get("output"), dict):
                     drc_ran = True
                     out_tot = rdrc["output"]
+                    in_tot = rdrc.get("input") or {}
                     new_v = rdrc.get("new") or []
+                    p_verdict = rdrc.get("physical_verdict")
+                    at_limit = sorted(set(out_tot.get("types_at_limit") or [])
+                                      | set(in_tot.get("types_at_limit") or []))
                     err_count = sum(1 for v in new_v if str(v.get("severity", "error")).lower() == "error")
+                    warn_count = sum(1 for v in new_v if str(v.get("severity", "")).lower() == "warning")
+                    if p_verdict == "unknown" or at_limit:
+                        drc_status = "incomplete"
+                    elif out_tot.get("violations", 0) > 0 or err_count > 0 or warn_count > 0:
+                        drc_status = "fail"
+                    else:
+                        drc_status = "pass"
                     drc_stage = {
-                        "status": "fail" if (out_tot.get("violations", 0) > 0 or err_count > 0) else "pass",
+                        "status": drc_status,
                         "source": rev_rel,
+                        "physical_verdict": p_verdict,
                         "violations": int(out_tot.get("violations", 0)),
-                        "new_violations": len(new_v),
+                        "new_violations": None if p_verdict == "unknown" else len(new_v),
                         "errors": int(out_tot.get("violations", 0)),
-                        "warnings": 0,
-                        "types_at_limit": list(out_tot.get("types_at_limit") or []),
+                        "warnings": warn_count,
+                        "types_at_limit": at_limit,
                     }
+                    if p_verdict == "unknown":
+                        unchecked_limits.add("Review record physical DRC evidence is incomplete or unknown.")
                     for tlim in drc_stage["types_at_limit"]:
                         unchecked_limits.add(f"DRC list for '{_sanitize_text(tlim)}' hit KiCad's item cap.")
                     for c in rdrc.get("checks_off") or []:
@@ -2067,11 +2081,18 @@ class DesignProject:
                 err_cnt = sum(1 for v in viols if str(v.get("severity", "error")).lower() == "error")
                 warn_cnt = sum(1 for v in viols if str(v.get("severity", "")).lower() == "warning")
                 type_counts = Counter(str(v.get("type", "")) for v in viols)
-                at_limit = sorted(t for t, n in type_counts.items() if n >= rr.DRC_LIMITS.get(t, rr.DRC_LIMIT))
-                if len(unconn) >= rr.DRC_LIMITS["unconnected_items"]:
+                at_limit = sorted(t for t, n in type_counts.items() if n >= kr.drc_limit(t))
+                if len(unconn) >= kr.drc_limit("unconnected_items"):
                     at_limit = sorted(set(at_limit) | {"unconnected_items"})
+                sevs = drc_data.get("included_severities")
+                sev_incomplete = (
+                    sevs is not None
+                    and (not isinstance(sevs, list) or not ({"error", "warning"} <= set(sevs)))
+                ) or ("included_severities" not in drc_data and drc_data.get("coordinate_units") is not None)
                 for tlim in at_limit:
                     unchecked_limits.add(f"DRC list for '{_sanitize_text(tlim)}' hit KiCad's item cap.")
+                if sev_incomplete:
+                    unchecked_limits.add("DRC report does not cover both error and warning severities.")
                 for c in drc_data.get("ignored_checks") or []:
                     if isinstance(c, dict):
                         checks_off.append({
@@ -2093,7 +2114,7 @@ class DesignProject:
                         "message": _sanitize_text(v.get("description", "")),
                     })
                 drc_stage = {
-                    "status": "fail" if (err_cnt > 0 or len(unconn) > 0) else ("incomplete" if at_limit else "pass"),
+                    "status": "fail" if (err_cnt > 0 or len(unconn) > 0) else ("incomplete" if (at_limit or sev_incomplete) else "pass"),
                     "source": drc_rel,
                     "violations": len(viols),
                     "unconnected_items": len(unconn),

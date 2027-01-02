@@ -308,18 +308,21 @@ def diff_per_net_copper(control_map, trial_map):
 
 def classify_item173_outcome(routed, total, new_drc_count, class_width_issue_count, escalated, pending_drc=False):
     """Classify a run with Item 173 strict vs escalated separation."""
-    has_rule_failure = (new_drc_count > 0) or (class_width_issue_count > 0)
+    drc_unknown = new_drc_count is None
+    has_rule_failure = (not drc_unknown and new_drc_count > 0) or (class_width_issue_count > 0)
     complete = (total is not None and routed is not None and routed >= total)
     if escalated:
         if has_rule_failure:
             return "escalated_original_rule_fail"
-        if pending_drc:
+        if pending_drc or drc_unknown:
             return "escalated_pending_drc"
         if complete:
             return "escalated_original_rule_clean"
         return "escalated_incomplete"
     if has_rule_failure:
         return "strict_drc_fail"
+    if drc_unknown:
+        return "strict_drc_unknown"
     if complete:
         return "strict_clean"
     return "strict_incomplete"
@@ -347,21 +350,25 @@ def reconcile_verdict(router_report, audit_report, kicad_score, new_drc, class_w
         elif isinstance(v, str):
             audit_verdict = v
 
+    drc_count = None if new_drc is None else len(new_drc)
     item173 = classify_item173_outcome(
-        k_routed, k_total, len(new_drc), len(class_width_issues), escalated=escalated
+        k_routed, k_total, drc_count, len(class_width_issues), escalated=escalated
     )
 
-    if audit_verdict == "complete-clean" and (len(new_drc) > 0 or len(class_width_issues) > 0):
+    if drc_count is None:
+        discrepancies.append("incomplete_kicad_drc: KiCad DRC evidence is incomplete or reached a reporting limit")
+    elif audit_verdict == "complete-clean" and (drc_count > 0 or len(class_width_issues) > 0):
         discrepancies.append(
             f"audit_vs_kicad_drc: audit reported complete-clean but KiCad found "
-            f"{len(new_drc)} new DRC and {len(class_width_issues)} class-width issues"
+            f"{drc_count} new DRC and {len(class_width_issues)} class-width issues"
         )
     if audit_verdict == "complete-clean" and k_routed is not None and k_total is not None and k_routed < k_total:
         discrepancies.append(
             f"audit_vs_kicad_connectivity: audit reported complete-clean but KiCad refilled "
             f"left {k_total - k_routed} open connections"
         )
-    if audit_verdict == "incomplete" and k_routed is not None and k_total is not None and k_routed == k_total and not escalated:
+    if (audit_verdict == "incomplete" and k_routed is not None and k_total is not None
+            and k_routed == k_total and not escalated and drc_count == 0):
         discrepancies.append(
             "audit_conservative_incomplete: audit marked incomplete while KiCad refilled counted all connections routed"
         )
@@ -369,7 +376,7 @@ def reconcile_verdict(router_report, audit_report, kicad_score, new_drc, class_w
     return {
         "audit_verdict": audit_verdict,
         "item173_outcome": item173,
-        "new_drc_count": len(new_drc),
+        "new_drc_count": drc_count,
         "class_width_issue_count": len(class_width_issues),
         "discrepancies": discrepancies,
     }
@@ -387,7 +394,7 @@ def _run_cmd(cmd, timeout=None):
 def _score_routed_pcb(board_path, stripped_pcb, routed_pcb, baseline_drc, keep_pours, router_report, base_counts=None):
     kr.copy_project_rules(board_path, routed_pcb)
     drc_res = kr.drc(routed_pcb, refill=keep_pours)
-    new_v = kr.new_violations(drc_res, baseline_drc)
+    new_v, drc_audit = kr.drc_comparison({"drc": drc_res, "unrouted_baseline": baseline_drc})
     if base_counts is None:
         score_res, off_board = kr.scored(stripped_pcb, routed_pcb, keep_pours, keep_pours, router_report, reader=NO_SWIG)
     else:
@@ -403,6 +410,7 @@ def _score_routed_pcb(board_path, stripped_pcb, routed_pcb, baseline_drc, keep_p
     return {
         "drc": drc_res,
         "new_violations": new_v,
+        "drc_comparison": drc_audit,
         "score": score_res,
         "off_board": off_board,
         "class_width_issues": cw_issues,
@@ -417,7 +425,7 @@ def _summarize_trial(label, applicability, fired, route_report, scored_info, aud
         route_report,
         audit_report,
         scored_info["score"] if scored_info else None,
-        scored_info["new_violations"] if scored_info else [],
+        scored_info["new_violations"] if scored_info else None,
         scored_info["class_width_issues"] if scored_info else [],
         escalated=escalated,
     )
@@ -437,7 +445,8 @@ def _summarize_trial(label, applicability, fired, route_report, scored_info, aud
         "vias": scored_info["copper"].get("vias") if scored_info else None,
         "expansions": route_report.get("expansions") if route_report else None,
         "new_drc_count": reconciled["new_drc_count"],
-        "new_drc_types": bench.violation_types(scored_info["new_violations"]) if scored_info else {},
+        "new_drc_types": (bench.violation_types(scored_info["new_violations"])
+                          if (scored_info and scored_info.get("new_violations") is not None) else {}),
         "class_width_issues": reconciled["class_width_issue_count"],
         "audit_verdict": reconciled["audit_verdict"],
         "item173_outcome": reconciled["item173_outcome"],
@@ -699,7 +708,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
         "kicad_routed": rep_scored["score"].get("routed"),
         "kicad_total": rep_scored["score"].get("connections", rep_scored["score"].get("total")),
         "vias": rep_scored["copper"].get("vias"),
-        "new_drc_count": len(rep_scored["new_violations"]),
+        "new_drc_count": None if rep_scored["new_violations"] is None else len(rep_scored["new_violations"]),
         "class_width_issues": len(rep_scored["class_width_issues"]),
         "changed_nets_count": len(diff_per_net_copper(ctrl_per_net, rep_scored["per_net"])),
         "stderr_tail": rep_err[-300:],

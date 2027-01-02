@@ -1576,13 +1576,20 @@ class RoutePreviewIntegrationTest(unittest.TestCase):
         after_snap = {"board": "demo", "pads": pads, "pad_groups_by_net": {"N1": [["p1", "p2"]]}, "kicad_unconnected": 0, "copper_items": [t_new]}
         changes = {"add": [t_new], "remove": [], "kept": 0, "skipped": []}
         rev = (req["initial_state"] or {}).get("board_revision", "rev0")
+        clean_drc = {
+            "kicad_version": "10.0.9",
+            "coordinate_units": "mm",
+            "included_severities": ["error", "warning"],
+            "violations": [],
+            "unconnected_items": [],
+        }
         preview = rp.build_route_preview(
             "demo",
             req["action"],
             before_snap,
             after_snap,
-            before_drc={"violations": [], "unconnected_items": []},
-            after_drc={"violations": [], "unconnected_items": []},
+            before_drc=clean_drc,
+            after_drc=clean_drc,
             reviewed_changes=changes,
             board_revision=rev,
             zones_refilled=zones_refilled,
@@ -2213,9 +2220,16 @@ class Item92LockstepAndNativeZoneGuardTest(unittest.TestCase):
                 "remove": [],
                 "skipped": [],
             }
+            clean_drc = {
+                "kicad_version": "10.0.9",
+                "coordinate_units": "mm",
+                "included_severities": ["error", "warning"],
+                "violations": [],
+                "unconnected_items": [],
+            }
             prev = rp.build_route_preview(
                 "demo", "route_unrouted", before_snap, after_snap,
-                before_drc={"violations": []}, after_drc={"violations": []},
+                before_drc=clean_drc, after_drc=clean_drc,
                 reviewed_changes=changes, board_revision=req["initial_state"]["board_revision"],
                 zones_refilled=True,
             )

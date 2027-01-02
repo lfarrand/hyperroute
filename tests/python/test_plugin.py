@@ -864,9 +864,16 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                     "remove": [],
                     "skipped": [],
                 }
+                clean_drc = {
+                    "kicad_version": "10.0.9",
+                    "coordinate_units": "mm",
+                    "included_severities": ["error", "warning"],
+                    "violations": [],
+                    "unconnected_items": [],
+                }
                 prev = self.rp.build_route_preview(
                     "usb", "route_unrouted", before_snap, after_snap,
-                    before_drc={"violations": []}, after_drc={"violations": []},
+                    before_drc=clean_drc, after_drc=clean_drc,
                     reviewed_changes=changes, board_revision=init["board_revision"],
                     zones_refilled=True,
                 )
@@ -1290,11 +1297,18 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
 
             # Multi-candidate preview orchestration (Apply selected candidate + Discard path).
             def preview_builder(copy_p, chg, pdir, kpy, kcli):
+                clean_drc = {
+                    "kicad_version": "10.0.9",
+                    "coordinate_units": "mm",
+                    "included_severities": ["error", "warning"],
+                    "violations": [],
+                    "unconnected_items": [],
+                }
                 return {
                     "before_snapshot": {"board": "demo", "pads": [], "copper_items": []},
                     "after_snapshot": {"board": "demo", "pads": [], "copper_items": []},
-                    "before_drc": {"violations": []},
-                    "after_drc": {"violations": []},
+                    "before_drc": clean_drc,
+                    "after_drc": clean_drc,
                     "zones_refilled": True,
                 }
 
@@ -1635,9 +1649,16 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
             ],
         }
         changes = {"add": after_snap["copper_items"], "remove": [], "skipped": []}
+        clean_drc = {
+            "kicad_version": "10.0.9",
+            "coordinate_units": "mm",
+            "included_severities": ["error", "warning"],
+            "violations": [],
+            "unconnected_items": [],
+        }
         prev1 = self.rp.build_route_preview(
             "b", "route_unrouted", before_snap, after_snap,
-            before_drc={"violations": []}, after_drc={"violations": []},
+            before_drc=clean_drc, after_drc=clean_drc,
             reviewed_changes=changes, board_revision=init["board_revision"], zones_refilled=True,
         )
         c1 = self.rp.RoutePreviewController(prev1, live=live, action="route_unrouted", initial_state=init, reviewed_changes=changes)

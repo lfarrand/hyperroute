@@ -956,11 +956,18 @@ class IpcWiringAndUiTest(unittest.TestCase):
             "pad": "R2-1", "kind": "blocked by other nets", "stage": "negotiation",
             "x_mm": 15.0, "y_mm": -5.0, "conflict_cells": 0, "reverse_cells": 0, "blockers": [],
         }]}]}
+        clean_drc = {
+            "kicad_version": "10.0.9",
+            "coordinate_units": "mm",
+            "included_severities": ["error", "warning"],
+            "violations": [],
+            "unconnected_items": [],
+        }
         prev = rp.build_route_preview(
             "demo", "route_unrouted",
             {"pads": pads, "pad_groups_by_net": {"SIG": [["p1"], ["p2"]]}, "copper_items": []},
             {"pads": pads, "pad_groups_by_net": {"SIG": [["p1"], ["p2"]]}, "copper_items": []},
-            before_drc={"violations": []}, after_drc={"violations": []},
+            before_drc=clean_drc, after_drc=clean_drc,
             reviewed_changes={"add": [], "remove": []}, route_report=report,
         )
         live = MockLiveBoard(pads=pads, selected=[{"pad_id": "p2"}])

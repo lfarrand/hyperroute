@@ -67,7 +67,18 @@ class OrderedSelectionTests(unittest.TestCase):
         self.live = Editor()
         self.board = job.ns.parse_board(BOARD)
         self.calls = []
-        self.drc = {"signatures": [], "unconnected_truncated": False, "unconnected_nets": {"B": 1}}
+        self.drc = {
+            "physical_report": {
+                "kicad_version": "10.0.9",
+                "coordinate_units": "mm",
+                "included_severities": ["error", "warning"],
+                "violations": [],
+                "unconnected_items": [],
+            },
+            "signatures": [],
+            "unconnected_truncated": False,
+            "unconnected_nets": {"B": 1},
+        }
 
     def test_explicit_and_region_including_zone_and_pad_edge(self):
         for selector, name in [({"net": "B"}, "B"),
@@ -198,10 +209,12 @@ class OrderedSelectionTests(unittest.TestCase):
         with patch.object(self.live, "fingerprint", side_effect=["before", "after"]), \
                 self.assertRaisesRegex(ValueError, "edited"):
             self.route()
-        with patch.object(job.rt, "new_violations", return_value=["clearance"]), \
+        with patch.object(job.rt, "drc_comparison",
+                          return_value=(["clearance"], {"new_physical_verdict": "new", "reasons": []})), \
                 self.assertRaisesRegex(ValueError, "DRC"):
             self.route()
-        with patch.object(job.rt, "new_violations", return_value=None), \
+        with patch.object(job.rt, "drc_comparison",
+                          return_value=(None, {"new_physical_verdict": "unknown", "reasons": ["missing"]})), \
                 self.assertRaisesRegex(ValueError, "incomplete"):
             self.route()
         self.live.board.begin_commit.assert_not_called()

@@ -4037,10 +4037,12 @@ class History(unittest.TestCase):
         self.assertEqual(c["drc_truncated"], ["clearance"])
         self.assertTrue(bh.capped(c))
         self.assertEqual(bh.cell(c), "5/5 ⚠unknown")
-        # a full DRC report that stayed under the cap is exact, whatever the new count
-        c = bh.condense(bench_row("b", 5, 5, 1.0, new=["x|%d" % i for i in range(5)]))
+        # a full DRC report that stayed under the measured KiCad 10.0.9 cap is exact
+        c = bh.condense(bench_row("b", 5, 5, 1.0, new=["clearance|%d" % i for i in range(5)]))
         self.assertNotIn("drc_truncated", c)
-        self.assertFalse(bh.capped(dict(c, drc_truncated=[], violation_types={"x": 300})))
+        self.assertFalse(bh.capped(dict(c, drc_truncated=[], new_violations=300, violation_types={"clearance": 300})))
+        self.assertTrue(bh.capped(dict(c, drc_truncated=[], new_violations=199, violation_types={"x": 199})))
+        self.assertTrue(bh.capped(dict(c, drc_truncated=[], new_violations=499, violation_types={"clearance": 499})))
 
     def test_condense_keeps_the_original_routing(self):
         row = dict(bench_row("b", 5, 5, 1.0), original={"tracks": 9, "vias": 2, "track_mm": 30.5, "unconnected": 1, "x": 0})

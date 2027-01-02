@@ -153,8 +153,22 @@ class LivePathTests(unittest.TestCase):
         def drc(path):
             count = min(499, connectivity(path)["unconnected"])
             report = Path(path).with_suffix(".drc.json")
-            v.write(report, dict(violations=[], unconnected_items=[{}] * count, kicad_version=v.KICAD))
-            return dict(violations=0, signatures=[], report=report, unconnected_truncated=count == 499)
+            open_item = {
+                "type": "unconnected_items",
+                "severity": "error",
+                "description": "Missing connection",
+                "items": [{"description": "Pad 1 [A]", "pos": {"x": 1.0, "y": 1.0}}],
+            }
+            raw = dict(
+                kicad_version=v.KICAD,
+                coordinate_units="mm",
+                included_severities=["error", "warning"],
+                violations=[],
+                unconnected_items=[open_item] * count,
+            )
+            v.write(report, raw)
+            return dict(violations=0, signatures=[], report=report,
+                        unconnected_truncated=count == 499, physical_report=raw)
 
         def version_or_help(cmd, **kwargs):
             if cmd[0] == "kicad-cli":

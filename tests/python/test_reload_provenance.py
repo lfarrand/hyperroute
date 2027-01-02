@@ -903,11 +903,18 @@ class LiveKipyProvenanceAdapterTest(unittest.TestCase):
             {"uuid": "pad-uuid-2", "ref": "R2", "pad_number": "1", "x_nm": 18_000_000, "y_nm": 10_000_000,
              "layers": ["B.Cu"], "net": "SIG", "off_board": False},
         ]
+        clean_drc = {
+            "kicad_version": "10.0.9",
+            "coordinate_units": "mm",
+            "included_severities": ["error", "warning"],
+            "violations": [],
+            "unconnected_items": [],
+        }
         prev = rp.build_route_preview(
             "kipy_prov", "route_unrouted",
             {"pads": pads, "pad_groups_by_net": {"SIG": [["pad-uuid-1"], ["pad-uuid-2"]]}, "copper_items": []},
             {"pads": pads, "pad_groups_by_net": {"SIG": [["pad-uuid-1", "pad-uuid-2"]]}, "copper_items": changes["add"]},
-            before_drc={"violations": []}, after_drc={"violations": []}, reviewed_changes=changes,
+            before_drc=clean_drc, after_drc=clean_drc, reviewed_changes=changes,
         )
         init_state = rp.capture_board_state(live)
         ctrl = rp.RoutePreviewController(

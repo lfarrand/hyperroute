@@ -21,8 +21,31 @@ def loop(passed, name="u1_c1"):
     return {"name": name, "ic_supply_pin": "U1:1", "passed": passed, "reason": "OK" if passed else "too long"}
 
 
-def board(*loops, signatures=(), nets=None, cut=False):
-    return {"signatures": list(signatures), "open": nets or {}, "open_cut": cut, "loops": list(loops)}
+def _raw_drc(signatures=()):
+    viols = []
+    for idx, sig in enumerate(signatures):
+        kind, _, tag = sig.partition("|")
+        kind = kind or "clearance"
+        tag = tag or sig
+        viols.append({
+            "type": kind,
+            "severity": "error",
+            "items": [{"description": f"Track [{tag}] on F.Cu", "uuid": f"u-{tag}-{idx}",
+                       "pos": {"x": float(idx) if not tag.isalpha() else float(ord(tag[0])), "y": 1.0}}],
+        })
+    return {
+        "kicad_version": "10.0.9",
+        "coordinate_units": "mm",
+        "included_severities": ["error", "warning"],
+        "violations": viols,
+        "unconnected_items": [],
+    }
+
+
+def board(*loops, signatures=(), nets=None, cut=False, physical_report=None):
+    raw = _raw_drc(signatures) if physical_report is None else physical_report
+    return {"physical_report": raw, "signatures": list(signatures),
+            "open": nets or {}, "open_cut": cut, "loops": list(loops)}
 
 
 class Choose(unittest.TestCase):
@@ -58,7 +81,7 @@ class Main(unittest.TestCase):
         self.path("control.kicad_pcb").write_bytes(b"control\r\n")
         self.path("trial.kicad_pcb").write_bytes(b"trial\n")
         self.plan(True)
-        self.drc_code, self.drc, self.audit = 0, {}, True
+        self.drc_code, self.drc, self.audit = 0, _raw_drc(), True
         self.trial_passes = True
 
     def path(self, name):

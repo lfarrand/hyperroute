@@ -147,13 +147,14 @@ def explain(groups, report):
 
 
 def check_drc(drc, exact):
-    """Only the error array is used for violations. CLI opens are a cross-check."""
+    """Validate raw KiCad DRC JSON against measured KiCad 10.0.9 limits and exact connectivity."""
     raw = read(Path(drc["report"]))
     require(raw["kicad_version"] == KICAD and isinstance(raw["violations"], list)
             and isinstance(raw["unconnected_items"], list), "wrong KiCad DRC format")
     errors = [v for v in raw["violations"] if v.get("severity", "error") == "error"]
-    require(len(errors) == drc["violations"] < DRC_UNCONNECTED_CAP
-            and drc["signatures"] == list(map(rt.violation_signature, errors)),
+    require(len(errors) == drc["violations"]
+            and drc["signatures"] == list(map(rt.violation_signature, errors))
+            and all(n < rt.drc_limit(kind) for kind, n in Counter(v["type"] for v in raw["violations"]).items()),
             "incomplete DRC violation list")
     listed = len(raw["unconnected_items"])
     require(listed == min(exact, DRC_UNCONNECTED_CAP)
@@ -186,8 +187,29 @@ def score(stripped, baseline, total, name):
     opened = counts["unconnected"]
     require(counts["unconnected_source"] == "pcbnew" and not counts["off_board_pads"],
             "need exact on-board connectivity")
-    new_v = rt.new_violations({"signatures": drc["signatures"]}, {"signatures": baseline["signatures"]})
-    require(new_v is not None, "incomplete DRC evidence")
+    new_v, audit = rt.drc_comparison({"drc": drc, "unrouted_baseline": baseline})
+    if new_v is None:
+        # Item 232 large boards have >499 stripped baseline opens verified via exact pcbnew connectivity.
+        # Only an input-side unconnected_items cap is permitted here; any output cap, missing severity,
+        # violation-type cap, or malformed report still fails closed via the shared comparator.
+        phys = rt._physical()
+        comp = phys.compare_reports(baseline, drc)
+        allowed_input_open_only = (
+            total > DRC_UNCONNECTED_CAP
+            and opened < DRC_UNCONNECTED_CAP
+            and comp.capped_types == ["unconnected_items"]
+            and comp.reasons
+            and all(
+                r in ("input report is incomplete", f"input reached the unconnected_items limit ({DRC_UNCONNECTED_CAP})")
+                or r.startswith("The output has ")
+                or r == "The UUIDs changed. The physical findings match."
+                for r in comp.reasons
+            )
+            and comp.connectivity.get("after") is not None
+            and comp.connectivity["after"].exact == opened
+        )
+        require(allowed_input_open_only, "incomplete DRC evidence: " + " ".join(audit["reasons"]))
+        new_v = [phys.physical_signature(f.physical_key) for f in comp.new_violations]
     return dict(routed=total - opened, open=opened, vias=rt.copper_stats(str(routed))["vias"],
                 routed_drc=drc["violations"], new_drc=len(new_v),
                 routed_signatures=sorted(drc["signatures"]), listed_open=check_drc(drc, opened))

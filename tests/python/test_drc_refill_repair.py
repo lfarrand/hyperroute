@@ -34,8 +34,16 @@ class Repair(unittest.TestCase):
         self.assertEqual(tool.complete(DATA), [ERROR])
         self.assertEqual(tool.difference([ERROR, ERROR], [ERROR]), [ERROR])
         self.assertEqual(tool.difference([ERROR], [ERROR]), [])
+        width_err = dict(ERROR, type="track_width")
+        # One below each measured KiCad 10.0.9 limit passes: 198 general, 498 clearance, 498 opens.
+        self.assertEqual(len(tool.complete(dict(DATA, violations=[width_err] * 198))), 198)
+        self.assertEqual(len(tool.complete(dict(DATA, violations=[ERROR] * 498))), 498)
+        self.assertEqual(len(tool.complete(dict(DATA, unconnected_items=[ERROR] * 498))), 1)
+        # At each measured limit raises ValueError.
         for fields in (dict(truncated=True), dict(coordinate_units="in"),
-                       dict(violations=[ERROR] * 199), dict(unconnected_items=[ERROR] * 499)):
+                       dict(violations=[width_err] * 199),
+                       dict(violations=[ERROR] * 499),
+                       dict(unconnected_items=[ERROR] * 499)):
             with self.assertRaises(ValueError):
                 tool.complete(dict(DATA, **fields))
         with self.assertRaises(KeyError):

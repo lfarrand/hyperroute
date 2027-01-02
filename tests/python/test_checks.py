@@ -1059,9 +1059,11 @@ class ReleaseZips(unittest.TestCase):
                           "hyperroute_ipc/kicad_noswig.py", problems)
             self.assertIn("hyperroute_ipc/open_connection_locator.py imports kicad_noswig, and the zip holds no "
                           "hyperroute_ipc/kicad_noswig.py", problems)
-            self.assertEqual(len(problems), 9, problems)
+            self.assertIn("hyperroute_ipc/route_preview.py imports drc_physical_compare, and the zip holds no "
+                          "hyperroute_ipc/drc_physical_compare.py", problems)
+            self.assertEqual(len(problems), 10, problems)
             self.assertEqual(failure, "the IPC plugin does not import from the zip: ModuleNotFoundError: No module "
-                                      "named 'connectivity_diff'")
+                                      "named 'drc_physical_compare'")
             # A successful import can still hide a missing module in a function.
             path = self._repository_plugin_zip(d, shared=("kicad_roundtrip.py", "drc_physical_compare.py",
                                                            "session_copper.py", "connectivity_diff.py",

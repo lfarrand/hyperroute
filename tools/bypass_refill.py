@@ -34,15 +34,16 @@ def refill(board, workdir):
     shutil.copyfile(board, copy)
     rt.copy_project_rules(board, copy)
     report = os.path.join(workdir, "drc.json")
-    proc = rt.run_hidden(["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--all-track-errors",
-                          "--refill-zones", "--save-board", "--output", report, copy],
+    proc = rt.run_hidden(["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--severity-warning",
+                          "--all-track-errors", "--refill-zones", "--save-board", "--output", report, copy],
                          check=False, capture_output=True, text=True)
     if proc.returncode != 0 or not os.path.exists(report):
         raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {(proc.stderr or '').strip()[-500:]}")
     with open(report, encoding="utf-8") as f:
         data = json.load(f)
     unconnected = data.get("unconnected_items", [])
-    return copy, {"signatures": [rt.violation_signature(v) for v in data.get("violations", [])],
+    return copy, {"physical_report": data,
+                  "signatures": [rt.violation_signature(v) for v in data.get("violations", [])],
                   "open": rt.open_nets(unconnected),
                   "open_cut": len(unconnected) >= kicad_noswig.DRC_UNCONNECTED_CAP}
 
@@ -67,9 +68,9 @@ def choose(control, trial, marked):
     missed = [i for i in marked if not control["loops"][i]["passed"]]
     if not missed:
         return False, "The control meets the limit of each marked loop"
-    added = rt.new_violations({"signatures": trial["signatures"]}, {"signatures": control["signatures"]})
+    added, audit = rt.drc_comparison({"drc": trial, "unrouted_baseline": control})
     if added is None:
-        return False, "KiCad DRC evidence was incomplete or reached a reporting limit"
+        return False, "KiCad DRC evidence was incomplete or reached a reporting limit: " + " ".join(audit["reasons"])
     if added:
         return False, f"The trial adds {len(added)} violation(s) after the refill"
     if control["open_cut"] or trial["open_cut"]:

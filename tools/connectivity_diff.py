@@ -1825,8 +1825,12 @@ def compare_board_scores(
             "net_drc_status": {
                 "baseline_drc_clean": b_net.get("drc_clean"),
                 "candidate_drc_clean": c_net.get("drc_clean"),
-                "baseline_new_drc_violations": int(b_net.get("new_drc_violations", 0)),
-                "candidate_new_drc_violations": int(c_net.get("new_drc_violations", 0)),
+                "baseline_new_drc_violations": (
+                    None if b_net.get("new_drc_violations") is None else int(b_net["new_drc_violations"])
+                ),
+                "candidate_new_drc_violations": (
+                    None if c_net.get("new_drc_violations") is None else int(c_net["new_drc_violations"])
+                ),
             },
             "witnesses": {
                 "board_revision": wmeta.get("board_revision"),
@@ -1857,6 +1861,12 @@ def compare_board_scores(
     delta_raw = int(c_ic.get("raw_connected", 0)) - int(b_ic.get("raw_connected", 0))
     delta_clean = int(c_ic.get("clean_connected", 0)) - int(b_ic.get("clean_connected", 0))
 
+    b_drc_raw = b_nm.get("new_drc_violations", 0)
+    c_drc_raw = c_nm.get("new_drc_violations", 0)
+    b_drc_val = None if b_drc_raw is None else int(b_drc_raw)
+    c_drc_val = None if c_drc_raw is None else int(c_drc_raw)
+    delta_drc_val = None if (b_drc_val is None or c_drc_val is None) else (c_drc_val - b_drc_val)
+
     board_totals = {
         "baseline_clean_complete_nets": int(b_wn.get("clean_complete", 0)),
         "candidate_clean_complete_nets": int(c_wn.get("clean_complete", 0)),
@@ -1874,9 +1884,9 @@ def compare_board_scores(
         "baseline_opens": int(b_nm.get("opens", 0)),
         "candidate_opens": int(c_nm.get("opens", 0)),
         "delta_opens": int(c_nm.get("opens", 0)) - int(b_nm.get("opens", 0)),
-        "baseline_new_drc_violations": int(b_nm.get("new_drc_violations", 0)),
-        "candidate_new_drc_violations": int(c_nm.get("new_drc_violations", 0)),
-        "delta_new_drc_violations": int(c_nm.get("new_drc_violations", 0)) - int(b_nm.get("new_drc_violations", 0)),
+        "baseline_new_drc_violations": b_drc_val,
+        "candidate_new_drc_violations": c_drc_val,
+        "delta_new_drc_violations": delta_drc_val,
         "joined_group_events": joined_events,
         "split_group_events": split_events,
         "total_joined_connections": total_joined_conns,
@@ -2025,10 +2035,16 @@ def evaluate_accepted_floors(measured, floors_spec):
                 failures.append(f"clean complete nets {got} < floor {floor}")
 
         drc_cap = max_drc_by_board.get(name, max_drc_default)
-        if drc_cap is not None and t["candidate_new_drc_violations"] > int(drc_cap):
-            failures.append(
-                f"candidate new DRC violations {t['candidate_new_drc_violations']} > limit {int(drc_cap)}"
-            )
+        if drc_cap is not None:
+            cand_drc = t["candidate_new_drc_violations"]
+            if cand_drc is None:
+                failures.append(
+                    f"candidate new DRC violations unknown (limit {int(drc_cap)})"
+                )
+            elif cand_drc > int(drc_cap):
+                failures.append(
+                    f"candidate new DRC violations {cand_drc} > limit {int(drc_cap)}"
+                )
 
         if name in max_via_delta_by_board:
             vdelta = (b.get("via_transitions") or {}).get("delta_total")
@@ -2223,6 +2239,12 @@ def compare_corpus(
     def _sum_t(key):
         return sum(int(b["totals"][key]) for b in board_diffs)
 
+    def _sum_opt(key):
+        vals = [b["totals"][key] for b in board_diffs]
+        if any(v is None for v in vals):
+            return None
+        return sum(int(v) for v in vals)
+
     joined_events = _sum_t("joined_group_events")
     split_events = _sum_t("split_group_events")
     delta_raw = _sum_t("delta_raw_independent_connections")
@@ -2245,9 +2267,9 @@ def compare_corpus(
         "baseline_opens": _sum_t("baseline_opens"),
         "candidate_opens": _sum_t("candidate_opens"),
         "delta_opens": _sum_t("delta_opens"),
-        "baseline_new_drc_violations": _sum_t("baseline_new_drc_violations"),
-        "candidate_new_drc_violations": _sum_t("candidate_new_drc_violations"),
-        "delta_new_drc_violations": _sum_t("delta_new_drc_violations"),
+        "baseline_new_drc_violations": _sum_opt("baseline_new_drc_violations"),
+        "candidate_new_drc_violations": _sum_opt("candidate_new_drc_violations"),
+        "delta_new_drc_violations": _sum_opt("delta_new_drc_violations"),
         "joined_group_events": joined_events,
         "split_group_events": split_events,
         "total_joined_connections": _sum_t("total_joined_connections"),

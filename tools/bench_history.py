@@ -53,7 +53,7 @@ import bench_repeat  # noqa: E402
 import corpus  # noqa: E402
 import route_quality  # noqa: E402
 from gap_report import GROUP_ORDER, counts_text  # noqa: E402
-from kicad_roundtrip import DRC_TYPE_CAP, drc_comparison, run_hidden  # noqa: E402
+from kicad_roundtrip import DRC_TYPE_CAP, drc_comparison, drc_limit, evaluate_saved_drc, run_hidden  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 HISTORY = os.path.join(ROOT, "bench", "history")
@@ -142,15 +142,17 @@ def condense(row):
         out["stopped_early"] = True
     if rep.get("time_limit_phase"):
         out["time_limit_phase"] = rep["time_limit_phase"]
-    new, audit = drc_comparison(row)
+    ev = evaluate_saved_drc(row)
+    audit = ev.audit or {"old_uuid_verdict": "unknown", "new_physical_verdict": ev.verdict.value,
+                         "reasons": list(ev.reasons), "capped_types": list(ev.capped_types)}
     out["drc_comparison"] = audit
-    out["new_violations"] = None if new is None else len(new)
+    out["new_violations"] = None if ev.unknown else ev.count
     if row.get("checker_comparison") is not None:
         out["checker_comparison"] = row["checker_comparison"]
-    if audit["capped_types"]:
-        out["drc_truncated"] = audit["capped_types"]
+    if ev.capped_types:
+        out["drc_truncated"] = list(ev.capped_types)
     types = {}
-    for sig in new or ():
+    for sig in (ev.new_violations if not ev.unknown and ev.new_violations else ()):
         t = sig.split("|", 1)[0]
         types[t] = types.get(t, 0) + 1
     if types:
@@ -528,12 +530,13 @@ def by_board(rows):
 
 
 def capped(r):
-    """Use the limits from both reports. Keep the old estimate for archived records."""
-    if "drc_comparison" in r:
-        return bool(r["drc_comparison"]["capped_types"])
-    if "drc_truncated" in r:
-        return bool(r["drc_truncated"])
-    return any(n >= DRC_TYPE_CAP for n in (r.get("violation_types") or {}).values())
+    """Use the shared KiCad 10.0.9 limits from both reports (or archived records)."""
+    if not isinstance(r, dict):
+        return False
+    ev = evaluate_saved_drc(r, allow_legacy=True)
+    if ev.capped:
+        return True
+    return bool(r.get("drc_truncated"))
 
 
 def violations_text(n, is_capped):
@@ -585,12 +588,22 @@ def fab_note(row):
     return f" ({check['requested_tier']}, original KiCad DRC {check['original_kicad_drc']}, {check['verdict']})"
 
 
+def _row_violation_count(r):
+    ev = evaluate_saved_drc(r, allow_legacy=True)
+    if not ev.unknown:
+        return ev.count
+    if ev.legacy_signature_only and ev.legacy_floor is not None:
+        return ev.legacy_floor
+    return None
+
+
 def cell(r):
     if r is None:
         return "–"
     if "error" in r:
         return ("error" if r["error"] != "timeout" else "timeout") + fab_note(r)
-    mark = "" if r.get("new_violations", 0) == 0 else f" ⚠{violations_text(r['new_violations'], capped(r))}"
+    count = _row_violation_count(r)
+    mark = "" if count == 0 else f" ⚠{violations_text(count, capped(r))}"
     return f"{r['routed']}/{r['connections']}{off_text(off_board(r))}{mark}{fab_note(r)}"
 
 
@@ -622,7 +635,7 @@ def totals(rows, boards):
             routed += r["routed"] or 0
             conns += r["connections"] or 0
             secs += r.get("seconds", 0.0)
-            count = r.get("new_violations", 0)
+            count = _row_violation_count(r)
             viol = None if count is None or viol is None else viol + count
     return routed, conns, secs, viol
 
@@ -705,8 +718,9 @@ def version_block(e, boards, previous, synthetic=False, level="###", *, latest=F
                 d_routed = f"{d:+d}" if d else "="
                 d_time = f"{r.get('seconds', 0) - p.get('seconds', 0):+.1f}"
             types = r.get("violation_types")
-            viol = violations_text(r.get("new_violations", 0), capped(r)) + \
-                (" (" + ", ".join(f"{k} {v}" for k, v in types.items()) + ")" if types else "")
+            count = _row_violation_count(r)
+            viol = violations_text(count, capped(r)) + \
+                (" (" + ", ".join(f"{k} {v}" for k, v in types.items()) + ")" if types and count is not None else "")
             block.append(f"| {shown(b)} | {r['routed']}/{r['connections']}{off_text(off_board(r))} |{causes} {pct} | {d_routed} | "
                          f"{time_cell(r)} | {d_time} | {r.get('vias', '')} | {r.get('track_mm', '')} | {viol}{fab_note(r)} |")
         routed, _, secs, viol = totals(by_board(rows), [r["board"] for r in rows])

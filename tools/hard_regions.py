@@ -33,6 +33,7 @@ import uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import drc_physical_compare as dpc  # noqa: E402
 import kicad_noswig as ns  # noqa: E402
 
 SCHEMA = 1
@@ -1038,7 +1039,15 @@ def classify_region_result(row):
         return "failed"
     new_drc = row.get("new_drc_violations")
     if new_drc is None:
-        new_drc = len(row.get("new_violations") or [])
+        if any(k in row for k in ("new_violations", "drc_comparison", "drc", "unrouted_baseline")):
+            ev = dpc.evaluate_saved_drc(row, allow_legacy=True)
+            if ev.unknown:
+                return "failed"
+            new_drc = ev.count
+        elif "new_drc_violations" in row:
+            return "failed"
+        else:
+            new_drc = 0
     if int(new_drc) > 0:
         return "failed"
     routed = row.get("routed")

@@ -1318,6 +1318,7 @@ class PluginCopilotController:
             raise ValueError("Stale patch. Generate a new preview.")
         readiness = route.check_apply_readiness(recheck_live=True)
         if (route.preview["verification"]["ok"] is not True or readiness["can_apply"] is not True
+                or route.preview["drc"].get("verdict") != "clean"
                 or route.preview["drc"].get("new") != []
                 or route.reviewed_changes.get("skipped")):
             raise ValueError("Unverified patch. " + " ".join(readiness["reasons"]))

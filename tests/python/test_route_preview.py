@@ -119,6 +119,20 @@ def make_via(net, x_mm, y_mm, dia_mm=0.6, drill_mm=0.3, layers=("F.Cu", "B.Cu"))
     }
 
 
+def make_drc_report(violations=(), unconnected_items=(), *,
+                    severities=("error", "warning"), version="10.0.9", units="mm"):
+    rep = {
+        "coordinate_units": units,
+        "violations": list(violations),
+        "unconnected_items": list(unconnected_items),
+    }
+    if version is not None:
+        rep["kicad_version"] = version
+    if severities is not None:
+        rep["included_severities"] = list(severities)
+    return rep
+
+
 def make_drc_viol(vtype, desc, items, severity="error"):
     return {"type": vtype, "severity": severity, "description": desc, "items": items}
 
@@ -261,8 +275,8 @@ class EqualTotalPadGroupSelectionTest(unittest.TestCase):
             "route_unrouted",
             before_snap,
             after_snap,
-            before_drc={"violations": [], "unconnected_items": []},
-            after_drc={"violations": [], "unconnected_items": []},
+            before_drc=make_drc_report(),
+            after_drc=make_drc_report(),
             reviewed_changes=changes,
             board_revision=revision, verification_errors=errors, route_report=route_report,
         )
@@ -342,8 +356,8 @@ class EqualTotalPadGroupSelectionTest(unittest.TestCase):
             "route_selected_nets",
             {"pads": pads, "pad_groups_by_net": {"BUS": [["p1", "p2"], ["p3"], ["p4"]]}, "copper": {"tracks": 1, "vias": 0, "track_mm": 1.0}},
             {"pads": pads, "pad_groups_by_net": {"BUS": [["p1"], ["p2"], ["p3", "p4"]]}, "copper": {"tracks": 1, "vias": 0, "track_mm": 2.0}},
-            before_drc={"violations": []},
-            after_drc={"violations": []},
+            before_drc=make_drc_report(),
+            after_drc=make_drc_report(),
             reviewed_changes={"add": [], "remove": []},
         )
         self.assertTrue(prev["connectivity"]["equal_total_with_offsetting_changes"])
@@ -474,7 +488,7 @@ class PreviewReplayTest(unittest.TestCase):
                 snap = {"pads": [], "copper_items": []}
                 preview = rp.build_route_preview(
                     "zones", "route_unrouted", snap, snap, reviewed_changes=changes,
-                    before_drc={"violations": []}, after_drc={"violations": []},
+                    before_drc=make_drc_report(), after_drc=make_drc_report(),
                     board_revision=state["board_revision"], zone_count_before=int(bool(expected)),
                     zone_count_after=int(not expected))
                 ctrl = rp.RoutePreviewController(preview, live=live, action="route_unrouted",
@@ -572,7 +586,7 @@ class PreviewReplayTest(unittest.TestCase):
             for refill in (False, True):
                 preview = rp.build_route_preview(
                     "zones", "route_unrouted", snap, snap, reviewed_changes=changes,
-                    before_drc={"violations": []}, after_drc={"violations": []}, zones_refilled=refill)
+                    before_drc=make_drc_report(), after_drc=make_drc_report(), zones_refilled=refill)
                 ctrl = rp.RoutePreviewController(preview, live=live, action="route_unrouted",
                                                  initial_state=state, reviewed_changes=changes)
                 result = ctrl.apply()
@@ -637,7 +651,7 @@ class PreviewReplayTest(unittest.TestCase):
                 changes = {"add": [] if empty else [make_track("A", "F.Cu", 0, 0, 1, 0)], "remove": []}
                 snap = {"pads": [], "pad_groups_by_net": {}, "copper_items": []}
                 preview = rp.build_route_preview("demo", "route_unrouted", snap, snap,
-                                                 before_drc={"violations": []}, after_drc={"violations": []},
+                                                 before_drc=make_drc_report(), after_drc=make_drc_report(),
                                                  reviewed_changes=changes)
                 if not empty:
                     preview["verification"] = {"ok": False, "errors": []}
@@ -840,7 +854,7 @@ class PreviewReplayTest(unittest.TestCase):
                     "        'before_board_path': copy_path, 'after_board_path': copy_path,\n"
                     "        'before_snapshot': {'pads': pads, 'pad_groups_by_net': {'NET_CLOSE': [['p1'], ['p2']]}, 'copper_items': []},\n"
                     "        'after_snapshot': {'pads': pads, 'pad_groups_by_net': {'NET_CLOSE': [['p1', 'p2']]}, 'copper_items': changes['add']},\n"
-                    "        'before_drc': {'violations': []}, 'after_drc': {'violations': []},\n"
+                    "        'before_drc': trp.make_drc_report(), 'after_drc': trp.make_drc_report(),\n"
                     "        'zones_refilled': True, 'zone_count_before': 0, 'zone_count_after': 0,\n"
                     "        'pour_count': 0, 'verification_errors': [],\n"
                     "    }\n"
@@ -1050,8 +1064,8 @@ class PerNetCopperDiffOverlayTest(unittest.TestCase):
             "route_selected_nets",
             {"pads": pads, "pad_groups_by_net": {"/SPI_MOSI": [["p1"], ["p2"]]}, "copper_items": before_cu},
             {"pads": pads, "pad_groups_by_net": {"/SPI_MOSI": [["p1", "p2"]]}, "copper_items": after_cu},
-            before_drc={"violations": []},
-            after_drc={"violations": []},
+            before_drc=make_drc_report(),
+            after_drc=make_drc_report(),
             reviewed_changes={"add": [t_mov_a, t_add, v_mov_a, v_add], "remove": [t_mov_b, t_rem, v_mov_b, v_rem]},
         )
 
@@ -1121,9 +1135,9 @@ class DrcSeparationAndApplyGateTest(unittest.TestCase):
             [make_drc_item("Track [SIG] on F.Cu", "t-new-narrow", 15.0, 10.0)],
         )
 
-        before_drc = {"violations": [existing_v, existing_v, resolved_v], "unconnected_items": []}
+        before_drc = make_drc_report([existing_v, existing_v, resolved_v])
         after_viols = [existing_v, existing_v] + ([new_v] if include_new_drc else [])
-        after_drc = {"violations": after_viols, "unconnected_items": []}
+        after_drc = make_drc_report(after_viols)
 
         t_sig = make_track("SIG", "F.Cu", 10.0, 10.0, 20.0, 10.0, 0.05 if include_new_drc else 0.25)
         changes = {"add": [t_sig], "remove": [], "kept": 0, "skipped": []}
@@ -1345,8 +1359,8 @@ class DiscardStaleAndSingleUndoTest(unittest.TestCase):
             "proj", "route_unrouted",
             {"pads": pads, "pad_groups_by_net": {"SIG": [["p1"], ["p2"]]}, "copper_items": list(live.copper)},
             {"pads": pads, "pad_groups_by_net": {"SIG": [["p1", "p2"]]}, "copper_items": list(live.copper) + [t_new]},
-            before_drc={"violations": []},
-            after_drc={"violations": []},
+            before_drc=make_drc_report(),
+            after_drc=make_drc_report(),
             reviewed_changes=changes,
             board_revision=initial_state["board_revision"],
         )
@@ -1494,7 +1508,7 @@ class FakeWxPreview:
     OK, ICON_INFORMATION, ICON_ERROR = 1, 2, 4
     DEFAULT_DIALOG_STYLE, RESIZE_BORDER, STAY_ON_TOP = 1, 2, 4
     LC_REPORT, LC_SINGLE_SEL, LIST_AUTOSIZE_USEHEADER = 1, 2, -2
-    EVT_LIST_ITEM_SELECTED, EVT_BUTTON, EVT_PAINT, EVT_CHOICE = "sel", "btn", "paint", "choice"
+    EVT_LIST_ITEM_SELECTED, EVT_BUTTON, EVT_PAINT, EVT_CHOICE, EVT_CHECKBOX = "sel", "btn", "paint", "choice", "chk"
     VERTICAL, HORIZONTAL, EXPAND, ALL, CLOSE, ID_CLOSE, ID_OK, ID_CANCEL = 1, 2, 4, 8, 16, 99, 100, 101
     PENSTYLE_SOLID, PENSTYLE_SHORT_DASH = 100, 103
     TRANSPARENT_BRUSH = "transparent"
@@ -1503,7 +1517,7 @@ class FakeWxPreview:
         self.log = []
         self.drawn = []
         self.script_fn = script_fn
-        self.widgets = {"lists": [], "buttons": {}, "choice": None, "canvas": None, "dialog": None}
+        self.widgets = {"lists": [], "buttons": {}, "checkboxes": {}, "choice": None, "canvas": None, "dialog": None}
         wx = self
 
         class Colour:
@@ -1581,10 +1595,24 @@ class FakeWxPreview:
             def AddPage(self, page, title):
                 self.pages.append((title, page))
 
+        class CheckBox:
+            def __init__(self, parent, label=""):
+                self.label, self.value, self.handler = label, False, None
+                wx.widgets["checkboxes"][label] = self
+            def SetValue(self, val):
+                self.value = bool(val)
+            def GetValue(self):
+                return self.value
+            def Bind(self, evt, handler):
+                self.handler = handler
+
         class ListCtrl:
             def __init__(self, parent, style=0):
                 self.columns, self.rows, self.handler = [], {}, None
                 wx.widgets["lists"].append(self)
+            def ClearAll(self):
+                self.columns.clear()
+                self.rows.clear()
             def InsertColumn(self, i, name):
                 self.columns.append(name)
             def InsertItem(self, r, text):
@@ -1624,7 +1652,7 @@ class FakeWxPreview:
                 wx.log.append(("destroy",))
 
         self.Colour, self.Pen, self.Brush, self.PaintDC = Colour, Pen, Brush, PaintDC
-        self.StaticText, self.Choice, self.Panel, self.Notebook = StaticText, Choice, Panel, Notebook
+        self.StaticText, self.Choice, self.CheckBox, self.Panel, self.Notebook = StaticText, Choice, CheckBox, Panel, Notebook
         self.ListCtrl, self.Button, self.BoxSizer, self.Dialog = ListCtrl, Button, BoxSizer, Dialog
 
     def App(self):
@@ -1728,8 +1756,8 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
         v_a = make_via("NET_A", 10.0, 5.0)
         ex_v = make_drc_viol("clearance", "Old error", [make_drc_item("Track [NET_B]", "u-old", 10.0, 15.0)])
         new_v = make_drc_viol("clearance", "New error", [make_drc_item("Track [NET_A]", "u-new", 10.0, 5.0)])
-        before_drc = {"violations": [ex_v]}
-        after_drc = {"violations": [ex_v] + ([new_v] if with_new_drc else [])}
+        before_drc = make_drc_report([ex_v])
+        after_drc = make_drc_report([ex_v] + ([new_v] if with_new_drc else []))
         changes = {"add": [t_a, v_a], "remove": [t_b], "kept": 0, "skipped": []}
         prev = rp.build_route_preview(
             "demo", "route_unrouted",
@@ -1840,8 +1868,8 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
                 "after_board_path": copy_path,
                 "before_snapshot": {"pads": pads, "pad_groups_by_net": {"NET_CLOSE": [["p1"], ["p2"]]}, "copper_items": []},
                 "after_snapshot": {"pads": pads, "pad_groups_by_net": {"NET_CLOSE": [["p1", "p2"]]}, "copper_items": changes["add"]},
-                "before_drc": {"violations": []},
-                "after_drc": {"violations": []},
+                "before_drc": make_drc_report(),
+                "after_drc": make_drc_report(),
                 "zones_refilled": True,
                 "zone_count_before": 0,
                 "zone_count_after": 0,
@@ -2015,7 +2043,7 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
              "copper_items": [removed_t], "item_nets": {"u-removed": "NET_A"}},
             {"pads": pads, "pad_groups_by_net": {"NET_A": [["p1"], ["p2"]]},
              "copper_items": [], "item_nets": {}},
-            before_drc={"violations": [v_old]}, after_drc={"violations": []},
+            before_drc=make_drc_report([v_old]), after_drc=make_drc_report(),
             reviewed_changes={"add": [], "remove": [removed_t], "kept": 0, "skipped": []},
         )
         self.assertEqual(len(prev["drc"]["resolved"]), 1)
@@ -3192,7 +3220,7 @@ class LiveKipyAdapterPreviewTest(unittest.TestCase):
             "kipy_demo", "route_unrouted",
             {"pads": pads, "pad_groups_by_net": {"SIG": [["p1"], ["p2"]]}, "copper_items": []},
             {"pads": pads, "pad_groups_by_net": {"SIG": [["p1", "p2"]]}, "copper_items": [t_add]},
-            before_drc={"violations": []}, after_drc={"violations": []}, reviewed_changes=changes,
+            before_drc=make_drc_report(), after_drc=make_drc_report(), reviewed_changes=changes,
         )
 
         # 1. Clean Apply commits in ONE kipy begin/create/push sequence
@@ -3209,6 +3237,194 @@ class LiveKipyAdapterPreviewTest(unittest.TestCase):
         res2 = ctrl2.apply()
         self.assertFalse(res2["applied"])
         self.assertTrue(res2["stale"])
+
+
+class Item1061DisplayFilterAndApplyGateTest(unittest.TestCase):
+    """Item 1061: Display filters stay strictly separate from Apply permission and physical DRC gate."""
+
+    def _build_controller(self, before_drc, after_drc, *, copper=()):
+        pads = [
+            make_pad("p1", "R1", "1", 5.0, 5.0, "SIG"),
+            make_pad("p2", "R2", "1", 15.0, 5.0, "SIG"),
+        ]
+        t_add = make_track("SIG", "F.Cu", 5.0, 5.0, 15.0, 5.0)
+        changes = {"add": [t_add], "remove": [], "kept": len(copper), "skipped": []}
+        prev = rp.build_route_preview(
+            "filter_board",
+            "route_unrouted",
+            {"pads": pads, "pad_groups_by_net": {"SIG": [["p1"], ["p2"]]}, "copper_items": list(copper)},
+            {"pads": pads, "pad_groups_by_net": {"SIG": [["p1", "p2"]]}, "copper_items": list(copper) + [t_add]},
+            before_drc=before_drc,
+            after_drc=after_drc,
+            reviewed_changes=changes,
+        )
+        live = StatefulMockLive(copper=list(copper))
+        ctrl = rp.RoutePreviewController(
+            prev,
+            live=live,
+            action="route_unrouted",
+            action_label="Route unrouted",
+            initial_state=rp.capture_board_state(live),
+            reviewed_changes=changes,
+        )
+        return ctrl, live, t_add
+
+    def test_hiding_warnings_in_display_filter_and_wx_ui_still_refuses_apply_and_keeps_board_unchanged(self):
+        orig = make_track("KEEP", "F.Cu", 1.0, 1.0, 2.0, 1.0)
+        new_warning = make_drc_viol(
+            "track_dangling",
+            "Track has unconnected end",
+            [make_drc_item("Track [SIG] on F.Cu", "u-warn-1", 12.0, 5.0)],
+            severity="warning",
+        )
+        ex_warning = make_drc_viol(
+            "silk_overlap",
+            "Silkscreen overlap",
+            [make_drc_item("Ref R1", "u-ex-warn", 3.0, 3.0)],
+            severity="warning",
+        )
+        ctrl, live, _ = self._build_controller(
+            make_drc_report([ex_warning]),
+            make_drc_report([ex_warning, new_warning]),
+            copper=[orig],
+        )
+        before_fp = live.fingerprint()
+        before_copper = copy.deepcopy(live.copper)
+
+        # Default display shows the new warning and blocks Apply.
+        self.assertEqual(len(ctrl.visible_drc_findings("new")), 1)
+        self.assertEqual(ctrl.preview["drc"]["counts"]["new"], 1)
+        self.assertEqual(ctrl.preview["drc"]["counts"]["new_warnings"], 1)
+        self.assertEqual(ctrl.preview["drc"]["counts"]["new_errors"], 0)
+        self.assertFalse(ctrl.check_apply_readiness()["can_apply"])
+
+        # Hide DRC warnings via display filter -> UI lists and SVG hide warnings,
+        # YET Apply is STILL refused and the board remains 100% unchanged!
+        ctrl.set_drc_display_filter(show_warnings=False)
+        self.assertEqual(ctrl.visible_drc_findings("new"), [])
+        self.assertEqual(ctrl.visible_drc_findings("existing"), [])
+        self.assertEqual(ctrl.canvas_scene()["drc_markers"], [])
+        self.assertNotIn('class="drc-new', ctrl.render_svg())
+        ready = ctrl.check_apply_readiness()
+        self.assertFalse(ready["can_apply"])
+        self.assertTrue(any("1 new DRC violation" in r for r in ready["reasons"]))
+        res = ctrl.apply()
+        self.assertFalse(res["applied"])
+        self.assertEqual(live.copper, before_copper)
+        self.assertEqual(live.commits, [])
+        self.assertEqual(live.undo_stack, [])
+        self.assertEqual(live.fingerprint(), before_fp)
+
+        # Exercise WxUi.preview toggling the warning display checkbox OFF and clicking Apply!
+        ctrl_ui, live_ui, _ = self._build_controller(
+            make_drc_report([ex_warning]),
+            make_drc_report([ex_warning, new_warning]),
+            copper=[orig],
+        )
+        ui_fp = live_ui.fingerprint()
+
+        def hide_warnings_and_try_apply(wx):
+            cb = wx.widgets["checkboxes"]["Show DRC warnings (display filter only)"]
+            self.assertTrue(cb.GetValue())
+            self.assertEqual(len(wx.widgets["lists"][2].rows), 1)
+            cb.SetValue(False)
+            cb.handler(None)
+            # Warning hidden in the UI list, yet clicking Apply MUST still be refused!
+            self.assertEqual(len(wx.widgets["lists"][2].rows), 0)
+            wx.widgets["buttons"]["Apply"].handler(None)
+            wx.widgets["buttons"]["Discard"].handler(None)
+
+        wx_obj = FakeWxPreview(hide_warnings_and_try_apply)
+        status = hr_ui.WxUi(wx_obj).preview(ctrl_ui)
+        self.assertEqual(status, "discarded")
+        self.assertEqual(live_ui.copper, [orig])
+        self.assertEqual(live_ui.commits, [])
+        self.assertEqual(live_ui.undo_stack, [])
+        self.assertEqual(live_ui.fingerprint(), ui_fp)
+        self.assertTrue(any(e[0] == "message" and "new DRC violation" in e[1] for e in wx_obj.log))
+
+        # Selecting a visible error when a warning precedes it maps to the exact error (not the hidden warning).
+        new_error = make_drc_viol(
+            "track_width",
+            "Track too narrow",
+            [make_drc_item("Track [SIG] on F.Cu", "u-err-1", 14.0, 5.0)],
+            severity="error",
+        )
+        ctrl_mix, live_mix, _ = self._build_controller(
+            make_drc_report(),
+            make_drc_report([new_warning, new_error]),
+            copper=[orig],
+        )
+
+        def select_visible_error_after_hiding_warnings(wx):
+            cb = wx.widgets["checkboxes"]["Show DRC warnings (display filter only)"]
+            cb.SetValue(False)
+            cb.handler(None)
+            self.assertEqual(len(wx.widgets["lists"][2].rows), 1)
+            wx.widgets["lists"][2].handler(types.SimpleNamespace(GetIndex=lambda: 0))
+            self.assertEqual(ctrl_mix.highlighted_drc["type"], "track_width")
+            wx.widgets["buttons"]["Apply"].handler(None)
+            wx.widgets["buttons"]["Discard"].handler(None)
+
+        hr_ui.WxUi(FakeWxPreview(select_visible_error_after_hiding_warnings)).preview(ctrl_mix)
+        self.assertEqual(live_mix.commits, [])
+
+        # MultiCandidatePreviewController display filter also never unlocks Apply.
+        multi = rp.MultiCandidatePreviewController([{"label": "warn-cand", "controller": ctrl}])
+        multi.set_drc_display_filter(show_warnings=False)
+        self.assertEqual(multi.visible_drc_findings("new"), [])
+        self.assertFalse(multi.apply()["applied"])
+        self.assertEqual(live.commits, [])
+
+    def test_incomplete_or_capped_drc_refuses_apply_and_clean_control_applies(self):
+        orig = make_track("KEEP", "F.Cu", 1.0, 1.0, 2.0, 1.0)
+        v_clr = lambda i: make_drc_viol("clearance", f"c{i}", [make_drc_item("Track [SIG]", f"c{i}", float(i), 1.0)])
+        v_tw = lambda i: make_drc_viol("track_width", f"w{i}", [make_drc_item("Track [SIG]", f"w{i}", float(i), 2.0)])
+        v_open = make_drc_viol("unconnected_items", "open", [make_drc_item("Pad 1 [SIG]", "o1", 1.0, 1.0)])
+
+        # Every incomplete or capped DRC case MUST block Apply and leave the board untouched.
+        blocked_cases = {
+            "missing_severities_in": (make_drc_report(severities=None), make_drc_report()),
+            "missing_severities_out": (make_drc_report(), make_drc_report(severities=None)),
+            "error_only_out": (make_drc_report(), make_drc_report(severities=["error"])),
+            "null_report_in": (None, make_drc_report()),
+            "null_report_out": (make_drc_report(), None),
+            "capped_clearance_out": (make_drc_report(), make_drc_report([v_clr(i) for i in range(499)])),
+            "capped_general_in": (make_drc_report([v_tw(i) for i in range(199)]), make_drc_report()),
+            "capped_opens_in": (make_drc_report(unconnected_items=[v_open] * 499), make_drc_report()),
+            "capped_opens_out": (make_drc_report(), make_drc_report(unconnected_items=[v_open] * 499)),
+        }
+        for name, (before_drc, after_drc) in blocked_cases.items():
+            with self.subTest(case=name):
+                ctrl, live, _ = self._build_controller(before_drc, after_drc, copper=[orig])
+                fp = live.fingerprint()
+                self.assertEqual(ctrl.preview["drc"]["verdict"], "unknown")
+                self.assertFalse(ctrl.preview["drc"]["complete"])
+                self.assertFalse(ctrl.preview["can_apply_static"])
+                self.assertIsNone(ctrl.preview["drc"]["counts"]["new"])
+                res = ctrl.apply()
+                self.assertFalse(res["applied"])
+                self.assertEqual(live.copper, [orig])
+                self.assertEqual(live.commits, [])
+                self.assertEqual(live.fingerprint(), fp)
+
+        # Clean control (complete KiCad 10.0.9 evidence, one below every cap, pre-existing warning ok) CAN apply!
+        pre_warn = make_drc_viol("silk_overlap", "preexisting", [make_drc_item("R1", "u-pre", 1.0, 2.0)], severity="warning")
+        ctrl_ok, live_ok, t_add = self._build_controller(
+            make_drc_report([pre_warn], unconnected_items=[v_open] * 498),
+            make_drc_report([pre_warn], unconnected_items=[]),
+            copper=[orig],
+        )
+        self.assertEqual(ctrl_ok.preview["drc"]["verdict"], "clean")
+        self.assertTrue(ctrl_ok.preview["drc"]["complete"])
+        self.assertTrue(ctrl_ok.check_apply_readiness()["can_apply"])
+        applied = ctrl_ok.apply()
+        self.assertTrue(applied["applied"], applied)
+        self.assertEqual(live_ok.copper, [orig, t_add])
+        self.assertEqual(len(live_ok.commits), 1)
+        # Single Undo restores original copper verbatim.
+        live_ok.undo()
+        self.assertEqual(live_ok.copper, [orig])
 
 
 if __name__ == "__main__":

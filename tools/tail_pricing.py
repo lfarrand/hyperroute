@@ -266,7 +266,11 @@ def extract_pass_trace(report_or_row: dict[str, Any]) -> dict[str, Any]:
     total_exp = int(report.get("expansions", cum_neg + post_neg_exp) or 0)
     score = (row.get("score") or {}) if row else {}
     copper = (row.get("copper") or {}) if row else {}
-    new_viols = len(row.get("new_violations") or []) if row and "new_violations" in row else None
+    new_viols = None
+    if row and any(k in row for k in ("new_violations", "drc_comparison", "drc", "unrouted_baseline")):
+        import kicad_roundtrip as _kr
+        _ev = _kr.evaluate_saved_drc(row, allow_legacy=True)
+        new_viols = None if _ev.unknown else _ev.count
 
     first_exp = pass_rows[0]["expansions"] if pass_rows else 0
     first_nets = pass_rows[0]["nets_routed"] if pass_rows else 0

@@ -43,6 +43,7 @@ sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
     _pcbnew,
     diagnose_java_error,
+    evaluate_saved_drc,
     file_sha256,
     quote_arg,
     run_hidden,
@@ -1114,12 +1115,14 @@ def _score_signature(row):
         return None
     sc = row.get("score") or {}
     cu = row.get("copper") or {}
+    drc_ev = evaluate_saved_drc(row, allow_legacy=True)
+    new_v = None if drc_ev.unknown else sorted(drc_ev.new_violations or [])
     return {
         "connections": sc.get("connections"),
         "routed": sc.get("routed"),
         "unconnected": sc.get("unconnected"),
         "off_board": sc.get("off_board", 0),
-        "new_violations": sorted(row.get("new_violations") or []),
+        "new_violations": new_v,
         "vias": cu.get("vias"),
         "tracks": cu.get("tracks"),
         "track_mm": cu.get("track_mm"),

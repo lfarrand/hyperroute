@@ -215,7 +215,7 @@ if args[:2] == ["pcb", "drc"]:
             "type": "courtyard_overlap",
             "severity": "error",
             "description": "Pre-existing baseline finding",
-            "items": [{"uuid": "base-u1", "description": "R1"}],
+            "items": [{"uuid": "base-u1", "description": "R1", "pos": {"x": 1.0, "y": 1.0}}],
         }
     ]
     if severity_all:
@@ -224,16 +224,19 @@ if args[:2] == ["pcb", "drc"]:
                 "type": "lib_footprint_mismatch",
                 "severity": "warning",
                 "description": "Library link unavailable",
-                "items": [{"uuid": "warn-u1", "description": "R1"}],
+                "items": [{"uuid": "warn-u1", "description": "R1", "pos": {"x": 2.0, "y": 1.0}}],
             },
             {
                 "type": "silk_over_copper",
                 "severity": "warning",
                 "description": "Silkscreen near pad",
-                "items": [{"uuid": "warn-u2", "description": "R2"}],
+                "items": [{"uuid": "warn-u2", "description": "R2", "pos": {"x": 3.0, "y": 1.0}}],
             },
         ])
     payload = {
+        "kicad_version": "10.0.9",
+        "coordinate_units": "mm",
+        "included_severities": ["error", "warning", "exclusion"] if severity_all else ["error", "warning"],
         "violations": violations,
         "unconnected_items": [],
         "schematic_parity": [],

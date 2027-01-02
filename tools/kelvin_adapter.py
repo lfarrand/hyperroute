@@ -890,16 +890,10 @@ def run_kelvin(kelvin_dir, pcb, pcb_out, *, time_limit=None, provenance_path=Non
 
 
 def drc_is_truncated(drc_report):
-    """True if KiCad's DRC violation list hit its 199-per-type cap.
-
-    `unconnected_truncated` on a large stripped baseline (>499 unrouted connections) does not
-    truncate violation checking; `kicad_roundtrip.scored()` computes exact on-board open pad
-    groups via pcbnew/kicad_noswig whenever KiCad caps `unconnected_items` at 499.
+    """True if KiCad's DRC violation or open list reached any measured KiCad 10.0.9 limit
+    (499 for clearance and unconnected_items, 199 for other violation types).
     """
-    if not isinstance(drc_report, dict):
-        return False
-    vtypes = drc_report.get("violation_types") or {}
-    return any(int(cnt) >= kr.DRC_TYPE_CAP for cnt in vtypes.values())
+    return bool(kr._physical().capped_types_for_report(drc_report, check_unconnected=True))
 
 
 def verified_output(prov):
@@ -911,7 +905,7 @@ def verified_output(prov):
             and (prov.get("network_isolation") or {}).get("blocked") is True)
 
 
-def _verdict(row):
+def _verdict(row, *, require_physical=False):
     """Return status, reason and whether KiCad produced a usable score.
 
     Kill criterion guarantees:
@@ -946,8 +940,12 @@ def _verdict(row):
         return STATUS_FAILED, "KiCad 10.0.9 is necessary for this comparison", False
 
     score = row.get("score")
-    new_viols = row.get("new_violations")
-    if not isinstance(score, dict) or not isinstance(new_viols, list):
+    ev = kr.evaluate_saved_drc(row, allow_legacy=not require_physical)
+    if ev.unknown:
+        if ev.capped:
+            return STATUS_FAILED, "KiCad truncated the DRC violation list", False
+        return STATUS_FAILED, "incomplete or missing KiCad DRC evidence: " + "; ".join(ev.reasons), False
+    if not isinstance(score, dict):
         return STATUS_FAILED, "missing KiCad connectivity or DRC count", False
     open_groups = score.get("unconnected")
     total = score.get("connections")
@@ -955,8 +953,8 @@ def _verdict(row):
     if (any(type(n) is not int for n in (open_groups, total, routed))
             or open_groups < 0 or total < 0 or routed != total - open_groups):
         return STATUS_FAILED, "invalid KiCad connectivity count", False
-    if new_viols:
-        return STATUS_FAILED, f"{len(new_viols)} new KiCad DRC violations", True
+    if ev.count > 0:
+        return STATUS_FAILED, f"{ev.count} new KiCad DRC violations", True
 
     timed_out = row.get("timed_out") or prov.get("timed_out") or prov_outcome == OUTCOME_TIME_LIMIT
     if open_groups:
@@ -968,15 +966,15 @@ def _verdict(row):
     return STATUS_COMPLETE, None, True
 
 
-def classify_kelvin_row(row):
+def classify_kelvin_row(row, *, require_physical=False):
     """Return the final status and refusal reason for one board."""
-    status, reason, _ = _verdict(row)
+    status, reason, _ = _verdict(row, require_physical=require_physical)
     return status, reason
 
 
-def classify_result(row):
+def classify_result(row, *, require_physical=False):
     """Use the same KiCad verdict in the benchmark and in standalone evaluations."""
-    status, detail, scored = _verdict(row)
+    status, detail, scored = _verdict(row, require_physical=require_physical)
     row["status"] = status
     row["clean"] = status == STATUS_COMPLETE
     if detail:
@@ -986,10 +984,11 @@ def classify_result(row):
         row.setdefault("error", detail)
     score = row.get("score") or {}
     row["open_pad_groups"] = score.get("unconnected") if isinstance(score, dict) else None
-    new_v = row.get("new_violations")
-    row["new_violation_count"] = len(new_v) if isinstance(new_v, list) else None
+    ev = kr.evaluate_saved_drc(row, allow_legacy=not require_physical)
+    row["new_violation_count"] = None if ev.unknown else ev.count
     row["drc_truncated"] = (
-        bool(row.get("drc_truncated")) or drc_is_truncated(row.get("drc")) or drc_is_truncated(row.get("unrouted_baseline"))
+        bool(row.get("drc_truncated")) or ev.capped
+        or drc_is_truncated(row.get("drc")) or drc_is_truncated(row.get("unrouted_baseline"))
     )
     return row
 
@@ -1070,7 +1069,7 @@ def evaluate_board(board_path, outdir, *, kelvin_dir=None, kelvin_bin=None,
     return classify_result(row)
 
 
-def summarize_suite(rows):
+def summarize_suite(rows, *, require_physical=False):
     """Aggregate suite counts with complete, partial, failed, and unavailable kept strictly separate."""
     counts = {s: 0 for s in KNOWN_STATUSES}
     routed = 0
@@ -1081,7 +1080,7 @@ def summarize_suite(rows):
     scored = 0
     refusals = {}
     for row in rows:
-        st, reason, has_score = _verdict(row)
+        st, reason, has_score = _verdict(row, require_physical=require_physical)
         counts[st] += 1
         sc = row.get("score")
         if has_score:
@@ -1090,7 +1089,9 @@ def summarize_suite(rows):
             total_conns += int(sc.get("connections") or 0)
             off_board += int(sc.get("off_board") or 0)
             open_groups += int(sc.get("unconnected") or 0)
-            new_drc += len(row.get("new_violations") or [])
+            ev = kr.evaluate_saved_drc(row, allow_legacy=not require_physical)
+            if not ev.unknown:
+                new_drc += ev.count
         if st != STATUS_COMPLETE:
             refusals[row.get("board", "unknown")] = {
                 "status": st,

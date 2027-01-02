@@ -325,7 +325,10 @@ def detect_kicad_version(kicad_cli):
 def _run_drc_json(kicad_cli, board_path, report_path, *, severity_all=False, refill=False,
                   save_board=False, schematic_parity=False):
     cmd = _cmd_prefix(kicad_cli) + ["pcb", "drc", "--format", "json"]
-    cmd.append("--severity-all" if severity_all else "--severity-error")
+    if severity_all:
+        cmd.append("--severity-all")
+    else:
+        cmd.extend(["--severity-error", "--severity-warning"])
     if refill:
         cmd.append("--refill-zones")
     if save_board:
@@ -353,6 +356,7 @@ def _run_drc_json(kicad_cli, board_path, report_path, *, severity_all=False, ref
     return {
         "cmd": cmd,
         "exit_code": proc.returncode,
+        "physical_report": data,
         "violations": len(violations),
         "violation_types": dict(sorted(by_type.items())),
         "signatures": [rt.violation_signature(v) for v in violations],
@@ -765,20 +769,10 @@ def _run_single_target(target, *, checkout_dir, work_dir, router_path, kicad_cli
         with open(route_report_path, encoding="utf-8") as f:
             router_report = json.load(f)
     router_metrics = _extract_router_metrics(router_report)
-    new_v = rt.new_violations(
-        {
-            "signatures": routed_err_drc["signatures"],
-            "violations": routed_err_drc["violations"],
-            "violation_types": routed_err_drc["violation_types"],
-        },
-        {
-            "signatures": baseline_drc["signatures"],
-            "violations": baseline_drc["violations"],
-            "violation_types": baseline_drc["violation_types"],
-        },
-    )
+    new_v, drc_audit = rt.drc_comparison({"drc": routed_err_drc, "unrouted_baseline": baseline_drc})
     if new_v is None:
-        raise AdapterError("KiCad DRC comparison could not verify violation identity")
+        raise AdapterError("KiCad DRC comparison could not verify violation identity: "
+                           + " ".join(drc_audit["reasons"]))
     copper = ns.copper_stats(routed_pcb)
     output_board_sha = sha256_file(routed_pcb)
 

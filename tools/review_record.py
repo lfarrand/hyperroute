@@ -99,9 +99,9 @@ NOT_AUDITS = {
 }
 FINISHED = {"clean", "complete", "fail", "failed", "ok", "pass", "passed"}
 # KiCad stops a list at this number of rows for each type (ERROR_LIMIT and EXTENDED_ERROR_LIMIT in
-# its drc_engine.cpp). A list of this length can be incomplete.
-DRC_LIMIT = 199
-DRC_LIMITS = {"clearance": 499, "unconnected_items": 499}
+# its drc_engine.cpp). A list of this length can be incomplete. Shared with drc_physical_compare.
+DRC_LIMIT = kr.DRC_TYPE_CAP
+DRC_LIMITS = dict(kr.DRC_LIMITS)
 # The ERC messages about a pin without a connection or without a driver. The other messages of the ERC
 # (most are about libraries) give a count only.
 ERC_PIN_TYPES = ("pin_not_connected", "pin_not_driven")
@@ -247,16 +247,22 @@ def drc_difference(before, after):
 
     def totals(data):
         types = Counter(str(v.get("type", "")) for v in data["violations"])
+        at_limit = [t for t, n in types.items() if n >= kr.drc_limit(t)]
+        opens = data.get("unconnected_items")
+        if isinstance(opens, list) and len(opens) >= kr.drc_limit("unconnected_items"):
+            at_limit.append("unconnected_items")
         return {"violations": len(data["violations"]), "types": dict(sorted(types.items())),
-                "types_at_limit": sorted(t for t, n in types.items() if n >= DRC_LIMITS.get(t, DRC_LIMIT))}
+                "types_at_limit": sorted(set(at_limit))}
 
     new = only_in(after, before)
     _, comparison = kr.drc_comparison({"unrouted_baseline": before, "drc": after})
+    raw_sevs = after.get("included_severities")
+    sevs = sorted(str(s) for s in raw_sevs) if isinstance(raw_sevs, list) else []
     return {
         "physical_verdict": comparison["new_physical_verdict"],
-        "severities": sorted(after.get("included_severities", [])),
+        "severities": sevs,
         "checks_off": sorted(({"key": str(c.get("key", "")), "description": str(c.get("description", ""))}
-                              for c in after.get("ignored_checks", [])), key=_order),
+                              for c in (after.get("ignored_checks") or ())), key=_order),
         "input": totals(before), "output": totals(after),
         "new": new, "removed": only_in(before, after),
         "unchanged": len(after["violations"]) - len(new),
@@ -402,8 +408,10 @@ def compare_zone_fill_drc(board_path, board, *, project_path=None, custom_rules_
             return out
 
     for data in (saved_data, refilled_data):
-        data.setdefault("violations", [])
-        data.setdefault("unconnected_items", [])
+        if "violations" not in data:
+            data.update(violations=[], incomplete=True)
+        if "unconnected_items" not in data:
+            data.update(unconnected_items=[], incomplete=True)
 
     diff = drc_difference(saved_data, refilled_data)
     saved_unconn = len(saved_data["unconnected_items"])

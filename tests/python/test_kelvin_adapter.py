@@ -604,6 +604,32 @@ class KelvinAdapterCoreTests(unittest.TestCase):
 
 class ClassificationEvaluationAndSuiteTests(unittest.TestCase):
     def test_classify_kelvin_row_all_cases(self):
+        def phys_drc(violations=(), unconnected=(), *, truncated=False):
+            raw = {
+                "kicad_version": "10.0.9",
+                "coordinate_units": "mm",
+                "included_severities": ["error", "warning"],
+                "violations": list(violations),
+                "unconnected_items": list(unconnected),
+            }
+            if truncated:
+                raw["unconnected_truncated"] = True
+            return {
+                "kicad_version": "10.0.9",
+                "violation_types": {},
+                "unconnected_truncated": truncated,
+                "physical_report": raw,
+            }
+
+        def make_viol(kind, idx=0, severity="error"):
+            return {
+                "type": kind,
+                "severity": severity,
+                "description": f"{kind} {idx}",
+                "items": [{"description": f"Track [SIG] on F.Cu", "uuid": f"u-{idx}",
+                           "pos": {"x": float(idx), "y": 1.0}}],
+            }
+
         # Clean complete output.
         clean_row = {
             "board": "b_clean",
@@ -612,12 +638,13 @@ class ClassificationEvaluationAndSuiteTests(unittest.TestCase):
             "timed_out": False,
             "score": {"connections": 10, "routed": 10, "unconnected": 0, "off_board": 0},
             "new_violations": [],
-            "drc": {"violation_types": {}, "unconnected_truncated": False},
-            "unrouted_baseline": {"violation_types": {}, "unconnected_truncated": False},
+            "drc": phys_drc(),
+            "unrouted_baseline": phys_drc(),
             "provenance": {"status": "complete", "outcome": "ok", "source_unchanged": True, "rules_preserved": True,
                            "network_isolation": {"blocked": True}},
         }
         self.assertEqual(ka.classify_kelvin_row(clean_row), (ka.STATUS_COMPLETE, None))
+        self.assertEqual(ka.classify_kelvin_row(clean_row, require_physical=True), (ka.STATUS_COMPLETE, None))
 
         # Incomplete route (open pad groups > 0) -> partial, NEVER complete.
         partial_row = dict(clean_row, board="b_partial",
@@ -627,21 +654,35 @@ class ClassificationEvaluationAndSuiteTests(unittest.TestCase):
         self.assertIn("3 open pad groups", reason)
 
         # All connections routed BUT new KiCad DRC violation -> failed, NEVER complete.
-        drc_bad = dict(clean_row, board="b_drc", new_violations=["clearance|a|b"])
+        drc_bad = dict(clean_row, board="b_drc",
+                       drc=phys_drc(violations=[make_viol("clearance", 1)]),
+                       new_violations=["clearance|a|b"])
         st_drc, reason_drc = ka.classify_kelvin_row(drc_bad)
         self.assertEqual(st_drc, ka.STATUS_FAILED)
         self.assertIn("1 new KiCad DRC", reason_drc)
 
-        # Truncated DRC violation cap (>=199) -> failed, NEVER complete.
-        trunc = dict(clean_row, board="b_trunc",
-                     drc={"violation_types": {"clearance": kr.DRC_TYPE_CAP}, "unconnected_truncated": False})
-        self.assertEqual(ka.classify_kelvin_row(trunc)[0], ka.STATUS_FAILED)
+        # Truncated DRC violation cap (499 clearance, 199 other) -> failed, NEVER complete.
+        trunc_clr = dict(clean_row, board="b_trunc_clr",
+                         drc=phys_drc(violations=[make_viol("clearance", i) for i in range(kr.drc_limit("clearance"))]))
+        self.assertEqual(ka.classify_kelvin_row(trunc_clr)[0], ka.STATUS_FAILED)
+        trunc_tw = dict(clean_row, board="b_trunc_tw",
+                        drc=phys_drc(violations=[make_viol("track_width", i) for i in range(kr.DRC_TYPE_CAP)]))
+        self.assertEqual(ka.classify_kelvin_row(trunc_tw)[0], ka.STATUS_FAILED)
 
-        # Stripped baseline with >499 unconnected items (e.g. coldfire/video) does NOT falsely fail
-        # when routed DRC is clean and scored() computed exact on-board connectivity.
-        large_clean = dict(clean_row, board="b_large",
-                           unrouted_baseline={"violation_types": {}, "unconnected_truncated": True})
-        self.assertEqual(ka.classify_kelvin_row(large_clean), (ka.STATUS_COMPLETE, None))
+        # Truncated unconnected_items on input or output -> failed under the one shared completeness rule.
+        trunc_open_in = dict(clean_row, board="b_large_in",
+                             unrouted_baseline=phys_drc(truncated=True))
+        self.assertEqual(ka.classify_kelvin_row(trunc_open_in)[0], ka.STATUS_FAILED)
+        trunc_open_out = dict(clean_row, board="b_large_out",
+                              drc=phys_drc(truncated=True))
+        self.assertEqual(ka.classify_kelvin_row(trunc_open_out)[0], ka.STATUS_FAILED)
+        # 498 opens (one below the 499 limit) is complete; 499 opens fails.
+        open_item = {"type": "unconnected_items", "severity": "error", "description": "open",
+                     "items": [{"description": "Pad 1 [A]", "pos": {"x": 1.0, "y": 1.0}}]}
+        below_open = dict(clean_row, board="b_498", unrouted_baseline=phys_drc(unconnected=[open_item] * 498))
+        self.assertEqual(ka.classify_kelvin_row(below_open), (ka.STATUS_COMPLETE, None))
+        at_open = dict(clean_row, board="b_499", unrouted_baseline=phys_drc(unconnected=[open_item] * 499))
+        self.assertEqual(ka.classify_kelvin_row(at_open)[0], ka.STATUS_FAILED)
 
         # Exit 2 with 0 open pad groups -> partial, NEVER complete.
         exit2 = dict(clean_row, router_exit=2)
@@ -649,7 +690,8 @@ class ClassificationEvaluationAndSuiteTests(unittest.TestCase):
 
         for change in ({"provenance": {}}, {"router_exit": 1}, {"router_exit": None},
                        {"score": None}, {"score": kr.score(1, -1)}, {"kicad_version": "10.0.8"},
-                       {"score": kr.score(10, 2), "new_violations": ["clearance"]}):
+                       {"score": kr.score(10, 2), "drc": phys_drc(violations=[make_viol("clearance", 9)]),
+                        "new_violations": ["clearance"]}):
             with self.subTest(change=change):
                 self.assertEqual(ka.classify_kelvin_row(dict(clean_row, **change))[0], "failed")
         for change in ({"status": "failed"}, {"exit_code": 1}, {"outcome": "crash"}, {"outcome": "no_output"},
@@ -706,6 +748,13 @@ class ClassificationEvaluationAndSuiteTests(unittest.TestCase):
             # Clean evaluated board.
             def fake_kr_clean(board_path, outdir, template, router_args, **kwargs):
                 self.assertIn("run-kelvin", template)
+                clean_phys = {
+                    "kicad_version": "10.0.9",
+                    "coordinate_units": "mm",
+                    "included_severities": ["error", "warning"],
+                    "violations": [],
+                    "unconnected_items": [],
+                }
                 return {
                     "board": "eval_ok",
                     "router_exit": 0,
@@ -713,8 +762,10 @@ class ClassificationEvaluationAndSuiteTests(unittest.TestCase):
                     "route_seconds": 1.25,
                     "score": {"connections": 5, "routed": 5, "unconnected": 0, "off_board": 0},
                     "new_violations": [],
-                    "drc": {"violation_types": {}, "unconnected_truncated": False, "kicad_version": "10.0.9"},
-                    "unrouted_baseline": {"violation_types": {}, "unconnected_truncated": False},
+                    "drc": {"violation_types": {}, "unconnected_truncated": False, "kicad_version": "10.0.9",
+                            "physical_report": clean_phys},
+                    "unrouted_baseline": {"violation_types": {}, "unconnected_truncated": False,
+                                          "physical_report": clean_phys},
                     "provenance": {"status": "complete", "outcome": "ok", "source_unchanged": True, "rules_preserved": True,
                                    "network_isolation": {"blocked": True}},
                 }

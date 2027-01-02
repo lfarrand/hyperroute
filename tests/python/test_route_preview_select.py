@@ -46,7 +46,22 @@ def routed():
 
 
 def open_item(name):
-    return {"items": [{"description": f"Pad 1 [{name}] of J3 on F.Cu"}]}
+    return {
+        "type": "unconnected_items",
+        "severity": "error",
+        "items": [{"description": f"Pad 1 [{name}] of J3 on F.Cu", "uuid": f"open-{name}",
+                   "pos": {"x": 3.0, "y": 3.0}}],
+    }
+
+
+def drc_payload(violations=(), unconnected_items=()):
+    return {
+        "kicad_version": "10.0.9",
+        "coordinate_units": "mm",
+        "included_severities": ["error", "warning"],
+        "violations": list(violations),
+        "unconnected_items": list(unconnected_items),
+    }
 
 
 class SelectionTests(unittest.TestCase):
@@ -75,8 +90,8 @@ class SelectionTests(unittest.TestCase):
         self.checked.append(path.read_bytes())
         board = select.ns.parse_board(path.read_text(encoding="utf-8"))
         groups = select.ns.pad_components(board)
-        return {"violations": [], "unconnected_items": [
-            open_item(n) for n, components in groups.items() for _ in components[1:]]}
+        return drc_payload([], [
+            open_item(n) for n, components in groups.items() for _ in components[1:]])
 
     def test_keep_two_reject_third_add_and_removal_one_atomic_edit_and_undo(self):
         changes = routed()
@@ -182,7 +197,7 @@ class SelectionTests(unittest.TestCase):
         self.path.write_bytes(self.original.replace(b'"RX_N"', b'"D"'))
         self.rev = select.Revision.read(self.path)
         self.drc.side_effect = None
-        self.drc.return_value = {"violations": [], "unconnected_items": []}
+        self.drc.return_value = drc_payload([], [])
         job = select.RoutePreview(self.rev, {"add": [track("RX_P")]})
         self.assertEqual(job.rows[0]["pair_mates"], [])
         job.accept(["RX_P"])
@@ -229,11 +244,12 @@ class SelectionTests(unittest.TestCase):
 
     def test_drc_checks_identity_and_multiplicity_after_selection(self):
         job = select.RoutePreview(self.rev, routed())
-        old = {"type": "clearance", "items": [{"uuid": "old"}]}
-        new = {"type": "clearance", "items": [{"uuid": "new"}]}
+        old = {"type": "clearance", "severity": "error",
+               "items": [{"description": "Pad 1 [A] of J3", "uuid": "old", "pos": {"x": 3.0, "y": 3.0}}]}
+        new = {"type": "clearance", "severity": "error",
+               "items": [{"description": "Pad 2 [B] of J3", "uuid": "new", "pos": {"x": 3.0, "y": 6.0}}]}
         for violations in ([new], [old, old], [old]):
-            self.drc.side_effect = [{"violations": rows, "unconnected_items": []}
-                                    for rows in ([old], violations)]
+            self.drc.side_effect = [drc_payload(rows, []) for rows in ([old], violations)]
             if violations == [old]:
                 job.accept(["A"])
             else:
@@ -244,8 +260,8 @@ class SelectionTests(unittest.TestCase):
     def test_more_opens_on_selected_or_unselected_net(self):
         job = select.RoutePreview(self.rev, routed())
         for name in ("A", "B"):
-            self.drc.side_effect = [{"violations": [], "unconnected_items": [open_item("A")]},
-                                    {"violations": [], "unconnected_items": [open_item(name)]}]
+            self.drc.side_effect = [drc_payload([], [open_item("A")]),
+                                    drc_payload([], [open_item(name)])]
             with self.assertRaisesRegex(ValueError, "More open connections"):
                 job.accept(["A"])
         self.assertEqual(self.path.read_bytes(), self.original)

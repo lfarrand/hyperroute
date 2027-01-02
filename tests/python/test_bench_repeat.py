@@ -375,17 +375,38 @@ class RepeatVerification(unittest.TestCase):
             ses_path = os.path.join(outdir, board + ".ses")
             _write_text(dsn_path, f'(pcb "{dsn_path}"\n' + dsn_body)
             _write_text(ses_path, ses_text)
+            base_raw = {
+                "coordinate_units": "mm",
+                "kicad_version": "10.0.9",
+                "included_severities": ["error", "warning"],
+                "violations": [],
+                "unconnected_items": [],
+            }
+            routed_viols = [
+                {
+                    "type": v.split("|", 1)[0] if isinstance(v, str) and "|" in v else "clearance",
+                    "severity": "error",
+                    "items": [{"description": f"Track [{board}] {idx}", "uuid": f"u-{idx}",
+                               "pos": {"x": float(idx), "y": 1.0}}],
+                }
+                for idx, v in enumerate(viols or ())
+            ]
+            routed_raw = dict(base_raw, violations=routed_viols)
+            base_drc = kr.drc_summary(base_raw, os.path.join(outdir, board + ".unrouted.drc.json"))
+            routed_drc = kr.drc_summary(routed_raw, os.path.join(outdir, board + ".routed.drc.json"))
             row = {
                 "board": board,
                 "kicad_version": "10.0.9",
                 "session_sha256": kr.file_sha256(ses_path),
                 "nets": nets,
-                "new_violations": viols,
+                "unrouted_baseline": base_drc,
+                "drc": routed_drc,
                 "score": {"routed": 2, "connections": 2 if board == "alpha" else 3},
                 "copper": {"vias": 0 if board == "alpha" else 1, "tracks": 2 if board == "alpha" else 3,
                            "track_mm": 10.0 if board == "alpha" else 15.0},
                 "router": {"connections_routed": 2, "expansions": exps},
             }
+            row["new_violations"], row["drc_comparison"] = kr.drc_comparison(row)
             return 0, json.dumps(row) + "\n", ""
 
         return runner
@@ -688,6 +709,62 @@ class RepeatVerification(unittest.TestCase):
         )
         self.assertFalse(rep_unexpected["ok"])
         self.assertTrue(any("alpha" in f and "repeat succeeded" in f for f in rep_unexpected["failures"]))
+
+    def test_incomplete_or_null_drc_in_repeat_or_record_always_fails(self):
+        # 1. Repeated run missing physical DRC evidence (e.g. error-only or null new_violations)
+        #    MUST fail cleanly without TypeError on len(None).
+        def incomplete_runner(cmd, timeout):
+            run_idx = cmd.index("run")
+            board_path, outdir = cmd[run_idx + 1], cmd[run_idx + 2]
+            board = os.path.splitext(os.path.basename(board_path))[0]
+            dsn_body = self.alpha_dsn_body if board == "alpha" else self.beta_dsn_body
+            ses_text = self.alpha_ses if board == "alpha" else self.beta_ses
+            nets = self.alpha_nets if board == "alpha" else self.beta_nets
+            dsn_path = os.path.join(outdir, board + ".dsn")
+            ses_path = os.path.join(outdir, board + ".ses")
+            _write_text(dsn_path, f'(pcb "{dsn_path}"\n' + dsn_body)
+            _write_text(ses_path, ses_text)
+            bad_raw = {
+                "coordinate_units": "mm",
+                "kicad_version": "10.0.9",
+                "included_severities": ["error"],
+                "violations": [],
+                "unconnected_items": [],
+            }
+            row = {
+                "board": board,
+                "kicad_version": "10.0.9",
+                "session_sha256": kr.file_sha256(ses_path),
+                "score": {"routed": 2, "connections": 2 if board == "alpha" else 3,
+                          "unconnected": 0 if board == "alpha" else 1},
+                "router": {"connections_routed": 2, "connections": 2 if board == "alpha" else 3,
+                           "expansions": 100 if board == "alpha" else 250, "seconds": 0.1},
+                "new_violations": None,
+                "drc": kr.drc_summary(bad_raw, os.path.join(outdir, board + ".drc.json")),
+                "unrouted_baseline": kr.drc_summary(bad_raw, os.path.join(outdir, board + ".base.json")),
+                "nets": nets,
+            }
+            return 0, json.dumps(row), ""
+
+        rep_bad_run = br.repeat_record(
+            self.record_path, self.router, demos_dir=self.demos, repo_root=self.root,
+            runner=incomplete_runner, kicad_version_fn=lambda: "10.0.9",
+        )
+        self.assertFalse(rep_bad_run["ok"])
+        self.assertTrue(any("incomplete or unknown DRC evidence" in f for f in rep_bad_run["failures"]),
+                        rep_bad_run["failures"])
+
+        # 2. Saved record with null new_violations MUST fail repeat check.
+        null_rec = json.loads(json.dumps(self.record_data))
+        null_rec["routers"]["hyperroute"][0]["new_violations"] = None
+        null_path = self._save_record(null_rec, os.path.join(self.tmp.name, "null_drc_rec.json"))
+        rep_null_rec = br.repeat_record(
+            null_path, self.router, demos_dir=self.demos, repo_root=self.root,
+            runner=self._make_runner(), kicad_version_fn=lambda: "10.0.9",
+        )
+        self.assertFalse(rep_null_rec["ok"])
+        self.assertTrue(any("recorded row has incomplete or unknown DRC evidence" in f for f in rep_null_rec["failures"]),
+                        rep_null_rec["failures"])
 
         # Missing session file on repeat fails naming board
         def no_ses_runner(cmd, timeout):

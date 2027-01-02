@@ -33,7 +33,7 @@ purpose, update that board's line here in the same PR (a run prints the numbers 
 import json
 import sys
 
-from kicad_roundtrip import drc_comparison
+from kicad_roundtrip import drc_comparison, evaluate_saved_drc
 
 # board -> {routed: minimum connections the router reports routed (of the total in the
 #           comment), kicad: minimum KiCad counts routed on the imported board, expansions: A*
@@ -146,13 +146,11 @@ def check(results, baselines=None):
             continue
         if r.get("timed_out"):
             failures.append("%s: the router hit the harness's time cap (%.0f s)" % (board, r.get("route_seconds", 0)))
-        new, audit = drc_comparison(r)
-        if new is None:
-            failures.append("%s: DRC unknown. %s" % (board, " ".join(audit["reasons"])))
-        elif new:
-            failures.append("%s: %d new DRC violations: %s" % (board, len(new), new[:3]))
-        elif r.get("new_violations", new) != new or r.get("drc_comparison", audit) != audit:
-            failures.append("%s: saved DRC result differs from the reports" % board)
+        ev = evaluate_saved_drc(r, verify_saved=True)
+        if ev.unknown:
+            failures.append("%s: DRC unknown. %s" % (board, " ".join(ev.reasons)))
+        elif not ev.clean:
+            failures.append("%s: %d new DRC violations: %s" % (board, ev.count, (ev.new_violations or [])[:3]))
         if r.get("class_width_issues"):
             failures.append("%s: net class widths ignored: %s" % (board, r["class_width_issues"][:3]))
         rr = r.get("router", {})
@@ -213,12 +211,15 @@ def suggestions(results, baselines=None):
     return out
 
 
-def record_problems(record, baselines, column="hyperroute"):
+def record_problems(record, baselines, column="hyperroute", *, require_physical=False):
     """How a set of baselines disagrees with a benchmark record (a file of bench/history, read
     as JSON): the record's KiCad count and expansions of every board must be the baseline's, and
     so must the router's own count where the record holds it (`router_routed`, in records filed
     since plan item 88; an older record does not hold it, and nothing is read in its place). The
-    record holds no comparable time, so that is not read."""
+    record holds no comparable time, so that is not read.
+
+    Uses the shared physical DRC evidence reader: any unknown, null, missing, or truncated DRC
+    result fails. Pass `require_physical=True` to refuse archived signature-only records as well."""
     rows = {r.get("board"): r for r in record.get("routers", {}).get(column, [])}
     problems = []
     for board, base in baselines.items():
@@ -235,8 +236,8 @@ def record_problems(record, baselines, column="hyperroute"):
         if row.get("expansions") != base.get("expansions"):
             problems.append("%s: the record has %s expansions, the baseline %s"
                             % (board, row.get("expansions"), base.get("expansions")))
-        if (row.get("new_violations") != 0 or row.get("timed_out") or "error" in row or row.get("drc_truncated")
-                or row.get("drc_comparison", {}).get("new_physical_verdict", "clean") != "clean"):
+        ev = evaluate_saved_drc(row, allow_legacy=not require_physical)
+        if not ev.clean or row.get("timed_out") or "error" in row or row.get("drc_truncated"):
             problems.append("%s: the record's run did not pass (new violations, a cap or an error)" % board)
     return problems
 
@@ -318,13 +319,15 @@ def main(argv):
     for r in results:
         rr = r.get("router", {})
         left_out = rr.get("connections_off_board")
-        new, audit = drc_comparison(r)
+        ev = evaluate_saved_drc(r)
+        audit = ev.audit or {"old_uuid_verdict": "unknown", "new_physical_verdict": ev.verdict.value,
+                             "reasons": ev.reasons}
         print("%-20s routed %s/%s%s, new violations %s, %s expansions, %s s"
               % (r.get("board"), rr.get("connections_routed"), rr.get("connections"),
                  " (%d off the board, not counted)" % left_out if left_out else "",
-                 "unknown" if new is None else len(new), rr.get("expansions"), rr.get("seconds")))
-        print("  UUID %s, physical %s. %s" % (audit["old_uuid_verdict"], audit["new_physical_verdict"],
-                                              " ".join(audit["reasons"])))
+                 "unknown" if ev.unknown else ev.count, rr.get("expansions"), rr.get("seconds")))
+        print("  UUID %s, physical %s. %s" % (audit["old_uuid_verdict"], ev.verdict.value,
+                                              " ".join(ev.reasons)))
     lines = suggestions(results, baselines)
     if lines:
         print("Baselines from this run (update BASELINES only if the change is intended):")

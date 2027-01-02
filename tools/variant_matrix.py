@@ -11,9 +11,10 @@ import subprocess
 import sys
 
 import bench
-from bench_history import DRC_TYPE_CAP
 from check_release_zip import reported_version
 import kicad_roundtrip as kr
+
+DRC_TYPE_CAP = kr.DRC_TYPE_CAP
 
 ROOT = Path(__file__).resolve().parents[1]
 KICAD = "10.0.9"
@@ -104,19 +105,20 @@ def attempt(row):
     seconds = cell["seconds"]
     vtypes = row.get("violation_types")
     commit = row.get("commit")
+    ev = kr.evaluate_saved_drc(row, allow_legacy=True)
     if row.get("error") or row.get("timed_out") or row.get("stopped_early"):
         cell.update(status="failed", reason=row.get("error") or "incomplete run")
-    elif (row.get("measure") != "kicad" or row.get("drc_truncated")
-          or not all(count(cell[k]) for k in ("routed", "connections", "new_violations", "vias", "expansions"))
+    elif (row.get("measure") != "kicad" or row.get("drc_truncated") or ev.unknown
+          or not all(count(cell[k]) for k in ("routed", "connections", "vias", "expansions"))
           or cell["routed"] > cell["connections"] or type(seconds) not in (float, int)
           or not math.isfinite(seconds) or seconds < 0
           or (vtypes is not None and (not valid_violation_types(vtypes)
-                                      or sum(vtypes.values()) != cell["new_violations"]))
+                                      or sum(vtypes.values()) != ev.count))
           or (commit is not None and not valid_commit(commit))):
         cell["status"] = "unverified"
         if row.get("reason"):
             cell["reason"] = row["reason"]
-    elif cell["new_violations"]:
+    elif ev.count:
         cell["status"] = "dirty"
     else:
         cell["status"] = "valid"
@@ -142,6 +144,7 @@ def from_bench(row, expected_commit=None):
         commit_ok = row_commit == expected_commit
     else:
         commit_ok = row_commit is None or valid_commit(row_commit)
+    ev = kr.evaluate_saved_drc(row)
     verified = (row.get("router_kind") == "hyperroute" and type(exit_code) is int
                 and exit_code in (0, 2) and row.get("timed_out") is False
                 and report.get("stopped_early") is False and row.get("class_width_issues") == []
@@ -156,7 +159,8 @@ def from_bench(row, expected_commit=None):
                 and row.get("refill_routed") is True
                 and commit_ok
                 and valid_drc(baseline) and valid_drc(routed)
-                and isinstance(fresh, list) and fresh == kr.drc_comparison(row)[0]
+                and not ev.unknown and not ev.legacy_signature_only
+                and isinstance(fresh, list) and fresh == ev.new_violations
                 and count(score.get("connections")) and count(score.get("unconnected")) and count(score.get("routed"))
                 and score["routed"] + score["unconnected"] == score["connections"])
     error = row.get("error")
@@ -165,8 +169,10 @@ def from_bench(row, expected_commit=None):
     out = dict(measure="kicad" if verified else None, error=error, timed_out=row.get("timed_out"),
                stopped_early=report.get("stopped_early"), routed=score.get("routed"),
                connections=score.get("connections"), seconds=row.get("route_seconds"),
-               new_violations=len(fresh) if isinstance(fresh, list) else None,
+               new_violations=None if ev.unknown else ev.count,
                vias=as_dict(copper).get("vias"), expansions=report.get("expansions"))
+    if ev.audit is not None:
+        out["drc_comparison"] = ev.audit
     if row_commit is not None:
         out["commit"] = row_commit
     if not commit_ok:

@@ -160,9 +160,10 @@ def route_selected(live, router, selectors):
         after = rt.drc(str(path), refill=True)
         if after["unconnected_truncated"] or "" in after["unconnected_nets"]:
             raise ValueError("KiCad did not identify all open nets")
-        added = rt.new_violations(after, before)
+        added, audit = rt.drc_comparison({"drc": after, "unrouted_baseline": before})
         if added is None:
-            raise ValueError("KiCad DRC evidence was incomplete or reached a reporting limit")
+            raise ValueError("KiCad DRC evidence was incomplete or reached a reporting limit: "
+                             + " ".join(audit["reasons"]))
         if added:
             raise ValueError("Ordered routing introduced DRC violations")
         opens.update(n for n in names if rt.plain_net_name(n) in after["unconnected_nets"])

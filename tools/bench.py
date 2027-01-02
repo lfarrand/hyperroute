@@ -60,9 +60,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
-    KICAD_DEMO_ROOTS, _pcbnew, drc_comparison, explain_rows, fab_exit, fab_request, file_sha256, portable_input_path,
-    round_trip_share, router_kind, run_hidden, run_tree, sanitize_provenance_command, sanitize_provenance_path,
-    split_command, split_label,
+    KICAD_DEMO_ROOTS, _pcbnew, drc_comparison, evaluate_saved_drc, explain_rows, fab_exit, fab_request, file_sha256,
+    portable_input_path, round_trip_share, router_kind, run_hidden, run_tree, sanitize_provenance_command,
+    sanitize_provenance_path, split_command, split_label,
 )
 import compare_routes  # noqa: E402
 import corpus  # noqa: E402
@@ -602,17 +602,20 @@ def table(rows):
                        f"{r.get('route_seconds', 0):.1f} | | | |")
             continue
         sc, cu = r["score"], r.get("copper", {})
-        new, audit = drc_comparison(r)
-        if audit["reasons"]:
+        ev = evaluate_saved_drc(r)
+        audit = ev.audit or {"old_uuid_verdict": "unknown", "new_physical_verdict": ev.verdict.value,
+                             "reasons": ev.reasons, "capped_types": ev.capped_types}
+        new = ev.new_violations if not ev.unknown else None
+        if ev.reasons:
             comparisons.append(f"- {board_name(r)} ({label}). UUID {audit['old_uuid_verdict']}. "
-                               f"Physical {audit['new_physical_verdict']}. {' '.join(audit['reasons'])}")
+                               f"Physical {ev.verdict.value}. {' '.join(ev.reasons)}")
         types = violation_types(new or [])
-        count = "unknown" if new is None else str(len(new))
-        if new is None:
+        count = "unknown" if ev.unknown else str(ev.count)
+        if ev.unknown:
             t["unknown"] = True
         t["routed"] += sc["routed"]
         t["seconds"] += r.get("route_seconds", 0)
-        t["violations"] += len(new or [])
+        t["violations"] += 0 if ev.unknown else ev.count
         cap = " (cap)" if r.get("timed_out") else " (limit)" if (r.get("router") or {}).get("stopped_early") else ""
         out.append(f"| {board_name(r)} | {label} | {routed_cell(r)} | {sc['percent']:.1f} | "
                    f"{r.get('route_seconds', 0):.2f}{cap} | {cu.get('vias', '')} | {cu.get('track_mm', '')} | "

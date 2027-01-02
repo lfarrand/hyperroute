@@ -40,6 +40,7 @@ for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
 
 import connectivity_diff as cd  # noqa: E402
 import connectivity_score as cs  # noqa: E402
+import drc_physical_compare as dpc  # noqa: E402
 import kicad_roundtrip as rt  # noqa: E402
 
 SCHEMA_VERSION = 1
@@ -291,7 +292,7 @@ def _drc_item_pos_mm(item):
     return None
 
 
-def _normalize_drc_finding(violation, status, index, *, nets_for_violation):
+def _normalize_drc_finding(violation, status, index, *, nets_for_violation, units="mm"):
     items_out = []
     coords = []
     for raw_item in (violation.get("items") or ()):
@@ -319,13 +320,18 @@ def _normalize_drc_finding(violation, status, index, *, nets_for_violation):
         loc = None
 
     vtype = str(violation.get("type") or "unknown")
+    severity = str(violation.get("severity") or "error").lower()
+    try:
+        sig = rt.violation_signature(violation, units=units)
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        sig = rt.uuid_violation_signature(violation)
     return {
         "id": "%s-%d" % (status, index),
         "status": status,
         "type": vtype,
-        "severity": str(violation.get("severity") or "error"),
+        "severity": severity,
         "description": str(violation.get("description") or vtype),
-        "signature": rt.violation_signature(violation),
+        "signature": sig,
         "nets": sorted(set(nets_for_violation)),
         "location_mm": loc,
         "items": items_out,
@@ -343,36 +349,40 @@ def _violation_nets_map(violations, item_nets=None, pad_records=None):
 
 
 def classify_drc_findings(before_drc, after_drc, *, item_nets=None, pad_records=None):
-    """Separate DRC findings into `existing` (already on board), `new` (introduced by the
-    proposal), and `resolved` (fixed by the proposal), each with board (x_mm, y_mm) coordinates."""
-    before_list = [v for v in ((before_drc or {}).get("violations") or ()) if v.get("severity", "error") == "error"]
-    after_list = [v for v in ((after_drc or {}).get("violations") or ()) if v.get("severity", "error") == "error"]
+    """Separate physical DRC findings (errors AND warnings) into `existing`, `new`, and
+    `resolved`, using the shared physical completeness and KiCad 10.0.9 limit rules.
 
-    net_map = _violation_nets_map(before_list + after_list, item_nets=item_nets, pad_records=pad_records)
+    Never drops warnings and never treats missing/incomplete/truncated reports as zero."""
+    comp = dpc.compare_reports(before_drc, after_drc)
+    audit = comp.audit_dict()
+    verdict = comp.verdict.value
+    complete = (comp.verdict != dpc.Verdict.UNKNOWN)
 
-    remaining_before = Counter(rt.violation_signature(v) for v in before_list)
-    existing_raw = []
-    new_raw = []
-    for v in after_list:
-        sig = rt.violation_signature(v)
-        if remaining_before.get(sig, 0) > 0:
-            remaining_before[sig] -= 1
-            existing_raw.append(v)
-        else:
-            new_raw.append(v)
+    _, raw_before = dpc._unwrap_raw(before_drc)
+    _, raw_after = dpc._unwrap_raw(after_drc)
+    before_units = (raw_before.get("coordinate_units") if isinstance(raw_before, dict) else None) or "mm"
+    after_units = (raw_after.get("coordinate_units") if isinstance(raw_after, dict) else None) or "mm"
+    if before_units not in dpc._SCALE:
+        before_units = "mm"
+    if after_units not in dpc._SCALE:
+        after_units = "mm"
 
-    remaining_after = Counter(rt.violation_signature(v) for v in after_list)
-    resolved_raw = []
-    for v in before_list:
-        sig = rt.violation_signature(v)
-        if remaining_after.get(sig, 0) > 0:
-            remaining_after[sig] -= 1
-        else:
-            resolved_raw.append(v)
+    before_rows = list(raw_before.get("violations") or ()) if isinstance(raw_before, dict) and isinstance(raw_before.get("violations"), list) else []
+    after_rows = list(raw_after.get("violations") or ()) if isinstance(raw_after, dict) and isinstance(raw_after.get("violations"), list) else []
+
+    if comp.existing_indices or comp.new_indices or comp.resolved_indices or complete:
+        existing_raw = [after_rows[i] for i in comp.existing_indices if i < len(after_rows)]
+        new_raw = [after_rows[i] for i in comp.new_indices if i < len(after_rows)]
+        resolved_raw = [before_rows[i] for i in comp.resolved_indices if i < len(before_rows)]
+    else:
+        existing_raw, new_raw, resolved_raw = [], [], []
+
+    net_map = _violation_nets_map(existing_raw + new_raw + resolved_raw, item_nets=item_nets, pad_records=pad_records)
 
     def _sort_key(rec):
         loc = rec["location_mm"]
         return (
+            rec["severity"],
             rec["type"],
             rec["nets"],
             (loc["x_mm"], loc["y_mm"]) if loc is not None else (float("inf"), float("inf")),
@@ -381,17 +391,17 @@ def classify_drc_findings(before_drc, after_drc, *, item_nets=None, pad_records=
         )
 
     existing = sorted(
-        (_normalize_drc_finding(v, "existing", i, nets_for_violation=net_map.get(id(v), ()))
+        (_normalize_drc_finding(v, "existing", i, nets_for_violation=net_map.get(id(v), ()), units=after_units)
          for i, v in enumerate(existing_raw)),
         key=_sort_key,
     )
     new = sorted(
-        (_normalize_drc_finding(v, "new", i, nets_for_violation=net_map.get(id(v), ()))
+        (_normalize_drc_finding(v, "new", i, nets_for_violation=net_map.get(id(v), ()), units=after_units)
          for i, v in enumerate(new_raw)),
         key=_sort_key,
     )
     resolved = sorted(
-        (_normalize_drc_finding(v, "resolved", i, nets_for_violation=net_map.get(id(v), ()))
+        (_normalize_drc_finding(v, "resolved", i, nets_for_violation=net_map.get(id(v), ()), units=before_units)
          for i, v in enumerate(resolved_raw)),
         key=_sort_key,
     )
@@ -411,20 +421,34 @@ def classify_drc_findings(before_drc, after_drc, *, item_nets=None, pad_records=
         for net in (rec["nets"] or [""]):
             existing_by_net[net].append(rec)
 
+    new_errors = sum(1 for r in new if r["severity"] == "error")
+    new_warnings = sum(1 for r in new if r["severity"] == "warning")
+    existing_errors = sum(1 for r in existing if r["severity"] == "error")
+    existing_warnings = sum(1 for r in existing if r["severity"] == "warning")
+
     return {
+        "verdict": verdict,
+        "complete": complete,
+        "reasons": list(comp.reasons),
+        "capped_types": list(comp.capped_types),
+        "comparison": audit,
         "existing": existing,
         "new": new,
         "resolved": resolved,
         "new_by_net": {k: new_by_net[k] for k in sorted(new_by_net)},
         "existing_by_net": {k: existing_by_net[k] for k in sorted(existing_by_net)},
         "counts": {
-            "before": len(before_list),
-            "after": len(after_list),
-            "existing": len(existing),
-            "new": len(new),
-            "resolved": len(resolved),
-            "new_by_type": dict(sorted(Counter(r["type"] for r in new).items())),
-            "existing_by_type": dict(sorted(Counter(r["type"] for r in existing).items())),
+            "before": len(before_rows) if complete else None,
+            "after": len(after_rows) if complete else None,
+            "existing": len(existing) if complete else None,
+            "new": len(new) if complete else None,
+            "resolved": len(resolved) if complete else None,
+            "new_errors": new_errors if complete else None,
+            "new_warnings": new_warnings if complete else None,
+            "existing_errors": existing_errors if complete else None,
+            "existing_warnings": existing_warnings if complete else None,
+            "new_by_type": dict(sorted(Counter(r["type"] for r in new).items())) if complete else {},
+            "existing_by_type": dict(sorted(Counter(r["type"] for r in existing).items())) if complete else {},
         },
     }
 
@@ -810,14 +834,15 @@ def build_route_preview(
         "kicad_unconnected": None,
     }
 
-    empty_base_drc = {"violations": []}
-    if isinstance(before_drc, dict) and "coordinate_units" in before_drc:
-        empty_base_drc = {
-            "coordinate_units": before_drc["coordinate_units"],
-            "included_severities": list(before_drc.get("included_severities") or ["error", "warning"]),
-            "violations": [],
-            "unconnected_items": [],
-        }
+    empty_base_drc = {
+        "coordinate_units": "mm",
+        "included_severities": ["error", "warning"],
+        "violations": [],
+        "unconnected_items": [],
+    }
+    if isinstance(before_drc, dict):
+        if "coordinate_units" in before_drc:
+            empty_base_drc["coordinate_units"] = before_drc["coordinate_units"]
         if "kicad_version" in before_drc:
             empty_base_drc["kicad_version"] = before_drc["kicad_version"]
 
@@ -828,6 +853,7 @@ def build_route_preview(
         baseline_drc=empty_base_drc,
         routed_drc=before_drc,
         include_pads=True,
+        require_drc=True,
     )
     after_score = cs.score_board_snapshot(
         board_name,
@@ -836,6 +862,7 @@ def build_route_preview(
         baseline_drc=before_drc,
         routed_drc=after_drc,
         include_pads=True,
+        require_drc=True,
     )
 
     before_cu = list(before_snapshot.get("copper_items") or ())
@@ -921,6 +948,8 @@ def build_route_preview(
         ver_errors.extend("pad identity mismatch: " + issue for issue in dict.fromkeys(pad_id_issues))
     if before_drc is None or after_drc is None:
         ver_errors.append("KiCad DRC results are missing for one or both comparison copies")
+    elif not drc["complete"]:
+        ver_errors.append("KiCad DRC evidence is incomplete: " + "; ".join(drc["reasons"]))
     if reviewed_changes is None:
         ver_errors.append("reviewed copper changes are missing")
 
@@ -985,7 +1014,7 @@ def build_route_preview(
             "pad_identities_match": pad_ids_ok,
             "skipped_session_items": list((reviewed_changes or {}).get("skipped") or ()),
         },
-        "can_apply_static": (len(ver_errors) == 0 and len(drc["new"]) == 0),
+        "can_apply_static": (len(ver_errors) == 0 and drc["verdict"] == "clean" and len(drc["new"]) == 0),
         "route_report": route_report,
     }
 
@@ -1001,6 +1030,7 @@ def compute_canvas_scene(
     highlighted_pads=(),
     highlighted_drc=None,
     show_existing_drc=True,
+    show_drc_warnings=True,
 ):
     """Build 2D drawing primitives in KiCad mm (Y-down) for the preview canvas and SVG view."""
     norm_sel = _norm_net(selected_net) if selected_net else None
@@ -1077,8 +1107,13 @@ def compute_canvas_scene(
     hi_ids = {p["pad_id"] for p in (highlighted_pads or ()) if p.get("pad_id")}
     hi_pads = [p for p in (highlighted_pads or ()) if p.get("x_mm") is not None and p.get("y_mm") is not None]
 
-    new_drc = list(preview["drc"]["new"])
-    existing_drc = list(preview["drc"]["existing"]) if show_existing_drc else []
+    def _drc_visible(finding):
+        if show_drc_warnings:
+            return True
+        return str(finding.get("severity") or "error").lower() != "warning"
+
+    new_drc = [f for f in preview["drc"]["new"] if _drc_visible(f)]
+    existing_drc = [f for f in preview["drc"]["existing"] if _drc_visible(f)] if show_existing_drc else []
     hi_drc_id = highlighted_drc.get("id") if isinstance(highlighted_drc, dict) else None
 
     drc_markers = []
@@ -1122,6 +1157,8 @@ def render_overlay_svg(
     selected_net=None,
     highlighted_pads=(),
     highlighted_drc=None,
+    show_existing_drc=True,
+    show_drc_warnings=True,
     width=800,
     height=600,
 ):
@@ -1131,6 +1168,8 @@ def render_overlay_svg(
         selected_net=selected_net,
         highlighted_pads=highlighted_pads,
         highlighted_drc=highlighted_drc,
+        show_existing_drc=show_existing_drc,
+        show_drc_warnings=show_drc_warnings,
     )
     b = scene["bounds_mm"]
     span_x = max(b["x_max_mm"] - b["x_min_mm"], 2.0)
@@ -1277,6 +1316,31 @@ class RoutePreviewController:
         self.last_block_reasons = []
         self.viewport_zoom = 1.0
         self.viewport_pan_mm = [0.0, 0.0]
+        # Display-only UI filters: never affect Apply permission or verification checks.
+        self.show_drc_warnings = True
+        self.show_existing_drc = True
+
+    def set_drc_display_filter(self, *, show_warnings=None, show_existing=None):
+        """Update display-only DRC visibility filters. Never changes Apply permission."""
+        if show_warnings is not None:
+            self.show_drc_warnings = bool(show_warnings)
+        if show_existing is not None:
+            self.show_existing_drc = bool(show_existing)
+        return {
+            "show_warnings": self.show_drc_warnings,
+            "show_existing": self.show_existing_drc,
+        }
+
+    def visible_drc_findings(self, kind):
+        """Return display-filtered 'new' or 'existing' findings for UI tables and canvas."""
+        if kind not in ("new", "existing"):
+            raise ValueError("kind must be 'new' or 'existing', got %r" % (kind,))
+        if kind == "existing" and not self.show_existing_drc:
+            return []
+        findings = self.preview["drc"][kind]
+        if self.show_drc_warnings:
+            return list(findings)
+        return [f for f in findings if str(f.get("severity") or "error").lower() != "warning"]
 
     def set_viewport(self, *, zoom=None, pan_mm=None):
         """Update preview canvas zoom factor (clamped to [0.25, 16.0]) and pan offset (mm)."""
@@ -1429,6 +1493,8 @@ class RoutePreviewController:
             selected_net=self.selected_net,
             highlighted_pads=self.highlighted_pads,
             highlighted_drc=self.highlighted_drc,
+            show_existing_drc=self.show_existing_drc,
+            show_drc_warnings=self.show_drc_warnings,
         )
         scene["viewport"] = {
             "zoom": self.viewport_zoom,
@@ -1442,6 +1508,8 @@ class RoutePreviewController:
             selected_net=self.selected_net,
             highlighted_pads=self.highlighted_pads,
             highlighted_drc=self.highlighted_drc,
+            show_existing_drc=self.show_existing_drc,
+            show_drc_warnings=self.show_drc_warnings,
             width=width,
             height=height,
         )
@@ -1515,17 +1583,29 @@ class RoutePreviewController:
         for err in ver_errors:
             reasons.append("verification failed: %s" % err)
 
-        new_drc = self.preview["drc"]["new"]
+        # Always gate Apply on the complete unfiltered physical DRC evidence, regardless of
+        # UI display filters (e.g. hiding warnings or existing findings in the dialog).
+        drc_section = self.preview["drc"]
+        drc_complete = drc_section.get("complete") is True and drc_section.get("verdict") != "unknown"
+        new_drc = drc_section["new"]
+        if not drc_complete:
+            drc_reasons = "; ".join(drc_section.get("reasons") or ()) or "DRC completeness could not be verified"
+            msg = "KiCad DRC evidence is incomplete: %s" % drc_reasons
+            if not any(msg in r for r in reasons):
+                reasons.append(msg)
         if new_drc:
             details = []
             for f in new_drc[:5]:
                 loc = f.get("location_mm")
                 where = " at (%.3f, %.3f) mm" % (loc["x_mm"], loc["y_mm"]) if loc else ""
                 nets = (" [%s]" % ", ".join(f["nets"])) if f["nets"] else ""
-                details.append("%s%s%s" % (f["type"], nets, where))
+                sev = str(f.get("severity") or "error")
+                details.append("%s (%s)%s%s" % (f["type"], sev, nets, where))
             extra = (" (+%d more)" % (len(new_drc) - 5)) if len(new_drc) > 5 else ""
             reasons.append("proposal introduces %d new DRC violation(s): %s%s"
                            % (len(new_drc), "; ".join(details), extra))
+        elif drc_complete and drc_section.get("verdict") != "clean":
+            reasons.append("proposal physical DRC verdict is %s" % drc_section.get("verdict"))
 
         if recheck_live and self.status == "open":
             self.recheck_live_state()
@@ -1541,7 +1621,7 @@ class RoutePreviewController:
             "stale": stale,
             "stale_reasons": stale_reasons,
             "verification_errors": ver_errors,
-            "new_drc_count": len(new_drc),
+            "new_drc_count": len(new_drc) if drc_complete else None,
         }
 
     def _commit_failure(self, detail, rollback_error=None):
@@ -1667,9 +1747,11 @@ class RoutePreviewController:
                 conn["opens_before"], conn["opens_after"], conn["opens_delta"],
                 conn["complete_nets_before"], conn["complete_nets_after"], conn["routable_nets"],
             ),
-            "DRC violations: %d new, %d existing (%d resolved) | Zones refilled on both copies: %s"
+            "DRC violations: %s new, %s existing (%s resolved) | Zones refilled on both copies: %s"
             % (
-                drc_c["new"], drc_c["existing"], drc_c["resolved"],
+                "unknown" if drc_c["new"] is None else str(drc_c["new"]),
+                "unknown" if drc_c["existing"] is None else str(drc_c["existing"]),
+                "unknown" if drc_c["resolved"] is None else str(drc_c["resolved"]),
                 "yes" if self.preview["comparison_copies"]["zones_refilled"] else "no",
             ),
         ]
@@ -3027,9 +3109,10 @@ class MultiCandidatePreviewController:
         conn = prev["connectivity"]
         drc = prev["drc"]["counts"]
         ready = entry["controller"].check_apply_readiness(recheck_live=False)["can_apply"]
+        new_drc = drc["new"]
         return {
             "label": entry["label"],
-            "new_drc": int(drc["new"]),
+            "new_drc": None if new_drc is None else int(new_drc),
             "opens_after": int(conn["opens_after"]),
             "vias_after": int(cu["after_vias"]),
             "track_mm_after": float(cu["after_track_mm"]),
@@ -3041,7 +3124,8 @@ class MultiCandidatePreviewController:
         scored = []
         for idx, entry in enumerate(self.candidates):
             m = self._candidate_metrics(entry)
-            key = (m["new_drc"], m["opens_after"], m["vias_after"], round(m["track_mm_after"], 3), m["label"], idx)
+            drc_rank = (1, 0) if m["new_drc"] is None else (0, m["new_drc"])
+            key = (drc_rank, m["opens_after"], m["vias_after"], round(m["track_mm_after"], 3), m["label"], idx)
             scored.append((key, idx, m))
         scored.sort(key=lambda item: item[0])
         return [{"index": idx, **m} for _, idx, m in scored]
@@ -3053,7 +3137,7 @@ class MultiCandidatePreviewController:
             marker = "* " if idx == self.active_index else ""
             rows.append((
                 marker + m["label"],
-                str(m["new_drc"]),
+                "unknown" if m["new_drc"] is None else str(m["new_drc"]),
                 str(m["opens_after"]),
                 str(m["vias_after"]),
                 "%.2f" % m["track_mm_after"],
@@ -3074,17 +3158,27 @@ class MultiCandidatePreviewController:
         self.active_index = idx
         base = self._candidate_metrics(self.candidates[0])
         cur = self._candidate_metrics(self.candidates[idx])
+        drc_delta = (None if (cur["new_drc"] is None or base["new_drc"] is None)
+                     else cur["new_drc"] - base["new_drc"])
         return {
             "index": idx,
             "label": cur["label"],
             "metrics": cur,
             "delta_vs_first": {
-                "new_drc": cur["new_drc"] - base["new_drc"],
+                "new_drc": drc_delta,
                 "opens_after": cur["opens_after"] - base["opens_after"],
                 "vias_after": cur["vias_after"] - base["vias_after"],
                 "track_mm_after": round(cur["track_mm_after"] - base["track_mm_after"], 3),
             },
         }
+
+    def set_drc_display_filter(self, *, show_warnings=None, show_existing=None):
+        return self.active_controller.set_drc_display_filter(
+            show_warnings=show_warnings, show_existing=show_existing
+        )
+
+    def visible_drc_findings(self, kind):
+        return self.active_controller.visible_drc_findings(kind)
 
     def select_net(self, net_name):
         return self.active_controller.select_net(net_name)
@@ -3197,7 +3291,7 @@ class DiffPairTunePreviewController:
         self.initial_state = copy.deepcopy(initial_state)
         self.original_path = original_path
         self.workdir = workdir
-        self.new_drc_findings = list(new_drc_findings or ())
+        self.new_drc_findings = None if new_drc_findings is None else list(new_drc_findings)
         self.status = "open"
         self.selected_finding_index = None
         self.selected_finding = None
@@ -3311,8 +3405,9 @@ class DiffPairTunePreviewController:
                 cal,
                 len(self._findings),
             ),
-            "Tuner (Item 60): selected = %s | copper diff = +%d / -%d segments | new DRC = %d"
-            % (selected, added, removed, len(self.new_drc_findings)),
+            "Tuner (Item 60): selected = %s | copper diff = +%d / -%d segments | new DRC = %s"
+            % (selected, added, removed,
+               "unknown" if self.new_drc_findings is None else str(len(self.new_drc_findings))),
         ]
         return "\n".join(lines)
 
@@ -3323,7 +3418,9 @@ class DiffPairTunePreviewController:
             reasons.append("pair tuning preview is already %s" % self.status)
         if not self.tune_report.get("ok", True):
             reasons.append("skew tuner failed: %s" % (self.tune_report.get("error") or "no legal candidate"))
-        if self.new_drc_findings:
+        if self.new_drc_findings is None:
+            reasons.append("KiCad DRC evidence for pair tuning is incomplete or unknown")
+        elif self.new_drc_findings:
             reasons.append("tuning introduces %d new DRC violation(s)" % len(self.new_drc_findings))
         if recheck_live and self.live is not None and self.initial_state is not None:
             is_fresh, stale_reasons, _ = _recheck_live_state(

@@ -456,11 +456,8 @@ def _violation_counts(drc_report):
 
 
 def drc_truncation(drc_report, *, check_unconnected=False):
-    """Return sorted categories that reached KiCad's DRC truncation limit."""
-    saturated = [vtype for vtype, count in _violation_counts(drc_report).items() if count >= DRC_TYPE_CAP]
-    if check_unconnected and drc_report.get("unconnected_truncated"):
-        saturated.append("unconnected_items")
-    return sorted(saturated)
+    """Return sorted categories that reached KiCad 10.0.9's measured DRC reporting limit."""
+    return rt._physical().capped_types_for_report(drc_report, check_unconnected=check_unconnected)
 
 
 def suite_score(suite, before, after, violations, reference=None, *, truncated=False):
@@ -502,7 +499,7 @@ def suite_score(suite, before, after, violations, reference=None, *, truncated=F
     if reference is None:
         raise ValueError("Koppar scoring requires reference error counts")
     capped_types = sorted({t for counter in (violations, reference)
-                           for t, count in counter.items() if count >= DRC_TYPE_CAP})
+                           for t, count in counter.items() if count >= rt.drc_limit(t)})
     is_truncated = bool(truncated or capped_types)
     added = violations - reference  # Counter subtraction drops non-positive counts.
     pct = round(100 * max(0., 1 - after / before), 2) if before else (100. if after == 0 else 0.)
@@ -519,14 +516,26 @@ def _router_allowed_exits(router_kind):
 
 
 def hyperroute_score(row, *, router_kind="hyperroute"):
-    fresh = rt.new_violations(row["drc"], row["unrouted_baseline"])
+    ev = rt.evaluate_saved_drc(row)
+    # Diagnostic/archived signature-only fixtures in unit tests have no raw physical report.
+    legacy = {"signatures", "report", "violations", "violation_types", "kicad_version", "unconnected",
+              "unconnected_nets", "unconnected_truncated", "clearances"}
+    drc_in, base_in = row.get("drc"), row.get("unrouted_baseline")
+    if (ev.unknown and isinstance(drc_in, dict) and isinstance(base_in, dict)
+            and set(drc_in) <= legacy and set(base_in) <= legacy
+            and isinstance(drc_in.get("signatures"), list) and isinstance(base_in.get("signatures"), list)):
+        fresh = rt.new_violations(drc_in, base_in)
+        trunc = sorted(set(drc_truncation(drc_in)) | set(drc_truncation(base_in)))
+    else:
+        fresh = None if ev.unknown else ev.new_violations
+        trunc = sorted(set(ev.capped_types) | set(drc_truncation(drc_in)) | set(drc_truncation(base_in)))
     score = row["score"]
-    trunc = sorted(set(drc_truncation(row["drc"])) | set(drc_truncation(row["unrouted_baseline"])))
     timed_out = bool(row.get("timed_out"))
     bad_exit = row.get("router_exit") not in _router_allowed_exits(router_kind)
     # A board on which no pad is inside the outline has 0 of 0 connections. Nothing was routed.
     empty = not score["connections"]
-    passed = score["unconnected"] == 0 and not empty and not fresh and not trunc and not timed_out and not bad_exit
+    drc_ok = fresh is not None and len(fresh) == 0 and not trunc
+    passed = score["unconnected"] == 0 and not empty and drc_ok and not timed_out and not bad_exit
     out = {**score, "new_violations": fresh, "pass": passed}
     if trunc:
         out["drc_truncated"] = trunc
@@ -536,6 +545,8 @@ def hyperroute_score(row, *, router_kind="hyperroute"):
         out["disqualified"] = f"router_exit_{row.get('router_exit')}"
     elif empty:
         out["disqualified"] = "no_connection_on_board"
+    elif fresh is None and not trunc:
+        out["disqualified"] = "incomplete_drc"
     return out
 
 
@@ -695,10 +706,10 @@ def one(work, suite, name, folder, router, python, cap, threads=16):
             reference = rt.drc(str(board), refill=True)
             routed_err = errors(row["drc"])
             ref_err = errors(reference)
-            routed_err_trunc = [t for t, c in routed_err.items() if c >= DRC_TYPE_CAP]
+            routed_err_trunc = [t for t, c in routed_err.items() if c >= rt.drc_limit(t)]
             if routed_err_trunc:
                 trunc_info["routed"] = sorted(set(trunc_info.get("routed", [])) | set(routed_err_trunc))
-            ref_trunc = sorted(set(drc_truncation(reference)) | {t for t, c in ref_err.items() if c >= DRC_TYPE_CAP})
+            ref_trunc = sorted(set(drc_truncation(reference)) | {t for t, c in ref_err.items() if c >= rt.drc_limit(t)})
             if ref_trunc:
                 trunc_info["reference"] = ref_trunc
             external = suite_score(suite, koppar_open(work, python, stripped), koppar_open(work, python, routed),

@@ -594,19 +594,34 @@ class WxUi:
 
         drc_panel = wx.Panel(notebook)
         drc_sizer = wx.BoxSizer(wx.VERTICAL)
-        drc_sizer.Add(wx.StaticText(drc_panel, label="New DRC violations block Apply."),
-                      0, wx.ALL, 4)
+        drc_header = wx.BoxSizer(wx.HORIZONTAL)
+        drc_header.Add(wx.StaticText(drc_panel, label="New DRC violations block Apply (errors and warnings)."),
+                       1, wx.ALL, 4)
+        show_warnings_cb = None
+        if hasattr(wx, "CheckBox") and hasattr(wx, "EVT_CHECKBOX"):
+            show_warnings_cb = wx.CheckBox(drc_panel, label="Show DRC warnings (display filter only)")
+            show_warnings_cb.SetValue(True)
+            drc_header.Add(show_warnings_cb, 0, wx.ALL, 4)
+        drc_sizer.Add(drc_header, 0, wx.EXPAND | wx.ALL, 2)
+        visible_new_drc = (controller.visible_drc_findings("new")
+                           if callable(getattr(controller, "visible_drc_findings", None))
+                           else list(prev["drc"]["new"]))
+        visible_existing_drc = (controller.visible_drc_findings("existing")
+                                if callable(getattr(controller, "visible_drc_findings", None))
+                                else list(prev["drc"]["existing"]))
         new_drc_list = wx.ListCtrl(drc_panel, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
-        _fill_list(wx, new_drc_list, rp.DRC_COLUMNS, rp.drc_table_rows(prev["drc"]["new"]))
+        _fill_list(wx, new_drc_list, rp.DRC_COLUMNS, rp.drc_table_rows(visible_new_drc))
         drc_sizer.Add(new_drc_list, 1, wx.EXPAND | wx.ALL, 4)
         drc_sizer.Add(wx.StaticText(drc_panel, label="Existing DRC violations"),
                       0, wx.ALL, 4)
         existing_drc_list = wx.ListCtrl(drc_panel, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
-        _fill_list(wx, existing_drc_list, rp.DRC_COLUMNS, rp.drc_table_rows(prev["drc"]["existing"]))
+        _fill_list(wx, existing_drc_list, rp.DRC_COLUMNS, rp.drc_table_rows(visible_existing_drc))
         drc_sizer.Add(existing_drc_list, 1, wx.EXPAND | wx.ALL, 4)
         drc_panel.SetSizer(drc_sizer)
-        notebook.AddPage(drc_panel, "DRC Findings (%d new / %d existing)"
-                         % (len(prev["drc"]["new"]), len(prev["drc"]["existing"])))
+        new_drc_count_label = "unknown" if prev["drc"]["counts"]["new"] is None else str(len(prev["drc"]["new"]))
+        ex_drc_count_label = "unknown" if prev["drc"]["counts"]["existing"] is None else str(len(prev["drc"]["existing"]))
+        notebook.AddPage(drc_panel, "DRC Findings (%s new / %s existing)"
+                         % (new_drc_count_label, ex_drc_count_label))
 
         cand_list = None
         if len(candidate_labels) > 1:
@@ -632,24 +647,31 @@ class WxUi:
             sync_net_choice(controller.active_controller.selected_net)
             rows, state["ordered_nets"] = rp.net_copper_table_rows(current)
             drc = current["drc"]
+            vis_new = (controller.visible_drc_findings("new")
+                       if callable(getattr(controller, "visible_drc_findings", None)) else drc["new"])
+            vis_ex = (controller.visible_drc_findings("existing")
+                      if callable(getattr(controller, "visible_drc_findings", None)) else drc["existing"])
             for listing, columns, items in (
                 (groups_list, rp.PAD_GROUP_COLUMNS, rp.pad_group_table_rows(current)),
                 (nets_list, rp.NET_COPPER_COLUMNS, rows),
-                (new_drc_list, rp.DRC_COLUMNS, rp.drc_table_rows(drc["new"])),
-                (existing_drc_list, rp.DRC_COLUMNS, rp.drc_table_rows(drc["existing"])),
+                (new_drc_list, rp.DRC_COLUMNS, rp.drc_table_rows(vis_new)),
+                (existing_drc_list, rp.DRC_COLUMNS, rp.drc_table_rows(vis_ex)),
             ):
                 listing.ClearAll()
                 _fill_list(wx, listing, columns, items)
             notebook.SetPageText(0, "Joined & Split Pad Groups (%d)" % len(current["changed_pad_groups"]))
             notebook.SetPageText(1, "Net Copper Diff (%d)" % len(rows))
-            notebook.SetPageText(2, "DRC Findings (%d new / %d existing)" % (len(drc["new"]), len(drc["existing"])))
+            new_lbl = "unknown" if drc["counts"]["new"] is None else str(len(drc["new"]))
+            ex_lbl = "unknown" if drc["counts"]["existing"] is None else str(len(drc["existing"]))
+            notebook.SetPageText(2, "DRC Findings (%s new / %s existing)" % (new_lbl, ex_lbl))
             for row, values in enumerate(controller.comparison_rows()):
                 cand_list.SetItem(row, 0, values[0])
             summary_label.SetLabel(controller.format_summary(recheck_live=False))
             d = info["delta_vs_first"]
+            drc_delta = "unknown" if d["new_drc"] is None else ("%+d" % d["new_drc"])
             detail_label.SetLabel(
-                "Candidate %s | delta vs #1: DRC %+d, Opens %+d, Vias %+d, Length %+.2f mm"
-                % (info["label"], d["new_drc"], d["opens_after"], d["vias_after"], d["track_mm_after"])
+                "Candidate %s | delta vs #1: DRC %s, Opens %+d, Vias %+d, Length %+.2f mm"
+                % (info["label"], drc_delta, d["opens_after"], d["vias_after"], d["track_mm_after"])
             )
             if cand_choice is not None:
                 cand_choice.SetSelection(idx)
@@ -694,9 +716,18 @@ class WxUi:
             def handler(event):
                 idx = event.GetIndex()
                 cur_prev = state["prev"]
-                if idx < 0 or idx >= len(cur_prev["drc"][kind]):
+                full = cur_prev["drc"][kind]
+                vis = (controller.visible_drc_findings(kind)
+                       if callable(getattr(controller, "visible_drc_findings", None)) else list(full))
+                if idx < 0 or idx >= len(vis):
                     return
-                finding = controller.select_drc_finding(kind, idx)
+                target = vis[idx]
+                real_idx = next((i for i, f in enumerate(full) if f is target), None)
+                if real_idx is None:
+                    real_idx = next((i for i, f in enumerate(full) if f == target), None)
+                if real_idx is None:
+                    return
+                finding = controller.select_drc_finding(kind, real_idx)
                 if finding["nets"]:
                     sync_net_choice(finding["nets"][0])
                 loc = finding.get("location_mm")
@@ -727,6 +758,26 @@ class WxUi:
             detail_label.SetLabel(
                 "Focused active item in KiCad." if focused else "Select a pad group or DRC finding first to focus in KiCad."
             )
+
+        def on_toggle_warnings(event):
+            if show_warnings_cb is None:
+                return
+            show = bool(show_warnings_cb.GetValue())
+            if callable(getattr(controller, "set_drc_display_filter", None)):
+                controller.set_drc_display_filter(show_warnings=show)
+                vis_new = controller.visible_drc_findings("new")
+                vis_ex = controller.visible_drc_findings("existing")
+            else:
+                cur_drc = state["prev"]["drc"]
+                vis_new = cur_drc["new"] if show else [f for f in cur_drc["new"] if f.get("severity") != "warning"]
+                vis_ex = cur_drc["existing"] if show else [f for f in cur_drc["existing"] if f.get("severity") != "warning"]
+            for listing, items in ((new_drc_list, vis_new), (existing_drc_list, vis_ex)):
+                listing.ClearAll()
+                _fill_list(wx, listing, rp.DRC_COLUMNS, rp.drc_table_rows(items))
+            canvas.Refresh()
+
+        if show_warnings_cb is not None:
+            show_warnings_cb.Bind(wx.EVT_CHECKBOX, on_toggle_warnings)
 
         if cand_choice is not None:
             cand_choice.Bind(wx.EVT_CHOICE, lambda e: on_candidate_selected(cand_choice.GetSelection()))

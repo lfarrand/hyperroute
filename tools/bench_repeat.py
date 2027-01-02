@@ -453,11 +453,25 @@ def repeat_record(record_path, router, *, label="hyperroute", boards=None, demos
                     entry["net_diffs"] = net_diffs
                     entry["failures"].extend(net_fails)
 
-                # Verify core deterministic counts and zero-regression DRC count in both modes.
-                actual_new = len(actual_row.get("new_violations", []))
-                if row.get("new_violations") is not None and actual_new != row["new_violations"]:
+                # Verify physical DRC evidence on the repeated run and match the recorded evidence.
+                actual_ev = kr.evaluate_saved_drc(actual_row)
+                expected_ev = kr.evaluate_saved_drc(row, allow_legacy=True)
+                if actual_ev.unknown:
                     entry["failures"].append(
-                        f"{board}: new DRC violations mismatch (recorded {row['new_violations']}, got {actual_new})"
+                        f"{board}: repeated run has incomplete or unknown DRC evidence ({'; '.join(actual_ev.reasons)})"
+                    )
+                elif expected_ev.unknown:
+                    entry["failures"].append(
+                        f"{board}: recorded row has incomplete or unknown DRC evidence ({'; '.join(expected_ev.reasons)})"
+                    )
+                elif actual_ev.count != expected_ev.count:
+                    entry["failures"].append(
+                        f"{board}: new DRC violations mismatch (recorded {expected_ev.count}, got {actual_ev.count})"
+                    )
+                elif (not expected_ev.legacy_signature_only
+                      and actual_ev.verdict != expected_ev.verdict):
+                    entry["failures"].append(
+                        f"{board}: physical DRC verdict mismatch (recorded {expected_ev.verdict.value}, got {actual_ev.verdict.value})"
                     )
                 actual_exp = (actual_row.get("router") or {}).get("expansions")
                 if row.get("expansions") is not None and actual_exp != row["expansions"]:

@@ -168,10 +168,13 @@ def study(router, work, threads):
             routed = str(folder / (name + ".routed.kicad_pcb"))
             kr.import_ses(stripped, str(folder / (name + ".ses")), routed)
             after = drc(routed)
+            new_v, drc_audit = kr.drc_comparison({"drc": after, "unrouted_baseline": before})
+            if new_v is None:
+                raise ValueError(f"{name}: incomplete KiCad DRC evidence: {' '.join(drc_audit['reasons'])}")
             score, _ = kr.scored(stripped, routed, False, False, run["report"])
             rows[name] = {"connections": score["connections"], "routed": score["routed"],
                           "vias": kr.copper_stats(routed)["vias"], **work_counts(run["report"]),
-                          "new_drc": len(kr.new_violations(after, before)), "ses_sha256": run["sha256"]}
+                          "new_drc": len(new_v), "ses_sha256": run["sha256"]}
             print("  routed", score["routed"], "new DRC", rows[name]["new_drc"], flush=True)
         (work / tag / "counts.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
         return rows

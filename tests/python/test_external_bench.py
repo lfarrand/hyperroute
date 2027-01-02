@@ -72,11 +72,17 @@ class Scores(unittest.TestCase):
             eb.suite_score("koppar", 1, 0, Counter(), None)
 
     def test_truncated_drc_and_disqualified_runs_cannot_pass(self):
-        capped = Counter(clearance=eb.DRC_TYPE_CAP)
+        clearance_cap = eb.rt.drc_limit("clearance")
+        capped = Counter(clearance=clearance_cap)
         koppar = eb.suite_score("koppar", 4, 0, capped, capped)
         self.assertEqual(koppar["net_new"], 0)
         self.assertFalse(koppar["pass"])
         self.assertEqual(koppar["drc_truncated"], ["clearance"])
+        # One below clearance cap (498) is not truncated, while track_width caps at 199.
+        below_clr = Counter(clearance=clearance_cap - 1)
+        self.assertTrue(eb.suite_score("koppar", 4, 0, below_clr, below_clr)["pass"])
+        capped_w = Counter(track_width=eb.rt.drc_limit("track_width"))
+        self.assertFalse(eb.suite_score("koppar", 4, 0, capped_w, capped_w)["pass"])
 
         corpus = eb.suite_score("pcb-corpus", 4, 0, 0, truncated=True)
         self.assertFalse(corpus["pass"])
@@ -87,7 +93,7 @@ class Scores(unittest.TestCase):
         self.assertTrue(d3["drc_truncated"])
 
         trunc_row = {
-            "drc": {"signatures": [], "violation_types": {"clearance": eb.DRC_TYPE_CAP}},
+            "drc": {"signatures": [], "violation_types": {"clearance": clearance_cap}},
             "unrouted_baseline": {"signatures": []},
             "score": {"connections": 3, "unconnected": 0},
         }
@@ -377,11 +383,12 @@ class Adapter(unittest.TestCase):
     def test_koppar_truncated_reference_and_timeout_disqualification(self):
         self.write("boards/0/circuit.reference.kicad_pcb", "source-0")
         self.write("boards/0/circuit.kicad_pro", "rules")
-        many = [{"severity": "error", "type": "clearance"} for _ in range(eb.DRC_TYPE_CAP)]
+        clearance_cap = eb.rt.drc_limit("clearance")
+        many = [{"severity": "error", "type": "clearance"} for _ in range(clearance_cap)]
         path = self.write("capped.json", json.dumps({"violations": many}))
         row = {"router_exit": 0, "timed_out": False, "score": {"connections": 3, "unconnected": 0},
-               "drc": {"report": str(path), "signatures": [f"clearance|{i}" for i in range(eb.DRC_TYPE_CAP)],
-                       "violation_types": {"clearance": eb.DRC_TYPE_CAP}},
+               "drc": {"report": str(path), "signatures": [f"clearance|{i}" for i in range(clearance_cap)],
+                       "violation_types": {"clearance": clearance_cap}},
                "unrouted_baseline": {"signatures": [], "violation_types": {"short": eb.DRC_TYPE_CAP}}}
         with mock.patch.object(eb.rt, "run", return_value=row), \
                 mock.patch.object(eb.rt, "drc", return_value={"report": str(path)}), \
