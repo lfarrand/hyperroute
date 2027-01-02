@@ -17,6 +17,8 @@
 #include "kr/audit_report.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/place_route_loop.hpp"
+#include "kr/ses_reader.hpp"
+#include "kr/ses_writer.hpp"
 #include "kr/teardrops.hpp"
 #include "route_checks.hpp"
 
@@ -376,4 +378,226 @@ TEST_CASE("Check the copper and placement of a native microboard", "[.microboard
     }
     out.close();
     REQUIRE(out.good());
+}
+
+namespace {
+
+RouteResult ses_to_route_result(Board& board, const SesData& ses) {
+    RouteResult res;
+    res.nets.resize(board.nets.size());
+    std::map<std::string, int> padstack_index;
+    for (std::size_t i = 0; i < board.vias.size(); ++i) padstack_index[board.vias[i].name] = static_cast<int>(i);
+    for (const auto& ps : ses.padstacks) {
+        if (padstack_index.count(ps.name)) continue;
+        ViaPadstack vp;
+        vp.name = ps.name;
+        vp.diameter = ps.diameter_um;
+        vp.drill = ps.drill_um > 0.0 ? ps.drill_um : 300.0;
+        vp.top = vp.layer_from = 0;
+        vp.bot = vp.layer_to = static_cast<int>(board.layers.size()) - 1;
+        vp.kind = ViaKind::Through;
+        const int idx = static_cast<int>(board.vias.size());
+        board.vias.push_back(vp);
+        padstack_index[ps.name] = idx;
+    }
+    for (const auto& w : ses.wires) {
+        const int ni = board.net_index(w.net);
+        const int li = board.layer_index(w.layer);
+        REQUIRE(ni >= 0);
+        REQUIRE(li >= 0);
+        res.nets[static_cast<std::size_t>(ni)].wires.push_back({li, w.width_um, w.pts});
+    }
+    for (const auto& v : ses.vias) {
+        const int ni = board.net_index(v.net);
+        REQUIRE(ni >= 0);
+        auto it = padstack_index.find(v.padstack);
+        REQUIRE(it != padstack_index.end());
+        res.nets[static_cast<std::size_t>(ni)].vias.push_back({it->second, v.pos});
+    }
+    return res;
+}
+
+Board make_crossing_fixture_board(bool include_fcu_parallel_bridge) {
+    Board b;
+    b.layers = {{"F.Cu", false}, {"B.Cu", false}};
+    b.boundaries.push_back({{0.0, -40000.0}, {40000.0, -40000.0}, {40000.0, 0.0}, {0.0, 0.0}});
+    b.default_width = 250.0;
+    b.default_clearance = 200.0;
+    ViaPadstack vp;
+    vp.name = "Via[0-1]_600:300_um";
+    vp.diameter = 600.0;
+    vp.drill = 300.0;
+    vp.top = vp.layer_from = 0;
+    vp.bot = vp.layer_to = 1;
+    vp.kind = ViaKind::Through;
+    b.vias.push_back(vp);
+
+    Net vcc;
+    vcc.name = "VCC";
+    vcc.width = 250.0;
+    vcc.clearance = 200.0;
+    vcc.via = 0;
+    // Pad 0 (F.Cu SMD), Pad 1 (F.Cu SMD), Pad 2 (PTH on both layers).
+    auto add_pad = [&](const char* ref, const char* pin, Vec2 pos, bool pth) {
+        Pad p;
+        p.ref = ref;
+        p.pin = pin;
+        p.net = 0;
+        p.pos = pos;
+        if (pth) {
+            p.copper.push_back({-1, Shape::circle(pos, 850.0)});
+        } else {
+            p.copper.push_back({0, Shape::rect(pos.x - 450.0, pos.y - 450.0, pos.x + 450.0, pos.y + 450.0)});
+        }
+        vcc.pads.push_back(static_cast<int>(b.pads.size()));
+        b.pads.push_back(std::move(p));
+    };
+    add_pad("C1", "1", {10000.0, -10000.0}, false);
+    add_pad("U1", "8", {10000.0, -20000.0}, false);
+    add_pad("J1", "1", {25000.0, -15000.0}, true);
+    if (include_fcu_parallel_bridge) {
+        // Extra F.Cu pad so the parallel F.Cu path connects J1 even without the B.Cu branch.
+        add_pad("R1", "1", {20000.0, -20000.0}, false);
+    }
+    b.nets.push_back(std::move(vcc));
+    return b;
+}
+
+}  // namespace
+
+TEST_CASE("Item 1115: crossing fixture with vs without connecting via", "[copperhead][item1115]") {
+    SECTION("Sole B.Cu branch without via disconnects the net and leaves a dangling end") {
+        const Board b = make_crossing_fixture_board(false);
+        RouteResult without_via;
+        without_via.nets.resize(1);
+        // F.Cu trunk crosses (10000, -15000); B.Cu branch starts at (10000, -15000) without a via.
+        without_via.nets[0].wires.push_back({0, 250.0, {{10000.0, -10000.0}, {10000.0, -15000.0}, {10000.0, -20000.0}}});
+        without_via.nets[0].wires.push_back({1, 250.0, {{10000.0, -15000.0}, {10900.0, -14100.0}, {25000.0, -15000.0}}});
+
+        CHECK(verify_routes(b, without_via, {}).empty());
+        CHECK_FALSE(krtest::copper_connected(b, without_via, 0));
+        const auto dangling = krtest::dangling_track_ends(b, without_via, 0);
+        REQUIRE(dangling.size() == 1);
+        CHECK(norm(dangling[0] - Vec2{10000.0, -15000.0}) < 1e-3);
+
+        RouteResult with_via = without_via;
+        with_via.nets[0].vias.push_back({0, {10000.0, -15000.0}});
+        CHECK(verify_routes(b, with_via, {}).empty());
+        CHECK(krtest::copper_connected(b, with_via, 0));
+        CHECK(krtest::dangling_track_ends(b, with_via, 0).empty());
+    }
+
+    SECTION("Redundant B.Cu branch without via stays pad-connected yet exposes a dangling end") {
+        const Board b = make_crossing_fixture_board(true);
+        RouteResult without_via;
+        without_via.nets.resize(1);
+        without_via.nets[0].wires.push_back({0, 250.0, {{10000.0, -10000.0}, {10000.0, -15000.0}, {10000.0, -20000.0}}});
+        without_via.nets[0].wires.push_back({0, 250.0, {{10000.0, -20000.0}, {20000.0, -20000.0}, {25000.0, -15000.0}}});
+        without_via.nets[0].wires.push_back({1, 250.0, {{10000.0, -15000.0}, {10900.0, -14100.0}, {25000.0, -15000.0}}});
+
+        // Clearance verifier and pad connectivity both pass, matching the archived Item 105 blind spot.
+        CHECK(verify_routes(b, without_via, {}).empty());
+        CHECK(krtest::copper_connected(b, without_via, 0));
+        const auto dangling = krtest::dangling_track_ends(b, without_via, 0);
+        REQUIRE(dangling.size() == 1);
+        CHECK(norm(dangling[0] - Vec2{10000.0, -15000.0}) < 1e-3);
+
+        RouteResult with_via = without_via;
+        with_via.nets[0].vias.push_back({0, {10000.0, -15000.0}});
+        CHECK(verify_routes(b, with_via, {}).empty());
+        CHECK(krtest::copper_connected(b, with_via, 0));
+        CHECK(krtest::dangling_track_ends(b, with_via, 0).empty());
+    }
+}
+
+TEST_CASE("Item 1115: Copperhead completion archived sessions and current-default route", "[copperhead][item1115]") {
+    const std::string root = KR_SOURCE_DIR;
+    const std::string pcb_path = root + "/bench/corpus/copperhead/test/fixtures/microboards/completion/board.kicad_pcb";
+    const auto pcb = read_kicad_pcb_file(pcb_path);
+    const auto rules = load_kicad_design_rules(pcb_path);
+    const auto placement = extract_placement_board(pcb);
+
+    auto load_completion_board = [&]() {
+        Board b = build_verifier_board_from_kicad_pcb(pcb, placement, &rules);
+        // Match the project edge clearance rule (0.3 mm) and supply the standard through via.
+        if (b.vias.empty()) {
+            ViaPadstack vp;
+            vp.name = "Via[0-1]_600:300_um";
+            vp.diameter = 600.0;
+            vp.drill = 300.0;
+            vp.top = vp.layer_from = 0;
+            vp.bot = vp.layer_to = 1;
+            vp.kind = ViaKind::Through;
+            b.vias.push_back(vp);
+            for (auto& net : b.nets) net.via = 0;
+        }
+        return b;
+    };
+
+    SECTION("Archived Item 105 session exposes VCC B.Cu dangling end at (117.8, 109.1) mm; adding a via clears it") {
+        Board b = load_completion_board();
+        const SesData faulty = read_ses_file(root + "/bench/sweeps/2026-12-17_item105-copperhead/completion/board.ses");
+        RouteResult res = ses_to_route_result(b, faulty);
+
+        CHECK(verify_routes(b, res, {}).empty());
+        const int vcc = b.net_index("VCC");
+        REQUIRE(vcc >= 0);
+        for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni) {
+            CHECK(krtest::copper_connected(b, res, ni));
+            const auto ends = krtest::dangling_track_ends(b, res, ni);
+            if (ni == vcc) {
+                REQUIRE(ends.size() == 1);
+                CHECK(norm(ends[0] - Vec2{117800.0, -109100.0}) < 1e-3);
+            } else {
+                CHECK(ends.empty());
+            }
+        }
+
+        // Adding the missing connecting via at (117.8, 109.1) mm removes the dangling end.
+        REQUIRE_FALSE(b.vias.empty());
+        res.nets[static_cast<std::size_t>(vcc)].vias.push_back({0, {117800.0, -109100.0}});
+        CHECK(verify_routes(b, res, {}).empty());
+        CHECK(krtest::copper_connected(b, res, vcc));
+        CHECK(krtest::dangling_track_ends(b, res, vcc).empty());
+    }
+
+    SECTION("Archived Item 111 control session has zero dangling ends") {
+        Board b = load_completion_board();
+        const SesData clean = read_ses_file(root + "/bench/sweeps/2026-12-19_item111-engine/board.ses");
+        const RouteResult res = ses_to_route_result(b, clean);
+
+        CHECK(verify_routes(b, res, {}).empty());
+        for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni) {
+            CHECK(krtest::copper_connected(b, res, ni));
+            CHECK(krtest::dangling_track_ends(b, res, ni).empty());
+        }
+    }
+
+    SECTION("Current defaults route 14/14 deterministically across 1t and 4t with zero dangling ends") {
+        const Board b = load_completion_board();
+        RouterOptions opt1;
+        opt1.edge_clearance_um = 300.0;
+        opt1.threads = 1;
+        RouterOptions opt4 = opt1;
+        opt4.threads = 4;
+
+        const RouteResult r1 = route_board(b, opt1);
+        const RouteResult r4 = route_board(b, opt4);
+        REQUIRE(r1.connections == 14);
+        REQUIRE(r1.connections_routed == 14);
+        REQUIRE(r4.connections == 14);
+        REQUIRE(r4.connections_routed == 14);
+        CHECK(r1.nets_dropped_by_verifier == 0);
+        CHECK(r4.nets_dropped_by_verifier == 0);
+        CHECK(verify_routes(b, r1, opt1).empty());
+        CHECK(verify_routes(b, r4, opt4).empty());
+        for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni) {
+            CHECK(krtest::copper_connected(b, r1, ni));
+            CHECK(krtest::dangling_track_ends(b, r1, ni).empty());
+        }
+        std::ostringstream s1, s4;
+        write_ses(s1, b, r1, "board.ses", "board.dsn");
+        write_ses(s4, b, r4, "board.ses", "board.dsn");
+        CHECK(s1.str() == s4.str());
+    }
 }

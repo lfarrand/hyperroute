@@ -1,0 +1,401 @@
+{
+  "plan_item": 1115,
+  "date": "2027-01-02",
+  "base_commit": "c571e08e924696e5a2e1d083142dc4973cad0f9e",
+  "eliminating_commit": "528408343fd1d89a06dcf62d01602a8bbf556a64",
+  "item105_commit": "3085c38dcb2efcd1792d9fe8f15544fae9957715",
+  "item111_commit": "345e854065459c87177bf5655d20284677697cb6",
+  "environment": {
+    "os": "macOS-27.3.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "kicad_cli_version": "10.0.9",
+    "pcbnew_version": "10.0.9",
+    "hyperroute_version": "hyperroute 0.1.0",
+    "wall_clock_speed_claim": false
+  },
+  "fixture": {
+    "dir": "bench/corpus/copperhead/test/fixtures/microboards/completion",
+    "board_pcb": "bench/corpus/copperhead/test/fixtures/microboards/completion/board.kicad_pcb",
+    "board_pcb_sha256": "88b1e578519a6b00567f4f61f3451c467209ea3fe09f2b04749132e5c0989292",
+    "board_pro": "bench/corpus/copperhead/test/fixtures/microboards/completion/board.kicad_pro",
+    "board_pro_sha256": "1d9f8343f668f6f9c6d22912051e81c4c306a358ea9533f5d347fb27abcc4d01",
+    "project_rules": [
+      "--edge-clearance-um",
+      "300.0"
+    ],
+    "drc_command_template": [
+      "kicad-cli",
+      "pcb",
+      "drc",
+      "--refill-zones",
+      "--all-track-errors",
+      "--severity-all",
+      "--format",
+      "json",
+      "--output",
+      "baseline.drc.json",
+      "board.kicad_pcb"
+    ],
+    "baseline_drc_report": "baseline.drc.json",
+    "baseline_drc_sha256": "3035aa08496bdb927e74a98f272c4891c1e43c7d3f345a42ffcfb18311d62d66",
+    "baseline_unconnected": 14,
+    "baseline_violations": 6
+  },
+  "archived_replays": {
+    "item105_faulty": {
+      "session_path": "bench/sweeps/2026-12-17_item105-copperhead/completion/board.ses",
+      "session_sha256": "258a624d43c7b5962d979257f21c36bd3340b434e0136e140922d4b27ad11eb1",
+      "imports": {
+        "pcbnew": {
+          "import_path": "pcbnew.ImportSpecctraSES",
+          "routed_pcb_sha256": "feb76a5333a73adf072c749cd5eb4089ac3d7e01e00c638b1d9ee90ad867c540",
+          "drc_report": "replay-item105_faulty-pcbnew.drc.json",
+          "drc_report_sha256": "de544c130e5044dec1ac46e4c364be06b5a678bff84fe9183c54e475b1548502",
+          "kicad_version": "10.0.9",
+          "included_severities": [
+            "error",
+            "warning",
+            "exclusion"
+          ],
+          "unconnected_count": 0,
+          "total_violations": 7,
+          "old_uuid_verdict": "clean",
+          "new_physical_verdict": "new",
+          "reasons": [
+            "1 additional physical findings (new violation type)",
+            "physical change missed by error-only UUID comparison"
+          ],
+          "capped_types": [],
+          "new_violations": [
+            {
+              "type": "track_dangling",
+              "severity": "warning",
+              "description": "Track has unconnected end",
+              "items": [
+                {
+                  "description": "Track [VCC] on B.Cu, length 1.2728 mm",
+                  "pos": {
+                    "x": 117.8,
+                    "y": 109.1
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "swig_free": {
+          "import_path": "tools/kicad_noswig.py:import_ses",
+          "routed_pcb_sha256": "85a55fa5f6cdbba5aa0b2f48f9e36f72b49faadd1734222d2afa6f5511c9d373",
+          "drc_report": "replay-item105_faulty-swig_free.drc.json",
+          "drc_report_sha256": "616112ce9b1c05dea4e46ca34ea8beaf7a59fb2cf8312310089bfb4b22958403",
+          "kicad_version": "10.0.9",
+          "included_severities": [
+            "error",
+            "warning",
+            "exclusion"
+          ],
+          "unconnected_count": 0,
+          "total_violations": 7,
+          "old_uuid_verdict": "clean",
+          "new_physical_verdict": "new",
+          "reasons": [
+            "1 additional physical findings (new violation type)",
+            "physical change missed by error-only UUID comparison"
+          ],
+          "capped_types": [],
+          "new_violations": [
+            {
+              "type": "track_dangling",
+              "severity": "warning",
+              "description": "Track has unconnected end",
+              "items": [
+                {
+                  "description": "Track [VCC] on B.Cu, length 1.2728 mm",
+                  "pos": {
+                    "x": 117.8,
+                    "y": 109.1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "item111_clean": {
+      "session_path": "bench/sweeps/2026-12-19_item111-engine/board.ses",
+      "session_sha256": "7807791b28de74463b55e23de2d13d1d09a87c8c8be4c64635e13eac39c6c97b",
+      "imports": {
+        "pcbnew": {
+          "import_path": "pcbnew.ImportSpecctraSES",
+          "routed_pcb_sha256": "6ade6e5badea7aa431c061a497644cb8e658066c245680b75c51e6a5d398e0c5",
+          "drc_report": "replay-item111_clean-pcbnew.drc.json",
+          "drc_report_sha256": "ac30c47796c6586efbef0298c8ef22cdc420a766137071e4a44fbb7fdd0890ad",
+          "kicad_version": "10.0.9",
+          "included_severities": [
+            "error",
+            "warning",
+            "exclusion"
+          ],
+          "unconnected_count": 0,
+          "total_violations": 6,
+          "old_uuid_verdict": "clean",
+          "new_physical_verdict": "clean",
+          "reasons": [],
+          "capped_types": [],
+          "new_violations": []
+        },
+        "swig_free": {
+          "import_path": "tools/kicad_noswig.py:import_ses",
+          "routed_pcb_sha256": "bdda50e55a82a9cf7a673fd1cea65ac38c6a73c7d637accf71f5893685aac00b",
+          "drc_report": "replay-item111_clean-swig_free.drc.json",
+          "drc_report_sha256": "ca19afc6b7b2d2d266b895bed37f95b1b38aa8adcf4f9c412b3d38e0a7414d4a",
+          "kicad_version": "10.0.9",
+          "included_severities": [
+            "error",
+            "warning",
+            "exclusion"
+          ],
+          "unconnected_count": 0,
+          "total_violations": 6,
+          "old_uuid_verdict": "clean",
+          "new_physical_verdict": "clean",
+          "reasons": [],
+          "capped_types": [],
+          "new_violations": []
+        }
+      }
+    }
+  },
+  "current_routes": {
+    "pcbnew": {
+      "dsn_export_path": "pcbnew.ExportSpecctraDSN",
+      "dsn_sha256": "f4435657f74a7f7e245b29241652b849b691a83be1ac4c968556115b6eb10803",
+      "saved_ses": "current-pcbnew.ses",
+      "saved_ses_sha256": "229bf8a375722f1bc0e9dc613d7841e0d6834dd8d6b05300be0067671c9b3b60",
+      "threads_1_and_4_identical": true,
+      "runs": {
+        "1": {
+          "command_args": [
+            "--input",
+            "board.dsn",
+            "--output",
+            "board.ses",
+            "--report",
+            "route.json",
+            "--threads",
+            "1",
+            "--edge-clearance-um",
+            "300.0"
+          ],
+          "exit_code": 0,
+          "ses_sha256": "229bf8a375722f1bc0e9dc613d7841e0d6834dd8d6b05300be0067671c9b3b60",
+          "connections": 14,
+          "connections_routed": 14,
+          "expansions": 463467,
+          "nets_dropped_by_verifier": 0,
+          "unrouted_nets": []
+        },
+        "4": {
+          "command_args": [
+            "--input",
+            "board.dsn",
+            "--output",
+            "board.ses",
+            "--report",
+            "route.json",
+            "--threads",
+            "4",
+            "--edge-clearance-um",
+            "300.0"
+          ],
+          "exit_code": 0,
+          "ses_sha256": "229bf8a375722f1bc0e9dc613d7841e0d6834dd8d6b05300be0067671c9b3b60",
+          "connections": 14,
+          "connections_routed": 14,
+          "expansions": 463467,
+          "nets_dropped_by_verifier": 0,
+          "unrouted_nets": []
+        }
+      },
+      "imports": {
+        "pcbnew": {
+          "import_path": "pcbnew.ImportSpecctraSES",
+          "routed_pcb_sha256": "06354af6ce31d833edad82571b896e06f0a70e7eaf3ebe1495892a6c81f2f8a1",
+          "drc_report": "current-pcbnew-import-pcbnew.drc.json",
+          "drc_report_sha256": "61e9c8fc3a2e460aae7753ce6e4586c1825d65531fe2e342f140f8f17fd5808d",
+          "kicad_version": "10.0.9",
+          "included_severities": [
+            "error",
+            "warning",
+            "exclusion"
+          ],
+          "unconnected_count": 0,
+          "total_violations": 6,
+          "old_uuid_verdict": "clean",
+          "new_physical_verdict": "clean",
+          "reasons": [],
+          "capped_types": [],
+          "new_violations": []
+        },
+        "swig_free": {
+          "import_path": "tools/kicad_noswig.py:import_ses",
+          "routed_pcb_sha256": "477fb356cff933146585185c992763c80f1c2a7aa9dd28695794f6bc1192c76d",
+          "drc_report": "current-pcbnew-import-swig_free.drc.json",
+          "drc_report_sha256": "f93eb6853fefc4f8d2baf679ef2cb9e50a3b3967b7abace8db59091fcb822d1b",
+          "kicad_version": "10.0.9",
+          "included_severities": [
+            "error",
+            "warning",
+            "exclusion"
+          ],
+          "unconnected_count": 0,
+          "total_violations": 6,
+          "old_uuid_verdict": "clean",
+          "new_physical_verdict": "clean",
+          "reasons": [],
+          "capped_types": [],
+          "new_violations": []
+        }
+      }
+    },
+    "swig_free": {
+      "dsn_export_path": "tools/kicad_noswig.py:export_for_routing",
+      "dsn_sha256": "f93739dc2556089fa86d4bf41eb9c46cd8bbcb9e236cb7091ab682e098649366",
+      "saved_ses": "current-swig_free.ses",
+      "saved_ses_sha256": "b534bda38e4a723d123cb4296ea385abcf409dc53b0e3eeb27f59f7ac63f142b",
+      "threads_1_and_4_identical": true,
+      "runs": {
+        "1": {
+          "command_args": [
+            "--input",
+            "board.dsn",
+            "--output",
+            "board.ses",
+            "--report",
+            "route.json",
+            "--threads",
+            "1",
+            "--edge-clearance-um",
+            "300.0"
+          ],
+          "exit_code": 0,
+          "ses_sha256": "b534bda38e4a723d123cb4296ea385abcf409dc53b0e3eeb27f59f7ac63f142b",
+          "connections": 14,
+          "connections_routed": 14,
+          "expansions": 468208,
+          "nets_dropped_by_verifier": 0,
+          "unrouted_nets": []
+        },
+        "4": {
+          "command_args": [
+            "--input",
+            "board.dsn",
+            "--output",
+            "board.ses",
+            "--report",
+            "route.json",
+            "--threads",
+            "4",
+            "--edge-clearance-um",
+            "300.0"
+          ],
+          "exit_code": 0,
+          "ses_sha256": "b534bda38e4a723d123cb4296ea385abcf409dc53b0e3eeb27f59f7ac63f142b",
+          "connections": 14,
+          "connections_routed": 14,
+          "expansions": 468208,
+          "nets_dropped_by_verifier": 0,
+          "unrouted_nets": []
+        }
+      },
+      "imports": {
+        "pcbnew": {
+          "import_path": "pcbnew.ImportSpecctraSES",
+          "routed_pcb_sha256": "4a7b58996d751f73b09f2b7e21991275a37f5bd8afa4c58c6b0ff65f8d3b594b",
+          "drc_report": "current-swig_free-import-pcbnew.drc.json",
+          "drc_report_sha256": "43c95e7e5e4b4a39d854b3da50efb0a37f58a38391815a9cf6dcb2c8eb011d95",
+          "kicad_version": "10.0.9",
+          "included_severities": [
+            "error",
+            "warning",
+            "exclusion"
+          ],
+          "unconnected_count": 0,
+          "total_violations": 6,
+          "old_uuid_verdict": "clean",
+          "new_physical_verdict": "clean",
+          "reasons": [],
+          "capped_types": [],
+          "new_violations": []
+        },
+        "swig_free": {
+          "import_path": "tools/kicad_noswig.py:import_ses",
+          "routed_pcb_sha256": "281d57930ff3f6925908a3bfe61f521112f90e66ccb5d78c408e8f54a642f587",
+          "drc_report": "current-swig_free-import-swig_free.drc.json",
+          "drc_report_sha256": "e9c97529f6e78b927fcc9b0ba525ca7af953d81d3f203d2da292c9bc06a9fd45",
+          "kicad_version": "10.0.9",
+          "included_severities": [
+            "error",
+            "warning",
+            "exclusion"
+          ],
+          "unconnected_count": 0,
+          "total_violations": 6,
+          "old_uuid_verdict": "clean",
+          "new_physical_verdict": "clean",
+          "reasons": [],
+          "capped_types": [],
+          "new_violations": []
+        }
+      }
+    }
+  },
+  "crossing_control": {
+    "description": "Identical archived Item 105 VCC B.Cu branch (117.8, 109.1)->(118.7, 108.2)->(131.2, 108.2) mm without vs with a connecting via at (117.8, 109.1) mm.",
+    "without_via_session": "bench/sweeps/2026-12-17_item105-copperhead/completion/board.ses",
+    "without_via_sha256": "258a624d43c7b5962d979257f21c36bd3340b434e0136e140922d4b27ad11eb1",
+    "with_via_session": "control-item105-with-via.ses",
+    "with_via_sha256": "33cbb728121446074817840e6834a9cd7e67a738be302bee7da2e88dfa5744a3",
+    "with_via_imports": {
+      "pcbnew": {
+        "import_path": "pcbnew.ImportSpecctraSES",
+        "routed_pcb_sha256": "81820769666a7cbcdc79bb8253f42db2fd978c21eee20f92ba34cd9fd8d328cb",
+        "drc_report": "control-item105-with-via-pcbnew.drc.json",
+        "drc_report_sha256": "7f9272288ba2cb9fa5bd6276ad5f4878377860a9a64dbdcc2ab96424ffba253a",
+        "kicad_version": "10.0.9",
+        "included_severities": [
+          "error",
+          "warning",
+          "exclusion"
+        ],
+        "unconnected_count": 0,
+        "total_violations": 6,
+        "old_uuid_verdict": "clean",
+        "new_physical_verdict": "clean",
+        "reasons": [],
+        "capped_types": [],
+        "new_violations": []
+      },
+      "swig_free": {
+        "import_path": "tools/kicad_noswig.py:import_ses",
+        "routed_pcb_sha256": "977f7fcfb2c21305a2acc06489766e66a1df90c06fda652edad58bb7e5de7f73",
+        "drc_report": "control-item105-with-via-swig_free.drc.json",
+        "drc_report_sha256": "e9c97529f6e78b927fcc9b0ba525ca7af953d81d3f203d2da292c9bc06a9fd45",
+        "kicad_version": "10.0.9",
+        "included_severities": [
+          "error",
+          "warning",
+          "exclusion"
+        ],
+        "unconnected_count": 0,
+        "total_violations": 6,
+        "old_uuid_verdict": "clean",
+        "new_physical_verdict": "clean",
+        "reasons": [],
+        "capped_types": [],
+        "new_violations": []
+      }
+    }
+  }
+}
