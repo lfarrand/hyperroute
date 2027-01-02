@@ -2956,6 +2956,8 @@ item's work can be done on a cloud machine.
 | 1111 | Automatic readable silkscreen and reference-designator placement optimizer with legibility score gate | CI, VM, PC | silkscreen_place, board_audit, CLI, tests | 197, 649, 880 | open |
 | 1112 | End-to-end prompt-to-production MCP agent benchmark harness (time, tool steps, token cost, KiCad DRC/ERC, and silkscreen legibility) | CI, VM, PC | mcp_server, agent_bench, tools, tests | 785, 1110, 1111 | open |
 | 1113 | Companion mobile and tablet touch client (iOS/iPadOS/Android PWA/shell) for schematic/PCB touch editing, 3D viewing, Git clone, and AI agent | CI, VM, PC | mobile_client, mcp_server, studio_render_hub, tests | 427, 782, 785, 1109 | open |
+| 1114 | Verify estimator latency and predictions on independent boards | PC | CLI, estimator, benchmark records, tests | 123, 292 | open |
+| 1115 | Trace the dangling VCC track in the Copperhead replay | CI, PC | Copperhead, session import, DRC, tests | 105, 111, 1061 | open |
 
 ### Order of work
 
@@ -3072,6 +3074,7 @@ stays in the item table.
 | 93 | 2-layer/THT via minimization and branch-current power-trunk sizing | 1101, 1102 | Measure via count, power trunk widths, and zero new KiCad 10.0.9 DRC violations on 2-layer/THT and benchmark boards. |
 | 94 | KouRoute v0.7.0+ clean-room synthesis: thermal spoke repair, pad via arrays, dual-side wide copper, pair escape guards, fiducials, and multi-placer referee | 1103, 1104, 1105, 1106, 1107, 1108 | Verify each pass with deterministic expansion/iteration budgets, IPC-2152 checks, and zero new KiCad 10.0.9 DRC violations. |
 | 95 | Animated exploded 3D PCB layer stackup, autonomous schematic-to-production bundle, silkscreen optimizer, MCP agent benchmark, and mobile touch client | 1109, 1110, 1111, 1112, 1113 | Inspired by the 2027-01-02 Ked screen-capture gap audit while keeping HyperRoute open-source, offline-first, and KiCad 10.0.9 verified. |
+| 96 | Estimator qualification and Copperhead replay | 1114, 1115 | Verify the command and investigate the archived warning separately. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4275,6 +4278,12 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1112** End-to-end prompt-to-production MCP agent benchmark harness (time, tool steps, token cost, KiCad DRC/ERC, and silkscreen legibility) (follows 785, 1110, 1111).
     <!-- 1113 -->
     - **1113** Companion mobile and tablet touch client (iOS/iPadOS/Android PWA/shell) for schematic/PCB touch editing, 3D viewing, Git clone, and AI agent (follows 427, 782, 785, 1109).
+
+96. **Wave 96.** Estimator qualification and Copperhead replay.
+    <!-- 1114 -->
+    - **1114** Verify estimator latency and predictions on independent boards (follows 123, 292).
+    <!-- 1115 -->
+    - **1115** Trace the dangling VCC track in the Copperhead replay (follows 1061).
 
 <!-- plan_graph: end order -->
 
@@ -5647,6 +5656,16 @@ flowchart LR
   subgraph candidate_and_native_zone_checks ["Lane: Candidate and native zone checks"]
     %% 1100
     i1100["1100 Restore candidate approval and native zone checks"]
+  end
+  %% Lane: Estimator qualification
+  subgraph estimator_qualification ["Lane: Estimator qualification"]
+    %% 1114
+    i1114["1114 Verify estimator latency and predictions on independent boards"]
+  end
+  %% Lane: Copperhead replay
+  subgraph copperhead_replay ["Lane: Copperhead replay"]
+    %% 1115
+    i1115["1115 Trace the dangling VCC track in the Copperhead replay"]
   end
   %% Lane: Starved-thermal spoke repair
   subgraph starved_thermal_spoke_repair ["Lane: Starved-thermal spoke repair"]
@@ -8552,6 +8571,10 @@ flowchart LR
   %% 1113 follows 785
   %% 1113 follows 1109
   i1109 --> i1113
+  %% 1114 follows 123
+  %% 1114 follows 292
+  %% 1115 follows 1061
+  i1061 --> i1115
 ```
 
 <!-- plan_graph: end graph -->
@@ -9086,6 +9109,8 @@ file before the next writer starts. File order does not add a technical prerequi
 | Fabrication limits and reports | `include/kr/fab_profile_audit.hpp`, `src/fab_profile_audit.cpp`, `src/process_profile_provenance.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/teardrops.cpp`, `src/audit_report.cpp`, `tests/test_fab_profile_audit.cpp`, `tests/test_audit_report.cpp` | **1098** | Keep a confirmed failure visible if the command line gives a weaker limit. |
 | Hosted quality checks | `.github/workflows/quality.yml`, `tests/mutation.py`, `tests/python/test_mutation.py` | **1099** | Record hosted results separately from local tests. |
 | Candidate and native zone checks | `kicad_plugin/hyperroute_ipc/hr_core.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_plugin.py`, `tests/python/test_route_preview.py` | **1100** | Keep the visible editor checks in items 92 and 171. |
+| Estimator qualification | `src/cli.cpp`, `src/estimate.cpp`, `tools/fit_estimate.py`, `tests/test_estimate.cpp`, `tests/python/test_fit_estimate.py`, `docs/PERFORMANCE.md` | **1114** | Keep the calibration boards separate from the independent check. |
+| Copperhead replay | `tools/copperhead/run`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `src/ses_writer.cpp`, `tests/python/test_copperhead.py`, `tests/python/test_drc_physical_compare.py`, `tests/test_copperhead.cpp` | **1115** | Preserve both archived sessions and their original reports. |
 | Starved-thermal spoke repair | `include/kr/zone_refiller.hpp`, `src/zone_refiller.cpp`, `include/kr/drc_refill_repair.hpp`, `src/drc_refill_repair.cpp`, `tests/test_zone_refiller.cpp` | **1103** | Verify typed KiCad DRC identities and exact connectivity before accepting any spoke repair. |
 | Exposed-pad via arrays | `include/kr/power_planes.hpp`, `src/power_planes.cpp`, `include/kr/via_current.hpp`, `src/via_current.cpp`, `tests/test_power_planes.cpp` | **1104** | Report IPC-2152 ampacity and VIPPO or solder-wicking disclosure on every populated pad. |
 | Dual-side wide copper corridors | `include/kr/power_stage_pours.hpp`, `src/power_stage_pours.cpp`, `src/placer.cpp`, `tests/test_power_stage_pours.cpp` | **1105** | Enforce declared minimum-neck and transfer-via ampacity floors; never accept silent narrowing. |
@@ -38401,6 +38426,40 @@ Use an explicit command-line value for the requested check. Otherwise use the ap
 **Done when.** Engineers can open/clone a KiCad `10.0.9` project on phone or tablet, inspect/filter nets and DRC, perform basic touch edits and AI agent requests backed by their HyperRoute node, view interactive 3D & exploded layers, and save DRC-clean KiCad files with zero cloud lock-in.
 
 **Kill criterion.** Stop if unauthenticated LAN access can mutate a board, if mobile edits corrupt KiCad `10.0.9` file formatting, or if touch interactions leave dangling undo/lock state on disconnect.
+
+### 1114. Verify estimator latency and predictions on independent boards
+
+**Status:** open
+
+**Depends on.** 123, 292.
+
+**Source.** [PR 317](https://github.com/lfarrand/hyperroute/pull/317) closed after [Train 26](https://github.com/lfarrand/hyperroute/pull/483) delivered items 123 and 292. The separate check of the complete command and the check on independent board families remain open.
+
+**Evidence (2 January 2027).** The [fit record](../bench/sweeps/2026-12-28_item123-estimate/README.md) used the same 29 boards for fitting and checking. The time range included 27 results. The longest library call took 8.598 ms on an in-use PC. That count excludes process startup, DSN reading and output formatting. The [memory record](../bench/sweeps/2026-12-28_item292-memory-estimate-check/README.md) covers 38 runs. The six large boards stopped at 15 seconds. Item 232 retains the uncapped work.
+
+**Do.** Use an exclusive StudyPC slot and the PC timing protocol. Use ordinary pages and fixed KiCad 10.0.9 exports with the original project rules. Measure the complete `--estimate` command from process start through exit on all eight demos and 21 KRT boards. Keep export outside this interval. Record the command, revision, build, input hashes, fit IDs and per-board results. Keep library measurements separate.
+
+Freeze the coefficients before testing additional public board families. Exclude related copies of calibration boards. Compare each printed range with the corresponding completed route. Report misses and any capped or incomplete run separately. Do not use the range to stop a job without independent evidence and an explicit decision.
+
+**Tests.** Check all fit IDs, missing and duplicate records, family overlap, failed commands and missing output. Confirm that estimation starts no search and changes no route. Check the original calibration floor of 26 out of 29 separately from the independent results.
+
+**Done when.** Every measured command on the 29 boards finishes in less than one second under the protocol. File the independent results and the decision on permitted use. Keep the range advisory if the evidence is insufficient.
+
+### 1115. Trace the dangling VCC track in the Copperhead replay
+
+**Status:** open
+
+**Depends on.** 105, 111, 1061.
+
+**Source.** [PR 302](https://github.com/lfarrand/hyperroute/pull/302) left the item 105 warning open. The [item 111 record](../bench/sweeps/2026-12-19_item111-engine/README.md) distinguishes the two exports.
+
+**Evidence (2 January 2027).** The [saved session](../bench/sweeps/2026-12-17_item105-copperhead/completion/board.ses) has a VCC branch on B.Cu at (117.8, 109.1) mm. A track on F.Cu crosses that point without a via. The [replay report](../bench/sweeps/2026-12-19_item111-engine/item105-replay.drc.json) gives a `track_dangling` warning on the 1.2728 mm segment. The item 111 session omits that branch. The item 1061 comparison detects the warning. It does not establish how the branch arose.
+
+**Do.** Replay both saved sessions on separate copies of the original public completion fixture. Use the KiCad 10.0.9 and SWIG-free import paths. Enable warnings and errors. Record the input, session and report hashes, rules, commands, revisions and import path. Route the original fixture with current defaults. Compare the branch before export, in the session and after each import. Locate the first difference. If the branch persists, correct its cause and retain a regression case. If it is gone, identify the change or record the limits of the evidence.
+
+**Tests.** The archived faulty session must expose the warning. Use the clean session as a control. Check a crossing with and without a connecting via. Compare the physical findings, copper connectivity and verifier result. Repeat the current route at one and multiple threads. Never accept a missing or truncated report as clean.
+
+**Done when.** Explain the warning and file the current result. The current session must connect all 14 connections on six nets with zero shorts and no new warnings or errors on either path. Require identical session bytes across thread counts. Apply the full routing gates if routing changes.
 
 ## 5. Findings for later stages, and left out on purpose
 
