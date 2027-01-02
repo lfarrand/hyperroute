@@ -2963,6 +2963,8 @@ item's work can be done on a cloud machine.
 | 1118 | Close production motor-driver region and net-role classification | CI | region_infer, region labels, tests | 96, 301 | open |
 | 1119 | Offline Ed25519 Local AI model licensing (`kr::ai_license`), `.hrpack` tier gating, Community Lite / BYOM freedom, and perpetual fallback | CI | ai_license, ai_hrpack_bundle, ai_pack_lifecycle_guard, cli, gui_options, tests | 749, 759 | open |
 | 1120 | Hybrid post-quantum signing (`Ed25519 + ML-DSA-65` FIPS 204) for `.hrpack` bundles and `.hrlic` licenses | CI | pqc_mldsa65, ai_license, ai_hrpack_bundle, tools/hrpack_registry.py, tests | 749, 1119 | open |
+| 1121 | Harden `.kicad_dru` parser, rule resolution, keepouts, mask ownership and fingerprint | CI | dru_rules, tests | 67, 326, 353, 374 | open |
+| 1122 | Harden Kelvin star-point routing audit and disclosed escalation ladder | CI | dru_rules, tests | 67, 374 | open |
 
 ### Order of work
 
@@ -3082,6 +3084,7 @@ stays in the item table.
 | 96 | Estimator qualification and Copperhead replay | 1114, 1115 | Verify the command and investigate the archived warning separately. |
 | 97 | GPU escape macro qualification, thermal phase profiling, and motor classification | 1116, 1117, 1118 | Qualify the shipped BGA escape flag, measure solver phases and small-grid threading, and close motor-driver inference separately. |
 | 98 | Offline Ed25519 Local AI model licensing, `.hrpack` tier gating, and hybrid post-quantum signing | 1119, 1120 | Keep HyperRoute AGPL-3.0 core, unrestricted BYOM, and free prior-round Community Lite (1.7B/4B) unencumbered while enforcing offline Ed25519 `.hrlic` entitlements with JetBrains-style annual perpetual fallback (`1119`) and CNSA 2.0-ready Hybrid `Ed25519 + ML-DSA-65` (FIPS 204) signing (`1120`). |
+| 99 | `.kicad_dru` rule engine, Kelvin audit and escalation hardening | 1121, 1122 | Close all 27 remaining unfixed PR `#214` review defects in `src/dru_rules.cpp` without changing default routing. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4305,6 +4308,12 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1119** Offline Ed25519 Local AI model licensing (`kr::ai_license`), `.hrpack` tier gating, Community Lite / BYOM freedom, and perpetual fallback (follows 749, 759).
     <!-- 1120 -->
     - **1120** Hybrid post-quantum signing (`Ed25519 + ML-DSA-65` FIPS 204) for `.hrpack` bundles and `.hrlic` licenses (follows 749, 1119).
+
+99. **Wave 99.** `.kicad_dru` rule engine, Kelvin audit and escalation hardening.
+    <!-- 1121 -->
+    - **1121** Harden `.kicad_dru` parser, rule resolution, keepouts, mask ownership and fingerprint.
+    <!-- 1122 -->
+    - **1122** Harden Kelvin star-point routing audit and disclosed escalation ladder.
 
 <!-- plan_graph: end order -->
 
@@ -5732,6 +5741,16 @@ flowchart LR
   subgraph kouroute_v0_7_0_and_multi_placer_referee ["Lane: KouRoute v0.7.0 and multi-placer referee"]
     %% 1108
     i1108["1108 KouRoute v0.7.0+ router refresh and neutral multi-placer KiCad 10.0.9 referee benchmark"]
+  end
+  %% Lane: DRU parser, resolution and mask ownership
+  subgraph dru_parser_resolution_and_mask_ownership ["Lane: DRU parser, resolution and mask ownership"]
+    %% 1121
+    i1121["1121 Harden .kicad_dru parser, rule resolution, keepouts, mask ownership and fingerprint"]
+  end
+  %% Lane: Kelvin star audit and escalation ladder
+  subgraph kelvin_star_audit_and_escalation_ladder ["Lane: Kelvin star audit and escalation ladder"]
+    %% 1122
+    i1122["1122 Harden Kelvin star-point routing audit and disclosed escalation ladder"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -9171,6 +9190,8 @@ file before the next writer starts. File order does not add a technical prerequi
 | Differential-pair escape repulsion | `include/kr/diff_pair_router.hpp`, `src/diff_pair_router.cpp`, `include/kr/diff_pair_tuner.hpp`, `src/diff_pair_tuner.cpp`, `tests/test_diff_pair_router.cpp` | **1106** | Keep atomic pair invariants and save/reload length invariance across every guard iteration. |
 | Board fiducial placement and clearance | `src/placer.cpp`, `src/placement_io.cpp`, `src/board_audit.cpp`, `tests/test_placer.cpp` | **1107** | Keep global fiducials distinct from IC-local fiducials and preserve custom clearances. |
 | KouRoute v0.7.0 and multi-placer referee | `tools/kouroute_bench.py`, `tools/other_routers.py`, `tools/placement_eval.py`, `tests/python/test_kouroute_bench.py` | **1108** | Keep every external router and placer behind one symmetric KiCad 10.0.9 referee. |
+| DRU parser, resolution and mask ownership | `include/kr/dru_rules.hpp`, `src/dru_rules.cpp`, `tests/test_dru_rules.cpp` | **1121** | Keep default 29-board DSN/SES routing byte-identical and preserve Item 374 fail-closed `assertion`/`zone_connection` errors. |
+| Kelvin star audit and escalation ladder | `include/kr/dru_rules.hpp`, `src/dru_rules.cpp`, `tests/test_dru_rules.cpp` | **1122** | Enforce absolute board minimums and hard keep-away floors across every disclosed escalation step. |
 
 ### Scope and dependency record
 
@@ -38673,6 +38694,42 @@ Freeze the coefficients before testing additional public board families. Exclude
   as wanting an item of its own and was in no revision of this plan. Kept here, not made an
   item: it is about robustness on unusual input, not the priority (decision 27). What would
   bring it forward: a real board with a far-off item, or item 5's corpus.
+
+### 1121. Harden `.kicad_dru` parser, rule resolution, keepouts, mask ownership and fingerprint
+
+**Status:** open
+
+**Depends on.** 67, 326, 353, 374.
+
+**Source.** [PR #214](https://github.com/lfarrand/hyperroute/pull/214) (`d42d1d19`, item 67 PR 1) still carries 29 unresolved Copilot review threads on `src/dru_rules.cpp` that were omitted from the 2026-12-28 unresolved-threads audit. Read-only verification by both the PR steward and the originating PR #214 owner against `79cc75642` (`src/dru_rules.cpp`, 7,013 lines) confirmed 2 fixed or intentionally closed (`T06` zone cutouts in item 326; `T25` `min_resolved_spokes` and fail-closed `assertion`/`zone_connection` in item 374), 3 partially fixed (`T04`, `T11`, `T17`), and 24 completely unfixed. This item closes the 18 parser, rule-resolution, keepout, mask-ownership and fingerprint defects (`T01`–`T05`, `T08`–`T13`, `T15`–`T17`, `T24`, `T26`, `T27`, `T29`).
+
+**Do.**
+- Fail compilation (`report_invalid`, `ok() == false`) on invalid or out-of-range `(priority ...)` tokens before integer conversion (`T02`), dimensionally incompatible time bounds on length-only constraints including `extra_rules` (`T03`), `via_span` rules naming missing or nonexistent copper layers (`T10`), and non-finite or negative `--keep-away` distances/penalties (`T13`).
+- Normalize KiCad `hole_size` equivalently to `via_drill` for `min`, `opt` and `max` across `rule_has_routing_constraint()`, `query_via_rules()` and escalation (`T11`), recognize `enclosedByArea()` as fully-inside area matching (`T26`), accept `disallow` `hole` (enforcing it on drilled items and vias) and warn without failing on non-routing `text`/`graphic` (`T24`), handle plural `vias` in `query_via_rules()` (`T16`), and enforce exact via-subtype matching (`through_via`/`blind_via`/`buried_via`/`micro_via`) consistently across `query_via_rules()`, `query_disallow()` and `is_via_blocked_by_keepout()` (`T17`).
+- Add a distinct `DruItemType::Footprint` so track-only `disallow` rules never block `KeepoutQueryKind::Footprint` (`T01`), honor full copper extent (`geom_expand` / item envelope) in `AreaInside`/`withinArea` and custom-keepout queries (`T04`), and recheck winning `max_um` after applying a hard `--keep-away` floor to flag `conflict = true` when `min_um > max_um` (`T05`).
+- Fall back to `Default` net-class properties when assigned net classes omit a field without changing class-membership predicates (`T08`), separate pre-custom board floors from cached generic `Hole`/`Track` custom winners in `NetlessPadObstacle::hole_clearance_um`, `query_hole_clearance()` and `query_track_width()` (`T12`, `T15`), incorporate `solder_mask_min_width` web spacing and adjacent pad/via mask expansion in mask aperture ownership matching `tools/kicad_roundtrip.py` (`T09`), preserve multiple soft `--keep-away` distance bands at the queried separation (`T27`), and hash net-class via diameter and drill dimensions in `state_fingerprint()` (`T29`).
+
+**Tests.** Add one dedicated Catch2 regression test per thread (`T01`–`T05`, `T08`–`T13`, `T15`–`T17`, `T24`, `T26`, `T27`, `T29`) in `tests/test_dru_rules.cpp`, including mask-web parity on the adjacent foreign aperture fixture, multi-band soft keep-away at an intermediate separation, and `A.Type == 'Track' && B.Type == 'Hole' && B.Type != 'NPTH'`. Run `ctest`, `tests/python/test_briefs.py`, `tools/check_options.py`, and KiCad `10.0.9` DRC checks on the existing mask and DRU fixtures.
+
+**Done when.** All 18 defects above pass dedicated Catch2 regression tests, GCC 13/14 `-Werror`, Clang and MSVC `/W4 /WX` builds are clean, `src/dru_rules.cpp` line coverage stays at least 94% (`>= 90%` CI gate), and default 29-board DSN/SES routing stays byte-identical with zero new KiCad `10.0.9` DRC violations.
+
+### 1122. Harden Kelvin star-point routing audit and disclosed escalation ladder
+
+**Status:** open
+
+**Depends on.** 67, 374.
+
+**Source.** Companion item to [item 1121](#1121-harden-kicad_dru-parser-rule-resolution-keepouts-mask-ownership-and-fingerprint) covering the remaining 9 unfixed PR `#214` (`d42d1d19`) Copilot review threads on `src/dru_rules.cpp` verified live at `79cc75642` by both the PR steward and the originating PR `#214` owner (`T07`, `T14`, `T18`–`T23`, `T28`).
+
+**Do.**
+- Replace inscribed circle/capsule polygon clipping in `copper_shapes_overlap_outside_star()` with analytic curved intersection or a conservative circumscribed error-bounded check so non-star copper overlap is never hidden (`T07`).
+- Preserve exact `roundrect`, `trapezoid` and `custom` pad copper geometry for `star_copper_shape` (or explicitly refuse unsupported star pad shapes at compile and audit time) (`T14`).
+- In `verify_kelvin_routing()`, validate `star_pad->net_name == rule.net_name` and use the audited board's current star geometry (or explicitly refuse a moved or reassigned star) (`T18`), and include non-star same-net pads as layer-spanning connectivity bridges in the topology graph with identical star exclusion (`T28`).
+- In `evaluate_escalation()`, reject unresolved primary or nonempty `peer_net_name` inputs before resolving bounds (`T19`), merge fully resolved clearances across all possible distinct peer nets (including ordinary net-class and layer clearances) when `peer_net_name` is omitted (`T20`), track via-location availability (`req.point_um`) separately from `req.segment_um` so segment-only requests conservatively enforce via-area bounds (`T21`), enforce `annular_width.max_um` in `check_via_annular()` (`T22`), and enforce non-relaxable `board_rules.min_*` and hard `--keep-away` floors across every disclosed escalation step in `finalize_accept()` (`T23`).
+
+**Tests.** Add one dedicated Catch2 regression test per thread (`T07`, `T14`, `T18`–`T23`, `T28`) in `tests/test_dru_rules.cpp`: two 1,000 µm vias at `x = ±500` vs a `±600 × ±862` star (`T07`), a roundrect corner join (`T14`), a moved or net-reassigned star (`T18`), a plated sense-pad `F.Cu`–`B.Cu` bridge (`T28`), a misspelled `NOISY_CLK` peer (`T19`), peer-omitted `SIG_A` vs `HV_RAIL` 500 µm class clearance (`T20`), a segment-only request with an 800 µm via area rule (`T21`), `annular_width (max 0.10mm)` (`T22`), and disclosed step-down against board minimums and hard keep-away floors (`T23`).
+
+**Done when.** All 9 defects above pass dedicated Catch2 regression tests, GCC 13/14 `-Werror`, Clang and MSVC `/W4 /WX` builds are clean, `src/dru_rules.cpp` line coverage stays at least 94% (`>= 90%` CI gate), and default routing stays unchanged with zero new KiCad `10.0.9` DRC violations.
 
 ## 6. What the plan rests on, and what was not checked
 
