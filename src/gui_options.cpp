@@ -928,6 +928,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("supply_order", "--supply-order", "Supply Connection Order", C::ThermalDc, "DC & Thermal Simulation", T::FilePath)
             .filter("Supply Events JSON (*.json)").hint("order.json")
             .desc("Check pin voltages after each permitted event. Use --plan for protection checks."));
+    add(SpecBuilder("thermal_figure_out", "--thermal-figure-out", "Thermal Publication Figure Out", C::ThermalDc, "DC & Thermal Simulation", T::FilePath)
+            .out_path().filter("Thermal Figure (*.svg;*.png;*.pdf)").hint("thermal_figure.svg")
+            .desc("Export a deterministic two-panel cool/hot thermal hotspot publication figure (.svg, .png, or .pdf) from --pcb-in."));
     add(SpecBuilder("net_current", "--net-current", "Per-Net Continuous Currents", C::ThermalDc, "Current Sizing (IPC-2152)", T::RepeatableList)
             .unit("A").hint("+5V:3.0A or +12V:5.0A@20C")
             .desc("Declare net currents for IPC-2152 per-layer copper sizing and multi-via taps."));
@@ -2237,7 +2240,8 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     if (supply_order && (pcb_in.empty() || !input.empty() || !output.empty() || !pcb_out.empty() ||
                          !state.value("dc_cases").str_val.empty() || !state.value("part_data").str_val.empty()))
         add_err("supply_order", "Use --supply-order with --pcb-in and optional --plan and report files.");
-    const bool dc_mode = supply_order || !state.value("dc_cases").str_val.empty();
+    const bool dc_mode = supply_order || !state.value("dc_cases").str_val.empty() ||
+                         !state.value("thermal_figure_out").str_val.empty();
     const bool spice_mode = !state.value("spice").str_val.empty();
     const bool lint_model = !state.value("lint_spice_model").str_val.empty();
     if (lint_model && spice_mode) add_err("lint_spice_model", "Check the model separately from the deck.");

@@ -1615,6 +1615,7 @@ The terminal reads the last complete progress line in each file.
 | `--verify-intervals FILE` | off | Check the tolerance ranges and copper capacities in a JSON file. Use this option alone. See [Interval checks](#interval-checks). |
 | `--dc-cases FILE` | off | Simulate named DC loads, via currents and pin voltages on `--pcb-in` without routing. Use `--part-data CACHE` for optional `V_min` data. Add `current_limits` to a case to check demand against guaranteed regulator limits and fuse hold currents. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for the input format, assumptions and exit codes. |
 | `--supply-order FILE` | off | Check pin voltages for each reachable supply state on `--pcb-in`. Add `boot_straps` to a profile to check logic levels at reset release for each specified variant. Use `--plan` for protection checks. Read the shortest event sequences and the search limits in `--report` or stdout. See docs/USER_GUIDE.md. |
+| `--thermal-figure-out FILE` | | Export a deterministic two-panel cool-to-hot thermal hotspot publication figure (`.svg`, `.png`, or `.pdf`) from `--pcb-in` without routing. Optional `--report` writes the paired boundary-bracket JSON. |
 | `--teardrop-operation VALUE` | | Set `operation` (add, update or remove). |
 | `--teardrop-style VALUE` | | Set `style` (zone, arc or track). |
 | `--teardrop-sizing VALUE` | | Set `sizing` (ratio_clamped, percentage_of_diameter or absolute_dimension). |

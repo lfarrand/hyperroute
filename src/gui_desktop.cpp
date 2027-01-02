@@ -119,6 +119,7 @@ void GuiDesktop::dock(ImGuiID id, ImVec2 size) {
     ImGui::DockBuilderDockWindow("2D PCB", center);
     ImGui::DockBuilderDockWindow("Schematic", sheet);
     ImGui::DockBuilderDockWindow("3D", center);
+    ImGui::DockBuilderDockWindow("Thermal Figure", center);
     ImGui::DockBuilderFinish(id);
     layout = Layout::Restore;
     if (!focus) focus = "2D PCB";
@@ -263,6 +264,10 @@ void GuiApp::desktop_menu() {
         command("Check rules", "drc");
         if (ImGui::MenuItem("Constraint Matrix", nullptr, false, !document_.path().empty()))
             matrix_.open(MatrixView::PCB);
+        if (ImGui::MenuItem("Thermal Hotspot Inspector", nullptr, false, !document_.path().empty())) {
+            show_local_board();
+            desktop_.focus = "Thermal Figure";
+        }
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu(menu[6])) {
@@ -444,12 +449,19 @@ void GuiApp::desktop_windows() {
         }
     }
     ImGui::End();
+    if (begin("Thermal Figure")) {
+        const std::string title_hint = document_.path().empty()
+                                           ? std::string("PCB Thermal Simulation")
+                                           : gui_path_text(document_.path().stem());
+        thermal_figure_.render(pcb_, title_hint, tokens_, ui_scale());
+    }
+    ImGui::End();
     // Retain the last document context while a property field has keyboard focus.
     const auto* nav = ImGui::GetCurrentContext()->NavWindow;
     if (nav && nav->RootWindow) {
         const std::string_view name = nav->RootWindow->Name;
         if (name == "Schematic") desktop_.sheet_properties = true;
-        if (name == "2D PCB" || name == "3D") desktop_.sheet_properties = false;
+        if (name == "2D PCB" || name == "3D" || name == "Thermal Figure") desktop_.sheet_properties = false;
     }
     if (begin("Inspector")) desktop_inspector();
     ImGui::End();

@@ -821,4 +821,59 @@ BottleneckResult find_current_bottleneck(
     double design_current_a = 0.0,
     const ThermalDcOptions& opt = {});
 
+// ---------------------------------------------------------------------------
+// Paired boundary-condition bracket (Plan Item 1125)
+// ---------------------------------------------------------------------------
+
+struct ThermalBracketPartRange {
+    std::string ref;
+    int layer = 0;
+    Vec2 pos_um;
+    double power_w = 0.0;
+    double cool_avg_temp_c = 0.0;
+    double cool_max_temp_c = 0.0;
+    double hot_avg_temp_c = 0.0;
+    double hot_max_temp_c = 0.0;
+
+    double delta_max_temp_c() const { return hot_max_temp_c - cool_max_temp_c; }
+    double delta_avg_temp_c() const { return hot_avg_temp_c - cool_avg_temp_c; }
+};
+
+struct ThermalBracketAssumptions {
+    std::string disclaimer = kThermalDcDisclaimer;
+    std::string scenario_name;
+    double ambient_c = 25.0;
+    double load_current_a = 0.0;
+    double film_coeff_top_w_m2k = 10.0;
+    double cool_film_coeff_bot_w_m2k = 10.0;
+    double hot_film_coeff_bot_w_m2k = 0.0;
+    bool heatsink_attached = false;
+    std::string heatsink_note = "no heatsink";
+};
+
+struct ThermalBracketReport {
+    bool ok = false;
+    std::string error;
+    std::string disclaimer = kThermalDcDisclaimer;
+    ThermalBracketAssumptions assumptions;
+
+    // Free-air underside (h_bot = h_top) vs insulated/table-resting underside (h_bot = 0.0).
+    ThermalDcReport cool_end;
+    ThermalDcReport hot_end;
+
+    // Deterministic per-part temperature brackets sorted by hot_max_temp_c descending, ref ascending.
+    std::vector<ThermalBracketPartRange> parts;
+
+    // Locale-independent deterministic JSON summary.
+    std::string to_json() const;
+};
+
+// Evaluate both underside convection extremes (cool end: h_bot = h_top; hot end: h_bot = 0.0)
+// without changing single-case solver defaults. Deterministic across runs and thread counts.
+ThermalBracketReport solve_thermal_boundary_bracket(
+    const ThermalDcBoard& board,
+    const ThermalDcOptions& opt = {},
+    double load_current_a = 0.0,
+    std::string scenario_name = {});
+
 }  // namespace kr

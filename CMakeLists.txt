@@ -746,6 +746,8 @@ add_library(kr_core STATIC
   src/gui_quick_view.cpp
   src/gui_thermal_overlay.cpp
   include/kr/gui_thermal_overlay.hpp
+  src/gui_thermal_figure.cpp
+  include/kr/gui_thermal_figure.hpp
   src/gui_xray_view.cpp
   include/kr/gui_xray_view.hpp
   src/gui_theme.cpp
@@ -1391,6 +1393,7 @@ if(KR_BUILD_GUI)
     src/gui_app.cpp
     src/gui_keymap.cpp
     src/gui_desktop.cpp
+    src/gui_thermal_figure_panel.cpp
     src/gui_history_panel.cpp
     src/gui_hazard_explorer_panel.cpp
     src/gui_padstack_panel.cpp
@@ -1774,6 +1777,7 @@ if(KR_BUILD_TESTS)
     target_sources(kr_gui_tests PRIVATE
       src/gui_keymap.cpp
       src/gui_desktop.cpp
+    src/gui_thermal_figure_panel.cpp
       src/gui_padstack_panel.cpp
       tests/test_gui_padstack_panel.cpp
       src/gui_daily_ergonomics_panel.cpp
@@ -1951,6 +1955,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_collab_oplog.cpp)
   target_sources(kr_tests PRIVATE tests/test_verification_scorecard.cpp)
   target_sources(kr_tests PRIVATE tests/test_gui_thermal_overlay.cpp)
+  target_sources(kr_tests PRIVATE tests/test_gui_thermal_figure.cpp)
   target_sources(kr_tests PRIVATE tests/test_supplier_dfm_loop.cpp)
   if(MSVC)
     set_property(SOURCE tests/test_supplier_dfm_loop.cpp TARGET_DIRECTORY kr_tests

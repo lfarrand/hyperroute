@@ -5965,4 +5965,159 @@ std::string ThermalDcReport::to_json() const {
     return o.str();
 }
 
+std::string ThermalBracketReport::to_json() const {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << "{\n";
+    o << "  \"ok\": " << (ok ? "true" : "false") << ",\n";
+    o << "  \"error\": " << json_escape(error) << ",\n";
+    o << "  \"disclaimer\": " << json_escape(disclaimer) << ",\n";
+    o << "  \"assumptions\": {\n";
+    o << "    \"disclaimer\": " << json_escape(assumptions.disclaimer) << ",\n";
+    o << "    \"scenario_name\": " << json_escape(assumptions.scenario_name) << ",\n";
+    o << "    \"ambient_c\": " << json_num(assumptions.ambient_c) << ",\n";
+    o << "    \"load_current_a\": " << json_num(assumptions.load_current_a) << ",\n";
+    o << "    \"film_coeff_top_w_m2k\": " << json_num(assumptions.film_coeff_top_w_m2k) << ",\n";
+    o << "    \"cool_film_coeff_bot_w_m2k\": " << json_num(assumptions.cool_film_coeff_bot_w_m2k) << ",\n";
+    o << "    \"hot_film_coeff_bot_w_m2k\": " << json_num(assumptions.hot_film_coeff_bot_w_m2k) << ",\n";
+    o << "    \"heatsink_attached\": " << (assumptions.heatsink_attached ? "true" : "false") << ",\n";
+    o << "    \"heatsink_note\": " << json_escape(assumptions.heatsink_note) << "\n";
+    o << "  },\n";
+    o << "  \"cool_end_max_temp_c\": " << json_num(cool_end.max_temp_c) << ",\n";
+    o << "  \"hot_end_max_temp_c\": " << json_num(hot_end.max_temp_c) << ",\n";
+    o << "  \"parts\": [";
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        const auto& p = parts[i];
+        o << (i == 0 ? "\n" : ",\n");
+        o << "    {\"ref\": " << json_escape(p.ref)
+          << ", \"layer\": " << p.layer
+          << ", \"x_um\": " << json_num(p.pos_um.x)
+          << ", \"y_um\": " << json_num(p.pos_um.y)
+          << ", \"power_w\": " << json_num(p.power_w)
+          << ", \"cool_avg_temp_c\": " << json_num(p.cool_avg_temp_c)
+          << ", \"cool_max_temp_c\": " << json_num(p.cool_max_temp_c)
+          << ", \"hot_avg_temp_c\": " << json_num(p.hot_avg_temp_c)
+          << ", \"hot_max_temp_c\": " << json_num(p.hot_max_temp_c)
+          << ", \"delta_max_temp_c\": " << json_num(p.delta_max_temp_c())
+          << "}";
+    }
+    o << (parts.empty() ? "]\n" : "\n  ]\n");
+    o << "}\n";
+    return o.str();
+}
+
+ThermalBracketReport solve_thermal_boundary_bracket(
+    const ThermalDcBoard& board,
+    const ThermalDcOptions& opt,
+    double load_current_a,
+    std::string scenario_name) {
+    ThermalBracketReport report;
+    report.disclaimer = kThermalDcDisclaimer;
+    report.assumptions.disclaimer = kThermalDcDisclaimer;
+    report.assumptions.scenario_name = std::move(scenario_name);
+    report.assumptions.ambient_c = board.materials.ambient_c;
+
+    const double h_top = board.materials.effective_film_top();
+    if (!std::isfinite(h_top) || h_top < 0.0 || (h_top == 0.0 && board.fixed_temps.empty())) {
+        report.error = "boundary bracket requires a positive top film coefficient or fixed temperature boundary";
+        return report;
+    }
+
+    double effective_load_a = (std::isfinite(load_current_a) && load_current_a > 0.0) ? load_current_a : 0.0;
+    if (effective_load_a == 0.0 && !board.pad_currents.empty()) {
+        std::map<std::string, double> net_pos_a;
+        for (const auto& pc : board.pad_currents) {
+            if (std::isfinite(pc.current_a) && pc.current_a > 0.0) {
+                net_pos_a[pc.net] += pc.current_a;
+            }
+        }
+        for (const auto& [net, total_a] : net_pos_a) {
+            (void)net;
+            if (total_a > effective_load_a) effective_load_a = total_a;
+        }
+    }
+    report.assumptions.load_current_a = effective_load_a;
+    report.assumptions.film_coeff_top_w_m2k = h_top;
+    report.assumptions.cool_film_coeff_bot_w_m2k = h_top;
+    report.assumptions.hot_film_coeff_bot_w_m2k = 0.0;
+    report.assumptions.heatsink_attached =
+        opt.thermal_contacts.has_value() && !opt.thermal_contacts->contacts.empty();
+    report.assumptions.heatsink_note =
+        report.assumptions.heatsink_attached ? "heatsink attached" : "no heatsink";
+
+    ThermalDcOptions bracket_opt = opt;
+    // Boundary bracket explicitly sweeps fixed underside convection extremes.
+    bracket_opt.surface_loss.reset();
+
+    ThermalDcBoard cool_board = board;
+    cool_board.materials.film_coeff_top_w_m2k = h_top;
+    cool_board.materials.film_coeff_bot_w_m2k = h_top;
+
+    ThermalDcBoard hot_board = board;
+    hot_board.materials.film_coeff_top_w_m2k = h_top;
+    hot_board.materials.film_coeff_bot_w_m2k = 0.0;
+
+    report.cool_end = solve_coupled_thermal_dc(cool_board, bracket_opt);
+    if (!report.cool_end.ok || !report.cool_end.converged) {
+        report.error = report.cool_end.error.empty()
+                           ? "cool-end boundary solve did not converge"
+                           : ("cool-end solve failed: " + report.cool_end.error);
+        return report;
+    }
+
+    report.hot_end = solve_coupled_thermal_dc(hot_board, bracket_opt);
+    if (!report.hot_end.ok || !report.hot_end.converged) {
+        report.error = report.hot_end.error.empty()
+                           ? "hot-end boundary solve did not converge"
+                           : ("hot-end solve failed: " + report.hot_end.error);
+        return report;
+    }
+
+    std::map<std::string, Vec2> part_centers;
+    for (const auto& hs : board.heat_sources) {
+        if (!hs.ref.empty() && !hs.footprint_um.empty()) {
+            part_centers.try_emplace(hs.ref,
+                                     Vec2{0.5 * (hs.footprint_um.x0 + hs.footprint_um.x1),
+                                          0.5 * (hs.footprint_um.y0 + hs.footprint_um.y1)});
+        }
+    }
+
+    std::map<std::string, const PartThermalSummary*> cool_by_ref;
+    for (const auto& p : report.cool_end.parts) {
+        cool_by_ref.try_emplace(p.ref, &p);
+    }
+
+    report.parts.reserve(report.hot_end.parts.size());
+    for (const auto& hp : report.hot_end.parts) {
+        ThermalBracketPartRange r;
+        r.ref = hp.ref;
+        r.layer = hp.layer;
+        r.power_w = hp.power_w;
+        r.hot_avg_temp_c = hp.avg_temp_c;
+        r.hot_max_temp_c = hp.max_temp_c;
+        if (auto it = cool_by_ref.find(hp.ref); it != cool_by_ref.end()) {
+            r.cool_avg_temp_c = it->second->avg_temp_c;
+            r.cool_max_temp_c = it->second->max_temp_c;
+        } else {
+            r.cool_avg_temp_c = hp.avg_temp_c;
+            r.cool_max_temp_c = hp.max_temp_c;
+        }
+        if (auto it = part_centers.find(hp.ref); it != part_centers.end()) {
+            r.pos_um = it->second;
+        } else {
+            r.pos_um = report.hot_end.hottest_pos_um;
+        }
+        report.parts.push_back(std::move(r));
+    }
+
+    std::sort(report.parts.begin(), report.parts.end(),
+              [](const ThermalBracketPartRange& a, const ThermalBracketPartRange& b) {
+                  if (a.hot_max_temp_c != b.hot_max_temp_c) return a.hot_max_temp_c > b.hot_max_temp_c;
+                  return a.ref < b.ref;
+              });
+
+    report.ok = true;
+    return report;
+}
+
 }  // namespace kr

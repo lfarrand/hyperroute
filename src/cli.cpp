@@ -80,6 +80,7 @@
 #include "kr/floorplan_check.hpp"
 #include "kr/input_referee.hpp"
 #include "kr/interval_verify.hpp"
+#include "kr/gui_thermal_figure.hpp"
 #include "kr/thermal_dc.hpp"
 #include "dc_cases.hpp"
 #include "kr/vmin_signoff.hpp"
@@ -414,6 +415,7 @@ Options:
   --dc-cases FILE        simulate loads and check optional current limits on --pcb-in (JSON to --report or stdout)
                          (exit 0 on success or 4 for a bad input or failed simulation)
   --supply-order FILE    check supply events on --pcb-in with optional protection checks from --plan
+  --thermal-figure-out FILE  export a deterministic two-panel cool/hot thermal publication figure (.svg, .png, or .pdf) from --pcb-in
   --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
                          ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
 )" R"(  --teardrop-operation VALUE  add, update or remove
@@ -3551,6 +3553,88 @@ int run_em_cutout(const std::vector<std::string>& args, std::ostream& out, std::
     }
 }
 
+int run_thermal_figure_out(const std::vector<std::string>& args, const std::string& pcb,
+                           const std::string& out_path, const std::string& report,
+                           std::ostream& out, std::ostream& err) {
+    // Read-only publication figure export; never modifies the board or starts a route.
+    std::set<std::string> allowed{"--pcb-in", "--thermal-figure-out", "--threads", "--report"};
+    for (std::size_t i = 0; i < args.size(); i += 2) {
+        if (!allowed.erase(args[i]) || i + 1 == args.size() || args[i + 1].empty() ||
+            args[i + 1].starts_with('-')) {
+            err << "error: invalid or repeated option for --thermal-figure-out: " << args[i] << '\n';
+            return kExitUsage;
+        }
+    }
+    if (!native_extension(pcb)) {
+        err << "error: --thermal-figure-out needs --pcb-in FILE.kicad_pcb\n";
+        return kExitUsage;
+    }
+    const std::string ext = lower_extension(out_path);
+    if (ext != ".svg" && ext != ".png" && ext != ".pdf") {
+        err << "error: --thermal-figure-out requires a .svg, .png, or .pdf file path\n";
+        return kExitUsage;
+    }
+#ifdef _WIN32
+    if (out_path.ends_with('.') || out_path.ends_with(' ') ||
+        report.ends_with('.') || report.ends_with(' ')) {
+        err << "error: output paths must not end with a period or space on Windows\n";
+        return kExitUsage;
+    }
+#endif
+    std::vector<fs::path> paths{pcb, fs::path(pcb).replace_extension(".kicad_pro"),
+                                fs::path(pcb).replace_extension(".kicad_dru")};
+    if (!check_no_path_alias(out_path, "--thermal-figure-out", paths, err)) return kExitUsage;
+    paths.emplace_back(out_path);
+    if (!report.empty() && same_output_name(out_path, report)) {
+        err << "error: --thermal-figure-out and --report must use different paths\n";
+        return kExitUsage;
+    }
+    if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
+    paths.emplace_back(report);
+
+    try {
+        const auto parsed_pcb = read_kicad_pcb_file(pcb);
+        auto geom = ThermalFigureBoardGeometry::from_kicad_pcb(parsed_pcb);
+        ThermalDcBoard model = ThermalDcBoard::from_kicad_pcb(parsed_pcb);
+        if (!geom.bounds_um.empty()) model.domain_um.add(geom.bounds_um);
+        if (model.heat_sources.empty() && model.pad_currents.empty()) {
+            err << "error: --thermal-figure-out: board has no part power or DC current heat sources\n";
+            return kExitSimulationFailed;
+        }
+        ThermalDcOptions opt;
+        opt.cell_size_um = 500.0;
+        opt.auto_coarsen = true;
+        opt.max_cells_per_layer = 16384;
+        opt.compute_bottlenecks = false;
+
+        const std::string title = fs::path(pcb).stem().string();
+        auto bracket = solve_thermal_boundary_bracket(model, opt, 0.0, title);
+        if (!bracket.ok) {
+            err << "error: --thermal-figure-out: " << bracket.error << '\n';
+            return kExitSimulationFailed;
+        }
+        const std::string bracket_json = bracket.to_json();
+
+        ThermalFigureComposer composer;
+        if (!composer.load(std::move(geom), std::move(bracket), title)) {
+            err << "error: --thermal-figure-out: " << composer.error() << '\n';
+            return kExitSimulationFailed;
+        }
+        std::string exp_err;
+        if (!composer.export_by_extension(out_path, exp_err)) {
+            err << "error: --thermal-figure-out: " << exp_err << '\n';
+            return kExitError;
+        }
+        if (report.empty()) out << bracket_json;
+        else if (!write_atomic_bytes(report, bracket_json, paths, "thermal bracket report", err))
+            return kExitError;
+        return kExitOk;
+    } catch (const std::exception& e) {
+        err << "error: --thermal-figure-out: " << e.what() << '\n';
+        return kExitSimulationFailed;
+    }
+}
+
 int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, const std::string& cases,
                  bool order, const std::string& plan, const std::string& part_data_path,
                  const std::string& report, const std::string& html,
@@ -4792,6 +4876,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     bool fab_tier_set = false;
     bool policy_flag_set = false;
     std::string dc_cases_file;
+    std::string thermal_figure_out_file;
     std::map<std::string, std::string> spice;
     bool supply_order = false;
     std::string extract_pex_file;
@@ -4956,6 +5041,14 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             }
             supply_order = a == "--supply-order";
             dc_cases_file = args[++i];
+            continue;
+        }
+        if (a == "--thermal-figure-out") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+                err << "error: --thermal-figure-out needs an output .svg, .png, or .pdf path\n";
+                return kExitUsage;
+            }
+            thermal_figure_out_file = args[++i];
             continue;
         }
         if (a == "--extract-pex") {
@@ -7881,6 +7974,8 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     if (!dc_cases_file.empty())
         return run_dc_cases(args, pcb_in, dc_cases_file, supply_order, plan_file, native.cache,
                             report, report_html_path, out, err);
+    if (!thermal_figure_out_file.empty())
+        return run_thermal_figure_out(args, pcb_in, thermal_figure_out_file, report, out, err);
     if (pex_flag_set && extract_pex_file.empty()) {
         err << "error: --pex-* options require --extract-pex <file.spice>\n";
         return kExitUsage;

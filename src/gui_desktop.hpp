@@ -26,7 +26,8 @@ struct GuiDesktop {
         "File", "Edit", "View", "Place", "Route", "Inspect", "Tools", "Preferences", "Help"};
     static constexpr const char* presets[] = {
         "HyperRoute Classic", "KiCad 10", "Altium two-key chords", "EAGLE aliases"};
-    static constexpr const char* panes[] = {"2D PCB", "Schematic", "3D", "Explorer", "Inspector"};
+    static constexpr const char* panes[] = {
+        "2D PCB", "Schematic", "3D", "Thermal Figure", "Explorer", "Inspector"};
     static constexpr const char* kinds[] = {"Edges", "Polygons", "Tracks", "Arcs", "Vias", "Parts", "Pads"};
 
     bool enabled = false;

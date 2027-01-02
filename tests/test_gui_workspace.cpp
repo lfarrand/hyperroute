@@ -1999,3 +1999,45 @@ TEST_CASE_METHOD(Workspace, "The canvas draws four timing bars with status label
     }
     ImGui::Render();
 }
+
+TEST_CASE_METHOD(Desktop, "Desktop hosts the synchronized Thermal Figure hotspot inspector pane",
+                 "[gui_workspace][item1125]") {
+    namespace fs = std::filesystem;
+    const WorkspaceTemp temp;
+    const auto board_path = temp.dir / "thermal_bms.kicad_pcb";
+    {
+        std::ofstream out(board_path, std::ios::binary);
+        out << "(kicad_pcb (version 20241229) (generator \"test\") (generator_version \"1.0\")\n"
+            << "  (general (thickness 1.6))\n"
+            << "  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (5 \"F.SilkS\" user) (25 \"Edge.Cuts\" user))\n"
+            << "  (setup (stackup (layer \"F.Cu\" (type \"copper\") (thickness 0.07))\n"
+            << "    (layer \"dielectric 1\" (type \"core\") (thickness 1.5) (material \"FR4\") (epsilon_r 4.5))\n"
+            << "    (layer \"B.Cu\" (type \"copper\") (thickness 0.07))))\n"
+            << "  (net 0 \"\") (net 1 \"BAT+\")\n"
+            << "  (gr_rect (start 0 0) (end 40 30) (stroke (width 0.15)) (layer \"Edge.Cuts\"))\n"
+            << "  (segment (start 10 15) (end 30 15) (width 2.0) (layer \"F.Cu\") (net 1))\n"
+            << "  (footprint \"Test:FET\" (layer \"F.Cu\") (at 20 15)\n"
+            << "    (property \"Reference\" \"Q8\" (at 0 -3 0) (layer \"F.SilkS\"))\n"
+            << "    (property \"Value\" \"MOSFET\" (at 0 3 0) (layer \"F.Fab\"))\n"
+            << "    (property \"PowerDissipation\" \"2.5W\" (at 0 0 0) (layer \"F.Fab\") (hide yes))\n"
+            << "    (pad \"1\" smd rect (at 0 0) (size 3.0 3.0) (layers \"F.Cu\") (net 1 \"BAT+\"))))\n";
+    }
+    app.open_desktop_file(board_path);
+    REQUIRE(app.desktop().message.empty());
+    app.desktop().focus = "Thermal Figure";
+    settle();
+
+    auto* fig_win = pane("Thermal Figure");
+    REQUIRE(fig_win != nullptr);
+    CHECK(fig_win->DockId == pane("2D PCB")->DockId);
+    CHECK(fig_win->DockTabIsVisible);
+
+    REQUIRE(app.thermal_figure().solve_from_pcb(app.pcb().board(), app.pcb().board_hash(), "BMS C1"));
+    REQUIRE(app.thermal_figure().composer().ready());
+    settle();
+
+    const auto out_png = temp.dir / "desktop_thermal.png";
+    std::string err;
+    REQUIRE(app.thermal_figure().composer().export_png(kr::gui_path_text(out_png), err, 1024, 680));
+    CHECK(fs::is_regular_file(out_png));
+}

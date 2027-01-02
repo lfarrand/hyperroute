@@ -19,6 +19,7 @@
 #include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "gui_tdr.hpp"
+#include "gui_thermal_figure_panel.hpp"
 #include "gui_studio.hpp"
 #include "gui_schematic_view.hpp"
 #include "imgui.h"
@@ -97,6 +98,8 @@ public:
     Keymap& keymap() { return keymap_; }
     GuiOptionState& state() { return state_; }
     const GuiTdr& tdr() const { return tdr_; }
+    GuiThermalFigurePanel& thermal_figure() { return thermal_figure_; }
+    const GuiThermalFigurePanel& thermal_figure() const { return thermal_figure_; }
     void show_local_board() { app_mode_ = GuiAppMode::AllOptions; board_view_ = true; }
     GuiCommandBar& commands() { return commands_; }
     GuiGhostReview& ghost() { return ghost_; }
@@ -289,6 +292,7 @@ private:
     GuiCommandBar commands_;
     GuiPcb pcb_;
     GuiTdr tdr_;
+    GuiThermalFigurePanel thermal_figure_;
     std::string rule_prompt_;
     std::future<GuiRulePreview> rule_check_;
     std::unique_ptr<GuiRulePreview> rule_preview_;
