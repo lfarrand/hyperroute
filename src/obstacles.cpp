@@ -2488,9 +2488,13 @@ bool PolicyContext::check_dru_via(int net, Vec2 pos, double diameter_um, double 
     const Vec2 kpos = to_kicad(pos);
     const double vr = diameter_um * 0.5;
 
-    // 1. Keepout zones & custom (constraint disallow via|through_via|...) rules.
+    // 1. Keepout zones & custom (constraint disallow via|through_via|blind_via|buried_via|micro_via|hole|all) rules.
+    const std::string_view vk = (kind == ViaKind::Blind) ? "blind"
+                              : (kind == ViaKind::Buried) ? "buried"
+                              : (kind == ViaKind::Micro) ? "micro"
+                              : "through";
     std::string blk;
-    if (dru->is_via_blocked_by_keepout(kpos, vr, margin_um, dru_mask, dn, &blk)) {
+    if (dru->is_via_blocked_by_keepout(kpos, vr, margin_um, dru_mask, dn, &blk, vk)) {
         if (reason) *reason = "DRU via keepout/disallow: " + blk;
         return false;
     }

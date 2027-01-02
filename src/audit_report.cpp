@@ -880,7 +880,7 @@ void evaluate_candidate_dru_and_copper_violations(
             add_viol("dru:disallow:via:" + dc.rule_name + ":" + v.net_name + ":" + vkey);
         }
         std::string blocking;
-        if (eng.is_via_blocked_by_keepout(v.position_um, 0.5 * v.size_um, 0.0, span_mask, ni, &blocking)) {
+        if (eng.is_via_blocked_by_keepout(v.position_um, 0.5 * v.size_um, 0.0, span_mask, ni, &blocking, kind)) {
             add_viol("dru:keepout:via:" + blocking + ":" + v.net_name + ":" + vkey);
         }
 

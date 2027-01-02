@@ -276,28 +276,73 @@ bool is_supported_disallow_item(std::string_view item) {
            item == "through_via" || item == "blind_via" || item == "buried_via" ||
            item == "micro_via" || item == "pad" || item == "pads" || item == "zone" ||
            item == "zones" || item == "copperpour" || item == "footprint" ||
-           item == "footprints" || item == "all";
+           item == "footprints" || item == "hole" || item == "holes" || item == "all";
+}
+
+bool is_non_routing_disallow_item(std::string_view item) {
+    return item == "text" || item == "graphic";
+}
+
+std::string normalize_via_kind(std::string_view kind) {
+    std::string k = to_lower_ascii(trim_ascii(kind));
+    if (k.ends_with("_via")) k.resize(k.size() - 4);
+    return k;
+}
+
+bool via_disallow_item_matches(std::string_view item, std::string_view via_kind,
+                               std::uint64_t span_layer_mask, std::uint64_t all_layers_mask,
+                               int num_layers) {
+    if (item == "all" || item == "via" || item == "vias" || item == "hole" || item == "holes") {
+        return true;
+    }
+    if (item != "through_via" && item != "blind_via" && item != "buried_via" && item != "micro_via") {
+        return false;
+    }
+    const std::string vk = normalize_via_kind(via_kind);
+    if (!vk.empty()) {
+        return (item == "through_via" && vk == "through") ||
+               (item == "blind_via" && vk == "blind") ||
+               (item == "buried_via" && vk == "buried") ||
+               (item == "micro_via" && vk == "micro");
+    }
+    if (span_layer_mask != 0) {
+        if (span_layer_mask == all_layers_mask) return item == "through_via";
+        if (num_layers > 2) {
+            const std::uint64_t outer_bits =
+                std::uint64_t{1} | (std::uint64_t{1} << static_cast<unsigned>(num_layers - 1));
+            const bool touches_outer = (span_layer_mask & outer_bits) != 0;
+            return touches_outer ? (item == "blind_via") : (item == "buried_via");
+        }
+        return false;
+    }
+    // Generic Via query without subtype or span mask represents a standard through-via.
+    return item == "through_via";
 }
 
 bool disallow_item_matches_type(std::string_view item, DruItemType type,
-                                std::string_view footprint_ref) {
+                                std::string_view footprint_ref, std::string_view via_kind = {},
+                                std::uint64_t span_layer_mask = 0, std::uint64_t all_layers_mask = 0,
+                                int num_layers = 0) {
     if (item == "all") return true;
     switch (type) {
         case DruItemType::Track:
             return item == "track" || item == "tracks";
         case DruItemType::Via:
-            return item == "via" || item == "vias" || item == "through_via" ||
-                   item == "blind_via" || item == "buried_via" || item == "micro_via";
+            return via_disallow_item_matches(item, via_kind, span_layer_mask, all_layers_mask, num_layers);
         case DruItemType::Pad:
+            return item == "pad" || item == "pads";
         case DruItemType::PTH:
         case DruItemType::NPTH:
-            return item == "pad" || item == "pads";
+            return item == "pad" || item == "pads" || item == "hole" || item == "holes";
         case DruItemType::Zone:
             return item == "zone" || item == "zones" || item == "copperpour";
+        case DruItemType::Footprint:
+            return item == "footprint" || item == "footprints";
+        case DruItemType::Hole:
+            return item == "hole" || item == "holes";
         case DruItemType::Any:
             if (!footprint_ref.empty() && (item == "footprint" || item == "footprints")) return true;
             return is_supported_disallow_item(item);
-        case DruItemType::Hole:
         case DruItemType::BoardEdge:
             return false;
     }
@@ -310,7 +355,7 @@ bool disallow_item_matches_keepout_kind(std::string_view item, KeepoutQueryKind 
         case KeepoutQueryKind::Track:
             return item == "track" || item == "tracks";
         case KeepoutQueryKind::Via:
-            return item == "via" || item == "vias";
+            return item == "via" || item == "vias" || item == "hole" || item == "holes";
         case KeepoutQueryKind::Pad:
             return item == "pad" || item == "pads";
         case KeepoutQueryKind::CopperPour:
@@ -329,11 +374,15 @@ DruItemType item_type_for_keepout_kind(KeepoutQueryKind kind) {
         case KeepoutQueryKind::Via: return DruItemType::Via;
         case KeepoutQueryKind::Pad: return DruItemType::Pad;
         case KeepoutQueryKind::CopperPour: return DruItemType::Zone;
-        case KeepoutQueryKind::Footprint:
+        case KeepoutQueryKind::Footprint: return DruItemType::Footprint;
         case KeepoutQueryKind::Any:
             return DruItemType::Any;
     }
     return DruItemType::Any;
+}
+
+bool constraint_allows_time_units(std::string_view kind) {
+    return kind == "skew" || kind == "length";
 }
 
 bool keepout_applies_to_kind(const KeepoutFlags& f, KeepoutQueryKind kind) {
@@ -512,9 +561,9 @@ std::string kicad_fab_property_display(std::string_view raw_prop) {
 bool rule_has_routing_constraint(const DruRule& r) {
     for (const auto& c : r.constraints) {
         if (c.kind == "clearance" || c.kind == "track_width" || c.kind == "via_diameter" ||
-            c.kind == "via_drill" || c.kind == "via_span" || c.kind == "hole_clearance" ||
-            c.kind == "hole_to_hole" || c.kind == "disallow" || c.kind == "diff_pair_gap" ||
-            c.kind == "annular_width") {
+            c.kind == "via_drill" || c.kind == "hole_size" || c.kind == "via_span" ||
+            c.kind == "hole_clearance" || c.kind == "hole_to_hole" || c.kind == "disallow" ||
+            c.kind == "diff_pair_gap" || c.kind == "annular_width") {
             return true;
         }
     }
@@ -538,6 +587,7 @@ struct CompiledExpr {
         FootprintMatch,   // footprint reference glob match (for A or B)
         AttrCompareAttr,  // e.g. A.NetClass == B.NetClass, A.NetName == B.NetName, A.Layer == B.Layer
         AreaInside,       // A/B/AB insideArea or withinArea (pre-resolved area_ids)
+        AreaEnclosed,     // A/B/AB enclosedByArea or InRoom (fully contained, pre-resolved area_ids)
         AreaIntersects,   // A/B/AB intersectsArea (pre-resolved area_ids)
         CourtyardIntersects, // A/B/AB intersectsCourtyard (pre-resolved courtyard indices in area_ids)
         IsPlated,         // A/B isPlated()
@@ -712,6 +762,38 @@ struct CompiledRuleArea {
                    return segment_intersects_polygon(a, b, hole.pts, hole.bbox());
                });
     }
+    double dist_point_boundary(Vec2 p) const {
+        double d = dist_point_polyline_closed(p, outline_um);
+        for (const auto& hole : polygon_shape.holes) {
+            d = std::min(d, dist_point_polyline_closed(p, hole.pts));
+        }
+        return d;
+    }
+    double dist_segment_boundary(Vec2 a, Vec2 b) const {
+        auto min_poly = [&](const std::vector<Vec2>& poly) {
+            double best = 1e300;
+            const std::size_t n = poly.size();
+            for (std::size_t i = 0; i < n; ++i) {
+                best = std::min(best, dist_segment_segment(a, b, poly[i], poly[(i + 1) % n]));
+            }
+            return best;
+        };
+        double d = min_poly(outline_um);
+        for (const auto& hole : polygon_shape.holes) {
+            d = std::min(d, min_poly(hole.pts));
+        }
+        return d;
+    }
+    bool encloses_expanded(Vec2 a, Vec2 b, double expand) const {
+        if (!encloses(a, b)) return false;
+        if (expand <= kZeroGap) return true;
+        return dist_segment_boundary(a, b) >= expand - kZeroGap;
+    }
+    bool contains_expanded(Vec2 p, double expand) const {
+        if (!contains(p)) return false;
+        if (expand <= kZeroGap) return true;
+        return dist_point_boundary(p) >= expand - kZeroGap;
+    }
 };
 
 struct CompiledRule {
@@ -792,6 +874,8 @@ EvalEnv environment(const ClearanceQuery& q) {
     env.segment_a_um = q.segment_um;
     env.point_b_um = q.point_b_um;
     env.segment_b_um = q.segment_b_um;
+    env.geom_expand_a_um = std::max(0.0, q.geom_expand_a_um);
+    env.geom_expand_b_um = std::max(0.0, q.geom_expand_b_um);
     return env;
 }
 
@@ -803,6 +887,7 @@ EvalEnv environment(const WidthQuery& q) {
     env.type_a = q.item_type;
     env.point_a_um = q.point_um;
     env.segment_a_um = q.segment_um;
+    env.geom_expand_a_um = std::max(0.0, q.geom_expand_um);
     return env;
 }
 
@@ -814,6 +899,7 @@ bool analyze_required_area_overlap(const CompiledExpr& e,
                                    Box& out_bbox) {
     switch (e.op) {
         case CompiledExpr::Op::AreaInside:
+        case CompiledExpr::Op::AreaEnclosed:
         case CompiledExpr::Op::AreaIntersects: {
             Box bb;
             for (int aid : e.area_ids) {
@@ -1036,9 +1122,24 @@ const char* dru_item_type_name(DruItemType type) {
         case DruItemType::NPTH: return "NPTH";
         case DruItemType::PTH: return "PTH";
         case DruItemType::BoardEdge: return "BoardEdge";
+        case DruItemType::Footprint: return "Footprint";
         case DruItemType::Any: return "Any";
     }
     return "Any";
+}
+
+double KeepAwayQuery::soft_penalty_at(double separation_um) const {
+    if (!std::isfinite(separation_um)) return 0.0;
+    if (!soft_bands.empty()) {
+        for (const auto& band : soft_bands) {
+            if (separation_um <= band.distance_um + kEpsUm) return band.cost_penalty;
+        }
+        return 0.0;
+    }
+    if (soft_distance_um > 0.0 && soft_cost_penalty > 0.0 && separation_um <= soft_distance_um + kEpsUm) {
+        return soft_cost_penalty;
+    }
+    return 0.0;
 }
 
 const char* rule_source_kind_name(RuleSourceKind kind) {
@@ -1183,12 +1284,19 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text, std::vector<std:
         rule.name = form.atom_at(1);
         rule.source_line = form.line;
         rule.source_order = order++;
-        if (const auto* pr = form.find("priority"); pr && pr->size() >= 2 && !pr->items[1].is_list) {
-            double pv = 0.0;
-            if (parse_number(pr->items[1].atom, pv)) {
-                rule.priority = static_cast<int>(std::llround(pv));
-            } else if (warnings) {
-                warnings->push_back("rule '" + rule.name + "': invalid priority '" + pr->items[1].atom + "'");
+        if (const auto* pr = form.find("priority")) {
+            if (pr->size() != 2 || pr->items[1].is_list) {
+                report_invalid("rule '" + rule.name + "': invalid priority");
+            } else {
+                double pv = 0.0;
+                constexpr double kMinInt = static_cast<double>(std::numeric_limits<int>::min());
+                constexpr double kMaxInt = static_cast<double>(std::numeric_limits<int>::max());
+                if (!parse_number(pr->items[1].atom, pv) || !std::isfinite(pv) ||
+                    pv < kMinInt || pv > kMaxInt || std::floor(pv) != pv) {
+                    report_invalid("rule '" + rule.name + "': invalid priority '" + pr->items[1].atom + "'");
+                } else {
+                    rule.priority = static_cast<int>(pv);
+                }
             }
         }
         if (const auto* lf = form.find("layer"); lf && (lf->size() == 1 ||
@@ -1223,6 +1331,11 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text, std::vector<std:
                         const std::string item = to_lower_ascii(con->items[k].atom);
                         if (is_supported_disallow_item(item)) {
                             c.disallowed_items.push_back(item);
+                        } else if (is_non_routing_disallow_item(item)) {
+                            if (warnings) {
+                                warnings->push_back("rule '" + rule.name + "': non-routing disallow item '" +
+                                                    con->items[k].atom + "' is ignored");
+                            }
                         } else {
                             report_invalid("rule '" + rule.name + "': unsupported disallow item '" +
                                            con->items[k].atom + "'");
@@ -1267,13 +1380,18 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text, std::vector<std:
                     }
                 }
             } else if (c.kind == "via_span") {
-                if (const auto* ls = con->find("layers"); ls && ls->size() >= 3 &&
-                    !ls->items[1].is_list && !ls->items[2].is_list) {
+                if (const auto* ls = con->find("layers"); ls && ls->size() == 3 &&
+                    !ls->items[1].is_list && !ls->items[2].is_list &&
+                    !ls->items[1].atom.empty() && !ls->items[2].atom.empty()) {
                     c.span_start_layer = ls->items[1].atom;
                     c.span_end_layer = ls->items[2].atom;
-                } else if (con->size() >= 4 && !con->items[2].is_list && !con->items[3].is_list) {
+                } else if (con->size() == 4 && !con->items[2].is_list && !con->items[3].is_list &&
+                           !con->items[2].atom.empty() && !con->items[3].atom.empty()) {
                     c.span_start_layer = con->items[2].atom;
                     c.span_end_layer = con->items[3].atom;
+                } else {
+                    report_invalid("rule '" + rule.name + "': via_span requires two copper layer endpoints");
+                    constraint_invalid = true;
                 }
             } else {
                 for (std::size_t k = 2; k < con->size(); ++k) {
@@ -1292,10 +1410,19 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text, std::vector<std:
                     }
                     double ps = 0.0;
                     double um = 0.0;
-                    if (parse_dru_time_ps(bv, ps) && std::isfinite(ps) && ps >= 0.0) {
-                        if (bk == "min") c.min_ps = ps;
-                        else if (bk == "opt") c.opt_ps = ps;
-                        else if (bk == "max") c.max_ps = ps;
+                    if (parse_dru_time_ps(bv, ps)) {
+                        if (!constraint_allows_time_units(c.kind)) {
+                            report_invalid("rule '" + rule.name + "': time bound '" + bv +
+                                           "' is dimensionally incompatible with constraint '" + c.kind + "'");
+                            constraint_invalid = true;
+                        } else if (std::isfinite(ps) && ps >= 0.0) {
+                            if (bk == "min") c.min_ps = ps;
+                            else if (bk == "opt") c.opt_ps = ps;
+                            else if (bk == "max") c.max_ps = ps;
+                        } else {
+                            report_invalid("rule '" + rule.name + "': invalid time value '" + bv + "' in " + c.kind);
+                            constraint_invalid = true;
+                        }
                     } else if (parse_dru_length_um(bv, um) && std::isfinite(um) && um >= 0.0) {
                         if (bk == "min") c.min_um = um;
                         else if (bk == "opt") c.opt_um = um;
@@ -1526,6 +1653,7 @@ struct DruRuleEngine::Impl {
     std::vector<double> net_base_max_clearance;  // size N + 1 (index N = netless)
 
     // Pre-compiled O(1) lookup tables
+    std::vector<ResolvedScalarRule> pre_custom_width_table;
     std::vector<ResolvedScalarRule> base_width_table;
     std::vector<ResolvedScalarRule> base_clearance_table;
     std::vector<ResolvedScalarRule> base_hole_clearance_table;
@@ -1802,12 +1930,11 @@ struct DruRuleEngine::Impl {
             return node;
         }
 
-        std::unique_ptr<CompiledExpr> build_area_match(int side, bool is_intersects, const std::string& area_pat,
+        std::unique_ptr<CompiledExpr> build_area_match(int side, CompiledExpr::Op op, const std::string& area_pat,
                                                        bool room = false) {
             uses_area_ = true;
             if (side >= 1) uses_b_ = true;
-            auto node = make_node(is_intersects ? CompiledExpr::Op::AreaIntersects
-                                                : CompiledExpr::Op::AreaInside);
+            auto node = make_node(op);
             node->side = side;
             node->pattern = area_pat;
             for (const auto& area : impl_.areas) {
@@ -1926,15 +2053,18 @@ struct DruRuleEngine::Impl {
                         report_error("InRoom requires one quoted name");
                         return make_node(CompiledExpr::Op::ConstUnknown);
                     }
-                    auto node = build_area_match(side, false, arg0, true);
+                    auto node = build_area_match(side, CompiledExpr::Op::AreaEnclosed, arg0, true);
                     if (node->area_ids.empty()) report_error("unknown room " + arg0);
                     return node;
                 }
                 if (method == "insidearea" || method == "withinarea") {
-                    return build_area_match(side, false, arg0);
+                    return build_area_match(side, CompiledExpr::Op::AreaInside, arg0);
+                }
+                if (method == "enclosedbyarea") {
+                    return build_area_match(side, CompiledExpr::Op::AreaEnclosed, arg0);
                 }
                 if (method == "intersectsarea") {
-                    return build_area_match(side, true, arg0);
+                    return build_area_match(side, CompiledExpr::Op::AreaIntersects, arg0);
                 }
                 if (method == "indiffpair" || method == "iscoupleddiffpair") {
                     return build_diff_pair_match(side, arg0);
@@ -2068,8 +2198,8 @@ struct DruRuleEngine::Impl {
         // Test the complete span before applying !, && or || to area predicates.
         const std::uint64_t lmask = env.hole_area_mask ? env.hole_area_mask : effective_side_layer_mask(side, env);
         const auto* pad = use_b ? env.pad_b : env.pad_a;
-        const bool is_intersects = e.op == CompiledExpr::Op::AreaIntersects ||
-                                   (env.type_a == DruItemType::Hole && env.type_b == DruItemType::Hole);
+        const bool is_enclosed = (e.op == CompiledExpr::Op::AreaEnclosed) &&
+                                 !(env.type_a == DruItemType::Hole && env.type_b == DruItemType::Hole);
         for (int aid : e.area_ids) {
             const auto& area = areas[static_cast<std::size_t>(aid)];
             if (lmask != 0 && !area.all_layers && (area.layer_mask & lmask) == 0) continue;
@@ -2078,20 +2208,20 @@ struct DruRuleEngine::Impl {
                 continue;
             }
             if (seg) {
-                if (is_intersects) {
-                    if (expand > kZeroGap) {
-                        if (boxes_overlap(segment_bbox(seg->first, seg->second).inflated(expand), area.bbox_um) &&
-                            dist_segment_shape(seg->first, seg->second, area.polygon_shape) < expand - kZeroGap) {
-                            return Tri::True;
-                        }
-                    } else if (area.intersects(seg->first, seg->second)) {
+                if (is_enclosed) {
+                    if (area.encloses_expanded(seg->first, seg->second, expand)) return Tri::True;
+                } else if (expand > kZeroGap) {
+                    if (boxes_overlap(segment_bbox(seg->first, seg->second).inflated(expand), area.bbox_um) &&
+                        dist_segment_shape(seg->first, seg->second, area.polygon_shape) < expand - kZeroGap) {
                         return Tri::True;
                     }
-                } else if (area.encloses(seg->first, seg->second)) {
+                } else if (area.intersects(seg->first, seg->second)) {
                     return Tri::True;
                 }
             } else if (pt) {
-                if (is_intersects && expand > kZeroGap) {
+                if (is_enclosed) {
+                    if (area.contains_expanded(*pt, expand)) return Tri::True;
+                } else if (expand > kZeroGap) {
                     if (area.bbox_um.inflated(expand).contains(*pt) &&
                         dist_point_shape(*pt, area.polygon_shape) < expand - kZeroGap) {
                         return Tri::True;
@@ -2208,6 +2338,7 @@ struct DruRuleEngine::Impl {
                 return Tri::Unknown;
             }
             case CompiledExpr::Op::AreaInside:
+            case CompiledExpr::Op::AreaEnclosed:
             case CompiledExpr::Op::AreaIntersects: {
                 if (e.side == 2) {
                     return tri_and(eval_area_for_side(e, 0, env), eval_area_for_side(e, 1, env));
@@ -2250,7 +2381,8 @@ struct DruRuleEngine::Impl {
                         case DruItemType::NPTH:
                         case DruItemType::Track:
                         case DruItemType::Zone:
-                        case DruItemType::BoardEdge: return Tri::False;
+                        case DruItemType::BoardEdge:
+                        case DruItemType::Footprint: return Tri::False;
                         case DruItemType::Hole:
                         case DruItemType::Any: return Tri::Unknown;
                     }
@@ -2363,6 +2495,7 @@ struct DruRuleEngine::Impl {
                 return acc;
             }
             case CompiledExpr::Op::AreaInside:
+            case CompiledExpr::Op::AreaEnclosed:
             case CompiledExpr::Op::AreaIntersects: {
                 if (!unknown_geom) return from_tri(eval_expr(e, env));
                 if (e.area_ids.empty()) return {false, true};
@@ -2534,6 +2667,7 @@ struct DruRuleEngine::Impl {
                 return {true, true};
             }
             case CompiledExpr::Op::AreaInside:
+            case CompiledExpr::Op::AreaEnclosed:
             case CompiledExpr::Op::AreaIntersects:
             case CompiledExpr::Op::CourtyardIntersects:
                 return e.area_ids.empty() ? Possibility{false, true} : Possibility{true, true};
@@ -2635,8 +2769,8 @@ struct DruRuleEngine::Impl {
                                      "overridden", out.min_um, out.opt_um, out.max_um});
     }
 
-    ResolvedScalarRule compute_base_width(int net_idx, int layer_idx,
-                                           RuleExplanation* trace = nullptr) const {
+    ResolvedScalarRule compute_pre_custom_width(int net_idx, int layer_idx,
+                                                RuleExplanation* trace = nullptr) const {
         const double board_min = board_rules.min_track_width_um.value_or(0.0);
         ResolvedScalarRule out;
         if (board_min > 0.0) {
@@ -2653,6 +2787,7 @@ struct DruRuleEngine::Impl {
 
         if (!out.source_name.empty()) record_base(trace, out);
         if (net_idx >= 0 && net_idx < static_cast<int>(net_classes.size())) {
+            bool found_nc = false;
             for (const auto& cname : net_classes[static_cast<std::size_t>(net_idx)]) {
                 const auto* nc = find_net_class(cname);
                 if (nc && nc->track_width_um && *nc->track_width_um > 0.0) {
@@ -2661,7 +2796,18 @@ struct DruRuleEngine::Impl {
                     out.source_kind = RuleSourceKind::NetClass;
                     out.source_name = "net_class:" + cname;
                     record_base(trace, out);
+                    found_nc = true;
                     break;
+                }
+            }
+            if (!found_nc) {
+                if (const auto* def_nc = find_net_class("Default");
+                    def_nc && def_nc->track_width_um && *def_nc->track_width_um > 0.0) {
+                    out.opt_um = *def_nc->track_width_um;
+                    out.effective_um = std::max(*def_nc->track_width_um, board_min);
+                    out.source_kind = RuleSourceKind::NetClass;
+                    out.source_name = "net_class:Default";
+                    record_base(trace, out);
                 }
             }
         }
@@ -2689,7 +2835,14 @@ struct DruRuleEngine::Impl {
                 record_base(trace, out);
             }
         }
+        enforce_board_min_floor(out, board_min);
+        return out;
+    }
 
+    ResolvedScalarRule compute_base_width(int net_idx, int layer_idx,
+                                          RuleExplanation* trace = nullptr) const {
+        const double board_min = board_rules.min_track_width_um.value_or(0.0);
+        ResolvedScalarRule out = compute_pre_custom_width(net_idx, layer_idx, trace);
         if (trace) return out;  // Custom rules are traced below with the actual geometry.
         EvalEnv env;
         env.net_a = net_idx;
@@ -2732,6 +2885,7 @@ struct DruRuleEngine::Impl {
 
         if (!out.source_name.empty()) record_base(trace, out);
         if (net_idx >= 0 && net_idx < static_cast<int>(net_classes.size())) {
+            bool found_nc = false;
             for (const auto& cname : net_classes[static_cast<std::size_t>(net_idx)]) {
                 const auto* nc = find_net_class(cname);
                 if (nc && nc->clearance_um && *nc->clearance_um > 0.0) {
@@ -2740,7 +2894,18 @@ struct DruRuleEngine::Impl {
                     out.source_kind = RuleSourceKind::NetClass;
                     out.source_name = "net_class:" + cname;
                     record_base(trace, out);
+                    found_nc = true;
                     break;
+                }
+            }
+            if (!found_nc) {
+                if (const auto* def_nc = find_net_class("Default");
+                    def_nc && def_nc->clearance_um && *def_nc->clearance_um > 0.0) {
+                    out.min_um = std::max(*def_nc->clearance_um, board_min);
+                    out.effective_um = *out.min_um;
+                    out.source_kind = RuleSourceKind::NetClass;
+                    out.source_name = "net_class:Default";
+                    record_base(trace, out);
                 }
             }
         }
@@ -2769,7 +2934,7 @@ struct DruRuleEngine::Impl {
         return out;
     }
 
-    ResolvedScalarRule compute_base_hole_clearance(int net_idx, int layer_idx) const {
+    ResolvedScalarRule pre_custom_hole_clearance() const {
         const double board_min = board_rules.min_hole_clearance_um.value_or(0.0);
         ResolvedScalarRule out;
         if (board_min > 0.0) {
@@ -2788,6 +2953,12 @@ struct DruRuleEngine::Impl {
             out.source_kind = RuleSourceKind::BoardMinimum;
             out.source_name = "board_rules.min_clearance";
         }
+        return out;
+    }
+
+    ResolvedScalarRule compute_base_hole_clearance(int net_idx, int layer_idx) const {
+        const double board_min = board_rules.min_hole_clearance_um.value_or(0.0);
+        ResolvedScalarRule out = pre_custom_hole_clearance();
 
         EvalEnv env;
         env.net_a = net_idx;
@@ -2852,6 +3023,7 @@ struct DruRuleEngine::Impl {
             case Op::ConstTrue:
             case Op::ConstFalse:
             case Op::AreaInside:
+            case Op::AreaEnclosed:
             case Op::AreaIntersects: return true;
             case Op::Not: return only_hole_geometry(*e.left);
             case Op::And:
@@ -3007,7 +3179,6 @@ struct DruRuleEngine::Impl {
     void trace_custom(RuleExplanation& trace, const EvalEnv& env, bool pair) const {
         const auto& effective = trace.effective;
         bool need_winner = effective.source_kind == RuleSourceKind::CustomDruRule;
-        const auto first_custom = trace.candidates.size();
         for (const auto& r : compiled_rules) {
             const DruConstraint* limit = nullptr;
             if (trace.constraint == "clearance") {
@@ -3031,22 +3202,6 @@ struct DruRuleEngine::Impl {
                 need_winner = false;
             }
             trace.candidates.push_back(std::move(candidate));
-        }
-        // Width starts from the precompiled track table even for a different item type.
-        if (need_winner) {
-            EvalEnv base;
-            base.net_a = env.net_a;
-            base.layer_a = base.layer_b = env.layer_a;
-            for (const auto& r : compiled_rules) {
-                if (r.uses_area || r.uses_b || r.raw.name != effective.source_name || !rule_matches(r, base, false))
-                    continue;
-                for (auto i = first_custom; i < trace.candidates.size(); ++i) {
-                    auto& c = trace.candidates[i];
-                    if (c.source_order != r.raw.source_order) continue;
-                    c.status = "winner";
-                    return;
-                }
-            }
         }
     }
 
@@ -3106,9 +3261,22 @@ struct DruRuleEngine::Impl {
         const KeepAwayQuery ka = lookup_keep_away(q.net_a, q.net_b);
         if (ka.hard_clearance_um > res.effective_um + kEpsUm) {
             res.effective_um = ka.hard_clearance_um;
-            res.min_um = ka.hard_clearance_um;
+            res.min_um = std::max(res.min_um.value_or(0.0), ka.hard_clearance_um);
             res.source_kind = RuleSourceKind::KeepAwayHard;
             res.source_name = "keep_away:" + std::to_string(ka.hard_rule_index);
+        }
+        if (ka.hard_clearance_um > 0.0) {
+            if (res.min_um && *res.min_um < ka.hard_clearance_um - kEpsUm) {
+                res.min_um = ka.hard_clearance_um;
+            }
+            if (res.max_um && *res.max_um < std::max(res.effective_um, ka.hard_clearance_um) - kEpsUm) {
+                res.conflict = true;
+                if (res.conflict_reason.empty()) {
+                    res.conflict_reason = "maximum (" + format_clean_double(*res.max_um, 1) +
+                                          " um) is below hard keep-away floor (" +
+                                          format_clean_double(ka.hard_clearance_um, 1) + " um)";
+                }
+            }
         }
 
         return res;
@@ -3880,17 +4048,32 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     for (const auto& dp : read_pair_intents_from_pcb(pcb, nullptr)) register_pair(dp);
 
     // 4. Extract solder_mask_to_copper_clearance (distinct from pad_to_mask_clearance expansion!),
-    //    pad/footprint local clearance overrides, oval pad drills, zones/keepouts (top-level AND
-    //    footprint-nested), stroked/filled mask openings (poly/rect/circle/line/arc honoring
-    //    allow_soldermask_bridges), and Kelvin sense groups from pcb.root.
+    //    solder_mask_min_width (mask web spacing), board pad_to_mask_clearance (for pad/via mask
+    //    aperture expansion), pad/footprint local clearance overrides, oval pad drills, zones/keepouts
+    //    (top-level AND footprint-nested), stroked/filled mask openings (poly/rect/circle/line/arc
+    //    honoring allow_soldermask_bridges), and Kelvin sense groups from pcb.root.
     double mask_to_copper_clearance_um = std::max(config.solder_mask_to_copper_clearance_um,
                                                   config.default_mask_clearance_um);
+    double mask_min_web_um = std::max(0.0, config.solder_mask_min_width_um);
+    double board_mask_expansion_um = 0.0;
     if (pcb.root.is_list) {
         if (const auto* setup = pcb.root.find("setup")) {
             if (const auto* smc = setup->find("solder_mask_to_copper_clearance"); smc && smc->size() >= 2) {
                 double mm = 0.0;
                 if (!smc->items[1].is_list && parse_number(smc->items[1].atom, mm)) {
                     mask_to_copper_clearance_um = std::max(mask_to_copper_clearance_um, std::max(0.0, mm * 1000.0));
+                }
+            }
+            if (const auto* smw = setup->find("solder_mask_min_width"); smw && smw->size() >= 2) {
+                double mm = 0.0;
+                if (!smw->items[1].is_list && parse_number(smw->items[1].atom, mm)) {
+                    mask_min_web_um = std::max(mask_min_web_um, std::max(0.0, mm * 1000.0));
+                }
+            }
+            if (const auto* pmc = setup->find("pad_to_mask_clearance"); pmc && pmc->size() >= 2) {
+                double mm = 0.0;
+                if (!pmc->items[1].is_list && parse_number(pmc->items[1].atom, mm)) {
+                    board_mask_expansion_um = mm * 1000.0;
                 }
             }
         }
@@ -3947,7 +4130,15 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     std::vector<KelvinGroupSpec> parsed_kelvin_groups;
     std::map<std::string, ParsedPadDrill> pad_drills_by_uuid;
     std::map<std::pair<std::string, std::string>, ParsedPadDrill> pad_drills_by_ref_pin;
+    struct PadMaskMeta {
+        bool has_f_mask = false;
+        bool has_b_mask = false;
+        double expansion_um = 0.0;
+    };
+    std::map<std::string, PadMaskMeta> pad_mask_by_uuid;
+    std::map<std::pair<std::string, std::string>, PadMaskMeta> pad_mask_by_ref_pin;
     std::vector<int> mask_opening_groups;
+    std::vector<double> mask_opening_item_exp;
     int next_mask_group_id = 0;
 
     auto read_graphic_mask_margin_um = [](const KiCadSExpr& node) -> double {
@@ -4004,11 +4195,38 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                         d.source_lines["footprint:" + fp_ref] = clr->line;
                     }
                 }
-                // Pad local clearances & exact oval/circular drills
+                double fp_mask_exp_um = board_mask_expansion_um;
+                if (const auto* fpsm = item.find("solder_mask_margin");
+                    fpsm && fpsm->size() >= 2 && !fpsm->items[1].is_list) {
+                    double mm = 0.0;
+                    if (parse_number(fpsm->items[1].atom, mm)) fp_mask_exp_um = mm * 1000.0;
+                }
+                // Pad local clearances, mask apertures & exact oval/circular drills
                 for (const auto* padn : item.find_all("pad")) {
                     if (padn->size() < 4) continue;
                     const std::string pad_num = padn->atom_at(1);
                     const std::string puuid = read_uuid(*padn);
+                    PadMaskMeta pmask;
+                    pmask.expansion_um = fp_mask_exp_um;
+                    if (const auto* psm = padn->find("solder_mask_margin");
+                        psm && psm->size() >= 2 && !psm->items[1].is_list) {
+                        double mm = 0.0;
+                        if (parse_number(psm->items[1].atom, mm)) pmask.expansion_um = mm * 1000.0;
+                    }
+                    if (const auto* plns = padn->find("layers")) {
+                        for (std::size_t li = 1; li < plns->size(); ++li) {
+                            if (plns->items[li].is_list) continue;
+                            const std::string& tok = plns->items[li].atom;
+                            if (tok == "F.Mask") pmask.has_f_mask = true;
+                            else if (tok == "B.Mask") pmask.has_b_mask = true;
+                            else if (tok == "*.Mask" || tok == "F&B.Mask") {
+                                pmask.has_f_mask = true;
+                                pmask.has_b_mask = true;
+                            }
+                        }
+                    }
+                    if (!puuid.empty()) pad_mask_by_uuid[puuid] = pmask;
+                    if (!fp_ref.empty()) pad_mask_by_ref_pin[{fp_ref, pad_num}] = pmask;
                     if (const auto* clr = padn->find("clearance");
                         clr && clr->size() >= 2 && !clr->items[1].is_list) {
                         double mm = 0.0;
@@ -4087,8 +4305,8 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                         const std::string& mlayer = ln->items[1].atom;
                         if (mlayer != "F.Mask" && mlayer != "B.Mask") continue;
                         auto shapes = extract_graphic_shapes_um(sub, true, fp_pos_um, fp_rot_deg);
-                        const double eff_clr = std::max(0.0, mask_to_copper_clearance_um +
-                                                             read_graphic_mask_margin_um(sub));
+                        const double item_exp = read_graphic_mask_margin_um(sub);
+                        const double eff_clr = std::max(0.0, mask_to_copper_clearance_um + item_exp);
                         const int gid = next_mask_group_id++;
                         for (auto& shp : shapes) {
                             SolderMaskOpening mo;
@@ -4102,6 +4320,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                             mo.mask_clearance_um = eff_clr;
                             d.mask_openings.push_back(std::move(mo));
                             mask_opening_groups.push_back(gid);
+                            mask_opening_item_exp.push_back(item_exp);
                         }
                     }
                 }
@@ -4112,8 +4331,8 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 const std::string& mlayer = ln->items[1].atom;
                 if (mlayer != "F.Mask" && mlayer != "B.Mask") continue;
                 auto shapes = extract_graphic_shapes_um(item, false, {}, 0.0);
-                const double eff_clr = std::max(0.0, mask_to_copper_clearance_um +
-                                                     read_graphic_mask_margin_um(item));
+                const double item_exp = read_graphic_mask_margin_um(item);
+                const double eff_clr = std::max(0.0, mask_to_copper_clearance_um + item_exp);
                 const int gid = next_mask_group_id++;
                 for (auto& shp : shapes) {
                     SolderMaskOpening mo;
@@ -4127,6 +4346,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                     mo.mask_clearance_um = eff_clr;
                     d.mask_openings.push_back(std::move(mo));
                     mask_opening_groups.push_back(gid);
+                    mask_opening_item_exp.push_back(item_exp);
                 }
             } else if (h == "group" && item.size() >= 2 && !item.items[1].is_list) {
                 std::string gname = item.items[1].atom;
@@ -4156,18 +4376,21 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     }
 
     // Infer sole exposed net (`allowed_net_idx`) for native mask openings extracted from `pcb.root`
-    // (mirrors KiCad's single-net aperture exemption in tools/kicad_roundtrip.py:1101-1104).
+    // (mirrors KiCad's single-net aperture exemption including solder_mask_min_width web spacing and
+    // adjacent pad/via mask aperture expansion in tools/kicad_roundtrip.py:1435-1465).
     if (!d.mask_openings.empty()) {
         struct LayerCopperRef {
             int net_idx = -1;
             Shape shape;
             Box bbox;
+            bool has_mask = false;
+            double sm_margin_um = 0.0;
         };
         std::map<int, std::vector<LayerCopperRef>> face_copper;
-        auto add_copper = [&](int layer_idx, int net_idx, Shape shp) {
+        auto add_copper = [&](int layer_idx, int net_idx, Shape shp, bool has_mask, double sm_margin_um) {
             if (layer_idx < 0 || net_idx < 0) return;
             Box bb = shp.bbox();
-            face_copper[layer_idx].push_back({net_idx, std::move(shp), bb});
+            face_copper[layer_idx].push_back({net_idx, std::move(shp), bb, has_mask, sm_margin_um});
         };
         const int fcu_idx = (d.layer_map.count("F.Cu") != 0) ? d.layer_map["F.Cu"] : -1;
         const int bcu_idx = (d.layer_map.count("B.Cu") != 0) ? d.layer_map["B.Cu"] : -1;
@@ -4176,8 +4399,23 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 if (pad.net_name.empty()) continue;
                 auto nit = d.net_map.find(pad.net_name);
                 if (nit == d.net_map.end()) continue;
-                if (fcu_idx >= 0 && pad.on_layer("F.Cu")) add_copper(fcu_idx, nit->second, pad.copper_shape_world());
-                if (bcu_idx >= 0 && pad.on_layer("B.Cu")) add_copper(bcu_idx, nit->second, pad.copper_shape_world());
+                PadMaskMeta pmask;
+                if (!pad.uuid.empty()) {
+                    if (auto mit = pad_mask_by_uuid.find(pad.uuid); mit != pad_mask_by_uuid.end()) {
+                        pmask = mit->second;
+                    }
+                } else if (auto mit = pad_mask_by_ref_pin.find({fp.reference, pad.pad_number});
+                           mit != pad_mask_by_ref_pin.end()) {
+                    pmask = mit->second;
+                }
+                if (fcu_idx >= 0 && pad.on_layer("F.Cu")) {
+                    add_copper(fcu_idx, nit->second, pad.copper_shape_world(),
+                               pmask.has_f_mask, pmask.has_f_mask ? pmask.expansion_um : 0.0);
+                }
+                if (bcu_idx >= 0 && pad.on_layer("B.Cu")) {
+                    add_copper(bcu_idx, nit->second, pad.copper_shape_world(),
+                               pmask.has_b_mask, pmask.has_b_mask ? pmask.expansion_um : 0.0);
+                }
             }
         }
         for (const auto& seg : pcb.segments) {
@@ -4187,18 +4425,23 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             if (nit == d.net_map.end() || lit == d.layer_map.end()) continue;
             if (lit->second == fcu_idx || lit->second == bcu_idx) {
                 add_copper(lit->second, nit->second,
-                           Shape::capsule(seg.start_um, seg.end_um, seg.width_um * 0.5));
+                           Shape::capsule(seg.start_um, seg.end_um, seg.width_um * 0.5), false, 0.0);
             }
         }
         for (const auto& via : pcb.vias) {
             if (via.net_name.empty()) continue;
             auto nit = d.net_map.find(via.net_name);
             if (nit == d.net_map.end()) continue;
+            const ViaProtection vp = pcb.effective_protection(via);
             if (fcu_idx >= 0 && via.spans_layer("F.Cu")) {
-                add_copper(fcu_idx, nit->second, Shape::circle(via.position_um, via.size_um * 0.5));
+                const bool has_mask = (vp.tent_front == ViaFeature::No);
+                add_copper(fcu_idx, nit->second, Shape::circle(via.position_um, via.size_um * 0.5),
+                           has_mask, has_mask ? board_mask_expansion_um : 0.0);
             }
             if (bcu_idx >= 0 && via.spans_layer("B.Cu")) {
-                add_copper(bcu_idx, nit->second, Shape::circle(via.position_um, via.size_um * 0.5));
+                const bool has_mask = (vp.tent_back == ViaFeature::No);
+                add_copper(bcu_idx, nit->second, Shape::circle(via.position_um, via.size_um * 0.5),
+                           has_mask, has_mask ? board_mask_expansion_um : 0.0);
             }
         }
         // Include native filled-zone copper polygons before determining aperture ownership!
@@ -4209,7 +4452,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 auto lit = d.layer_map.find(fpoly.layer);
                 if (nit == d.net_map.end() || lit == d.layer_map.end()) continue;
                 if (lit->second == fcu_idx || lit->second == bcu_idx) {
-                    add_copper(lit->second, nit->second, Shape::polygon(fpoly.pts_um));
+                    add_copper(lit->second, nit->second, Shape::polygon(fpoly.pts_um), false, 0.0);
                 }
             }
         }
@@ -4229,10 +4472,16 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             std::set<int> exposed;
             for (std::size_t oi : indices) {
                 const auto& mo = d.mask_openings[oi];
-                const Box mbb = mo.bbox_um.inflated(mo.mask_clearance_um + kZeroGap);
+                const double item_exp = (oi < mask_opening_item_exp.size()) ? mask_opening_item_exp[oi] : 0.0;
+                const double web_base = std::max(mask_to_copper_clearance_um, mask_min_web_um) + item_exp;
                 for (const auto& cu : it->second) {
+                    double reach = mo.mask_clearance_um;
+                    if (cu.has_mask) {
+                        reach = std::max(reach, web_base + cu.sm_margin_um);
+                    }
+                    const Box mbb = mo.bbox_um.inflated(reach + kZeroGap);
                     if (!boxes_overlap(mbb, cu.bbox)) continue;
-                    if (dist_shape_shape(mo.shape, cu.shape) <= mo.mask_clearance_um + kZeroGap) {
+                    if (dist_shape_shape(mo.shape, cu.shape) <= reach + kZeroGap) {
                         exposed.insert(cu.net_idx);
                         if (exposed.size() > 1) break;
                     }
@@ -4379,6 +4628,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     for (auto r : config.extra_rules) {
         std::vector<DruConstraint> valid_constraints;
         for (auto& c : r.constraints) {
+            c.kind = to_lower_ascii(c.kind);
             bool ok_c = true;
             auto check_opt = [&](const std::optional<double>& v, const char* lbl) {
                 if (v && (!std::isfinite(*v) || *v < 0.0)) {
@@ -4392,14 +4642,26 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             check_opt(c.min_ps, "min");
             check_opt(c.opt_ps, "opt");
             check_opt(c.max_ps, "max");
+            if ((c.min_ps || c.opt_ps || c.max_ps) && !constraint_allows_time_units(c.kind)) {
+                d.errors.push_back("rule '" + r.name + "': time bound is dimensionally incompatible with constraint '" +
+                                   c.kind + "'");
+                ok_c = false;
+            }
             if (c.kind == "disallow") {
+                std::vector<std::string> routing_items;
                 for (auto& item : c.disallowed_items) {
                     item = to_lower_ascii(item);
-                    if (!is_supported_disallow_item(item)) {
+                    if (is_supported_disallow_item(item)) {
+                        routing_items.push_back(item);
+                    } else if (is_non_routing_disallow_item(item)) {
+                        d.warnings.push_back("rule '" + r.name + "': non-routing disallow item '" + item +
+                                             "' is ignored");
+                    } else {
                         d.errors.push_back("rule '" + r.name + "': unsupported disallow item '" + item + "'");
                         ok_c = false;
                     }
                 }
+                c.disallowed_items = std::move(routing_items);
             }
             if (ok_c) valid_constraints.push_back(std::move(c));
         }
@@ -4416,6 +4678,39 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     d.active_area_rule_bbox_per_layer.resize(d.layers.size());
     for (auto& r : all_dru) {
         if (r.severity == "ignore") continue;
+        // Normalize KiCad `hole_size` to `via_drill` and validate `via_span` & dimensional bounds.
+        std::vector<DruConstraint> normalized;
+        normalized.reserve(r.constraints.size());
+        for (auto& c : r.constraints) {
+            c.kind = to_lower_ascii(c.kind);
+            if ((c.min_ps || c.opt_ps || c.max_ps) && !constraint_allows_time_units(c.kind)) {
+                d.errors.push_back("rule '" + r.name + "': time bound is dimensionally incompatible with constraint '" +
+                                   c.kind + "'");
+                continue;
+            }
+            if (c.kind == "via_span") {
+                if (c.span_start_layer.empty() || c.span_end_layer.empty()) {
+                    d.errors.push_back("rule '" + r.name + "': via_span requires two copper layer endpoints");
+                    continue;
+                }
+                const std::uint64_t ma = d.match_layer_mask(c.span_start_layer);
+                const std::uint64_t mb = d.match_layer_mask(c.span_end_layer);
+                if (ma == 0) {
+                    d.errors.push_back("rule '" + r.name + "': via_span start layer '" + c.span_start_layer +
+                                       "' matches no copper layer on board");
+                }
+                if (mb == 0) {
+                    d.errors.push_back("rule '" + r.name + "': via_span end layer '" + c.span_end_layer +
+                                       "' matches no copper layer on board");
+                }
+                if (ma == 0 || mb == 0) continue;
+            }
+            if (c.kind == "hole_size") {
+                c.kind = "via_drill";
+            }
+            normalized.push_back(std::move(c));
+        }
+        r.constraints = std::move(normalized);
         CompiledRule cr;
         cr.layer_mask = d.custom_layer_mask(r.layer_filter, true);
         const auto toks = tokenize_condition(r.condition);
@@ -4459,6 +4754,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     // 6. Populate pre-compiled base lookup tables (per net x layer).
     const std::size_t N = d.nets.size();
     const std::size_t L = d.layers.size();
+    d.pre_custom_width_table.resize((N + 1) * (L + 1));
     d.base_width_table.resize((N + 1) * (L + 1));
     d.base_clearance_table.resize((N + 1) * (L + 1));
     d.base_hole_clearance_table.resize((N + 1) * (L + 1));
@@ -4474,6 +4770,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
         for (std::size_t l = 0; l <= L; ++l) {
             const int lid = (l < L) ? static_cast<int>(l) : -1;
             const std::size_t slot = n * (L + 1) + l;
+            d.pre_custom_width_table[slot] = d.compute_pre_custom_width(nid, lid);
             d.base_width_table[slot] = d.compute_base_width(nid, lid);
             d.base_clearance_table[slot] = d.compute_base_single_clearance(nid, lid);
             d.base_hole_clearance_table[slot] = d.compute_base_hole_clearance(nid, lid);
@@ -4515,7 +4812,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     // 7. Index netless pads & mounting holes from pcb.footprints (preserving oval/slotted drills!).
     const bool area_holes = eng.has_area_hole_rules();
     const bool check_holes = area_holes || eng.net_hole_distances().has_value();
-    const double board_hole_clr = d.base_hole_clearance_table[N * (L + 1) + L].effective_um;
+    const double board_hole_clr = d.board_rules.min_hole_clearance_um.value_or(0.0);
     const double board_min_clr = d.base_clearance_table[N * (L + 1) + L].effective_um;
     for (const auto& fp : pcb.footprints) {
         const auto nodes = fp.top_level_index < pcb.root.items.size()
@@ -4666,6 +4963,20 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     // 11. Pre-compile symmetric O(1) pairwise --keep-away table via equivalence-class compression.
     {
         const std::size_t R = config.keep_away_rules.size();
+        std::vector<std::uint8_t> ka_valid(R, 1);
+        for (std::size_t r = 0; r < R; ++r) {
+            const auto& rule = config.keep_away_rules[r];
+            auto check_ka = [&](const char* label, double v) {
+                if (!std::isfinite(v) || v < 0.0) {
+                    d.errors.push_back("keep-away rule '" + rule.name + "': invalid " + label +
+                                       " (must be finite and >= 0)");
+                    ka_valid[r] = 0;
+                }
+            };
+            check_ka("min_clearance_um", rule.min_clearance_um);
+            check_ka("soft_distance_um", rule.soft_distance_um);
+            check_ka("soft_cost_penalty", rule.soft_cost_penalty);
+        }
         std::vector<std::vector<std::uint8_t>> sigs(N);
         auto selector_matches = [&](const KeepAwaySelector& sel, std::size_t ni) -> bool {
             return (sel.kind == KeepAwaySelector::Kind::Net)
@@ -4675,6 +4986,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
         for (std::size_t i = 0; i < N; ++i) {
             sigs[i].resize(R, 0);
             for (std::size_t r = 0; r < R; ++r) {
+                if (!ka_valid[r]) continue;
                 std::uint8_t bits = 0;
                 if (selector_matches(config.keep_away_rules[r].group_a, i)) bits |= 1u;
                 if (selector_matches(config.keep_away_rules[r].group_b, i)) bits |= 2u;
@@ -4711,7 +5023,9 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
         for (int ga = 0; ga < G; ++ga) {
             for (int gb = ga; gb < G; ++gb) {
                 KeepAwayQuery q;
+                std::vector<KeepAwaySoftBand> raw_bands;
                 for (std::size_t r = 0; r < R; ++r) {
+                    if (!ka_valid[r]) continue;
                     const std::uint8_t ba = group_sigs[static_cast<std::size_t>(ga)][r];
                     const std::uint8_t bb = group_sigs[static_cast<std::size_t>(gb)][r];
                     const bool match = ((ba & 1u) && (bb & 2u)) || ((ba & 2u) && (bb & 1u));
@@ -4722,14 +5036,27 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                         q.hard_rule_index = static_cast<int>(r);
                     }
                     if (rule.soft_distance_um > 0.0 && rule.soft_cost_penalty > 0.0) {
-                        if (rule.soft_cost_penalty > q.soft_cost_penalty ||
-                            (rule.soft_cost_penalty == q.soft_cost_penalty &&
-                             rule.soft_distance_um > q.soft_distance_um)) {
-                            q.soft_distance_um = rule.soft_distance_um;
-                            q.soft_cost_penalty = rule.soft_cost_penalty;
-                            q.soft_rule_index = static_cast<int>(r);
+                        raw_bands.push_back({rule.soft_distance_um, rule.soft_cost_penalty, static_cast<int>(r)});
+                    }
+                }
+                if (!raw_bands.empty()) {
+                    std::sort(raw_bands.begin(), raw_bands.end(),
+                              [](const KeepAwaySoftBand& x, const KeepAwaySoftBand& y) {
+                                  if (x.distance_um != y.distance_um) return x.distance_um > y.distance_um;
+                                  if (x.cost_penalty != y.cost_penalty) return x.cost_penalty > y.cost_penalty;
+                                  return x.rule_index < y.rule_index;
+                              });
+                    double max_pen = 0.0;
+                    for (const auto& b : raw_bands) {
+                        if (b.cost_penalty > max_pen + kEpsUm) {
+                            q.soft_bands.push_back(b);
+                            max_pen = b.cost_penalty;
                         }
                     }
+                    std::reverse(q.soft_bands.begin(), q.soft_bands.end());
+                    q.soft_distance_um = q.soft_bands.back().distance_um;
+                    q.soft_cost_penalty = q.soft_bands.front().cost_penalty;
+                    q.soft_rule_index = q.soft_bands.front().rule_index;
                 }
                 d.keep_away_matrix[static_cast<std::size_t>(ga) * static_cast<std::size_t>(G) +
                                    static_cast<std::size_t>(gb)] = q;
@@ -4958,18 +5285,21 @@ bool DruRuleEngine::is_diff_pair_net(int net_idx) const {
 ResolvedScalarRule DruRuleEngine::query_track_width(const WidthQuery& q) const {
     const Impl& d = *impl_;
     const double board_min = d.board_rules.min_track_width_um.value_or(0.0);
-    ResolvedScalarRule out = d.base_width_table[d.table_idx(q.net_idx, q.layer_idx)];
+    const std::size_t slot = d.table_idx(q.net_idx, q.layer_idx);
 
     // Fast path: only skip area-rule scan when no rule can match without an area overlap!
     const bool has_geom = q.point_um.has_value() || q.segment_um.has_value();
     if (!d.has_non_bbox_area_rule && q.item_type == DruItemType::Track) {
-        if (d.area_rule_indices.empty() || !has_geom) return out;
+        if (d.area_rule_indices.empty() || !has_geom) return d.base_width_table[slot];
         if (q.layer_idx >= 0 && q.layer_idx < static_cast<int>(d.layers.size())) {
             const Box& layer_bb = d.active_area_rule_bbox_per_layer[static_cast<std::size_t>(q.layer_idx)];
-            if (!d.geom_hits_bbox(q.point_um, q.segment_um, layer_bb)) return out;
+            if (!d.geom_hits_bbox(q.point_um, q.segment_um, layer_bb, std::max(0.0, q.geom_expand_um))) {
+                return d.base_width_table[slot];
+            }
         }
     }
 
+    ResolvedScalarRule out = d.pre_custom_width_table[slot];
     const EvalEnv env = environment(q);
     for (const auto& r : d.compiled_rules) {
         if (r.uses_b) continue;
@@ -5180,11 +5510,11 @@ ResolvedScalarRule DruRuleEngine::query_hole_clearance(
     std::optional<Vec2> track_pos, std::optional<std::pair<Vec2, Vec2>> track_segment) const {
     const Impl& d = *impl_;
     const double board_min = d.board_rules.min_hole_clearance_um.value_or(0.0);
-    ResolvedScalarRule out = d.base_hole_clearance_table[d.table_idx(net_idx, layer_idx)];
     if (!pos && !track_pos && !track_segment && hole_type == DruItemType::Hole && !d.has_non_bbox_area_rule) {
-        return out;
+        return d.base_hole_clearance_table[d.table_idx(net_idx, layer_idx)];
     }
 
+    ResolvedScalarRule out = d.pre_custom_hole_clearance();
     EvalEnv env;
     env.net_a = net_idx;
     env.layer_a = layer_idx;
@@ -5305,18 +5635,37 @@ ViaRuleResolution DruRuleEngine::resolve_via(int net_idx, int from_layer_idx, in
         for (const auto& cname : d.net_classes[static_cast<std::size_t>(net_idx)]) {
             const auto* nc = d.find_net_class(cname);
             if (!nc) continue;
-            if (nc->via_diameter_um && out.diameter.source_kind != RuleSourceKind::NetClass) {
+            if (nc->via_diameter_um && *nc->via_diameter_um > 0.0 &&
+                out.diameter.source_kind != RuleSourceKind::NetClass) {
                 out.diameter.opt_um = *nc->via_diameter_um;
                 out.diameter.effective_um = std::max(*nc->via_diameter_um, min_dia);
                 out.diameter.source_kind = RuleSourceKind::NetClass;
                 out.diameter.source_name = "net_class:" + cname;
                 d.record_base(diameter, out.diameter);
             }
-            if (nc->via_drill_um && out.drill.source_kind != RuleSourceKind::NetClass) {
+            if (nc->via_drill_um && *nc->via_drill_um > 0.0 &&
+                out.drill.source_kind != RuleSourceKind::NetClass) {
                 out.drill.opt_um = *nc->via_drill_um;
                 out.drill.effective_um = std::max(*nc->via_drill_um, min_drl);
                 out.drill.source_kind = RuleSourceKind::NetClass;
                 out.drill.source_name = "net_class:" + cname;
+            }
+        }
+        if (const auto* def_nc = d.find_net_class("Default")) {
+            if (def_nc->via_diameter_um && *def_nc->via_diameter_um > 0.0 &&
+                out.diameter.source_kind != RuleSourceKind::NetClass) {
+                out.diameter.opt_um = *def_nc->via_diameter_um;
+                out.diameter.effective_um = std::max(*def_nc->via_diameter_um, min_dia);
+                out.diameter.source_kind = RuleSourceKind::NetClass;
+                out.diameter.source_name = "net_class:Default";
+                d.record_base(diameter, out.diameter);
+            }
+            if (def_nc->via_drill_um && *def_nc->via_drill_um > 0.0 &&
+                out.drill.source_kind != RuleSourceKind::NetClass) {
+                out.drill.opt_um = *def_nc->via_drill_um;
+                out.drill.effective_um = std::max(*def_nc->via_drill_um, min_drl);
+                out.drill.source_kind = RuleSourceKind::NetClass;
+                out.drill.source_name = "net_class:Default";
             }
         }
     }
@@ -5343,7 +5692,7 @@ ViaRuleResolution DruRuleEngine::resolve_via(int net_idx, int from_layer_idx, in
             if (c.kind == "via_diameter" && !dia_set) {
                 apply_scalar_bounds(out.diameter, c, min_dia, true, r.raw.name, r.raw.priority);
                 dia_set = true;
-            } else if ((c.kind == "via_drill" || (c.kind == "hole_size" && c.min_um)) && !drill_set) {
+            } else if ((c.kind == "via_drill" || c.kind == "hole_size") && !drill_set) {
                 apply_scalar_bounds(out.drill, c, min_drl, true, r.raw.name, r.raw.priority);
                 drill_set = true;
             } else if (c.kind == "annular_width" && !ann_set) {
@@ -5351,7 +5700,7 @@ ViaRuleResolution DruRuleEngine::resolve_via(int net_idx, int from_layer_idx, in
                 ann_set = true;
             } else if (c.kind == "disallow") {
                 for (const auto& item : c.disallowed_items) {
-                    if (item == "via" || item == "all") {
+                    if (item == "via" || item == "vias" || item == "hole" || item == "holes" || item == "all") {
                         out.allow_through = out.allow_blind = out.allow_buried = out.allow_micro = false;
                         out.disallow_reason = "disallowed by custom rule '" + r.raw.name + "'";
                     } else if (item == "through_via") {
@@ -5395,7 +5744,8 @@ DisallowCheck DruRuleEngine::query_disallow(DruItemType item_type, int net_idx, 
                                             std::optional<Vec2> point_um,
                                             std::optional<std::pair<Vec2, Vec2>> segment_um,
                                             std::string_view footprint_ref,
-                                            std::uint64_t layer_mask, std::string_view via_kind) const {
+                                            std::uint64_t layer_mask, std::string_view via_kind,
+                                            double geom_expand_um) const {
     const Impl& d = *impl_;
     DisallowCheck res;
     EvalEnv env;
@@ -5409,15 +5759,18 @@ DisallowCheck DruRuleEngine::query_disallow(DruItemType item_type, int net_idx, 
     env.fp_a = footprint_ref;
     env.point_a_um = point_um;
     env.segment_a_um = segment_um;
+    env.geom_expand_a_um = std::max(0.0, geom_expand_um);
 
     for (const auto& r : d.compiled_rules) {
         if (r.uses_b) continue;
         for (const auto& c : r.raw.constraints) {
             if (c.kind != "disallow") continue;
             for (const auto& item : c.disallowed_items) {
-                if (!disallow_item_matches_type(item, item_type, footprint_ref)) continue;
-                if (item_type == DruItemType::Via && !via_kind.empty() && item.ends_with("_via") &&
-                    std::string_view(item).substr(0, item.size() - 4) != via_kind) continue;
+                if (!disallow_item_matches_type(item, item_type, footprint_ref, via_kind,
+                                                layer_mask, d.all_layers_mask,
+                                                static_cast<int>(d.layers.size()))) {
+                    continue;
+                }
                 if (d.rule_matches(r, env, false)) {
                     res.disallowed = true;
                     res.rule_name = r.raw.name;
@@ -5591,7 +5944,8 @@ bool DruRuleEngine::is_segment_blocked_by_keepout(Vec2 a, Vec2 b, double half_wi
 
 bool DruRuleEngine::is_via_blocked_by_keepout(Vec2 pos, double via_radius_um, double clearance_um,
                                               std::uint64_t span_layer_mask, int net_idx,
-                                              std::string* blocking_name) const {
+                                              std::string* blocking_name,
+                                              std::string_view via_kind) const {
     const Impl& d = *impl_;
     const double req = std::max(0.0, via_radius_um) + std::max(0.0, clearance_um);
     const std::uint64_t mask = (span_layer_mask != 0) ? span_layer_mask : d.all_layers_mask;
@@ -5608,7 +5962,7 @@ bool DruRuleEngine::is_via_blocked_by_keepout(Vec2 pos, double via_radius_um, do
             return true;
         }
     }
-    // Enforce condition-aware custom .kicad_dru (constraint disallow via|through_via|all) rules!
+    // Enforce condition-aware custom .kicad_dru (constraint disallow via|through_via|blind_via|buried_via|micro_via|hole|all) rules!
     EvalEnv env;
     env.net_a = net_idx;
     env.layer_mask_a = mask;
@@ -5622,9 +5976,10 @@ bool DruRuleEngine::is_via_blocked_by_keepout(Vec2 pos, double via_radius_um, do
         for (const auto& c : r.raw.constraints) {
             if (c.kind != "disallow") continue;
             for (const auto& item : c.disallowed_items) {
-                const bool applies = (item == "via" || item == "vias" || item == "all") ||
-                                     (item == "through_via" && mask == d.all_layers_mask);
-                if (!applies) continue;
+                if (!via_disallow_item_matches(item, via_kind, mask, d.all_layers_mask,
+                                               static_cast<int>(d.layers.size()))) {
+                    continue;
+                }
                 if (d.rule_matches(r, env, false)) {
                     if (blocking_name) *blocking_name = r.raw.name;
                     return true;
@@ -5882,6 +6237,10 @@ bool DruRuleEngine::is_layer_allowed(int net_idx, int layer_idx) const {
 
 KeepAwayQuery DruRuleEngine::query_keep_away(int net_a, int net_b) const {
     return impl_->lookup_keep_away(net_a, net_b);
+}
+
+double DruRuleEngine::query_keep_away_soft_penalty(int net_a, int net_b, double separation_um) const {
+    return impl_->lookup_keep_away(net_a, net_b).soft_penalty_at(separation_um);
 }
 
 bool DruRuleEngine::is_neckdown_forbidden(int net_idx) const {
@@ -6412,7 +6771,7 @@ EscalationDisclosureEntry DruRuleEngine::evaluate_escalation(const EscalationReq
                             enforce_board_min_floor(cand, vd_bmin);
                             merge_conservative(base_v.diameter, has_vd, cand);
                             if (!poss.can_be_false) vd_def = true;
-                        } else if ((c.kind == "via_drill" || (c.kind == "hole_size" && c.min_um)) && !vdr_def) {
+                        } else if ((c.kind == "via_drill" || c.kind == "hole_size") && !vdr_def) {
                             ResolvedScalarRule cand = base_v.drill;
                             apply_scalar_bounds(cand, c, vdr_bmin, true, r.raw.name, r.raw.priority);
                             enforce_board_min_floor(cand, vdr_bmin);
@@ -6709,11 +7068,27 @@ std::uint64_t DruRuleEngine::state_fingerprint() const {
 
     hash_u64(h, d.layers.size());
     for (const auto& l : d.layers) hash_str(h, l);
+    if (const auto* def_nc = d.find_net_class("Default")) {
+        hash_u64(h, 1ULL);
+        hash_opt(def_nc->via_diameter_um);
+        hash_opt(def_nc->via_drill_um);
+    } else {
+        hash_u64(h, 0ULL);
+    }
     hash_u64(h, d.nets.size());
     for (std::size_t i = 0; i < d.nets.size(); ++i) {
         hash_str(h, d.nets[i]);
         hash_u64(h, d.net_classes[i].size());
-        for (const auto& c : d.net_classes[i]) hash_str(h, c);
+        for (const auto& c : d.net_classes[i]) {
+            hash_str(h, c);
+            if (const auto* nc = d.find_net_class(c)) {
+                hash_u64(h, 1ULL);
+                hash_opt(nc->via_diameter_um);
+                hash_opt(nc->via_drill_um);
+            } else {
+                hash_u64(h, 0ULL);
+            }
+        }
         hash_u64(h, d.net_is_diff_pair[i]);
         hash_str(h, d.net_pair_name[i]);
     }
@@ -6814,6 +7189,11 @@ std::uint64_t DruRuleEngine::state_fingerprint() const {
         hash_double(h, ka.hard_clearance_um);
         hash_double(h, ka.soft_distance_um);
         hash_double(h, ka.soft_cost_penalty);
+        hash_u64(h, ka.soft_bands.size());
+        for (const auto& band : ka.soft_bands) {
+            hash_double(h, band.distance_um);
+            hash_double(h, band.cost_penalty);
+        }
     }
 
     hash_u64(h, d.mask_openings.size());

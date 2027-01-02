@@ -640,10 +640,10 @@ TEST_CASE("KiCad rules: applied, applied in part and ignored are different state
         r = analyze(rule("d", "(constraint disallow via pad)"), job({R, A}));
         CHECK(at(r, R).ignored_arguments == std::vector<std::string>{"pad"});
         CHECK(at(r, A).state == RuleState::AppliedInPart);
-        // The rule engine refuses `text`, so no part of the constraint has an effect.
+        // Non-routing `text` warns and is ignored without dropping the routing `via` prohibition.
         r = analyze(rule("d", "(constraint disallow via text)"), job({R, A}));
-        CHECK(at(r, A).state == RuleState::Ignored);
-        CHECK(at(r, A).ignored_arguments == std::vector<std::string>{"via", "text"});
+        CHECK(at(r, A).state == RuleState::AppliedInPart);
+        CHECK(at(r, A).ignored_arguments == std::vector<std::string>{"text"});
     }
     SECTION("an argument that KiCad does not use for the type") {
         auto r = analyze(rule("c", "(constraint clearance (min 0.2mm) (opt 0.3mm))"), routing);

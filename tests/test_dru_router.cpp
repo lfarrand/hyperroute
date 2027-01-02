@@ -1302,7 +1302,7 @@ TEST_CASE("DRU router: verifier catches policy, DRU via, span-aware, keep-away, 
         )
         (rule "span_only_outer"
             (condition "A.NetName == 'PWR_K'")
-            (constraint via_span (min 0mm))
+            (constraint via_span (layers "F.Cu" "B.Cu"))
         )
     )DRU";
     kr::DruRuleEngine eng = kr::DruRuleEngine::compile(pcb, rules, dcfg);

@@ -106,6 +106,7 @@ enum class DruItemType {
     NPTH,
     PTH,
     BoardEdge,
+    Footprint,
     Any,
 };
 
@@ -225,12 +226,23 @@ struct KeepAwayRule {
     double soft_cost_penalty = 0.0;  // additive cost penalty inside soft_distance_um
 };
 
+struct KeepAwaySoftBand {
+    double distance_um = 0.0;
+    double cost_penalty = 0.0;
+    int rule_index = -1;
+};
+
 struct KeepAwayQuery {
     double hard_clearance_um = 0.0;
     double soft_distance_um = 0.0;
     double soft_cost_penalty = 0.0;
     int hard_rule_index = -1;
     int soft_rule_index = -1;
+    // Pareto-optimal soft distance bands sorted by distance_um ascending (cost_penalty descending).
+    std::vector<KeepAwaySoftBand> soft_bands;
+
+    // Resolve the applicable soft keep-away cost penalty at a given edge-to-edge separation (um).
+    double soft_penalty_at(double separation_um) const;
 };
 
 // ---------------------------------------------------------------------------
@@ -516,6 +528,8 @@ struct DruEngineConfig {
     double default_mounting_hole_ring_um = 0.0;
     // Solder-mask-to-copper clearance (distinct from pad_to_mask_clearance expansion).
     double solder_mask_to_copper_clearance_um = 0.0;
+    // Minimum solder-mask web width between adjacent mask openings (mirrors KiCad setup solder_mask_min_width).
+    double solder_mask_min_width_um = 0.0;
     // Legacy alias kept for convenience: effective mask clearance uses max(solder_mask_to_copper_clearance_um, default_mask_clearance_um).
     double default_mask_clearance_um = 0.0;
     double netless_pad_clearance_floor_um = 0.0;
@@ -546,6 +560,9 @@ struct ClearanceQuery {
     std::uint64_t layer_mask_b = 0;
     // True when querying single-net base clearance with no item B present (skips rules referencing B).
     bool single_net = false;
+    // Optional full copper half-width / radius expansion for area predicates & prefilters.
+    double geom_expand_a_um = 0.0;
+    double geom_expand_b_um = 0.0;
 };
 
 struct WidthQuery {
@@ -554,6 +571,7 @@ struct WidthQuery {
     DruItemType item_type = DruItemType::Track;
     std::optional<Vec2> point_um;
     std::optional<std::pair<Vec2, Vec2>> segment_um;
+    double geom_expand_um = 0.0;
 };
 
 struct RuleCandidate {
@@ -675,7 +693,8 @@ public:
                                  std::optional<Vec2> point_um = std::nullopt,
                                  std::optional<std::pair<Vec2, Vec2>> segment_um = std::nullopt,
                                  std::string_view footprint_ref = {},
-                                 std::uint64_t layer_mask = 0, std::string_view via_kind = {}) const;
+                                 std::uint64_t layer_mask = 0, std::string_view via_kind = {},
+                                 double geom_expand_um = 0.0) const;
     ResolvedSpokeRule query_min_resolved_spokes(int net_idx, int layer_idx,
                                                 std::string_view footprint_ref = {},
                                                 std::optional<Vec2> pos_um = std::nullopt) const;
@@ -695,7 +714,8 @@ public:
                                        int net_idx = -1, std::string* blocking_name = nullptr) const;
     bool is_via_blocked_by_keepout(Vec2 pos, double via_radius_um, double clearance_um,
                                    std::uint64_t span_layer_mask, int net_idx = -1,
-                                   std::string* blocking_name = nullptr) const;
+                                   std::string* blocking_name = nullptr,
+                                   std::string_view via_kind = {}) const;
     bool has_pour_restrictions(int layer_idx) const;
     bool is_pour_blocked_at(Vec2 point_um, double margin_um, int layer_idx, int net_idx = -1) const;
 
@@ -724,6 +744,7 @@ public:
     std::uint64_t allowed_layers_mask(int net_idx) const;
     bool is_layer_allowed(int net_idx, int layer_idx) const;
     KeepAwayQuery query_keep_away(int net_a, int net_b) const;
+    double query_keep_away_soft_penalty(int net_a, int net_b, double separation_um) const;
     bool is_neckdown_forbidden(int net_idx) const;
 
     // Kelvin sense star-point policy
