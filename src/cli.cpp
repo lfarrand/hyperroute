@@ -85,6 +85,7 @@
 #include "kr/pdk_registry.hpp"
 #include "kr/analog_ic_schematic.hpp"
 #include "kr/analog_ic_layout.hpp"
+#include "kr/ic_layout_stream.hpp"
 #include "kr/pex_extract.hpp"
 #include "kr/spice_sim.hpp"
 #include "kr/part_heights.hpp"
@@ -823,6 +824,8 @@ Options:
   --validate-pdk FILE    Validate a local foundry PDK manifest offline and write redacted JSON to stdout.
   --check-analog-schematic FILE Check a hierarchical analog IC schematic against its local PDK and write deterministic JSON to stdout.
   --check-analog-layout FILE Check a custom analog IC cell layout against its bound schematic and local PDK and write deterministic JSON to stdout.
+  --export-ic-stream FILE Export a custom analog IC layout to GDSII or OASIS, verify round-trip geometry and write SHA-256 audit JSON to stdout.
+  --verify-ic-stream FILE Independently verify a GDSII/OASIS stream or stream/downstream audit record against its SHA-256 digest and write JSON to stdout.
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -4144,6 +4147,34 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             }
             try {
                 const auto report = analog_ic_layout::check_layout_file(args.back());
+                out << report.json() << '\n';
+                return report.valid ? kExitOk : kExitDrcFailed;
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
+        if (a == "--export-ic-stream") {
+            if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
+                err << "error: use --export-ic-stream FILE alone\n";
+                return kExitUsage;
+            }
+            try {
+                const auto report = ic_stream::export_stream_job_file(args.back());
+                out << report.json() << '\n';
+                return report.ok ? kExitOk : kExitDrcFailed;
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
+        if (a == "--verify-ic-stream") {
+            if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
+                err << "error: use --verify-ic-stream FILE alone\n";
+                return kExitUsage;
+            }
+            try {
+                const auto report = ic_stream::verify_stream_path(args.back());
                 out << report.json() << '\n';
                 return report.valid ? kExitOk : kExitDrcFailed;
             } catch (const std::exception& e) {

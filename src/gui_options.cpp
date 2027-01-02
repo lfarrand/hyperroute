@@ -1211,6 +1211,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("check_analog_layout", "--check-analog-layout", "Check Analog IC Layout", C::AuditsSignoff, "Foundry PDK", T::FilePath)
             .filter("JSON (*.json)")
             .desc("Validate a custom analog IC cell layout against its bound schematic and local PDK, checking grid alignment, layers, contacts/vias, matching symmetry, common-centroid balance, guard rings, well ties, and revision drift."));
+    add(SpecBuilder("export_ic_stream", "--export-ic-stream", "Export IC Layout Stream (GDSII/OASIS)", C::AuditsSignoff, "Foundry PDK", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Export a custom analog IC layout to deterministic GDSII (.gds) or OASIS (.oas), independently read back and verify geometry/hierarchy/labels/transforms, and emit a SHA-256 bound stream audit record."));
+    add(SpecBuilder("verify_ic_stream", "--verify-ic-stream", "Verify IC Layout Stream or Audit", C::AuditsSignoff, "Foundry PDK", T::FilePath)
+            .filter("Streams & Audits (*.gds *.oas *.json)")
+            .desc("Independently verify a GDSII/OASIS layout stream or cryptographic stream/downstream audit record against its exact stream_sha256 digest."));
     add(SpecBuilder("seed_routing_plan", "--seed-routing-plan", "Seed Routing Plan Draft", C::PlacementFloorplan, "Floorplan Approval", T::BoolFlag)
             .desc("Create a version 1 pending floorplan draft from --pcb-in without routing."));
     add(SpecBuilder("require_approved_plan", "--require-approved-plan", "Require Approved Plan", C::PlacementFloorplan, "Floorplan Approval", T::FilePath)
