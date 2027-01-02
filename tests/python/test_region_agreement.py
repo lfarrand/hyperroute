@@ -168,19 +168,39 @@ class RegionAgreement(unittest.TestCase):
             motor_counts, motor_errors = ra.score(motor_case, motor_rep)
             self.assertEqual((motor_counts["part_ok"], motor_counts["part"]), (13, 13))
             self.assertEqual((motor_counts["region_ok"], motor_counts["region"]), (3, 3))
-            self.assertEqual((motor_counts["net_ok"], motor_counts["net"]), (8, 14))
+            self.assertEqual((motor_counts["net_ok"], motor_counts["net"]), (14, 14))
             self.assertEqual((motor_counts["part_ambiguous"], motor_counts["part_unknown"]), (1, 1))
             self.assertEqual(motor_counts["net_unknown"], 1)
-            self.assertEqual(len(motor_errors), 6)
+            self.assertEqual(len(motor_errors), 0)
+
+            # Verify 1t == 4t determinism on motor_hbridge and splitflap_driver.
+            for label, board_path in (
+                ("motor_hbridge", ra.LABELS / "motor_hbridge.kicad_pcb"),
+                ("splitflap_driver", ra.ROOT / "bench/corpus/krt/splitflap_driver.kicad_pcb"),
+            ):
+                digests = {}
+                for threads in (1, 4):
+                    svg_p = Path(tmp) / f"{label}_{threads}t.svg"
+                    rep_p = Path(tmp) / f"{label}_{threads}t.json"
+                    proc = ra.run_hidden(
+                        [str(exe), "--pcb-in", str(board_path), "--threads", str(threads),
+                         "--floorplan-svg", str(svg_p), "--no-floorplan-signals",
+                         "--report", str(rep_p)],
+                        capture_output=True,
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stderr.decode(errors="replace"))
+                    digests[threads] = (
+                        sha256(svg_p.read_bytes()).hexdigest(),
+                        sha256(rep_p.read_bytes()).hexdigest(),
+                    )
+                self.assertEqual(digests[1], digests[4], f"1t != 4t determinism mismatch on {label}")
 
             cases = json.loads((ra.LABELS / "labels.json").read_text(encoding="utf-8"))
             motor = next(c for c in cases if c["file"].endswith("/splitflap_driver.kicad_pcb"))
             ra.measure(exe, None, Path(tmp), [motor, motor_case])
             rows = (Path(tmp) / "results.md").read_text(encoding="utf-8")
-            self.assertIn("| splitflap_driver | calibration |", rows)
-            self.assertIn("| motor_hbridge | verification | 13/13 | 3/3 | 8/14 |", rows)
-            self.assertIn("/16 |", rows)
-            self.assertIn("/53 | 65/83 |", rows)
+            self.assertIn("| splitflap_driver | calibration | 16/16 | 5/5 | 53/53 | 65/83 |", rows)
+            self.assertIn("| motor_hbridge | verification | 13/13 | 3/3 | 14/14 |", rows)
             self.assertIn("Verification target of 90% on labelled parts is met.", rows)
             self.assertIn("splitflap_driver.svg", (Path(tmp) / "svg.sha256").read_text(encoding="utf-8"))
             self.assertIn("<title>U10</title>", (Path(tmp) / "splitflap_driver.svg").read_text(encoding="utf-8"))

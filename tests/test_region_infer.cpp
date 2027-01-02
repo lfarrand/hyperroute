@@ -1339,3 +1339,437 @@ TEST_CASE("The motor trial preserves both independent power stages and the contr
         for (auto ref : {"U4", "R2"}) CHECK(report->find_region_of_part(ref) == logic);
     }
 }
+
+TEST_CASE("region_infer item 1118: splitflap_driver production regions, digital hall sensors, and permutation invariance",
+          "[region_infer][region][item1118]") {
+    const auto file = std::filesystem::path(KR_SOURCE_DIR) / "bench/corpus/krt/splitflap_driver.kicad_pcb";
+    const auto rules = load_kicad_design_rules(file.string());
+    const InferBoard board = build_infer_board_from_kicad_pcb(read_kicad_pcb_file(file.string()), &rules);
+
+    const RegionInferReport rep = discover_functional_regions(board);
+    verify_complete_partition(rep);
+
+    // Input-order permutation invariance (reversed parts and nets).
+    CHECK(discover_functional_regions(permute_board(board)).to_json() == rep.to_json());
+
+    auto check_region = [&](RegionKind kind, const std::vector<std::string>& refs) -> const DiscoveredRegion* {
+        const DiscoveredRegion* reg = rep.find_region_of_part(refs.front());
+        REQUIRE(reg != nullptr);
+        CHECK(reg->evidence.has_evidence);
+        CHECK(reg->kind == kind);
+        for (const std::string& r : refs) {
+            CHECK(rep.find_region_of_part(r) == reg);
+        }
+        return reg;
+    };
+
+    const DiscoveredRegion* motor_abc = check_region(RegionKind::Power, {"U2", "U6", "J3", "J5", "J6"});
+    const DiscoveredRegion* motor_def = check_region(RegionKind::Power, {"U8", "U10", "J7", "J12", "J13"});
+    const DiscoveredRegion* shift = check_region(RegionKind::Digital, {"U1", "U5", "U7", "U9"});
+    const DiscoveredRegion* sensors = check_region(RegionKind::Digital, {"U4"});
+    const DiscoveredRegion* buffer = check_region(RegionKind::Digital, {"U3"});
+
+    // All 5 functional blocks must be distinct regions (5/5 regions, 16/16 parts).
+    const std::set<const DiscoveredRegion*> distinct{motor_abc, motor_def, shift, sensors, buffer};
+    CHECK(distinct.size() == 5);
+    CHECK(sensors->evidence.analog_rf_score == Catch::Approx(0.0));
+    CHECK(buffer->evidence.analog_rf_score == Catch::Approx(0.0));
+
+    // Digital hall-switch sensor nets buffered by 74HC165 stay digital, not analog_rf.
+    for (const char* net_name : {"/SENSOR_A", "/SENSOR_B", "/SENSOR_C", "/SENSOR_D",
+                                 "/SENSOR_E", "/SENSOR_F", "/SENSOR_IN", "/SENSOR_OUT"}) {
+        const InferNetClassification* nc = rep.find_net(net_name);
+        REQUIRE(nc != nullptr);
+        CHECK(nc->role == RegionNetRole::DigitalSignal);
+    }
+    // All 24 motor phase outputs stay switching_node and all 24 inputs stay control_or_enable.
+    for (char ch : std::string("ABCDEF")) {
+        for (char ph : std::string("ABCD")) {
+            const std::string suf = std::string(1, ch) + "_PHASE_" + ph;
+            const auto* out_net = rep.find_net("/OUT_" + suf);
+            const auto* ctl_net = rep.find_net("/MOTOR_" + suf);
+            REQUIRE(out_net != nullptr);
+            REQUIRE(ctl_net != nullptr);
+            CHECK(out_net->role == RegionNetRole::SwitchingNode);
+            CHECK(ctl_net->role == RegionNetRole::ControlOrEnable);
+        }
+    }
+}
+
+TEST_CASE("region_infer item 1118: motor_hbridge production net roles and permutation invariance",
+          "[region_infer][region][item1118]") {
+    const auto file = std::filesystem::path(KR_SOURCE_DIR) / "bench/region_labels/motor_hbridge.kicad_pcb";
+    const InferBoard board = build_infer_board_from_kicad_pcb(read_kicad_pcb_file(file.string()));
+    const RegionInferReport rep = discover_functional_regions(board);
+    verify_complete_partition(rep);
+    CHECK(discover_functional_regions(permute_board(board)).to_json() == rep.to_json());
+
+    // All 14/14 labelled nets must classify accurately in production without trial hints.
+    auto check_net = [&](const char* name, RegionNetRole want) {
+        const InferNetClassification* nc = rep.find_net(name);
+        INFO("net: " << name);
+        REQUIRE(nc != nullptr);
+        CHECK(nc->role == want);
+    };
+    check_net("+24V", RegionNetRole::PowerRail);
+    check_net("+3V3", RegionNetRole::PowerRail);
+    check_net("GND", RegionNetRole::GroundRail);
+    check_net("SPI_CLK", RegionNetRole::ClockOrHighSpeed);
+    check_net("/CH0/PWM", RegionNetRole::ControlOrEnable);
+    check_net("/CH0/DIR", RegionNetRole::ControlOrEnable);
+    check_net("/CH0/OUT_A", RegionNetRole::SwitchingNode);
+    check_net("/CH0/OUT_B", RegionNetRole::SwitchingNode);
+    check_net("/CH1/EN", RegionNetRole::ControlOrEnable);
+    check_net("/CH1/PWM_U", RegionNetRole::ControlOrEnable);
+    check_net("/CH1/PHASE_U", RegionNetRole::SwitchingNode);
+    check_net("/CH1/PHASE_V", RegionNetRole::SwitchingNode);
+    check_net("/CH1/PHASE_W", RegionNetRole::SwitchingNode);
+    check_net("UART_TX", RegionNetRole::DigitalSignal);
+}
+
+TEST_CASE("region_infer item 1118: Buildbotics-topology dual-MOSFET motor stage, nested sub-sheets, and duplicate REF** controls",
+          "[region_infer][region][item1118]") {
+    InferBoard b;
+    b.board_name = "buildbotics_topology_synth";
+
+    auto add_part = [&](InferPart p) -> std::size_t {
+        b.parts.push_back(std::move(p));
+        return b.parts.size() - 1;
+    };
+
+    // MCU on parent sheet Microprocessor (/mcu)
+    InferPart u3 = make_part("U3", "ATxmega256A3U-AU", "Package_QFP:TQFP-64_14x14mm_P0.8mm", 64, 800.0);
+    u3.sheet_name = "Microprocessor";
+    u3.sheet_path = "/mcu";
+    u3.pins = {
+        {"1", "+3V3", "VCC", "power_in"},
+        {"2", "GND", "GND", "power_in"},
+        {"26", "/Microprocessor/3to5_3/in", "PA0", "bidirectional"},
+        {"38", "/Microprocessor/3to5_7/in", "PA1", "bidirectional"},
+        {"27", "/Microprocessor/cs_0", "PA2", "output"},
+        {"10", "/Microprocessor/sck", "SCLK", "output"},
+        {"11", "/Microprocessor/mosi", "MOSI", "output"},
+    };
+    const std::size_t idx_u3 = add_part(std::move(u3));
+
+    // Tiny nested child buffer sub-sheets (3to5_3, 3to5_7) under /mcu -> must fold into Microprocessor.
+    InferPart u17 = make_part("U17", "SN74AHC1G125DBVR", "SOT-23-5", 5, 950.0);
+    u17.sheet_name = "3to5_3";
+    u17.sheet_path = "/mcu/s3";
+    u17.pins = {
+        {"1", "GND", "OE", "input"},
+        {"2", "/Microprocessor/3to5_3/in", "A", "input"},
+        {"3", "GND", "GND", "power_in"},
+        {"4", "/Microprocessor/step_0", "Y", "output"},
+        {"5", "+5V", "VCC", "power_in"},
+    };
+    const std::size_t idx_u17 = add_part(std::move(u17));
+    InferPart c_b1 = make_part("C_B1", "100nF", "C_0603", 2);
+    c_b1.sheet_name = "3to5_3";
+    c_b1.sheet_path = "/mcu/s3";
+    c_b1.pins = {{"1", "+5V", "", "passive"}, {"2", "GND", "", "passive"}};
+    const std::size_t idx_cb1 = add_part(std::move(c_b1));
+
+    InferPart u21 = make_part("U21", "SN74AHC1G125DBVR", "SOT-23-5", 5, 950.0);
+    u21.sheet_name = "3to5_7";
+    u21.sheet_path = "/mcu/s7";
+    u21.pins = {
+        {"1", "GND", "OE", "input"},
+        {"2", "/Microprocessor/3to5_7/in", "A", "input"},
+        {"3", "GND", "GND", "power_in"},
+        {"4", "/Microprocessor/dir_0", "Y", "output"},
+        {"5", "+5V", "VCC", "power_in"},
+    };
+    const std::size_t idx_u21 = add_part(std::move(u21));
+    InferPart c_b2 = make_part("C_B2", "100nF", "C_0603", 2);
+    c_b2.sheet_name = "3to5_7";
+    c_b2.sheet_path = "/mcu/s7";
+    c_b2.pins = {{"1", "+5V", "", "passive"}, {"2", "GND", "", "passive"}};
+    const std::size_t idx_cb2 = add_part(std::move(c_b2));
+
+    // Negative control: nested child sub-sheet containing a power regulator must NOT fold into /mcu.
+    InferPart u_sub_pwr = make_part("U_SUB_PWR", "TPS62162", "WSON-8", 8, 500.0);
+    u_sub_pwr.sheet_name = "SubBuck";
+    u_sub_pwr.sheet_path = "/mcu/subbuck";
+    u_sub_pwr.pins = {{"1", "+5V", "VIN", "power_in"}, {"2", "GND", "GND", "power_in"}, {"3", "SUB_SW", "SW", "output"}};
+    const std::size_t idx_sub_pwr = add_part(std::move(u_sub_pwr));
+    InferPart l_sub = make_part("L_SUB", "2.2uH", "L_2010", 2);
+    l_sub.sheet_name = "SubBuck";
+    l_sub.sheet_path = "/mcu/subbuck";
+    l_sub.pins = {{"1", "SUB_SW", "", "passive"}, {"2", "+3V3", "", "passive"}};
+    const std::size_t idx_l_sub = add_part(std::move(l_sub));
+
+    // Motor driver stage on sheet MotorDriver0 (/md0): DRV8711DCP + dual MOSFETs + 43045-0402 connector.
+    InferPart u1 = make_part("U1", "DRV8711DCP", "HTSSOP-38", 38, 500.0);
+    u1.sheet_name = "MotorDriver0";
+    u1.sheet_path = "/md0";
+    u1.pins = {
+        {"4", "Vs", "VM", "passive"},
+        {"5", "GND", "GND", "passive"},
+        {"10", "/Microprocessor/step_0", "STEP_AIN1", "input"},
+        {"11", "/Microprocessor/dir_0", "DIR_AIN2", "input"},
+        {"14", "/Microprocessor/sck", "SCLK", "input"},
+        {"15", "/Microprocessor/mosi", "SDATI", "input"},
+        {"16", "/Microprocessor/cs_0", "SCS", "input"},
+        {"18", "DRV_DIAG_PIN", "FAULT_N", "open_collector"},
+        {"37", "Net-(Q1A-S1)", "AOUT1", "input"},
+        {"36", "Net-(Q1A-G1)", "A1HS", "output"},
+        {"35", "Net-(U1-A1LS)", "A1LS", "output"},
+        {"30", "Net-(Q2A-D1)", "AOUT2", "input"},
+        {"31", "Net-(Q2B-G2)", "A2HS", "output"},
+        {"32", "Net-(U1-A2LS)", "A2LS", "output"},
+    };
+    const std::size_t idx_u1 = add_part(std::move(u1));
+
+    // Q1: named DMTH6010LPD-13 dual MOSFET; Q2: unknown value to exercise pin-function dual-FET detection.
+    InferPart q1 = make_part("Q1", "DMTH6010LPD-13", "ON_Semiconductor-506BT-02", 6);
+    q1.sheet_name = "MotorDriver0";
+    q1.sheet_path = "/md0";
+    q1.pins = {
+        {"1", "Net-(Q1A-S1)", "S1", "passive"},
+        {"2", "Net-(Q1A-G1)", "G1", "passive"},
+        {"3", "Net-(Q1B-S2)", "S2", "passive"},
+        {"4", "Net-(Q1B-G2)", "G2", "passive"},
+        {"5", "Net-(Q1A-S1)", "D2", "passive"},
+        {"7", "Vs", "D1", "passive"},
+    };
+    const std::size_t idx_q1 = add_part(std::move(q1));
+
+    InferPart q2 = make_part("Q2", "UNKNOWN_DUAL_999", "Custom_Dual_Pkg", 6);
+    q2.sheet_name = "MotorDriver0";
+    q2.sheet_path = "/md0";
+    q2.pins = {
+        {"1", "Net-(Q1B-S2)", "S1", "passive"},
+        {"2", "Net-(Q2A-G1)", "G1", "passive"},
+        {"3", "Net-(Q2A-D1)", "S2", "passive"},
+        {"4", "Net-(Q2B-G2)", "G2", "passive"},
+        {"5", "Vs", "D2", "passive"},
+        {"7", "Net-(Q2A-D1)", "D1", "passive"},
+    };
+    const std::size_t idx_q2 = add_part(std::move(q2));
+
+    InferPart r_shunt = make_part("R_SH", "0.05R", "R_2512", 2);
+    r_shunt.sheet_name = "MotorDriver0";
+    r_shunt.sheet_path = "/md0";
+    r_shunt.pins = {{"1", "Net-(Q1B-S2)", "", "passive"}, {"2", "GND", "", "passive"}};
+    const std::size_t idx_rsh = add_part(std::move(r_shunt));
+
+    InferPart r_g1 = make_part("R2", "75", "R_0805", 2);
+    r_g1.sheet_name = "MotorDriver0";
+    r_g1.sheet_path = "/md0";
+    r_g1.pins = {{"1", "Net-(U1-A1LS)", "", "passive"}, {"2", "Net-(Q1B-G2)", "", "passive"}};
+    const std::size_t idx_rg1 = add_part(std::move(r_g1));
+
+    InferPart j1 = make_part("J1", "43045-0402", "CON_430450402_MOL", 5);
+    j1.sheet_name = "MotorDriver0";
+    j1.sheet_path = "/md0";
+    j1.pins = {{"1", "Net-(Q1A-S1)", "1", "passive"}, {"2", "Net-(Q2A-D1)", "2", "passive"}};
+    const std::size_t idx_j1 = add_part(std::move(j1));
+
+    // Discrete 2-MOSFET half-bridge (no inductor) + integrated DRV8833 motor driver stage on sheet MotorDiscrete (/md1).
+    InferPart q_hi = make_part("Q_HI", "IRF540N", "TO-220", 3);
+    q_hi.sheet_name = "MotorDiscrete";
+    q_hi.sheet_path = "/md1";
+    q_hi.pins = {{"1", "GATE_HI", "G", "passive"}, {"2", "+24V", "D", "passive"}, {"3", "HB_MID", "S", "passive"}};
+    const std::size_t idx_qhi = add_part(std::move(q_hi));
+
+    InferPart q_lo = make_part("Q_LO", "IRF540N", "TO-220", 3);
+    q_lo.sheet_name = "MotorDiscrete";
+    q_lo.sheet_path = "/md1";
+    q_lo.pins = {{"1", "GATE_LO", "G", "passive"}, {"2", "HB_MID", "D", "passive"}, {"3", "Net-(Q1B-S2)", "S", "passive"}};
+    const std::size_t idx_qlo = add_part(std::move(q_lo));
+
+    InferPart j_hb = make_part("J_HB", "Terminal", "Conn_01x02", 2);
+    j_hb.sheet_name = "MotorDiscrete";
+    j_hb.sheet_path = "/md1";
+    j_hb.pins = {{"1", "HB_MID", "1", "passive"}, {"2", "DRV_DIRECT_OUT", "2", "passive"}};
+    const std::size_t idx_jhb = add_part(std::move(j_hb));
+
+    InferPart u_drv = make_part("U_DRV", "DRV8833", "HTSSOP-16", 16, 650.0);
+    u_drv.sheet_name = "MotorDiscrete";
+    u_drv.sheet_path = "/md1";
+    u_drv.pins = {
+        {"1", "+24V", "VM", "power_in"},
+        {"2", "GND", "GND", "power_in"},
+        {"3", "PWM0", "AIN1", "input"},
+        {"4", "STEP1", "AIN2", "input"},
+        {"5", "DIR2", "BIN1", "input"},
+        {"6", "DRV_DIRECT_OUT", "AOUT1", "output"},
+        {"7", "GATE_HI", "GH", "output"},
+        {"8", "GATE_LO", "GL", "output"},
+    };
+    const std::size_t idx_udrv = add_part(std::move(u_drv));
+
+    // Duplicate-refdes negative control: four mounting holes all named "REF**".
+    for (int i = 0; i < 4; ++i) {
+        InferPart mh = make_part("REF**", "MountingHole_3.2mm_M3", "MountingHole:MountingHole_3.2mm_M3", 1);
+        mh.uuid = "00000000-0000-0000-0000-00000000090" + std::to_string(i);
+        add_part(std::move(mh));
+    }
+
+    auto add_net_pts = [&](std::string name, std::vector<std::size_t> pts) {
+        b.nets.push_back(make_net(std::move(name), std::move(pts), static_cast<int>(pts.size())));
+    };
+    add_net_pts("+3V3", {idx_u3, idx_l_sub});
+    add_net_pts("+5V", {idx_u17, idx_cb1, idx_u21, idx_cb2, idx_sub_pwr});
+    add_net_pts("+24V", {idx_qhi, idx_udrv});
+    add_net_pts("Vs", {idx_u1, idx_q1, idx_q2});
+    add_net_pts("GND", {idx_u3, idx_u17, idx_cb1, idx_u21, idx_cb2, idx_sub_pwr, idx_u1, idx_rsh, idx_udrv});
+    add_net_pts("SUB_SW", {idx_sub_pwr, idx_l_sub});
+    add_net_pts("/Microprocessor/3to5_3/in", {idx_u3, idx_u17});
+    add_net_pts("/Microprocessor/3to5_7/in", {idx_u3, idx_u21});
+    add_net_pts("/Microprocessor/step_0", {idx_u17, idx_u1});
+    add_net_pts("/Microprocessor/dir_0", {idx_u21, idx_u1});
+    add_net_pts("/Microprocessor/cs_0", {idx_u3, idx_u1});
+    add_net_pts("/Microprocessor/sck", {idx_u3, idx_u1});
+    add_net_pts("/Microprocessor/mosi", {idx_u3, idx_u1});
+    add_net_pts("DRV_DIAG_PIN", {idx_u1, idx_j1});
+    add_net_pts("Net-(Q1A-S1)", {idx_u1, idx_q1, idx_j1});
+    add_net_pts("Net-(Q2A-D1)", {idx_u1, idx_q2, idx_j1});
+    add_net_pts("Net-(Q1A-G1)", {idx_u1, idx_q1});
+    add_net_pts("Net-(U1-A1LS)", {idx_u1, idx_rg1});
+    add_net_pts("Net-(Q1B-G2)", {idx_rg1, idx_q1});
+    add_net_pts("Net-(Q1B-S2)", {idx_q1, idx_q2, idx_rsh, idx_qlo});
+    add_net_pts("HB_MID", {idx_qhi, idx_qlo, idx_jhb});
+    add_net_pts("DRV_DIRECT_OUT", {idx_udrv, idx_jhb});
+    add_net_pts("GATE_HI", {idx_udrv, idx_qhi});
+    add_net_pts("GATE_LO", {idx_udrv, idx_qlo});
+    add_net_pts("PWM0", {idx_u3, idx_udrv});
+    add_net_pts("STEP1", {idx_u3, idx_udrv});
+    add_net_pts("DIR2", {idx_u3, idx_udrv});
+
+    const RegionInferReport rep = discover_functional_regions(b);
+    verify_complete_partition(rep);
+    CHECK(discover_functional_regions(permute_board(b)).to_json() == rep.to_json());
+
+    // Regions: nested buffer sub-sheets fold into Microprocessor; power sub-sheet stays separate;
+    // motor stages classify as Power; duplicate REF** mounting holes classify as Other.
+    const DiscoveredRegion* reg_mcu = rep.find_region("Microprocessor");
+    const DiscoveredRegion* reg_subbuck = rep.find_region("SubBuck");
+    const DiscoveredRegion* reg_md0 = rep.find_region("MotorDriver0");
+    const DiscoveredRegion* reg_md1 = rep.find_region("MotorDiscrete");
+    REQUIRE(reg_mcu != nullptr);
+    REQUIRE(reg_subbuck != nullptr);
+    REQUIRE(reg_md0 != nullptr);
+    REQUIRE(reg_md1 != nullptr);
+    CHECK(reg_mcu->kind == RegionKind::Digital);
+    CHECK(rep.find_region_of_part("U3") == reg_mcu);
+    CHECK(rep.find_region_of_part("U17") == reg_mcu);
+    CHECK(rep.find_region_of_part("U21") == reg_mcu);
+    CHECK(reg_subbuck->kind == RegionKind::Power);
+    CHECK(reg_md0->kind == RegionKind::Power);
+    CHECK(reg_md1->kind == RegionKind::Power);
+    CHECK(rep.other_parts == 4);
+
+    // Inductor-free dual-MOSFET, discrete 2-FET half-bridge, and integrated motor outputs -> SwitchingNode.
+    CHECK(rep.find_net("Net-(Q1A-S1)")->role == RegionNetRole::SwitchingNode);
+    CHECK(rep.find_net("Net-(Q2A-D1)")->role == RegionNetRole::SwitchingNode);
+    CHECK(rep.find_net("HB_MID")->role == RegionNetRole::SwitchingNode);
+    CHECK(rep.find_net("DRV_DIRECT_OUT")->role == RegionNetRole::SwitchingNode);
+
+    // Motor control & gate-drive nets -> ControlOrEnable; SPI data & fault-to-connector stay non-switching.
+    CHECK(rep.find_net("/Microprocessor/step_0")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("/Microprocessor/dir_0")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("/Microprocessor/cs_0")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("Net-(Q1A-G1)")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("Net-(U1-A1LS)")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("GATE_HI")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("GATE_LO")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("PWM0")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("STEP1")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("DIR2")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("/Microprocessor/mosi")->role == RegionNetRole::DigitalSignal);
+    CHECK(rep.find_net("DRV_DIAG_PIN")->role == RegionNetRole::DigitalSignal);
+}
+
+TEST_CASE("region_infer item 1118: non-motor digital (UART/SPI/I2C) and genuine analog sensor front-end negative controls",
+          "[region_infer][region][item1118]") {
+    InferBoard b;
+    b.board_name = "motor_negative_controls";
+
+    // Digital MCU + flash + UART/SPI/I2C header
+    auto u_mcu = make_part("U1", "STM32F405", "LQFP-64", 64, 500.0);
+    auto u_flash = make_part("U2", "W25Q128", "SOIC-8", 8);
+    auto j_comm = make_part("J1", "CommHeader", "PinHeader_1x06", 6);
+    // Digital Schmitt-trigger buffer on hall-switch sensor line
+    auto u_hall = make_part("U3", "SN74HC14", "SOIC-14", 14);
+    auto j_hall = make_part("J2", "Sensor", "PinHeader_1x03", 3);
+    auto r_hall = make_part("R1", "47k", "R_0603", 2);
+    // Genuine analog sensor front-ends: op-amp, ADC, and passive divider
+    auto u_opamp = make_part("U4", "OPA2376", "SOIC-8", 8);
+    auto u_adc = make_part("U5", "ADS1115", "VSSOP-10", 10);
+    auto r_ana = make_part("R2", "10k", "R_0603", 2);
+    auto c_ana = make_part("C1", "100nF", "C_0603", 2);
+    // Non-motor BJT amplifier stage (E/B/C pins -> must NOT be SwitchingNode)
+    auto q_bjt = make_part("Q1", "MPSA92", "TO-92", 3);
+    q_bjt.pins = {{"1", "BJT_OUT", "E", "passive"}, {"2", "BJT_IN", "B", "passive"}, {"3", "GND", "C", "passive"}};
+    // Pure logic IC with explicit analog pin function -> sensor net stays AnalogOrRf
+    auto u_mixed_pin = make_part("U6", "SN74HC125", "SOIC-14", 14);
+    u_mixed_pin.pins = {{"1", "/SENSOR_PIN_SIG", "AIN0_1", "input"}};
+    // Bulk cap on a motor-driver output net blocks switching-node classification (negative control)
+    auto u_drv_cap = make_part("U7", "DRV8833", "HTSSOP-16", 16);
+    auto c_bulk = make_part("C_BULK", "47uF", "CP_Elec_8x10", 2);
+    c_bulk.pins = {{"1", "CAPPED_OUT", "", "passive"}, {"2", "GND", "", "passive"}};
+    auto j_cap = make_part("J3", "Motor", "Conn_01x02", 2);
+
+    b.parts = {u_mcu, u_flash, j_comm, u_hall, j_hall, r_hall, u_opamp, u_adc, r_ana, c_ana,
+               q_bjt, u_mixed_pin, u_drv_cap, c_bulk, j_cap};
+
+    auto add_n = [&](std::string name, std::vector<std::size_t> pts) {
+        b.nets.push_back(make_net(std::move(name), std::move(pts), static_cast<int>(pts.size())));
+    };
+    add_n("+3V3", {0, 1, 3, 4, 5, 6, 7});
+    add_n("GND", {0, 1, 2, 3, 4, 6, 7, 9, 10, 12, 13});
+    // Non-motor digital UART / SPI / I2C
+    add_n("UART_TX", {0, 2});
+    add_n("UART_RX", {0, 2});
+    add_n("5V_TX", {0, 2});
+    add_n("SPI_MOSI", {0, 1});
+    add_n("SPI_MISO", {0, 1});
+    add_n("SPI_CLK", {0, 1});
+    add_n("SPI_CS", {0, 1});
+    add_n("I2C_SDA", {0, 2});
+    add_n("I2C_SCL", {0, 2});
+    // Digital hall-switch sensor buffered by SN74HC14
+    add_n("/SENSOR_HALL", {3, 4, 5});
+    // Genuine analog sensor front-ends
+    add_n("/SENSOR_OPAMP", {6, 8});
+    add_n("/SENSOR_ADC", {7, 8});
+    add_n("/SENSOR/PASSIVE", {8, 9});
+    add_n("/SENSOR_MCU", {0, 8});
+    add_n("/SENSOR_PIN_SIG", {11, 8});
+    add_n("NTC_SENSOR", {11, 8});
+    // BJT output & bulk-capped motor output negative controls
+    add_n("BJT_OUT", {10, 2});
+    add_n("CAPPED_OUT", {12, 13, 14});
+
+    const RegionInferReport rep = discover_functional_regions(b);
+    verify_complete_partition(rep);
+    CHECK(discover_functional_regions(permute_board(b)).to_json() == rep.to_json());
+
+    // Non-motor digital signals
+    CHECK(rep.find_net("UART_TX")->role == RegionNetRole::DigitalSignal);
+    CHECK(rep.find_net("UART_RX")->role == RegionNetRole::DigitalSignal);
+    CHECK(rep.find_net("5V_TX")->role == RegionNetRole::DigitalSignal);
+    CHECK(rep.find_net("SPI_MOSI")->role == RegionNetRole::DigitalSignal);
+    CHECK(rep.find_net("SPI_MISO")->role == RegionNetRole::DigitalSignal);
+    CHECK(rep.find_net("SPI_CLK")->role == RegionNetRole::ClockOrHighSpeed);
+    CHECK(rep.find_net("SPI_CS")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("I2C_SDA")->role == RegionNetRole::ControlOrEnable);
+    CHECK(rep.find_net("I2C_SCL")->role == RegionNetRole::ControlOrEnable);
+
+    // Digital hall-switch line vs genuine analog sensor front-ends
+    CHECK(rep.find_net("/SENSOR_HALL")->role == RegionNetRole::DigitalSignal);
+    CHECK(rep.find_net("/SENSOR_OPAMP")->role == RegionNetRole::AnalogOrRf);
+    CHECK(rep.find_net("/SENSOR_ADC")->role == RegionNetRole::AnalogOrRf);
+    CHECK(rep.find_net("/SENSOR/PASSIVE")->role == RegionNetRole::AnalogOrRf);
+    CHECK(rep.find_net("/SENSOR_MCU")->role == RegionNetRole::AnalogOrRf);
+    CHECK(rep.find_net("/SENSOR_PIN_SIG")->role == RegionNetRole::AnalogOrRf);
+    CHECK(rep.find_net("NTC_SENSOR")->role == RegionNetRole::AnalogOrRf);
+    CHECK(rep.find_region_of_part("U3")->kind == RegionKind::Digital);
+    CHECK(rep.find_region_of_part("U4")->kind == RegionKind::AnalogRf);
+
+    // Non-motor BJT and bulk-capped output stay non-switching
+    CHECK(rep.find_net("BJT_OUT")->role == RegionNetRole::DigitalSignal);
+    CHECK(rep.find_net("CAPPED_OUT")->role == RegionNetRole::DigitalSignal);
+}

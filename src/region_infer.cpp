@@ -427,7 +427,7 @@ bool has_control_signal_suffix(std::string_view up) {
         "_MON",    "_GOOD",   "_RST",    "_RESET", "_NRST",    "_INT",   "_IRQ",
         "_SDA",    "_SCL",    "_CS",     "_CSN",   "_ALERT",   "_FLAG",  "_STAT",
         "_SHDN",   "_DIS",    "_SEL",    "_DIV",   "_COMP",    "_ILIM",  "_ISENSE",
-        "_PWM",    "_TX",     "_RX",
+        "_PWM",
     };
     for (std::string_view suf : kControlSuf) {
         if (up.size() > suf.size() && ends_with_sv(up, suf)) return true;
@@ -639,7 +639,7 @@ bool has_non_rail_signal_token(const std::vector<std::string>& toks) {
     static const std::set<std::string> kSignalSuffixes = {
         "EN", "ENABLE", "PG", "PGOOD", "PGD", "FLT", "FAULT", "FB", "SENSE", "SW", "BST", "BOOT",
         "COMP", "SS", "LIM", "MON", "DET", "DETECT", "STAT", "RST", "RESET", "CLK", "SDA", "SCL",
-        "TX", "RX", "INT", "IRQ", "CS", "MOSI", "MISO", "SCK", "PWM", "ADC", "DAC", "P", "N",
+        "TX", "RX", "INT", "IRQ", "CS", "MOSI", "MISO", "SCK", "PWM", "DIR", "STEP", "ADC", "DAC", "P", "N",
         "DP", "DM", "DN", "D+", "D-", "SHDN", "ALERT", "GOOD", "OK", "CTRL", "SEL", "MODE",
         "SCLK", "MCLK", "XTAL", "OSC", "PH",
     };
@@ -700,17 +700,17 @@ bool is_clock_or_high_speed_name(std::string_view up, const std::vector<std::str
     return false;
 }
 
-bool is_analog_or_rf_name(std::string_view full_up, std::string_view up,
-                          const std::vector<std::string>& toks) {
+bool is_strong_analog_or_rf_name(std::string_view full_up, std::string_view up,
+                                 const std::vector<std::string>& toks) {
     if (contains_sv(full_up, "/ANALOG/") || contains_sv(full_up, "/RF/") ||
-        contains_sv(full_up, "/AUDIO/") || contains_sv(full_up, "/SENSOR/")) {
+        contains_sv(full_up, "/AUDIO/")) {
         return true;
     }
     static constexpr std::string_view kExactOrTok[] = {
         "ADC",    "DAC",    "AIN",    "AOUT",   "ANALOG", "VREF",   "AREF",   "IREF",
         "RF",     "ANT",    "ANTENNA","SMA",    "UFL",    "LNA",    "PA",     "MIX",
         "MIXER",  "MIC",    "AUDIO",  "SPK",    "SPEAKER","OPAMP",  "AMP",    "PGA",
-        "VCO",    "BALUN",  "SAW",    "RSSI",   "NTC",    "RTD",    "THERM",  "SENSOR",
+        "VCO",    "BALUN",  "SAW",    "RSSI",   "NTC",    "RTD",    "THERM",
         "PIEZO",  "TIA",    "VBIAS",  "BIAS",   "VCM",    "SHUNT",  "LINEIN", "LINEOUT",
         "VREF+",  "VREF-",
     };
@@ -732,17 +732,37 @@ bool is_analog_or_rf_name(std::string_view full_up, std::string_view up,
     return false;
 }
 
+bool is_sensor_net_name(std::string_view full_up, const std::vector<std::string>& toks) {
+    if (contains_sv(full_up, "/SENSOR/")) return true;
+    for (const std::string& t : toks) {
+        if (t == "SENSOR") return true;
+    }
+    return false;
+}
+
+bool is_numbered_token(std::string_view tok, std::string_view prefix) {
+    if (!starts_with_sv(tok, prefix) || tok.size() <= prefix.size()) return false;
+    for (std::size_t i = prefix.size(); i < tok.size(); ++i) {
+        if (!std::isdigit(static_cast<unsigned char>(tok[i]))) return false;
+    }
+    return true;
+}
+
 bool is_control_or_enable_name(std::string_view up, const std::vector<std::string>& toks) {
     if (has_control_signal_suffix(up)) return true;
     static constexpr std::string_view kControlToks[] = {
         "EN",     "ENABLE", "PGOOD",  "PG",     "RESET",  "RST",    "NRST",   "CS",
         "CSN",    "SCL",    "SDA",    "IRQ",    "INT",    "INTN",   "SHDN",   "FAULT",
         "FLT",    "ALERT",  "FB",     "SENSE",  "ISENSE", "BOOT0",  "BOOT1",  "WAKE",
-        "COMP",   "ILIM",   "WP",     "HOLD",   "LATCH",
+        "COMP",   "ILIM",   "WP",     "HOLD",   "LATCH",  "PWM",    "DIR",    "STEP",
     };
     for (const std::string& t : toks) {
         for (std::string_view k : kControlToks) {
             if (t == k) return true;
+        }
+        if (is_numbered_token(t, "PWM") || is_numbered_token(t, "DIR") ||
+            is_numbered_token(t, "STEP")) {
+            return true;
         }
     }
     return false;
@@ -752,10 +772,51 @@ bool is_control_or_enable_name(std::string_view up, const std::vector<std::strin
 // Part-kind heuristics (power, digital, analog/RF, mechanical "other")
 // ---------------------------------------------------------------------------
 
+std::string normalize_pin_fn_base(std::string_view pin_function, std::string_view pad_number) {
+    std::string up = to_upper_ascii(trim_ws(pin_function));
+    const std::string suffix = "_" + to_upper_ascii(pad_number);
+    if (!pad_number.empty() && up.size() > suffix.size() && ends_with_sv(up, suffix)) {
+        up.resize(up.size() - suffix.size());
+    }
+    return up;
+}
+
+bool is_mosfet_terminal_fn(const InferPinIncidence& pin, char kind) {
+    if (pin.pin_function.empty()) return false;
+    const std::string up = normalize_pin_fn_base(pin.pin_function, pin.pad_number);
+    if (kind == 'G') {
+        return up == "G" || up == "G1" || up == "G2" || up == "GATE" || up == "GATE1" || up == "GATE2";
+    }
+    if (kind == 'D') {
+        return up == "D" || up == "D1" || up == "D2" || up == "DRAIN" || up == "DRAIN1" || up == "DRAIN2";
+    }
+    if (kind == 'S') {
+        return up == "S" || up == "S1" || up == "S2" || up == "SOURCE" || up == "SOURCE1" || up == "SOURCE2";
+    }
+    return false;
+}
+
+bool is_motor_driver_ic(const InferPart& part) {
+    const std::string pre = refdes_prefix(part.refdes);
+    if (pre != "U" && pre != "IC" && pre != "PS") return false;
+    const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
+    static constexpr std::string_view kMotorDriverPatterns[] = {
+        "DRV8",    "TPL7407", "ULN2003", "ULN2803", "TMC2",    "TMC5",    "A4988",
+        "A4989",   "L298",    "L293",    "TB6612",  "MP65",    "STSPIN",  "BD63",
+        "LV87",    "L62",     "BTN89",   "VNH",     "MC33926", "HBRIDGE", "H_BRIDGE",
+        "MOTOR_DRIVER",
+    };
+    for (std::string_view pat : kMotorDriverPatterns) {
+        if (contains_sv(text, pat)) return true;
+    }
+    return false;
+}
+
 bool is_power_regulator_ic(const InferPart& part) {
     const std::string pre = refdes_prefix(part.refdes);
     if (pre == "VR" || pre == "REG") return true;
     if (pre != "U" && pre != "IC" && pre != "PS") return false;
+    if (is_motor_driver_ic(part)) return true;
     const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
     static constexpr std::string_view kRegPatterns[] = {
         "TLV62",   "TPS5",    "TPS6",    "TPS7",    "TLV7",    "LM25",    "LM26",    "LM78",
@@ -765,9 +826,9 @@ bool is_power_regulator_ic(const InferPart& part) {
         "SY8",     "AOZ",     "XL4",     "MT36",    "MIC5",    "XC62",    "ME62",    "RT90",
         "LP5907",  "LP29",    "LMR",     "LT13",    "LT3",     "LTC3",    "FAN53",   "BUCK",
         "BOOST",   "LDO",     "PMIC",    "DCDC",    "DC-DC",   "SMPS",    "VREG",    "REGULATOR",
-        "CONVERTER","DRV8",   "TPL7407", "ULN2003", "ULN2803", "BQ24",    "BQ25",    "MCP738",
-        "MCP170",  "TP405",   "ST1S",    "MAX17",   "LMZ",     "TPS2",    "LM731",   "ICL766",
-        "SLG5",    "HT73",    "SGM20",   "ADP1",    "ADP7",
+        "CONVERTER","BQ24",   "BQ25",    "MCP738",  "MCP170",  "TP405",   "ST1S",    "MAX17",
+        "LMZ",     "TPS2",    "LM731",   "ICL766",  "SLG5",    "HT73",    "SGM20",   "ADP1",
+        "ADP7",
     };
     for (std::string_view pat : kRegPatterns) {
         if (contains_sv(text, pat)) return true;
@@ -828,15 +889,28 @@ bool is_power_fet(const InferPart& part) {
     if (pre != "Q" && pre != "M") return false;
     const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
     static constexpr std::string_view kFetPats[] = {
-        "FET",     "MOSFET",  "NMOS",    "PMOS",    "IRF",     "SI23",    "AO34",
-        "DMG",     "FDS",     "BSC",     "STL",     "TO-220",  "TO-252",  "TO-263",
-        "DPAK",    "D2PAK",   "SOT-223", "POWERPAK","POWERSO", "LFPAK",   "IPD",
-        "NTMFS",   "CSD1",    "SQJ",
+        "FET",     "MOSFET",  "NMOS",    "PMOS",    "IRF",     "SI23",    "SI4",
+        "SI7",     "AO34",    "AON",     "AOD",     "DMG",     "DMTH",    "DMN",
+        "DMP",     "FDS",     "FDMC",    "FDMS",    "BSC",     "STL",     "STP",
+        "TO-220",  "TO-252",  "TO-263",  "DPAK",    "D2PAK",   "SOT-223", "POWERPAK",
+        "POWERSO", "LFPAK",   "IPD",     "IPT",     "IPB",     "NTMFS",   "NVMFS",
+        "CSD",     "SQJ",     "SON-8",   "WSON-8",  "DFN5X6",  "DFN3X3",  "TDSON",
+        "SO-8FL",  "PQFN",    "506BT",
     };
     for (std::string_view pat : kFetPats) {
         if (contains_sv(text, pat)) return true;
     }
-    return false;
+    // Pin-function fallback: dual half-bridge MOSFET package with G1/G2 and D/S terminals.
+    bool g1 = false, g2 = false, ds1 = false, ds2 = false;
+    for (const InferPinIncidence& pin : part.pins) {
+        if (pin.pin_function.empty()) continue;
+        const std::string fn = normalize_pin_fn_base(pin.pin_function, pin.pad_number);
+        if (fn == "G1" || fn == "GATE1") g1 = true;
+        else if (fn == "G2" || fn == "GATE2") g2 = true;
+        else if (fn == "D1" || fn == "S1" || fn == "DRAIN1" || fn == "SOURCE1") ds1 = true;
+        else if (fn == "D2" || fn == "S2" || fn == "DRAIN2" || fn == "SOURCE2") ds2 = true;
+    }
+    return g1 && g2 && ds1 && ds2;
 }
 
 bool is_power_diode(const InferPart& part) {
@@ -976,6 +1050,46 @@ bool has_digital_bus_pin_function(const InferPart& part) {
     return false;
 }
 
+bool is_pure_digital_logic_ic(const InferPart& part) {
+    const std::string pre = refdes_prefix(part.refdes);
+    if (is_non_ic_refdes_prefix(pre)) return false;
+    if (is_power_regulator_ic(part) || is_analog_rf_part(part) || is_esd_protection_part(part)) {
+        return false;
+    }
+    const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
+    static constexpr std::string_view kPureLogicPats[] = {
+        "74HC",  "74HCT", "74LVC", "74AHC", "74AHCT", "74LS",  "74AC",  "74ACT",
+        "74LV",  "74LVT", "74ALVC","74AUP", "74CB",   "SN74",  "CD40",  "CD74",
+        "HEF40", "TXB",   "TXS",   "PCA95", "PCA96",  "MCP23", "PCF85",
+    };
+    for (std::string_view pat : kPureLogicPats) {
+        if (contains_sv(text, pat)) return true;
+    }
+    return false;
+}
+
+bool is_digital_sensor_line(const InferBoard& board, std::string_view net_name,
+                            const std::vector<std::size_t>& part_indices) {
+    bool has_pure_logic = false;
+    for (std::size_t pi : part_indices) {
+        if (pi >= board.parts.size()) continue;
+        const InferPart& p = board.parts[pi];
+        if (p.is_dnp) continue;
+        if (is_analog_rf_part(p)) return false;
+        if (is_pure_digital_logic_ic(p)) has_pure_logic = true;
+        for (const InferPinIncidence& pin : p.pins) {
+            if (pin.net_name != net_name || pin.pin_function.empty()) continue;
+            const std::string fn = normalize_pin_fn_base(pin.pin_function, pin.pad_number);
+            if (fn == "IN+" || fn == "IN-" || contains_sv(fn, "ADC") || contains_sv(fn, "AIN") ||
+                contains_sv(fn, "AOUT") || contains_sv(fn, "ANALOG") || contains_sv(fn, "VREF") ||
+                contains_sv(fn, "AREF")) {
+                return false;
+            }
+        }
+    }
+    return has_pure_logic;
+}
+
 bool is_digital_ic(const InferPart& part) {
     const std::string pre = refdes_prefix(part.refdes);
     if (is_non_ic_refdes_prefix(pre)) return false;
@@ -1097,6 +1211,217 @@ bool net_has_bulk_cap_to_ground(const InferBoard& board, std::string_view net_na
         if (part.pins[1].net_name == net_name && is_ground_net_quick(board, part.pins[0].net_name)) return true;
     }
     return false;
+}
+
+bool is_connector_refdes_prefix(std::string_view pre) {
+    return pre == "J" || pre == "P" || pre == "CON" || pre == "TB";
+}
+
+bool is_supply_pin_fn(const InferPinIncidence& pin) {
+    if (pin.pin_function.empty()) return false;
+    const std::string fn = normalize_pin_fn_base(pin.pin_function, pin.pad_number);
+    for (const std::string& t : split_tokens(fn)) {
+        if (t == "VM" || t == "VIN" || t == "PVIN" || t == "VCC" || t == "PVCC" ||
+            t == "VDD" || t == "PVDD" || t == "VS" || t == "VSUP" || t == "VPWR" ||
+            t == "VBAT" || t == "VBUS") {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool net_is_power_or_supply(const InferBoard& board, std::string_view net_name) {
+    if (net_name.empty()) return false;
+    if (is_power_rail_net_quick(board, net_name) || net_has_bulk_cap_to_ground(board, net_name)) {
+        return true;
+    }
+    for (const InferPart& part : board.parts) {
+        if (part.is_dnp) continue;
+        const std::string pre = refdes_prefix(part.refdes);
+        if (pre != "U" && pre != "IC" && pre != "VR" && pre != "REG" && pre != "PS") continue;
+        for (const InferPinIncidence& pin : part.pins) {
+            if (pin.net_name == net_name && is_supply_pin_fn(pin)) return true;
+        }
+    }
+    return false;
+}
+
+bool net_is_ground_or_shunt(const InferBoard& board, std::string_view net_name) {
+    if (net_name.empty()) return false;
+    if (is_ground_net_quick(board, net_name)) return true;
+    for (const InferPart& part : board.parts) {
+        if (part.is_dnp || refdes_prefix(part.refdes) != "R" || part.pins.size() != 2) continue;
+        const std::string& n0 = part.pins[0].net_name;
+        const std::string& n1 = part.pins[1].net_name;
+        if (n0 == n1) continue;
+        const bool connects_to_gnd =
+            (n0 == net_name && is_ground_net_quick(board, n1)) ||
+            (n1 == net_name && is_ground_net_quick(board, n0));
+        if (!connects_to_gnd) continue;
+        const std::optional<double> ohm = parse_resistance_ohm(part.value);
+        if (ohm.has_value() && *ohm <= 1.0 + 1e-9) return true;
+    }
+    return false;
+}
+
+bool is_motor_output_pin_fn(const InferPinIncidence& pin) {
+    if (pin.pin_function.empty()) return false;
+    const std::string fn = normalize_pin_fn_base(pin.pin_function, pin.pad_number);
+    static constexpr std::string_view kExact[] = {
+        "AOUT1", "AOUT2", "BOUT1", "BOUT2", "OUTA", "OUTB", "OUT1", "OUT2",
+        "OUT_A", "OUT_B", "OUT_U", "OUT_V", "OUT_W", "MOTORA", "MOTORB",
+        "M1A", "M1B", "M2A", "M2B", "SH_A", "SH_B", "SH_C", "SH_U", "SH_V", "SH_W",
+    };
+    for (std::string_view k : kExact) {
+        if (fn == k) return true;
+    }
+    return is_switch_pin_function(fn);
+}
+
+bool is_motor_control_pin_fn(const InferPinIncidence& pin) {
+    if (pin.pin_function.empty()) return false;
+    const std::string fn = normalize_pin_fn_base(pin.pin_function, pin.pad_number);
+    if (is_gpio_pin_function(fn)) return false;
+    static constexpr std::string_view kCtrlToks[] = {
+        "STEP", "DIR", "PWM", "AIN1", "AIN2", "BIN1", "BIN2", "IN1", "IN2", "INH",
+        "SLEEP", "NSLEEP", "EN", "ENABLE", "NEN", "BRAKE", "A1HS", "A1LS", "A2HS",
+        "A2LS", "B1HS", "B1LS", "B2HS", "B2LS", "GH", "GL", "GHA", "GHB", "GHC",
+        "GLA", "GLB", "GLC",
+    };
+    for (const std::string& t : split_tokens(fn)) {
+        for (std::string_view k : kCtrlToks) {
+            if (t == k) return true;
+        }
+        if (is_numbered_token(t, "PWM") || is_numbered_token(t, "STEP") ||
+            is_numbered_token(t, "DIR")) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool is_motor_or_bridge_switching_node(const InferBoard& board, std::string_view net_name,
+                                       const std::vector<std::size_t>& part_indices) {
+    std::size_t fitted_count = 0;
+    bool has_motor_driver = false;
+    bool has_power_reg = false;
+    bool has_connector = false;
+    bool has_power_connector = false;
+    bool has_motor_out_pin = false;
+    bool has_non_output_driver_pin = false;
+    bool has_dual_fet_midpoint = false;
+    bool has_power_block_fet = false;
+    int fet_count = 0;
+    int hi_fet_count = 0;
+    int lo_fet_count = 0;
+
+    for (std::size_t pi : part_indices) {
+        if (pi >= board.parts.size()) continue;
+        const InferPart& p = board.parts[pi];
+        if (p.is_dnp) continue;
+        if (is_analog_rf_part(p)) return false;
+        ++fitted_count;
+
+        const std::string pre = refdes_prefix(p.refdes);
+        if (is_connector_refdes_prefix(pre)) has_connector = true;
+        if (is_power_connector(p)) has_power_connector = true;
+
+        const bool motor_drv = is_motor_driver_ic(p);
+        if (motor_drv) has_motor_driver = true;
+        if (is_power_regulator_ic(p)) has_power_reg = true;
+
+        if (motor_drv) {
+            for (const InferPinIncidence& pin : p.pins) {
+                if (pin.net_name != net_name || pin.pin_function.empty()) continue;
+                if (is_motor_output_pin_fn(pin)) {
+                    has_motor_out_pin = true;
+                } else if (is_motor_control_pin_fn(pin) || is_supply_pin_fn(pin)) {
+                    has_non_output_driver_pin = true;
+                } else {
+                    const std::string fn = normalize_pin_fn_base(pin.pin_function, pin.pad_number);
+                    for (const std::string& t : split_tokens(fn)) {
+                        if (t == "SCLK" || t == "SDATI" || t == "SDATO" || t == "SCS" ||
+                            t == "SPI" || t == "SDA" || t == "SCL" || t == "FAULT" ||
+                            t == "NFAULT" || t == "RESET" || t == "NRESET" || t == "STALL" ||
+                            t == "BEMF" || t == "AISENP" || t == "AISENN" || t == "BISENP" ||
+                            t == "BISENN" || t == "CP1" || t == "CP2" || t == "VCP" ||
+                            t == "V5" || t == "VINT") {
+                            has_non_output_driver_pin = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pre == "Q" || pre == "M") {
+            bool has_src_on_net = false;
+            bool has_drn_on_net = false;
+            bool has_gate_other = false;
+            bool touches_sup = false;
+            bool touches_gnd = false;
+            for (const InferPinIncidence& pin : p.pins) {
+                if (pin.net_name == net_name) {
+                    if (is_mosfet_terminal_fn(pin, 'S')) has_src_on_net = true;
+                    if (is_mosfet_terminal_fn(pin, 'D')) has_drn_on_net = true;
+                } else if (!pin.net_name.empty()) {
+                    if (is_mosfet_terminal_fn(pin, 'G')) has_gate_other = true;
+                    if (net_is_power_or_supply(board, pin.net_name)) touches_sup = true;
+                    if (net_is_ground_or_shunt(board, pin.net_name)) touches_gnd = true;
+                }
+            }
+            if (has_src_on_net && has_drn_on_net && has_gate_other) {
+                has_dual_fet_midpoint = true;
+            }
+            if (is_power_fet(p)) {
+                ++fet_count;
+                if (touches_sup) ++hi_fet_count;
+                if (touches_gnd) ++lo_fet_count;
+                if (touches_sup && touches_gnd) has_power_block_fet = true;
+            }
+        }
+    }
+
+    if (fitted_count < 2 || fitted_count > 6 || has_non_output_driver_pin) return false;
+    if (net_has_bulk_cap_to_ground(board, net_name)) return false;
+
+    if (has_dual_fet_midpoint && (has_connector || has_motor_driver || has_power_reg)) return true;
+    if (has_power_block_fet && (has_motor_driver || has_power_reg) && has_connector) return true;
+    if (fet_count >= 2 && hi_fet_count >= 1 && lo_fet_count >= 1 &&
+        (has_connector || has_motor_driver || has_power_reg)) {
+        return true;
+    }
+    if (has_motor_driver && (has_power_connector || (has_connector && has_motor_out_pin))) return true;
+    return false;
+}
+
+bool is_motor_driver_control_net(const InferBoard& board, std::string_view net_name,
+                                 const std::vector<std::size_t>& part_indices) {
+    bool has_driver = false;
+    bool has_fet_gate = false;
+    for (std::size_t pi : part_indices) {
+        if (pi >= board.parts.size()) continue;
+        const InferPart& p = board.parts[pi];
+        if (p.is_dnp) continue;
+        const bool drv = is_motor_driver_ic(p);
+        if (drv || is_power_regulator_ic(p)) {
+            has_driver = true;
+            if (drv) {
+                for (const InferPinIncidence& pin : p.pins) {
+                    if (pin.net_name == net_name && is_motor_control_pin_fn(pin)) return true;
+                }
+            }
+        }
+        const std::string pre = refdes_prefix(p.refdes);
+        if (pre == "Q" || pre == "M") {
+            for (const InferPinIncidence& pin : p.pins) {
+                if (pin.net_name == net_name && is_mosfet_terminal_fn(pin, 'G')) {
+                    has_fet_gate = true;
+                }
+            }
+        }
+    }
+    return has_driver && has_fet_gate;
 }
 
 bool is_topological_switching_node(const InferBoard& board, std::string_view net_name,
@@ -2775,7 +3100,10 @@ InferNetClassification classify_infer_net(const InferBoard& board, std::size_t n
     }
 
     // 7. Analog / RF signals (checked before generic diff-pair high-speed so RF_P / MIC_P stay AnalogOrRf).
-    if (is_analog_or_rf_name(full_up, up, toks)) {
+    // Digital hall-switch / logic-buffer sensor lines on pure logic ICs stay digital while
+    // genuine analog sensor front-ends (op-amps, ADCs, analog passives, MCUs) stay AnalogOrRf.
+    if (is_strong_analog_or_rf_name(full_up, up, toks) ||
+        (is_sensor_net_name(full_up, toks) && !is_digital_sensor_line(board, net.name, parts))) {
         out.role = RegionNetRole::AnalogOrRf;
         out.is_global_rail = false;
         out.evidence = "analog/RF net name";
@@ -2796,11 +3124,17 @@ InferNetClassification classify_infer_net(const InferBoard& board, std::size_t n
         return out;
     }
 
-    // 9. Topological switching node (unnamed net bridging power inductor + regulator/FET/diode).
+    // 9. Topological switching node (inductor-to-switch bridge or inductor-free MOSFET/motor phase output).
     if (is_topological_switching_node(board, net.name, parts)) {
         out.role = RegionNetRole::SwitchingNode;
         out.is_global_rail = false;
         out.evidence = "topological inductor-to-switch bridge";
+        return out;
+    }
+    if (is_motor_or_bridge_switching_node(board, net.name, parts)) {
+        out.role = RegionNetRole::SwitchingNode;
+        out.is_global_rail = false;
+        out.evidence = "topological motor/half-bridge switching output";
         return out;
     }
 
@@ -2822,11 +3156,17 @@ InferNetClassification classify_infer_net(const InferBoard& board, std::size_t n
         }
     }
 
-    // 11. Control / enable tokens.
+    // 11. Control / enable tokens and topological motor-driver control/gate-drive pins.
     if (is_control_or_enable_name(up, toks)) {
         out.role = RegionNetRole::ControlOrEnable;
         out.is_global_rail = false;
         out.evidence = "control/enable token";
+        return out;
+    }
+    if (is_motor_driver_control_net(board, net.name, parts)) {
+        out.role = RegionNetRole::ControlOrEnable;
+        out.is_global_rail = false;
+        out.evidence = "topological motor-driver control/gate signal";
         return out;
     }
 
@@ -3329,6 +3669,94 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
             }
         }
         if (sheet_buckets.size() >= options.min_named_sheets) {
+            // Fold tiny leaf child helper sub-sheets (e.g. single-gate level shifters or
+            // buffers with <= 3 parts and no power-stage / switching / analog-RF evidence)
+            // into their deepest existing ancestor sheet.
+            std::map<std::string, std::string> path_to_sheet;
+            std::set<std::string> ambiguous_paths;
+            std::map<std::string, std::string> sheet_common_path;
+            for (const auto& [sname, members] : sheet_buckets) {
+                std::string common;
+                bool valid = !members.empty();
+                for (std::size_t cp : members) {
+                    const std::string sp = trim_ws(board.parts[canon_to_orig_part[cp]].sheet_path);
+                    if (sp.empty()) {
+                        valid = false;
+                        break;
+                    }
+                    if (common.empty()) common = sp;
+                    else if (common != sp) {
+                        valid = false;
+                        break;
+                    }
+                }
+                if (valid && !common.empty()) {
+                    sheet_common_path[sname] = common;
+                    auto [it, inserted] = path_to_sheet.emplace(common, sname);
+                    if (!inserted && it->second != sname) {
+                        ambiguous_paths.insert(common);
+                    }
+                }
+            }
+            for (const std::string& amb : ambiguous_paths) path_to_sheet.erase(amb);
+
+            std::map<std::string, std::string> fold_target;
+            for (const auto& [sname, members] : sheet_buckets) {
+                if (members.size() > 3) continue;
+                auto pit = sheet_common_path.find(sname);
+                if (pit == sheet_common_path.end()) continue;
+                bool has_power_or_analog = false;
+                for (std::size_t cp : members) {
+                    const InferPart& p = board.parts[canon_to_orig_part[cp]];
+                    if (is_power_regulator_ic(p) || is_power_fet(p) || is_power_inductor(p) ||
+                        is_power_diode(p) || is_power_connector(p) || is_analog_rf_part(p)) {
+                        has_power_or_analog = true;
+                        break;
+                    }
+                    for (std::size_t cni : part_signal_nets[cp]) {
+                        if (canon_nets[cni].cls.role == RegionNetRole::SwitchingNode) {
+                            has_power_or_analog = true;
+                            break;
+                        }
+                    }
+                    if (has_power_or_analog) break;
+                }
+                if (has_power_or_analog) continue;
+
+                // Walk up parent sheet_path segments to find the deepest existing ancestor sheet.
+                std::string cur = pit->second;
+                while (true) {
+                    const std::size_t slash = cur.rfind('/');
+                    if (slash == std::string::npos || slash == 0) break;
+                    cur.resize(slash);
+                    auto ait = path_to_sheet.find(cur);
+                    if (ait != path_to_sheet.end() && ait->second != sname) {
+                        fold_target[sname] = ait->second;
+                        break;
+                    }
+                }
+            }
+            if (!fold_target.empty() &&
+                sheet_buckets.size() - fold_target.size() >= options.min_named_sheets) {
+                // Resolve transitive chains deterministically.
+                for (const auto& [child, raw_parent] : fold_target) {
+                    std::string target = raw_parent;
+                    std::set<std::string> seen{child};
+                    while (fold_target.count(target) && seen.insert(target).second) {
+                        target = fold_target[target];
+                    }
+                    auto& dst = sheet_buckets[target];
+                    const auto& src = sheet_buckets[child];
+                    dst.insert(dst.end(), src.begin(), src.end());
+                }
+                for (const auto& [child, _] : fold_target) {
+                    sheet_buckets.erase(child);
+                }
+                for (auto& [_, members] : sheet_buckets) {
+                    std::sort(members.begin(), members.end());
+                }
+            }
+
             for (auto& [sname, members] : sheet_buckets) {
                 for (std::size_t cp : members) assigned[cp] = uint8_t{1};
                 DraftRegion dr;
@@ -3363,6 +3791,19 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
             canon_to_rem[remaining_signal_parts[ri]] = static_cast<int>(ri);
         }
 
+        // Identify 1-signal-net pull-up/pull-down resistors so they do not artificially
+        // inflate the fanout divisor of a point-to-point signal net during clustering.
+        std::vector<uint8_t> is_pull_res_rem(nr, uint8_t{0});
+        for (std::size_t ri = 0; ri < nr; ++ri) {
+            const std::size_t cp = remaining_signal_parts[ri];
+            const InferPart& part = board.parts[canon_to_orig_part[cp]];
+            if (refdes_prefix(part.refdes) == "R" && part.pad_count <= 2 &&
+                part_signal_nets[cp].size() == 1 &&
+                (!part_power_nets[cp].empty() || !part_ground_nets[cp].empty())) {
+                is_pull_res_rem[ri] = uint8_t{1};
+            }
+        }
+
         // Build weighted signal adjacency graph (global power/ground rails stripped).
         std::vector<std::map<int, double>> adj_map(nr);
         for (std::size_t cni = 0; cni < canon_nets.size(); ++cni) {
@@ -3370,9 +3811,13 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
             if (region_net_role_is_global_rail(role)) continue;
 
             std::vector<int> r_nodes;
+            std::size_t non_pull_count = 0;
             for (std::size_t cp : canon_nets[cni].canon_parts) {
                 const int ri = canon_to_rem[cp];
-                if (ri >= 0) r_nodes.push_back(ri);
+                if (ri >= 0) {
+                    r_nodes.push_back(ri);
+                    if (!is_pull_res_rem[static_cast<std::size_t>(ri)]) ++non_pull_count;
+                }
             }
             const std::size_t d = r_nodes.size();
             if (d < 2) continue;
@@ -3388,19 +3833,31 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
                 case RegionNetRole::GroundRail: role_mult = 0.0; break;
             }
 
-            // Clique weight discounted by 1/(d-1), with extra high-fanout suppression so
+            // Clique weight discounted by 1/(d_eff-1), with extra high-fanout suppression so
             // board-wide buses/resets do not fuse independent functional blocks.
-            double w = role_mult / static_cast<double>(d - 1);
-            if (d == 2) {
+            const std::size_t d_eff = (non_pull_count >= 2) ? non_pull_count : d;
+            double w = role_mult / static_cast<double>(d_eff - 1);
+            if (d_eff == 2) {
                 w += 0.5 * role_mult;
-            } else if (d > options.high_fanout_threshold) {
-                w /= static_cast<double>(d);
+            } else if (d_eff > options.high_fanout_threshold) {
+                w /= static_cast<double>(d_eff);
             }
 
             for (std::size_t a = 0; a < d; ++a) {
                 for (std::size_t b = a + 1; b < d; ++b) {
                     const int u = r_nodes[a];
                     const int v = r_nodes[b];
+                    // Do not fuse a power-stage IC/FET and a digital IC across a
+                    // ControlOrEnable interface line (EN/PWM/DIR/STEP/phase control).
+                    if (role == RegionNetRole::ControlOrEnable) {
+                        const InferPart& pu = board.parts[canon_to_orig_part[remaining_signal_parts[static_cast<std::size_t>(u)]]];
+                        const InferPart& pv = board.parts[canon_to_orig_part[remaining_signal_parts[static_cast<std::size_t>(v)]]];
+                        const bool u_pwr = is_power_regulator_ic(pu) || is_power_fet(pu);
+                        const bool v_pwr = is_power_regulator_ic(pv) || is_power_fet(pv);
+                        const bool u_dig = is_digital_ic(pu);
+                        const bool v_dig = is_digital_ic(pv);
+                        if ((u_pwr && v_dig) || (v_pwr && u_dig)) continue;
+                    }
                     adj_map[static_cast<std::size_t>(u)][v] += w;
                     adj_map[static_cast<std::size_t>(v)][u] += w;
                 }
@@ -3537,6 +3994,106 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
                 cluster_size[static_cast<std::size_t>(cur_c)] -= 1;
                 cluster_size[static_cast<std::size_t>(best_c)] += 1;
                 rem_cluster[ri] = best_c;
+            }
+        }
+
+        // Cohesive power-stage merging: do not split coupled multi-channel power stages
+        // that directly share a SwitchingNode net (e.g., two motor driver ICs sharing
+        // phases of the same motor connector). Never merge a cluster containing digital
+        // ICs or analog/RF parts into a power stage.
+        if (next_cluster_id > 1) {
+            std::vector<uint8_t> cluster_has_power(static_cast<std::size_t>(next_cluster_id), 0);
+            std::vector<uint8_t> cluster_has_analog(static_cast<std::size_t>(next_cluster_id), 0);
+            std::vector<uint8_t> cluster_has_non_power(static_cast<std::size_t>(next_cluster_id), 0);
+            for (std::size_t ri = 0; ri < nr; ++ri) {
+                const int cid = rem_cluster[ri];
+                if (cid < 0) continue;
+                const std::size_t cp = remaining_signal_parts[ri];
+                const InferPart& p = board.parts[canon_to_orig_part[cp]];
+                if (p.is_dnp) continue;
+                if (is_power_regulator_ic(p) || is_power_fet(p) || is_power_inductor(p) ||
+                    is_power_diode(p) || is_power_connector(p)) {
+                    cluster_has_power[static_cast<std::size_t>(cid)] = 1;
+                } else if (is_analog_rf_part(p)) {
+                    cluster_has_analog[static_cast<std::size_t>(cid)] = 1;
+                    cluster_has_non_power[static_cast<std::size_t>(cid)] = 1;
+                } else if (is_digital_ic(p)) {
+                    cluster_has_non_power[static_cast<std::size_t>(cid)] = 1;
+                }
+            }
+            auto is_pure_power_cluster = [&](int cid) {
+                return cid >= 0 && cluster_has_power[static_cast<std::size_t>(cid)] != 0 &&
+                       cluster_has_non_power[static_cast<std::size_t>(cid)] == 0;
+            };
+            std::vector<int> dsu(static_cast<std::size_t>(next_cluster_id));
+            std::iota(dsu.begin(), dsu.end(), 0);
+            auto find_root = [&](int x) {
+                while (dsu[static_cast<std::size_t>(x)] != x) {
+                    dsu[static_cast<std::size_t>(x)] = dsu[static_cast<std::size_t>(dsu[static_cast<std::size_t>(x)])];
+                    x = dsu[static_cast<std::size_t>(x)];
+                }
+                return x;
+            };
+            auto unite = [&](int a, int b) {
+                a = find_root(a);
+                b = find_root(b);
+                if (a != b) {
+                    if (a > b) std::swap(a, b);
+                    dsu[static_cast<std::size_t>(b)] = a;
+                }
+            };
+            for (std::size_t cni = 0; cni < canon_nets.size(); ++cni) {
+                if (canon_nets[cni].cls.role == RegionNetRole::SwitchingNode) {
+                    std::vector<int> pwr_clusters;
+                    for (std::size_t cp : canon_nets[cni].canon_parts) {
+                        const int ri = canon_to_rem[cp];
+                        if (ri < 0) continue;
+                        const int cid = rem_cluster[static_cast<std::size_t>(ri)];
+                        if (is_pure_power_cluster(cid)) pwr_clusters.push_back(cid);
+                    }
+                    for (std::size_t i = 1; i < pwr_clusters.size(); ++i) {
+                        unite(pwr_clusters[0], pwr_clusters[i]);
+                    }
+                } else if (canon_nets[cni].cls.role == RegionNetRole::DigitalSignal &&
+                           canon_nets[cni].canon_parts.size() == 2) {
+                    // Keep daisy-chained identical synchronous digital ICs (e.g., shift-register
+                    // banks sharing a common clock net and chained point-to-point) in one block.
+                    const std::size_t cp0 = canon_nets[cni].canon_parts[0];
+                    const std::size_t cp1 = canon_nets[cni].canon_parts[1];
+                    const int ri0 = canon_to_rem[cp0];
+                    const int ri1 = canon_to_rem[cp1];
+                    if (ri0 < 0 || ri1 < 0) continue;
+                    const int c0 = rem_cluster[static_cast<std::size_t>(ri0)];
+                    const int c1 = rem_cluster[static_cast<std::size_t>(ri1)];
+                    if (c0 < 0 || c1 < 0 || c0 == c1) continue;
+                    if (cluster_has_power[static_cast<std::size_t>(c0)] ||
+                        cluster_has_power[static_cast<std::size_t>(c1)] ||
+                        cluster_has_analog[static_cast<std::size_t>(c0)] ||
+                        cluster_has_analog[static_cast<std::size_t>(c1)]) {
+                        continue;
+                    }
+                    const InferPart& p0 = board.parts[canon_to_orig_part[cp0]];
+                    const InferPart& p1 = board.parts[canon_to_orig_part[cp1]];
+                    if (p0.is_dnp || p1.is_dnp || !is_digital_ic(p0) || !is_digital_ic(p1)) continue;
+                    const std::string v0 = to_upper_ascii(trim_ws(p0.value));
+                    const std::string v1 = to_upper_ascii(trim_ws(p1.value));
+                    if (v0.empty() || v0 != v1) continue;
+                    bool shares_clock = false;
+                    for (std::size_t nc0 : part_signal_nets[cp0]) {
+                        if (canon_nets[nc0].cls.role != RegionNetRole::ClockOrHighSpeed) continue;
+                        if (std::binary_search(part_signal_nets[cp1].begin(),
+                                               part_signal_nets[cp1].end(), nc0)) {
+                            shares_clock = true;
+                            break;
+                        }
+                    }
+                    if (shares_clock) unite(c0, c1);
+                }
+            }
+            for (std::size_t ri = 0; ri < nr; ++ri) {
+                if (rem_cluster[ri] >= 0) {
+                    rem_cluster[ri] = find_root(rem_cluster[ri]);
+                }
             }
         }
 
