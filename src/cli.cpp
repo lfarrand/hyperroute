@@ -86,6 +86,7 @@
 #include "kr/analog_ic_schematic.hpp"
 #include "kr/analog_ic_layout.hpp"
 #include "kr/ic_layout_stream.hpp"
+#include "kr/ic_drc.hpp"
 #include "kr/pex_extract.hpp"
 #include "kr/spice_sim.hpp"
 #include "kr/part_heights.hpp"
@@ -826,6 +827,7 @@ Options:
   --check-analog-layout FILE Check a custom analog IC cell layout against its bound schematic and local PDK and write deterministic JSON to stdout.
   --export-ic-stream FILE Export a custom analog IC layout to GDSII or OASIS, verify round-trip geometry and write SHA-256 audit JSON to stdout.
   --verify-ic-stream FILE Independently verify a GDSII/OASIS stream or stream/downstream audit record against its SHA-256 digest and write JSON to stdout.
+  --ic-drc FILE          Run stream-bound IC process design rule checks (DRC) on a GDSII/OASIS stream job (kr.ic-drc-job.v1) with fail-closed qualification and SHA-256 audit binding.
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -4177,6 +4179,20 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 const auto report = ic_stream::verify_stream_path(args.back());
                 out << report.json() << '\n';
                 return report.valid ? kExitOk : kExitDrcFailed;
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
+        if (a == "--ic-drc") {
+            if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
+                err << "error: use --ic-drc FILE alone\n";
+                return kExitUsage;
+            }
+            try {
+                const auto report = ic_drc::run_ic_drc_job_file(args.back());
+                out << report.json() << '\n';
+                return report.qualified ? kExitOk : kExitDrcFailed;
             } catch (const std::exception& e) {
                 err << "error: " << e.what() << '\n';
                 return kExitError;

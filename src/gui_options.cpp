@@ -1217,6 +1217,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("verify_ic_stream", "--verify-ic-stream", "Verify IC Layout Stream or Audit", C::AuditsSignoff, "Foundry PDK", T::FilePath)
             .filter("Streams & Audits (*.gds *.oas *.json)")
             .desc("Independently verify a GDSII/OASIS layout stream or cryptographic stream/downstream audit record against its exact stream_sha256 digest."));
+    add(SpecBuilder("ic_drc", "--ic-drc", "Run IC Process DRC", C::AuditsSignoff, "Foundry PDK", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Run stream-bound IC process design rule checks (width, spacing, enclosure, gate extension, well/latch-up, density, antenna) on a GDSII/OASIS stream with fail-closed qualification, waiver auditing, and SHA-256 downstream audit binding."));
     add(SpecBuilder("seed_routing_plan", "--seed-routing-plan", "Seed Routing Plan Draft", C::PlacementFloorplan, "Floorplan Approval", T::BoolFlag)
             .desc("Create a version 1 pending floorplan draft from --pcb-in without routing."));
     add(SpecBuilder("require_approved_plan", "--require-approved-plan", "Require Approved Plan", C::PlacementFloorplan, "Floorplan Approval", T::FilePath)
