@@ -352,7 +352,7 @@ class TestGerbonaraCrossCheck(unittest.TestCase):
                 res_obj = foc.run_gerbonara_area_check(tmp, phys)
             self.assertEqual(res_obj["verdict"], "pass")
 
-            # Test unsupported GerberFile with no area attribute and missing file.
+            # Test unsupported GerberFile with no area attribute.
             fake_unsup = types.SimpleNamespace(
                 __version__="0.9.u",
                 GerberFile=types.SimpleNamespace(open=lambda _p: object()),
@@ -360,7 +360,8 @@ class TestGerbonaraCrossCheck(unittest.TestCase):
             with mock.patch("importlib.util.find_spec", return_value=object()), \
                  mock.patch("importlib.import_module", return_value=fake_unsup):
                 res_unsup = foc.run_gerbonara_area_check(tmp, phys)
-            self.assertEqual(res_unsup["verdict"], "error")
+            self.assertEqual(res_unsup["verdict"], "unsupported")
+            self.assertEqual(res_unsup["compared_layers"], 0)
 
             # Test import exception path.
             with mock.patch("importlib.util.find_spec", return_value=object()), \

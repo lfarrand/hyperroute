@@ -1592,6 +1592,10 @@ def run_second_checker(
             "verdict": "fail" if netlist_check.failed(row) or row["extracted_nets"] <= 0 else "pass"}
 
 
+class _MissingAreaDependencyError(RuntimeError):
+    """Raised when an optional dependency required for area calculation is not installed."""
+
+
 def _gerbonara_layer_area_mm2(gerber_obj: Any) -> float | None:
     """Extract total rendered/object copper area in mm^2 from a gerbonara GerberFile."""
     if hasattr(gerber_obj, "copper_area_mm2"):
@@ -1603,8 +1607,14 @@ def _gerbonara_layer_area_mm2(gerber_obj: Any) -> float | None:
         if gerber_obj.objects and hasattr(gerber_obj.objects[0], "to_primitives"):
             # Gerbonara 1.6 supplies shapes, not a rendered area. Union overlapping
             # flashes and strokes. Apply each run of dark or clear shapes in plot order.
-            from gerbonara import MM
-            from klayout import db
+            try:
+                from gerbonara import MM
+                from klayout import db
+            except ModuleNotFoundError as exc:
+                missing = exc.name or "klayout"
+                raise _MissingAreaDependencyError(
+                    f"Python package '{missing}' is not installed."
+                ) from exc
 
             copper = db.Region()
             primitives = (shape for obj in gerber_obj.objects for shape in obj.to_primitives(MM))
@@ -1616,6 +1626,8 @@ def _gerbonara_layer_area_mm2(gerber_obj: Any) -> float | None:
                                               for x, y in polygon.outline]))
                 copper = copper | region if dark else copper - region
             return copper.area() / 1e12
+        if isinstance(gerber_obj.objects, (list, tuple)) and len(gerber_obj.objects) == 0 and hasattr(gerber_obj, "bounds"):
+            return 0.0
         total = 0.0
         saw = False
         for obj in gerber_obj.objects:
@@ -1643,6 +1655,7 @@ def run_gerbonara_area_check(
             "version": None,
             "verdict": "unavailable",
             "reason": "Python package 'gerbonara' is not installed.",
+            "compared_layers": 0,
             "layers": [],
         }
 
@@ -1655,86 +1668,181 @@ def run_gerbonara_area_check(
             "version": None,
             "verdict": "error",
             "reason": f"Failed to import gerbonara: {exc}",
+            "compared_layers": 0,
             "layers": [],
         }
 
     version = str(getattr(gerbonara, "__version__", "") or "")
     islands_area_by_layer: dict[int, float] = defaultdict(float)
-    for isl in physical_state.get("islands", []):
-        islands_area_by_layer[int(isl["layer_index"])] += float(isl.get("area_um2", 0.0)) / 1e6
+    island_layer_indices: set[int] = set()
+    for isl in physical_state.get("islands") or []:
+        li = int(isl["layer_index"])
+        if li >= 0:
+            island_layer_indices.add(li)
+        islands_area_by_layer[li] += float(isl.get("area_um2", 0.0)) / 1e6
+
+    job = physical_state.get("job") or {}
+    job_copper_names = job.get("copper_layer_names") or []
+    job_copper_count = max(0, int(job.get("copper_layer_count") or 0))
+    expected_copper_indices: set[int] = set(range(max(job_copper_count, len(job_copper_names))))
+    expected_copper_indices.update(island_layer_indices)
 
     layer_results: list[dict[str, Any]] = []
-    all_ok = True
-    any_error = False
+    seen_copper_indices: set[int] = set()
+    compared_layers = 0
+    error_layers: list[str] = []
+    unavailable_layers: list[str] = []
+    unavailable_reason: str | None = None
+    unsupported_layers: list[str] = []
+    mismatched_layers: list[str] = []
 
-    for layer in physical_state.get("layers", []):
+    for layer in physical_state.get("layers") or []:
         if layer.get("role") != "copper":
             continue
-        li = int(layer.get("copper_index", -1))
+        raw_li = layer.get("copper_index")
+        li = -1 if raw_li is None else int(raw_li)
+        if li >= 0:
+            seen_copper_indices.add(li)
+        fallback_name = f"L{li + 1}" if li >= 0 else "copper"
+        layer_name = str(layer.get("name") or layer.get("layer") or fallback_name)
         rel_path = str(layer.get("path", ""))
-        full_path = os.path.join(os.path.abspath(gerber_dir), rel_path)
+        full_path = os.path.join(os.path.abspath(gerber_dir), rel_path) if rel_path else ""
         hr_area = round(islands_area_by_layer.get(li, 0.0), 6)
-        if not os.path.isfile(full_path):
-            any_error = True
-            all_ok = False
+        if not rel_path or not os.path.isfile(full_path):
+            error_layers.append(layer_name)
             layer_results.append({
-                "layer": layer.get("name", f"L{li + 1}"),
+                "layer": layer_name,
                 "path": rel_path,
                 "hyperroute_area_mm2": hr_area,
                 "gerbonara_area_mm2": None,
                 "verdict": "error",
-                "reason": f"Gerber file not found: {rel_path}",
+                "reason": f"Gerber file not found: {rel_path}" if rel_path else "Gerber file path is empty.",
             })
             continue
         try:
             gfile = gerbonara.GerberFile.open(full_path)
             gb_area = _gerbonara_layer_area_mm2(gfile)
-            if gb_area is None:
-                any_error = True
-                all_ok = False
-                layer_results.append({
-                    "layer": layer.get("name", f"L{li + 1}"),
-                    "path": rel_path,
-                    "hyperroute_area_mm2": hr_area,
-                    "gerbonara_area_mm2": None,
-                    "verdict": "unsupported",
-                    "reason": "gerbonara GerberFile did not expose an area method.",
-                })
-                continue
-            delta = abs(hr_area - gb_area)
-            rel_delta = delta / max(hr_area, gb_area, 1e-9)
-            matched = delta <= abs_tol_mm2 or rel_delta <= rel_tol
-            if not matched:
-                all_ok = False
+        except _MissingAreaDependencyError as exc:
+            unavailable_layers.append(layer_name)
+            if unavailable_reason is None:
+                unavailable_reason = str(exc)
             layer_results.append({
-                "layer": layer.get("name", f"L{li + 1}"),
+                "layer": layer_name,
                 "path": rel_path,
                 "hyperroute_area_mm2": hr_area,
-                "gerbonara_area_mm2": round(gb_area, 6),
-                "delta_mm2": round(delta, 6),
-                "relative_delta": round(rel_delta, 6),
-                "verdict": "pass" if matched else "mismatch",
+                "gerbonara_area_mm2": None,
+                "verdict": "unavailable",
+                "reason": str(exc),
             })
+            continue
         except Exception as exc:
-            any_error = True
-            all_ok = False
+            error_layers.append(layer_name)
             layer_results.append({
-                "layer": layer.get("name", f"L{li + 1}"),
+                "layer": layer_name,
                 "path": rel_path,
                 "hyperroute_area_mm2": hr_area,
                 "gerbonara_area_mm2": None,
                 "verdict": "error",
                 "reason": str(exc),
             })
+            continue
 
-    verdict = "error" if any_error else ("pass" if all_ok else "mismatch")
-    return {
-        "available": True,
+        if gb_area is None:
+            unsupported_layers.append(layer_name)
+            layer_results.append({
+                "layer": layer_name,
+                "path": rel_path,
+                "hyperroute_area_mm2": hr_area,
+                "gerbonara_area_mm2": None,
+                "verdict": "unsupported",
+                "reason": "gerbonara GerberFile did not expose an area method.",
+            })
+            continue
+
+        if not math.isfinite(gb_area) or gb_area < 0.0:
+            error_layers.append(layer_name)
+            layer_results.append({
+                "layer": layer_name,
+                "path": rel_path,
+                "hyperroute_area_mm2": hr_area,
+                "gerbonara_area_mm2": None,
+                "verdict": "error",
+                "reason": f"Invalid gerbonara area value: {gb_area}",
+            })
+            continue
+
+        compared_layers += 1
+        delta = abs(hr_area - gb_area)
+        rel_delta = delta / max(hr_area, gb_area, 1e-9)
+        matched = delta <= abs_tol_mm2 or rel_delta <= rel_tol
+        if not matched:
+            mismatched_layers.append(layer_name)
+        layer_results.append({
+            "layer": layer_name,
+            "path": rel_path,
+            "hyperroute_area_mm2": hr_area,
+            "gerbonara_area_mm2": round(gb_area, 6),
+            "delta_mm2": round(delta, 6),
+            "relative_delta": round(rel_delta, 6),
+            "verdict": "pass" if matched else "mismatch",
+        })
+
+    missing_expected_names: list[str] = []
+    for idx in sorted(expected_copper_indices - seen_copper_indices):
+        if 0 <= idx < len(job_copper_names) and job_copper_names[idx]:
+            missing_expected_names.append(str(job_copper_names[idx]))
+        else:
+            missing_expected_names.append(f"L{idx + 1}")
+
+    available = True
+    reason: str | None = None
+    if error_layers:
+        verdict = "error"
+        reason = f"Failed to read copper plot(s): {', '.join(error_layers)}."
+    elif unavailable_layers:
+        verdict = "unavailable"
+        if compared_layers == 0:
+            available = False
+        reason = unavailable_reason or f"Area tool dependency unavailable for: {', '.join(unavailable_layers)}."
+    elif unsupported_layers:
+        verdict = "unsupported"
+        reason = (
+            "gerbonara GerberFile did not expose a supported area reader for: "
+            f"{', '.join(unsupported_layers)}."
+        )
+    elif mismatched_layers:
+        verdict = "mismatch"
+        reason = f"Copper area mismatch on layer(s): {', '.join(mismatched_layers)}."
+        if missing_expected_names:
+            reason += f" Expected copper layer(s) missing: {', '.join(missing_expected_names)}."
+    elif compared_layers == 0:
+        verdict = "unverified"
+        if missing_expected_names:
+            reason = (
+                "No copper layers were compared; expected copper layer(s) missing: "
+                f"{', '.join(missing_expected_names)}."
+            )
+        else:
+            reason = "No copper layers were compared."
+    elif missing_expected_names:
+        verdict = "unverified"
+        reason = f"Expected copper layer(s) missing from comparison: {', '.join(missing_expected_names)}."
+    else:
+        verdict = "pass"
+
+    result: dict[str, Any] = {
+        "available": available,
         "tool": "gerbonara",
         "version": version or None,
         "verdict": verdict,
+        "compared_layers": compared_layers,
         "layers": layer_results,
     }
+    if missing_expected_names:
+        result["missing_copper_layers"] = missing_expected_names
+    if reason is not None:
+        result["reason"] = reason
+    return result
 
 
 def _fmt_self_test_ipc(

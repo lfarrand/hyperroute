@@ -4,6 +4,7 @@
 """Unit and integration tests for Plan Item 147 (`tools/fab_output_check.py`)."""
 from __future__ import annotations
 
+import builtins
 import importlib.util
 import json
 import os
@@ -11,6 +12,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -446,6 +448,400 @@ class TestIpcD356ParserAndGeometry(unittest.TestCase):
                 nc.check_ipc_package(kdb, gdir, ipc, work)
 
 
+class TestGerbonaraAreaCheckGuard(unittest.TestCase):
+    """Item 1094: require compared copper layers and distinct non-pass verdicts."""
+
+    def _fake_gerbonara(self, area_by_name: dict[str, Any], *, version: str = "1.6.test"):
+        def _open(path: str):
+            name = os.path.basename(path)
+            value = area_by_name[name]
+            if isinstance(value, Exception):
+                raise value
+            if isinstance(value, (int, float)):
+                return types.SimpleNamespace(copper_area_mm2=lambda v=value: v)
+            return value
+
+        return types.SimpleNamespace(
+            __version__=version,
+            GerberFile=types.SimpleNamespace(open=_open),
+        )
+
+    def _write_files(self, directory: str, names: tuple[str, ...]) -> None:
+        for name in names:
+            with open(os.path.join(directory, name), "w", encoding="utf-8") as f:
+                f.write("M02*\n")
+
+    def test_empty_and_profile_only_inputs_refuse_pass(self):
+        fake_mod = self._fake_gerbonara({})
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write_files(tmp, ("prof.gm1",))
+            cases = (
+                ("empty", {"layers": [], "islands": []}),
+                (
+                    "profile_only",
+                    {
+                        "layers": [{"name": "Edge.Cuts", "path": "prof.gm1", "role": "profile"}],
+                        "islands": [],
+                    },
+                ),
+            )
+            for label, state in cases:
+                with self.subTest(case=label):
+                    with mock.patch("importlib.util.find_spec", return_value=object()), \
+                         mock.patch("importlib.import_module", return_value=fake_mod):
+                        res = foc.run_gerbonara_area_check(tmp, state)
+                    self.assertTrue(res["available"])
+                    self.assertEqual(res["verdict"], "unverified", res)
+                    self.assertEqual(res["compared_layers"], 0)
+                    self.assertEqual(res["layers"], [])
+                    self.assertIn("No copper layers", res["reason"])
+
+    def test_missing_module_and_missing_klayout_dependency_are_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write_files(tmp, ("f.gtl",))
+            state = {
+                "layers": [{"name": "F.Cu", "path": "f.gtl", "role": "copper", "copper_index": 0}],
+                "islands": [{"layer_index": 0, "area_um2": 10_000_000.0}],
+            }
+            with mock.patch("importlib.util.find_spec", return_value=None):
+                res = foc.run_gerbonara_area_check(tmp, state)
+            self.assertFalse(res["available"])
+            self.assertEqual(res["verdict"], "unavailable")
+            self.assertEqual(res["compared_layers"], 0)
+            self.assertEqual(res["layers"], [])
+            self.assertIn("gerbonara", res["reason"])
+
+            # Gerbonara 1.6 to_primitives path without klayout Python package.
+            prim_obj = types.SimpleNamespace(to_primitives=lambda _u: [])
+            fake_mod = self._fake_gerbonara({"f.gtl": types.SimpleNamespace(objects=[prim_obj])})
+            real_import = __import__
+
+            def _missing_klayout(name, *args, **kwargs):
+                if name == "klayout" or name.startswith("klayout."):
+                    raise ModuleNotFoundError("No module named 'klayout'", name="klayout")
+                if name == "gerbonara":
+                    return types.SimpleNamespace(MM="mm")
+                return real_import(name, *args, **kwargs)
+
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch.object(builtins, "__import__", side_effect=_missing_klayout), \
+                 mock.patch("importlib.import_module", return_value=fake_mod):
+                res_no_kl = foc.run_gerbonara_area_check(tmp, state)
+            self.assertFalse(res_no_kl["available"])
+            self.assertEqual(res_no_kl["verdict"], "unavailable")
+            self.assertEqual(res_no_kl["compared_layers"], 0)
+            self.assertEqual(res_no_kl["layers"][0]["verdict"], "unavailable")
+            self.assertIn("klayout", res_no_kl["reason"])
+
+    def test_missing_copper_plot_unreadable_plot_and_invalid_area_are_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write_files(tmp, ("f.gtl", "bad.gbl"))
+            fake_mod = self._fake_gerbonara({
+                "f.gtl": 10.0,
+                "bad.gbl": RuntimeError("corrupt gerber"),
+            })
+            # 1. Missing copper plot on disk alongside a valid copper layer.
+            state_missing = {
+                "layers": [
+                    {"name": "F.Cu", "path": "f.gtl", "role": "copper", "copper_index": 0},
+                    {"name": "B.Cu", "path": "missing.gbl", "role": "copper", "copper_index": 1},
+                ],
+                "islands": [
+                    {"layer_index": 0, "area_um2": 10_000_000.0},
+                    {"layer_index": 1, "area_um2": 8_000_000.0},
+                ],
+            }
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_mod):
+                res_missing = foc.run_gerbonara_area_check(tmp, state_missing)
+            self.assertTrue(res_missing["available"])
+            self.assertEqual(res_missing["verdict"], "error")
+            self.assertEqual(res_missing["compared_layers"], 1)
+            self.assertEqual([r["verdict"] for r in res_missing["layers"]], ["pass", "error"])
+            self.assertIn("B.Cu", res_missing["reason"])
+
+            # 2. Unreadable copper plot raises on GerberFile.open.
+            state_corrupt = {
+                "layers": [{"name": "B.Cu", "path": "bad.gbl", "role": "copper", "copper_index": 1}],
+                "islands": [{"layer_index": 1, "area_um2": 8_000_000.0}],
+            }
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_mod):
+                res_corrupt = foc.run_gerbonara_area_check(tmp, state_corrupt)
+            self.assertEqual(res_corrupt["verdict"], "error")
+            self.assertEqual(res_corrupt["compared_layers"], 0)
+            self.assertEqual(res_corrupt["layers"][0]["verdict"], "error")
+
+            # 3. Non-finite / negative area value is reported as an error, not a mismatch.
+            fake_nan = self._fake_gerbonara({"f.gtl": float("nan")})
+            state_nan = {
+                "layers": [{"name": "F.Cu", "path": "f.gtl", "role": "copper", "copper_index": 0}],
+                "islands": [{"layer_index": 0, "area_um2": 10_000_000.0}],
+            }
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_nan):
+                res_nan = foc.run_gerbonara_area_check(tmp, state_nan)
+            self.assertEqual(res_nan["verdict"], "error")
+            self.assertEqual(res_nan["compared_layers"], 0)
+            self.assertEqual(res_nan["layers"][0]["verdict"], "error")
+
+    def test_unsupported_area_reader_is_distinct_from_error_and_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write_files(tmp, ("f.gtl",))
+            fake_mod = self._fake_gerbonara({"f.gtl": object()})
+            state = {
+                "layers": [{"name": "F.Cu", "path": "f.gtl", "role": "copper", "copper_index": 0}],
+                "islands": [{"layer_index": 0, "area_um2": 10_000_000.0}],
+            }
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_mod):
+                res = foc.run_gerbonara_area_check(tmp, state)
+            self.assertTrue(res["available"])
+            self.assertEqual(res["verdict"], "unsupported")
+            self.assertEqual(res["compared_layers"], 0)
+            self.assertEqual(res["layers"][0]["verdict"], "unsupported")
+            self.assertIn("F.Cu", res["reason"])
+
+    def test_two_copper_layers_exclude_profile_and_pinpoint_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write_files(tmp, ("f.gtl", "b.gbl", "prof.gm1"))
+            state = {
+                "job": {"copper_layer_count": 2, "copper_layer_names": ["F.Cu", "B.Cu"]},
+                "layers": [
+                    {"name": "F.Cu", "path": "f.gtl", "role": "copper", "copper_index": 0},
+                    {"name": "B.Cu", "path": "b.gbl", "role": "copper", "copper_index": 1},
+                    {"name": "Edge.Cuts", "path": "prof.gm1", "role": "profile"},
+                ],
+                "islands": [
+                    {"layer_index": 0, "area_um2": 10_000_000.0},
+                    {"layer_index": 1, "area_um2": 8_000_000.0},
+                ],
+            }
+            # Matching copper layers; profile layer must be excluded from layers & count.
+            fake_match = self._fake_gerbonara({"f.gtl": 10.02, "b.gbl": 7.99})
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_match):
+                res_ok = foc.run_gerbonara_area_check(tmp, state)
+            self.assertEqual(res_ok["verdict"], "pass")
+            self.assertEqual(res_ok["compared_layers"], 2)
+            self.assertEqual([r["layer"] for r in res_ok["layers"]], ["F.Cu", "B.Cu"])
+            self.assertEqual([r["verdict"] for r in res_ok["layers"]], ["pass", "pass"])
+            self.assertNotIn("reason", res_ok)
+
+            # Change B.Cu beyond BOTH abs_tol_mm2 (0.05) and rel_tol (0.02): delta=0.5, rel=0.0588.
+            fake_mismatch = self._fake_gerbonara({"f.gtl": 10.02, "b.gbl": 8.50})
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_mismatch):
+                res_bad = foc.run_gerbonara_area_check(tmp, state)
+            self.assertEqual(res_bad["verdict"], "mismatch")
+            self.assertEqual(res_bad["compared_layers"], 2)
+            by_layer = {r["layer"]: r for r in res_bad["layers"]}
+            self.assertEqual(set(by_layer.keys()), {"F.Cu", "B.Cu"})
+            self.assertEqual(by_layer["F.Cu"]["verdict"], "pass")
+            self.assertEqual(by_layer["B.Cu"]["verdict"], "mismatch")
+            self.assertAlmostEqual(by_layer["B.Cu"]["delta_mm2"], 0.5, places=6)
+            self.assertGreater(by_layer["B.Cu"]["relative_delta"], 0.02)
+            self.assertIn("B.Cu", res_bad["reason"])
+
+    def test_missing_expected_copper_layers_and_empty_gerber_layer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write_files(tmp, ("f.gtl",))
+            fake_ok = self._fake_gerbonara({"f.gtl": 10.0})
+
+            # Job expects 2 copper layers, physical_state["layers"] only supplies F.Cu.
+            state_short = {
+                "job": {"copper_layer_count": 2, "copper_layer_names": ["F.Cu", "B.Cu"]},
+                "layers": [{"name": "F.Cu", "path": "f.gtl", "role": "copper", "copper_index": 0}],
+                "islands": [{"layer_index": 0, "area_um2": 10_000_000.0}],
+            }
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_ok):
+                res = foc.run_gerbonara_area_check(tmp, state_short)
+            self.assertEqual(res["verdict"], "unverified")
+            self.assertEqual(res["compared_layers"], 1)
+            self.assertEqual(res["missing_copper_layers"], ["B.Cu"])
+            self.assertIn("B.Cu", res["reason"])
+
+            # Job expects 2 copper layers, physical_state["layers"] is empty.
+            state_none = {
+                "job": {"copper_layer_count": 2, "copper_layer_names": ["F.Cu", "B.Cu"]},
+                "layers": [],
+                "islands": [],
+            }
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_ok):
+                res_none = foc.run_gerbonara_area_check(tmp, state_none)
+            self.assertEqual(res_none["verdict"], "unverified")
+            self.assertEqual(res_none["compared_layers"], 0)
+            self.assertEqual(res_none["missing_copper_layers"], ["F.Cu", "B.Cu"])
+
+            # Islands contain layer_index 1 without a matching copper layer entry, while F.Cu mismatches.
+            fake_bad = self._fake_gerbonara({"f.gtl": 12.0})
+            state_island_missing = {
+                "layers": [{"name": "F.Cu", "path": "f.gtl", "role": "copper", "copper_index": 0}],
+                "islands": [
+                    {"layer_index": 0, "area_um2": 10_000_000.0},
+                    {"layer_index": 1, "area_um2": 2_000_000.0},
+                ],
+            }
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_bad):
+                res_both = foc.run_gerbonara_area_check(tmp, state_island_missing)
+            self.assertEqual(res_both["verdict"], "mismatch")
+            self.assertEqual(res_both["compared_layers"], 1)
+            self.assertEqual(res_both["missing_copper_layers"], ["L2"])
+            self.assertIn("F.Cu", res_both["reason"])
+            self.assertIn("L2", res_both["reason"])
+
+            # Real-style empty GerberFile (objects=[], bounds=None) yields 0.0 mm^2 and passes.
+            fake_empty_layer = self._fake_gerbonara({"f.gtl": types.SimpleNamespace(objects=[], bounds=None)})
+            state_zero = {
+                "layers": [{"name": "F.Cu", "path": "f.gtl", "role": "copper", "copper_index": 0}],
+                "islands": [],
+            }
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_empty_layer):
+                res_zero = foc.run_gerbonara_area_check(tmp, state_zero)
+            self.assertEqual(res_zero["verdict"], "pass")
+            self.assertEqual(res_zero["compared_layers"], 1)
+            self.assertEqual(res_zero["layers"][0]["gerbonara_area_mm2"], 0.0)
+
+    def test_gerbonara_non_pass_preserves_independent_netlist_verdict_unit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(tmp)
+            # Minimal physical state where U1-1/VIA/C1-1/U2-1 share group 0 and U1-2/U2-2 share group 1,
+            # while layers has only a profile layer so Gerbonara returns unverified with 0 compared layers.
+            fake_physical = {
+                "job": {"source_name": "fixture", "copper_layer_count": 2, "copper_layer_names": ["F.Cu", "B.Cu"]},
+                "registration": {"file_registration_ok": True, "drill_registration_ok": True, "issues": []},
+                "layers": [
+                    {
+                        "name": "Edge.Cuts",
+                        "path": "prof.gm1",
+                        "role": "profile",
+                        "copper_index": -1,
+                        "bbox_um": [0.0, 0.0, 20000.0, 20000.0],
+                        "draws": [
+                            {"kind": "line", "start_um": [0.0, 0.0], "end_um": [20000.0, 0.0]},
+                            {"kind": "line", "start_um": [20000.0, 0.0], "end_um": [20000.0, 20000.0]},
+                            {"kind": "line", "start_um": [20000.0, 20000.0], "end_um": [0.0, 20000.0]},
+                            {"kind": "line", "start_um": [0.0, 20000.0], "end_um": [0.0, 0.0]},
+                        ],
+                    },
+                ],
+                "islands": [
+                    {
+                        "id": 0, "group_id": 0, "layer_index": 0, "layer_name": "F.Cu",
+                        "area_um2": 10_000_000.0,
+                        "bbox_um": [4000.0, 4000.0, 16000.0, 6000.0],
+                        "outer_um": [[4000.0, 4000.0], [16000.0, 4000.0], [16000.0, 6000.0], [4000.0, 6000.0]],
+                        "holes_um": [],
+                    },
+                    {
+                        "id": 1, "group_id": 0, "layer_index": 1, "layer_name": "B.Cu",
+                        "area_um2": 10_000_000.0,
+                        "bbox_um": [4000.0, 4000.0, 16000.0, 6000.0],
+                        "outer_um": [[4000.0, 4000.0], [16000.0, 4000.0], [16000.0, 6000.0], [4000.0, 6000.0]],
+                        "holes_um": [],
+                    },
+                    {
+                        "id": 2, "group_id": 1, "layer_index": 0, "layer_name": "F.Cu",
+                        "area_um2": 10_000_000.0,
+                        "bbox_um": [4000.0, 11000.0, 16000.0, 13000.0],
+                        "outer_um": [[4000.0, 11000.0], [16000.0, 11000.0], [16000.0, 13000.0], [4000.0, 13000.0]],
+                        "holes_um": [],
+                    },
+                ],
+                "groups": [
+                    {"id": 0, "island_ids": [0, 1], "layer_indices": [0, 1], "bbox_um": [4000.0, 4000.0, 16000.0, 6000.0]},
+                    {"id": 1, "island_ids": [2], "layer_indices": [0], "bbox_um": [4000.0, 11000.0, 16000.0, 13000.0]},
+                ],
+                "holes": [
+                    {"index": 0, "plating": "plated", "diameter_um": 800.0, "start_um": [5000.0, 5000.0], "span_from": 0, "span_to": 1, "touched_island_ids": [0, 1]},
+                    {"index": 1, "plating": "plated", "diameter_um": 800.0, "start_um": [10000.0, 5000.0], "span_from": 0, "span_to": 1, "touched_island_ids": [0, 1]},
+                    {"index": 2, "plating": "plated", "diameter_um": 800.0, "start_um": [15000.0, 5000.0], "span_from": 0, "span_to": 1, "touched_island_ids": [0, 1]},
+                    {"index": 3, "plating": "plated", "diameter_um": 800.0, "start_um": [5000.0, 12000.0], "span_from": 0, "span_to": 1, "touched_island_ids": [2]},
+                    {"index": 4, "plating": "plated", "diameter_um": 800.0, "start_um": [15000.0, 12000.0], "span_from": 0, "span_to": 1, "touched_island_ids": [2]},
+                ],
+            }
+            fake_mod = self._fake_gerbonara({})
+            with mock.patch.object(foc, "find_hyperroute", return_value="/fake/hyperroute"), \
+                 mock.patch.object(foc, "reconstruct_physical_islands", return_value=fake_physical), \
+                 mock.patch("fab_outline.check", return_value=[]), \
+                 mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch("importlib.import_module", return_value=fake_mod):
+                rep = foc.check_fabrication_outputs(
+                    gerber_dir=gdir,
+                    ipcd356_path=ipc,
+                    hyperroute_bin="/fake/hyperroute",
+                    second_checker_mode="none",
+                )
+            self.assertTrue(rep["geometry_ok"], rep)
+            self.assertEqual(rep["geometry_verdict"], "pass")
+            self.assertEqual(rep["opens"], [])
+            self.assertEqual(rep["shorts"], [])
+            self.assertEqual(rep["second_checker"]["verdict"], "not_run")
+            self.assertEqual(rep["gerbonara_check"]["verdict"], "unverified")
+            self.assertEqual(rep["gerbonara_check"]["compared_layers"], 0)
+
+    def test_real_gerbonara_two_copper_layers_and_profile_exclusion(self):
+        if not all(importlib.util.find_spec(name) for name in ("gerbonara", "klayout")):
+            self.skipTest("Gerbonara and the KLayout Python module are required")
+        with tempfile.TemporaryDirectory() as tmp:
+            # F.Cu: two overlapping 2x2 mm squares minus 1x1 mm clear -> 5.0 mm^2.
+            with open(os.path.join(tmp, "f.gtl"), "w", encoding="utf-8") as f:
+                f.write(
+                    "%FSLAX46Y46*%\n%MOMM*%\n%ADD10R,2X2*%\n%ADD11R,1X1*%\n"
+                    "%LPD*%\nD10*\nX2000000Y2000000D03*\nX3000000Y2000000D03*\n"
+                    "%LPC*%\nD11*\nX2500000Y2000000D03*\nM02*\n"
+                )
+            # B.Cu: one 3x2 mm rectangle -> 6.0 mm^2.
+            with open(os.path.join(tmp, "b.gbl"), "w", encoding="utf-8") as f:
+                f.write(
+                    "%FSLAX46Y46*%\n%MOMM*%\n%ADD10R,3X2*%\n"
+                    "%LPD*%\nD10*\nX2000000Y2000000D03*\nM02*\n"
+                )
+            with open(os.path.join(tmp, "prof.gm1"), "w", encoding="utf-8") as f:
+                f.write(
+                    "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\nD10*\nG01*\n"
+                    "X0Y0D02*\nX10000000Y0D01*\nX10000000Y10000000D01*\nX0Y10000000D01*\nX0Y0D01*\nM02*\n"
+                )
+            state_ok = {
+                "job": {"copper_layer_count": 2, "copper_layer_names": ["F.Cu", "B.Cu"]},
+                "layers": [
+                    {"name": "F.Cu", "path": "f.gtl", "role": "copper", "copper_index": 0},
+                    {"name": "B.Cu", "path": "b.gbl", "role": "copper", "copper_index": 1},
+                    {"name": "Edge.Cuts", "path": "prof.gm1", "role": "profile"},
+                ],
+                "islands": [
+                    {"layer_index": 0, "area_um2": 5_000_000.0},
+                    {"layer_index": 1, "area_um2": 6_000_000.0},
+                ],
+            }
+            area_ok = foc.run_gerbonara_area_check(tmp, state_ok)
+            self.assertEqual(area_ok["verdict"], "pass", area_ok)
+            self.assertEqual(area_ok["compared_layers"], 2)
+            self.assertEqual([r["layer"] for r in area_ok["layers"]], ["F.Cu", "B.Cu"])
+            self.assertAlmostEqual(area_ok["layers"][0]["gerbonara_area_mm2"], 5.0)
+            self.assertAlmostEqual(area_ok["layers"][1]["gerbonara_area_mm2"], 6.0)
+
+            # Mutate B.Cu HyperRoute island area beyond both abs (0.05) and rel (0.02) tolerances.
+            state_bad = {
+                **state_ok,
+                "islands": [
+                    {"layer_index": 0, "area_um2": 5_000_000.0},
+                    {"layer_index": 1, "area_um2": 6_500_000.0},
+                ],
+            }
+            area_bad = foc.run_gerbonara_area_check(tmp, state_bad)
+            self.assertEqual(area_bad["verdict"], "mismatch", area_bad)
+            self.assertEqual(area_bad["compared_layers"], 2)
+            by_layer = {r["layer"]: r for r in area_bad["layers"]}
+            self.assertEqual(by_layer["F.Cu"]["verdict"], "pass")
+            self.assertEqual(by_layer["B.Cu"]["verdict"], "mismatch")
+            self.assertAlmostEqual(by_layer["B.Cu"]["delta_mm2"], 0.5, places=6)
+
+
 class TestFabOutputFiveFaults(unittest.TestCase):
     def setUp(self):
         self.hr = _find_hyperroute_for_tests()
@@ -465,7 +861,35 @@ class TestFabOutputFiveFaults(unittest.TestCase):
                      "islands": [{"layer_index": 0, "area_um2": 5_000_000}]}
             area = foc.run_gerbonara_area_check(tmp, state)
             self.assertEqual(area["verdict"], "pass", area)
+            self.assertEqual(area["compared_layers"], 1)
             self.assertAlmostEqual(area["layers"][0]["gerbonara_area_mm2"], 5.0)
+
+    def test_gerbonara_non_pass_preserves_independent_netlist_verdict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(tmp)
+            fake_non_pass = {
+                "available": True,
+                "tool": "gerbonara",
+                "version": "1.6.test",
+                "verdict": "unverified",
+                "compared_layers": 0,
+                "layers": [],
+                "reason": "No copper layers were compared.",
+            }
+            with mock.patch.object(foc, "run_gerbonara_area_check", return_value=fake_non_pass):
+                rep = foc.check_fabrication_outputs(
+                    gerber_dir=gdir,
+                    ipcd356_path=ipc,
+                    hyperroute_bin=self.hr,
+                    second_checker_mode="none",
+                )
+            self.assertTrue(rep["geometry_ok"], rep)
+            self.assertEqual(rep["geometry_verdict"], "pass")
+            self.assertEqual(rep["opens"], [])
+            self.assertEqual(rep["shorts"], [])
+            self.assertEqual(rep["second_checker"]["verdict"], "not_run")
+            self.assertEqual(rep["gerbonara_check"]["verdict"], "unverified")
+            self.assertEqual(rep["gerbonara_check"]["compared_layers"], 0)
 
     @unittest.skipUnless(shutil.which("klayout"), "KLayout executable not installed")
     def test_second_checker_on_clean_and_shorted_gerbers(self):
@@ -917,10 +1341,12 @@ class TestLiveKiCadDemoBoards(unittest.TestCase):
         self.assertIn("available", rep["second_checker"])
         area = rep["gerbonara_check"]
         if area["available"] and importlib.util.find_spec("klayout"):
-            self.assertGreaterEqual(len(area["layers"]), 2)
+            self.assertGreaterEqual(area["compared_layers"], 2)
+            self.assertEqual(area["compared_layers"], len(area["layers"]))
             self.assertEqual(area["verdict"], "pass", area)
         elif not area["available"]:
             self.assertEqual(area["verdict"], "unavailable", area)
+            self.assertEqual(area["compared_layers"], 0)
 
     def test_live_interf_u(self):
         self._run_demo("/usr/share/kicad/demos/interf_u/interf_u.kicad_pcb")
