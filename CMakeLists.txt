@@ -208,6 +208,7 @@ add_library(kr_core STATIC
   src/package_3d.cpp
   src/parametric_enclosure.cpp
   src/enclosure_code_mode.cpp
+  src/enclosure_dfm.cpp
   src/antipad_sliver_audit.cpp
   src/parallel_runs.cpp
   src/tool_access_audit.cpp
@@ -1505,6 +1506,7 @@ if(KR_BUILD_TESTS)
       tests/test_gui_multiboard_systems_page.cpp
       tests/test_gui_onboarding_wizard.cpp
       tests/test_enclosure_code_mode.cpp
+      tests/test_enclosure_dfm.cpp
       tests/test_gui_fast_placement_panel.cpp
       tests/test_gui_schematic_subsheet_nav.cpp)
     target_compile_definitions(kr_gui_tests PRIVATE KR_HAS_IMGUI=1)
@@ -1717,9 +1719,9 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE src/gui_order_check_panel.cpp tests/test_order_file_gate.cpp)
   target_sources(kr_tests PRIVATE src/gui_multiboard_systems_page.cpp tests/test_gui_multiboard_systems_page.cpp)
   target_sources(kr_tests PRIVATE src/gui_onboarding_wizard.cpp tests/test_gui_onboarding_wizard.cpp)
-  target_sources(kr_tests PRIVATE src/gui_enclosure_studio.cpp tests/test_enclosure_code_mode.cpp)
+  target_sources(kr_tests PRIVATE src/gui_enclosure_studio.cpp tests/test_enclosure_code_mode.cpp tests/test_enclosure_dfm.cpp)
   if(MSVC)
-    set_source_files_properties(tests/test_enclosure_code_mode.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+    set_source_files_properties(tests/test_enclosure_code_mode.cpp tests/test_enclosure_dfm.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
   endif()
   target_sources(kr_tests PRIVATE src/gui_fast_placement_panel.cpp tests/test_gui_fast_placement_panel.cpp)
   if(MSVC)

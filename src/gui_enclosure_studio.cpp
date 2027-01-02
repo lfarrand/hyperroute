@@ -64,6 +64,8 @@ void GuiEnclosureStudio::rebuild(const KiCadPcb& board) {
     diagnostic_.clear();
     export_error_.clear();
     error_line_ = 0;
+    dfm_report_ = {};
+    step_drift_report_.reset();
     try {
         solid_ = compile_enclosure_script(board, script(), options_);
         // Draw each crease once. Suppress coplanar triangulation diagonals and
@@ -84,6 +86,7 @@ void GuiEnclosureStudio::rebuild(const KiCadPcb& board) {
                 }
             }
         }
+        run_audits(board);
     } catch (const EnclosureCodeError& e) {
         diagnostic_ = e.what();
         error_line_ = e.line;
@@ -91,6 +94,83 @@ void GuiEnclosureStudio::rebuild(const KiCadPcb& board) {
         diagnostic_ = e.what();
         error_line_ = 1;
     }
+}
+
+void GuiEnclosureStudio::run_audits(const KiCadPcb& board) {
+    if (solid_) {
+        const auto spec = extract_enclosure_dfm_spec(*solid_, board, options_, cnc_cutter_radius_mm_, draft_deg_,
+                                                     bend_radius_mm_, bend_relief_mm_);
+        dfm_report_ = audit_enclosure_dfm(process_, spec);
+    } else {
+        dfm_report_ = {};
+    }
+    if (reference_housing_) {
+        const double z_bottom =
+            reference_pcb_bottom_z_mm_ >= 0.0 ? reference_pcb_bottom_z_mm_ : (options_.wall_mm + options_.standoff_mm);
+        step_drift_report_ = audit_step_pcb_drift(*reference_housing_, board, z_bottom, drift_options_);
+    } else {
+        step_drift_report_.reset();
+    }
+}
+
+void GuiEnclosureStudio::set_process(EnclosureProcess process, const KiCadPcb& board) {
+    enclosure_process_rule(process);
+    process_ = process;
+    run_audits(board);
+}
+
+void GuiEnclosureStudio::set_process(EnclosureProcess process) {
+    enclosure_process_rule(process);
+    process_ = process;
+}
+
+void GuiEnclosureStudio::set_cnc_cutter_radius_mm(double radius_mm, const KiCadPcb& board) {
+    if (!std::isfinite(radius_mm) || radius_mm < 0.0) {
+        throw std::invalid_argument("CNC cutter radius must be finite and non-negative");
+    }
+    cnc_cutter_radius_mm_ = radius_mm;
+    run_audits(board);
+}
+
+void GuiEnclosureStudio::set_cnc_cutter_radius_mm(double radius_mm) {
+    if (!std::isfinite(radius_mm) || radius_mm < 0.0) {
+        throw std::invalid_argument("CNC cutter radius must be finite and non-negative");
+    }
+    cnc_cutter_radius_mm_ = radius_mm;
+}
+
+void GuiEnclosureStudio::set_process_params(double draft_deg, double bend_radius_mm, double bend_relief_mm,
+                                            const KiCadPcb& board) {
+    if (!std::isfinite(draft_deg) || draft_deg < 0.0 || !std::isfinite(bend_radius_mm) || bend_radius_mm < 0.0 ||
+        !std::isfinite(bend_relief_mm) || bend_relief_mm < 0.0) {
+        throw std::invalid_argument("Process DFM parameters must be finite and non-negative");
+    }
+    draft_deg_ = draft_deg;
+    bend_radius_mm_ = bend_radius_mm;
+    bend_relief_mm_ = bend_relief_mm;
+    run_audits(board);
+}
+
+void GuiEnclosureStudio::load_reference_step(std::string_view step_ascii,
+                                             const KiCadPcb& board,
+                                             const std::map<std::string, std::string>& role_map,
+                                             double pcb_bottom_z_mm,
+                                             const StepDriftOptions& drift_options) {
+    reference_housing_ = parse_step_housing(step_ascii, role_map);
+    reference_pcb_bottom_z_mm_ = pcb_bottom_z_mm;
+    drift_options_ = drift_options;
+    run_audits(board);
+}
+
+void GuiEnclosureStudio::clear_reference_step() {
+    reference_housing_.reset();
+    step_drift_report_.reset();
+    reference_pcb_bottom_z_mm_ = -1.0;
+}
+
+std::string GuiEnclosureStudio::dfm_report_json() const {
+    if (!step_drift_report_.has_value()) return dfm_report_.to_json();
+    return "{\"process_dfm\":" + dfm_report_.to_json() + ",\"step_drift\":" + step_drift_report_->to_json() + "}";
 }
 
 std::string GuiEnclosureStudio::badge() const {
@@ -102,6 +182,18 @@ std::string GuiEnclosureStudio::badge() const {
       << body.verification.volume_mm3 << " mm^3  |  " << body.mass_g << " g  |  min wall " << solid_->min_wall_mm()
       << " mm  |  " << solid_->collisions().size() << " collisions";
     if (!solid_->exportable()) s << "  |  wall below limit";
+    s << "  |  " << enclosure_process_name(process_) << " DFM ";
+    if (dfm_report_.ok())
+        s << "OK";
+    else
+        s << dfm_report_.error_count() << " errors";
+    if (step_drift_report_.has_value()) {
+        s << "  |  STEP drift ";
+        if (step_drift_report_->ok())
+            s << "OK";
+        else
+            s << step_drift_report_->error_count() << " issues";
+    }
     return s.str();
 }
 
@@ -170,6 +262,17 @@ void GuiEnclosureStudio::draw(const KiCadPcb& board, const GuiThemeTokens& theme
     int choice = int(preset_);
     if (ImGui::Combo("Preset", &choice, "Snap-fit Case\0Bosses + Vents\0DIN Rail\0Custom Script\0"))
         select(EnclosurePreset(choice), board);
+    int proc_choice = int(process_);
+    if (ImGui::Combo("Process", &proc_choice,
+                     "FDM\0SLA\0SLS\0CNC\0SheetMetal\0Silicone\0InjectionMolding\0")) {
+        set_process(EnclosureProcess(proc_choice), board);
+    }
+    if (process_ == EnclosureProcess::CNC) {
+        float cutter = float(cnc_cutter_radius_mm_);
+        if (ImGui::SliderFloat("CNC Cutter R", &cutter, 0.25f, 8.0f, "%.2f mm")) {
+            set_cnc_cutter_radius_mm(double(cutter), board);
+        }
+    }
     ImGui::BeginDisabled(preset_ == EnclosurePreset::Custom);
     float wall = float(options_.wall_mm), height = float(options_.headroom_mm);
     bool change = ImGui::SliderFloat("Wall", &wall, .8f, 5, "%.2f mm");
@@ -203,6 +306,20 @@ void GuiEnclosureStudio::draw(const KiCadPcb& board, const GuiThemeTokens& theme
     if (solid_)
         for (const auto& clash : solid_->collisions())
             ImGui::Text("%s  %.3f mm", clash.reference.c_str(), clash.interference_mm);
+    if (!dfm_report_.findings.empty()) {
+        for (const auto& finding : dfm_report_.findings) {
+            ImGui::TextWrapped("[%s] %s (%s): %.3f / %.3f %s",
+                               finding.severity == EnclosureDfmSeverity::Error ? "ERR" : "WARN",
+                               finding.check_id.c_str(), finding.feature.c_str(), finding.actual, finding.required,
+                               finding.unit.c_str());
+        }
+    }
+    if (step_drift_report_.has_value() && !step_drift_report_->findings.empty()) {
+        for (const auto& finding : step_drift_report_->findings) {
+            ImGui::TextWrapped("[STEP] %s (%s): %.3f %s", finding.check_id.c_str(), finding.feature.c_str(),
+                               finding.actual, finding.unit.c_str());
+        }
+    }
     ImGui::BeginDisabled(!ready || !hook);
     constexpr std::array names{"STEP", "3MF", "STL", "OBJ"};
     for (size_t i = 0; i < names.size(); ++i) {
