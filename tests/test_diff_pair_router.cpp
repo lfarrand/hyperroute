@@ -7,13 +7,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "kr/cli.hpp"
 #include "kr/diff_pair_router.hpp"
+#include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/input_sha256.hpp"
 
 #include "kr/native_board_model.hpp"
 #include "kr/ses_writer.hpp"
@@ -1655,4 +1659,499 @@ TEST_CASE("Differential pair router obeys trunk width, breakout length and narro
         CHECK(res.refused_hard_limit);
         CHECK_FALSE(res.routed);
     }
+}
+
+namespace {
+
+// Dense 2-layer IC escape fixture for plan item 1106:
+// U1 sits along the left edge (x=2.4 mm) with diff pair pads (U1:1 PAIR_P, U1:2 PAIR_N)
+// directly above two neighbouring single-ended pads (U1:3 SIG1, U1:4 SIG2).
+// A bottom-side keepout pocket under U1's pins + an F.Cu mechanical wall below U1:4 force
+// SIG1 and SIG2 to escape to the right (+X) on F.Cu. Because J1 sits down-right at
+// (14.0, 12.6)/(14.0, 13.2), naive first-pass pair routing sweeps diagonally down-right
+// straight across U1:3 and U1:4, sealing both off. With `--diff-escape-guard`, the guard
+// halos around U1:3 and U1:4 push the pair to exit straight right above U1:3 before
+// turning down, freeing both single-ended pads so full-board routing reaches 100% completion
+// with 0 trapped pads and 0 KiCad DRC violations.
+std::string make_escape_trap_pcb(bool add_blocking_wall = false) {
+    std::ostringstream os;
+    os << "(kicad_pcb\n";
+    os << "\t(version 20260206)\n";
+    os << "\t(generator \"pcbnew\")\n";
+    os << "\t(generator_version \"10.0\")\n";
+    os << "\t(general (thickness 1.6))\n";
+    os << "\t(layers\n";
+    os << "\t\t(0 \"F.Cu\" signal)\n";
+    os << "\t\t(2 \"B.Cu\" signal)\n";
+    os << "\t\t(25 \"Edge.Cuts\" user)\n";
+    os << "\t)\n";
+    os << "\t(setup\n";
+    os << "\t\t(stackup\n";
+    os << "\t\t\t(layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n";
+    os << "\t\t\t(layer \"dielectric 1\" (type \"core\") (material \"FR4\") (thickness 1.53) (epsilon_r 4.4))\n";
+    os << "\t\t\t(layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n";
+    os << "\t\t)\n";
+    os << "\t\t(pad_to_mask_clearance 0)\n";
+    os << "\t)\n";
+    os << "\t(net 0 \"\")\n";
+    os << "\t(net 1 \"PAIR_P\")\n";
+    os << "\t(net 2 \"PAIR_N\")\n";
+    os << "\t(net 3 \"SIG1\")\n";
+    os << "\t(net 4 \"SIG2\")\n";
+
+    // Dense IC U1 near left edge (x=2.0 mm leaves 0.75 mm to Edge.Cuts at x=1.0 mm: legal pad clearance
+    // with 0 DRC violations, but no track can squeeze behind U1 on the left).
+    os << "\t(footprint \"\"\n";
+    os << "\t\t(layer \"F.Cu\")\n";
+    os << "\t\t(at 2.0 0)\n";
+    os << "\t\t(property \"Reference\" \"U1\" (at 0 0 0) (layer \"F.SilkS\") (hide yes))\n";
+    os << "\t\t(pad \"1\" smd rect (at 0 5.0) (size 0.5 0.3) (layers \"F.Cu\" \"F.Mask\") (net 1 \"PAIR_P\") (uuid \"11060000-0000-4000-8000-000000000001\"))\n";
+    os << "\t\t(pad \"2\" smd rect (at 0 5.6) (size 0.5 0.3) (layers \"F.Cu\" \"F.Mask\") (net 2 \"PAIR_N\") (uuid \"11060000-0000-4000-8000-000000000002\"))\n";
+    os << "\t\t(pad \"3\" smd rect (at 0 6.8) (size 0.5 0.3) (layers \"F.Cu\" \"F.Mask\") (net 3 \"SIG1\") (uuid \"11060000-0000-4000-8000-000000000003\"))\n";
+    os << "\t\t(pad \"4\" smd rect (at 0 7.6) (size 0.5 0.3) (layers \"F.Cu\" \"F.Mask\") (net 4 \"SIG2\") (uuid \"11060000-0000-4000-8000-000000000004\"))\n";
+    os << "\t)\n";
+
+    // Pair destination J1 directly below-right (dy >> dx) so naive routing sweeps down across x=3.2..3.6
+    // sealing off U1:3 (SIG1) and U1:4 (SIG2) inside the via-keepout pocket.
+    os << "\t(footprint \"\"\n";
+    os << "\t\t(layer \"F.Cu\")\n";
+    os << "\t\t(at 0 13.0)\n";
+    os << "\t\t(property \"Reference\" \"J1\" (at 0 0 0) (layer \"F.SilkS\") (hide yes))\n";
+    os << "\t\t(pad \"1\" smd rect (at 4.0 0) (size 0.3 0.5) (layers \"F.Cu\" \"F.Mask\") (net 1 \"PAIR_P\") (uuid \"11060000-0000-4000-8000-000000000005\"))\n";
+    os << "\t\t(pad \"2\" smd rect (at 3.4 0) (size 0.3 0.5) (layers \"F.Cu\" \"F.Mask\") (net 2 \"PAIR_N\") (uuid \"11060000-0000-4000-8000-000000000006\"))\n";
+    os << "\t)\n";
+
+    // Single-ended loads R1, R2 on the right
+    os << "\t(footprint \"\"\n";
+    os << "\t\t(layer \"F.Cu\")\n";
+    os << "\t\t(at 17.0 6.8)\n";
+    os << "\t\t(property \"Reference\" \"R1\" (at 0 0 0) (layer \"F.SilkS\") (hide yes))\n";
+    os << "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.3) (layers \"F.Cu\" \"F.Mask\") (net 3 \"SIG1\") (uuid \"11060000-0000-4000-8000-000000000007\"))\n";
+    os << "\t)\n";
+    os << "\t(footprint \"\"\n";
+    os << "\t\t(layer \"F.Cu\")\n";
+    os << "\t\t(at 17.0 7.6)\n";
+    os << "\t\t(property \"Reference\" \"R2\" (at 0 0 0) (layer \"F.SilkS\") (hide yes))\n";
+    os << "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.3) (layers \"F.Cu\" \"F.Mask\") (net 4 \"SIG2\") (uuid \"11060000-0000-4000-8000-000000000008\"))\n";
+    os << "\t)\n";
+
+    // Bottom wall below U1:4 on F.Cu (blocks downward escape inside x < 2.95 while leaving J1's x=3.4..4.0 clear)
+    os << "\t(zone (net 0) (net_name \"\") (layer \"F.Cu\") (uuid \"11060000-0000-4000-8000-000000000009\")\n";
+    os << "\t\t(keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))\n";
+    os << "\t\t(polygon (pts (xy 1.5 8.4) (xy 2.95 8.4) (xy 2.95 10.2) (xy 1.5 10.2)))\n";
+    os << "\t)\n";
+
+    // Via keepout pocket directly over U1:3..U1:4 (x=1.5..3.25): SIG1/SIG2 must escape past x=3.5 before dropping a via
+    os << "\t(zone (net 0) (net_name \"\") (layers \"F.Cu\" \"B.Cu\") (uuid \"11060000-0000-4000-8000-000000000010\")\n";
+    os << "\t\t(keepout (tracks allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))\n";
+    os << "\t\t(polygon (pts (xy 1.5 6.1) (xy 3.25 6.1) (xy 3.25 8.3) (xy 1.5 8.3)))\n";
+    os << "\t)\n";
+
+    // Optional right-side wall right beside naive PAIR_P (x=3.618 -> copper edge 3.728 < 3.74) so
+    // baseline routes legally while any rightward guard-halo detour is blocked and must roll back atomically.
+    if (add_blocking_wall) {
+        os << "\t(zone (net 0) (net_name \"\") (layers \"F.Cu\" \"B.Cu\") (uuid \"11060000-0000-4000-8000-000000000011\")\n";
+        os << "\t\t(keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))\n";
+        os << "\t\t(polygon (pts (xy 3.74 1.5) (xy 22.0 1.5) (xy 22.0 11.5) (xy 3.74 11.5)))\n";
+        os << "\t)\n";
+    }
+
+    // Board outline: left edge at x=1.0 mm leaves no escape room on the left of U1 (x=2.4 mm)
+    os << "\t(gr_rect (start 1 1) (end 23 15) (stroke (width 0.1) (type default)) (layer \"Edge.Cuts\"))\n";
+    os << "\t(embedded_fonts no)\n";
+    os << ")\n";
+    return os.str();
+}
+
+KiCadDesignRules make_item1106_rules() {
+    KiCadDesignRules rules;
+    rules.board_rules.min_track_width_um = 200.0;
+    rules.board_rules.min_clearance_um = 200.0;
+    rules.board_rules.min_via_diameter_um = 500.0;
+    rules.board_rules.min_via_drill_um = 300.0;
+    rules.board_rules.min_via_annular_width_um = 100.0;
+    rules.board_rules.min_hole_clearance_um = 250.0;
+    rules.board_rules.min_hole_to_hole_um = 250.0;
+    rules.board_rules.min_copper_edge_clearance_um = 500.0;
+    auto& defaults = rules.net_classes.emplace_back();
+    defaults.name = "Default";
+    defaults.track_width_um = 200.0;
+    defaults.clearance_um = 200.0;
+    defaults.via_diameter_um = 500.0;
+    defaults.via_drill_um = 300.0;
+    return rules;
+}
+
+}  // namespace
+
+TEST_CASE("Escape-guard frees trapped non-pair IC pads and preserves default-off byte-identity",
+          "[diff_pair][item1106]") {
+    const KiCadPcb pcb = read_kicad_pcb(make_escape_trap_pcb(false));
+    const KiCadDesignRules rules = make_item1106_rules();
+    DiffPairIntent pair = make_pair_intent("PAIR", "PAIR_P", "PAIR_N", 200.0, 200.0);
+    pair.allowed_layers = {"F.Cu", "B.Cu"};
+
+    // 1. Default-off baseline: escape_guard defaults false and stays byte-identical.
+    DiffPairRouteOptions default_opt;
+    CHECK_FALSE(default_opt.escape_guard);
+    const DiffPairBoardRouteResult base1 = route_diff_pairs(pcb, {pair}, rules, default_opt);
+    const DiffPairBoardRouteResult base2 = route_diff_pairs(pcb, {pair}, rules, DiffPairRouteOptions{});
+    REQUIRE(base1.all_routed);
+    CHECK(base1.routed_pcb_text == base2.routed_pcb_text);
+    CHECK_FALSE(base1.escape_guard.enabled);
+
+    // 2. Opt-in escape guard detects >= 2 newly trapped single-ended pads (U1:3, U1:4) and frees them.
+    DiffPairRouteOptions guard_opt;
+    guard_opt.escape_guard = true;
+    guard_opt.escape_guard_max_passes = 3;
+    const DiffPairBoardRouteResult guarded = route_diff_pairs(pcb, {pair}, rules, guard_opt);
+    REQUIRE(guarded.all_routed);
+    REQUIRE(guarded.escape_guard.enabled);
+    CHECK(guarded.escape_guard.trapped_pads_before >= 2);
+    CHECK(guarded.escape_guard.trapped_pads_after == 0);
+    CHECK(guarded.escape_guard.guard_passes_run >= 1);
+    CHECK(guarded.escape_guard.guard_passes_run <= 3);
+    CHECK(guarded.escape_guard.improved);
+    CHECK(guarded.escape_guard.modified);
+    CHECK(guarded.escape_guard.probe_expansions > 0);
+    REQUIRE(guarded.escape_guard.guard_pad_ids.size() >= 2);
+    CHECK(std::is_sorted(guarded.escape_guard.guard_pad_ids.begin(), guarded.escape_guard.guard_pad_ids.end()));
+    CHECK(guarded.pairs.front().metrics.endpoints_connected);
+    CHECK(guarded.pairs.front().metrics.polarity_preserved);
+    CHECK(guarded.pairs.front().metrics.violations.empty());
+    CHECK(check_pair_atomicity_invariant(read_kicad_pcb(guarded.routed_pcb_text), {pair}));
+    CHECK(guarded.reload_length_check.checked);
+    CHECK(guarded.reload_length_check.ok);
+    CHECK(guarded.reload_length_check.max_delta_um < 1.0);
+}
+
+TEST_CASE("Escape-guard leaves pair routes byte-identical when zero non-pair pads are trapped",
+          "[diff_pair][item1106]") {
+    SyntheticBoardOpts sopt;
+    sopt.four_layer = false;
+    sopt.board_w_mm = 30.0;
+    sopt.board_h_mm = 16.0;
+    std::string raw = make_synthetic_pair_pcb(sopt);
+    // Add a well-separated single-ended net far from the pair path (y=3.0 mm).
+    raw.insert(raw.rfind("(gr_rect"),
+               "\t(net 5 \"FREE_SIG\")\n"
+               "\t(footprint \"Test:FREE1\" (layer \"F.Cu\") (at 5 3) "
+               "(property \"Reference\" \"R10\" (at 0 0 0) (layer \"F.SilkS\")) "
+               "(pad \"1\" smd rect (at 0 0) (size 0.5 0.3) (layers \"F.Cu\") (net \"FREE_SIG\") "
+               "(uuid \"11060000-0000-4000-8000-000000000101\")))\n"
+               "\t(footprint \"Test:FREE2\" (layer \"F.Cu\") (at 24 3) "
+               "(property \"Reference\" \"R11\" (at 0 0 0) (layer \"F.SilkS\")) "
+               "(pad \"1\" smd rect (at 0 0) (size 0.5 0.3) (layers \"F.Cu\") (net \"FREE_SIG\") "
+               "(uuid \"11060000-0000-4000-8000-000000000102\")))\n");
+    const KiCadPcb pcb = read_kicad_pcb(raw);
+    const KiCadDesignRules rules = make_item1106_rules();
+    const DiffPairIntent pair = make_pair_intent("PAIR", "PAIR_P", "PAIR_N", 200.0, 200.0);
+
+    DiffPairRouteOptions off_opt;
+    off_opt.escape_guard = false;
+    DiffPairRouteOptions on_opt;
+    on_opt.escape_guard = true;
+
+    const DiffPairBoardRouteResult r_off = route_diff_pairs(pcb, {pair}, rules, off_opt);
+    const DiffPairBoardRouteResult r_on = route_diff_pairs(pcb, {pair}, rules, on_opt);
+    REQUIRE(r_off.all_routed);
+    REQUIRE(r_on.all_routed);
+    CHECK(r_on.escape_guard.enabled);
+    CHECK(r_on.escape_guard.trapped_pads_before == 0);
+    CHECK(r_on.escape_guard.trapped_pads_after == 0);
+    CHECK(r_on.escape_guard.guard_passes_run == 0);
+    CHECK_FALSE(r_on.escape_guard.modified);
+    CHECK(r_on.routed_pcb_text == r_off.routed_pcb_text);
+}
+
+TEST_CASE("Escape-guard rolls back atomically when re-routing is blocked or violates pair invariants",
+          "[diff_pair][item1106]") {
+    const KiCadDesignRules rules = make_item1106_rules();
+
+    SECTION("Blocked bypass corridor forces atomic rollback to baseline pair route") {
+        const KiCadPcb pcb = read_kicad_pcb(make_escape_trap_pcb(/*add_blocking_ceiling=*/true));
+        DiffPairIntent pair = make_pair_intent("PAIR", "PAIR_P", "PAIR_N", 200.0, 200.0);
+        pair.allowed_layers = {"F.Cu"};
+
+        DiffPairRouteOptions off_opt;
+        off_opt.allow_vias = false;
+        const DiffPairBoardRouteResult baseline = route_diff_pairs(pcb, {pair}, rules, off_opt);
+        REQUIRE(baseline.all_routed);
+
+        DiffPairRouteOptions on_opt = off_opt;
+        on_opt.escape_guard = true;
+        on_opt.escape_guard_max_passes = 3;
+        const DiffPairBoardRouteResult guarded = route_diff_pairs(pcb, {pair}, rules, on_opt);
+        REQUIRE(guarded.all_routed);
+        CHECK(guarded.escape_guard.trapped_pads_before >= 2);
+        CHECK(guarded.escape_guard.rollbacks >= 1);
+        CHECK_FALSE(guarded.escape_guard.modified);
+        CHECK(guarded.routed_pcb_text == baseline.routed_pcb_text);
+        CHECK(check_pair_atomicity_invariant(read_kicad_pcb(guarded.routed_pcb_text), {pair}));
+    }
+
+    SECTION("Tight coupling floor rejects guard pass that degrades coupling and rolls back atomically") {
+        const KiCadPcb pcb = read_kicad_pcb(make_escape_trap_pcb(false));
+        DiffPairIntent pair = make_pair_intent("PAIR", "PAIR_P", "PAIR_N", 200.0, 200.0);
+        pair.allowed_layers = {"F.Cu", "B.Cu"};
+
+        DiffPairRouteOptions off_opt;
+        const DiffPairBoardRouteResult baseline = route_diff_pairs(pcb, {pair}, rules, off_opt);
+        REQUIRE(baseline.all_routed);
+
+        DiffPairRouteOptions on_opt;
+        on_opt.escape_guard = true;
+        on_opt.escape_guard_max_passes = 2;
+        on_opt.escape_guard_min_coupling_fraction = 0.9999;  // impossible floor -> forces invariant rollback
+        const DiffPairBoardRouteResult guarded = route_diff_pairs(pcb, {pair}, rules, on_opt);
+        REQUIRE(guarded.all_routed);
+        CHECK(guarded.escape_guard.trapped_pads_before >= 2);
+        CHECK(guarded.escape_guard.rollbacks >= 1);
+        CHECK_FALSE(guarded.escape_guard.modified);
+        CHECK(guarded.routed_pcb_text == baseline.routed_pcb_text);
+        CHECK(check_pair_atomicity_invariant(read_kicad_pcb(guarded.routed_pcb_text), {pair}));
+    }
+}
+
+TEST_CASE("Save/reload length invariance stays under 1 um across coupled runs, paired vias, and meanders",
+          "[diff_pair][item1106]") {
+    SyntheticBoardOpts sopt;
+    sopt.four_layer = true;
+    sopt.include_stackup = true;
+    sopt.load_on_back = true;
+    sopt.include_ref_planes = true;
+    sopt.include_return_via = true;
+    sopt.src_y_p_mm = 7.8;
+    sopt.src_y_n_mm = 8.4;
+    sopt.dst_y_p_mm = 9.0;
+    sopt.dst_y_n_mm = 9.6;
+
+    const KiCadPcb pcb = read_kicad_pcb(make_synthetic_pair_pcb(sopt));
+    const KiCadDesignRules rules = make_item1106_rules();
+    DiffPairIntent pair = make_pair_intent("PAIR", "PAIR_P", "PAIR_N", 200.0, 200.0);
+    pair.allowed_layers = {"F.Cu", "B.Cu"};
+
+    DiffPairRouteOptions ropts;
+    ropts.verify_reload_length_invariance = true;
+    const DiffPairBoardRouteResult routed = route_diff_pairs(pcb, {pair}, rules, ropts);
+    REQUIRE(routed.all_routed);
+    REQUIRE(routed.pairs.front().paired_vias.size() >= 1);
+
+    // 1. Coupled run + paired vias written to disk and reloaded via read_kicad_pcb_file.
+    const std::filesystem::path tmp_dir = std::filesystem::temp_directory_path();
+    const std::filesystem::path routed_path = tmp_dir / "hr_item1106_reload_via.kicad_pcb";
+    {
+        std::ofstream ofs(routed_path, std::ios::binary);
+        ofs << routed.routed_pcb_text;
+    }
+    std::string reloaded_bytes;
+    {
+        std::ifstream ifs(routed_path, std::ios::binary);
+        reloaded_bytes.assign(std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>());
+    }
+    const DiffPairReloadLengthReport via_rep =
+        check_diff_pair_reload_length_invariance(pcb, {pair}, routed, &rules, 1.0);
+    REQUIRE(via_rep.checked);
+    CHECK(via_rep.ok);
+    CHECK(via_rep.max_delta_um < 1.0);
+    REQUIRE(via_rep.pairs.size() == 1);
+    CHECK(via_rep.pairs.front().in_memory_via_barrel_p_um > 1000.0);
+    CHECK(via_rep.pairs.front().reloaded_via_barrel_p_um ==
+          Approx(via_rep.pairs.front().in_memory_via_barrel_p_um).margin(0.01));
+    CHECK(via_rep.pairs.front().delta_leg_p_um < 1.0);
+    CHECK(via_rep.pairs.front().delta_leg_n_um < 1.0);
+    CHECK(via_rep.pairs.front().delta_skew_um < 1.0);
+
+    // 2. Compare reloaded PCB file bytes directly against in-memory routed PCB.
+    const KiCadPcb pre_save_pcb = read_kicad_pcb(routed.routed_pcb_text);
+    const DiffPairReloadLengthReport disk_rep =
+        check_diff_pair_reload_length_invariance(pre_save_pcb, reloaded_bytes, {pair}, &rules, 1.0);
+    CHECK(disk_rep.ok);
+    CHECK(disk_rep.max_delta_um < 1.0);
+
+    // 3. Negative drift detection: perturbing a leg segment in memory by 50 um before reload must fail < 1 um check.
+    KiCadPcb perturbed_pre = pre_save_pcb;
+    bool shifted = false;
+    for (auto& seg : perturbed_pre.segments) {
+        if (seg.net_name == "PAIR_P" && norm(seg.end_um - seg.start_um) > 500.0) {
+            // Shift a non-endpoint bend or add a 50 um detour delta in the pre-save model
+            const Vec2 mid = (seg.start_um + seg.end_um) * 0.5;
+            KiCadSegment s1 = seg;
+            KiCadSegment s2 = seg;
+            s1.end_um = {mid.x, mid.y + 150.0};
+            s2.start_um = s1.end_um;
+            seg = s1;
+            perturbed_pre.segments.push_back(s2);
+            shifted = true;
+            break;
+        }
+    }
+    REQUIRE(shifted);
+    const DiffPairReloadLengthReport bad_rep =
+        check_diff_pair_reload_length_invariance(perturbed_pre, reloaded_bytes, {pair}, &rules, 1.0);
+    CHECK_FALSE(bad_rep.ok);
+    CHECK(bad_rep.max_delta_um >= 1.0);
+
+    std::error_code ec;
+    std::filesystem::remove(routed_path, ec);
+}
+
+TEST_CASE("Full-board escape-guard reaches 100% completion, 1t==4t determinism, CLI telemetry, and live KiCad DRC",
+          "[diff_pair][item1106][live1106]") {
+    const std::string pcb_text = make_escape_trap_pcb(false);
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    const KiCadDesignRules rules = make_item1106_rules();
+
+    const auto model = make_native_board_for_routing(read_kicad_input(pcb_text, "escape1106"), rules);
+    const auto& board = model.board;
+
+    RoutingPlan plan;
+    plan.name = "escape1106";
+    {
+        PlanStage dp;
+        dp.id = "diff_pairs";
+        dp.kind = PlanStageKind::DiffPairs;
+        dp.enabled = true;
+        DiffPairsStageParams p;
+        p.mode = DiffPairStageMode::Joint;
+        auto& spec = p.pair_rules.emplace_back();
+        spec.name = "PAIR";
+        spec.width_um = 200.0;
+        spec.gap_um = 200.0;
+        spec.path = {{{"U1-1", "U1-2"}}, {{"J1-1", "J1-2"}}};
+        dp.params = std::move(p);
+        plan.stages.push_back(std::move(dp));
+    }
+    {
+        PlanStage rt;
+        rt.id = "route";
+        rt.kind = PlanStageKind::Route;
+        rt.enabled = true;
+        rt.params = RouteStageParams{};
+        plan.stages.push_back(std::move(rt));
+    }
+
+    auto run_plan_once = [&](bool enable_guard, int threads) {
+        NativePlanInputs inputs{pcb, rules, {}, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options = model.options();
+        ropt.base_options.threads = threads;
+        ropt.base_options.diff_escape_guard = enable_guard;
+        ropt.native = &inputs;
+        RoutingPlanRunner runner(std::move(ropt));
+        return runner.run(board, plan);
+    };
+
+    // 1. Without escape-guard: naive pair routing seals off SIG1/SIG2 -> open connections remain.
+    const PlanExecutionReport unguarded = run_plan_once(false, 1);
+    CHECK(unguarded.result.connections - unguarded.result.connections_routed > 0);
+
+    // 2. With escape-guard at 1t and 4t: 0 trapped pads, 100% completion, 0 DRC, byte-identical SHA-256.
+    std::string sha_ses_1t, sha_pcb_1t, final_pcb_text;
+    for (int threads : {1, 4}) {
+        const PlanExecutionReport rep = run_plan_once(true, threads);
+        INFO(format_plan_report_json(rep, false));
+        REQUIRE(rep.ok);
+        CHECK(rep.result.connections_routed == rep.result.connections);
+        CHECK(verify_routes(board, rep.result, model.options()).empty());
+        for (const auto* net : {"PAIR_P", "PAIR_N", "SIG1", "SIG2"}) {
+            const int ni = board.net_index(net);
+            REQUIRE(ni >= 0);
+            CHECK(copper_connected(board, rep.result, ni));
+        }
+
+        REQUIRE(rep.stages.size() >= 1);
+        REQUIRE(rep.stages[0].diff_escape_guard.has_value());
+        const auto& eg = *rep.stages[0].diff_escape_guard;
+        CHECK(eg.enabled);
+        CHECK(eg.trapped_pads_before >= 2);
+        CHECK(eg.trapped_pads_after == 0);
+        CHECK(eg.guard_passes_run >= 1);
+        CHECK(eg.reload_length_checked);
+        CHECK(eg.reload_length_ok);
+        CHECK(eg.max_reload_length_delta_um < 1.0);
+
+        const std::string plan_json = format_plan_report_json(rep, false);
+        CHECK_THAT(plan_json, ContainsSubstring("\"diff_escape_guard\""));
+        CHECK_THAT(plan_json, ContainsSubstring("\"trapped_pads_before\""));
+        CHECK_THAT(plan_json, ContainsSubstring("\"trapped_pads_after\": 0"));
+        CHECK_THAT(plan_json, ContainsSubstring("\"max_reload_length_delta_um\""));
+
+        std::ostringstream ses;
+        write_ses(ses, board, rep.result, "escape1106.ses", "escape1106.dsn");
+        const std::string ses_sha = input_sha256(ses.str());
+        const std::string pcb_sha = input_sha256(rep.native_pcb_text);
+        if (threads == 1) {
+            sha_ses_1t = ses_sha;
+            sha_pcb_1t = pcb_sha;
+            final_pcb_text = rep.native_pcb_text;
+        } else {
+            CHECK(ses_sha == sha_ses_1t);
+            CHECK(pcb_sha == sha_pcb_1t);
+        }
+    }
+
+    // 3. Live KiCad 10.0.9 DRC (--refill-zones --all-track-errors --severity-all): 0 violations, 0 opens.
+    krtest::check_kicad_drc("hr_item1106_escape", final_pcb_text, true);
+}
+
+TEST_CASE("CLI parses --diff-escape-guard and reports diff_escape_guard JSON telemetry",
+          "[diff_pair][cli][item1106]") {
+    std::ostringstream help_out, help_err;
+    CHECK(run_cli({"--help"}, help_out, help_err) == kExitOk);
+    CHECK_THAT(help_out.str(), ContainsSubstring("--diff-escape-guard"));
+
+    // Verify CLI route with --diff-escape-guard emits diff_escape_guard telemetry in --report JSON.
+    const std::filesystem::path tmp = std::filesystem::temp_directory_path();
+    const std::filesystem::path dsn_path = tmp / "hr_item1106_cli.dsn";
+    const std::filesystem::path ses_path = tmp / "hr_item1106_cli.ses";
+    const std::filesystem::path rep_path = tmp / "hr_item1106_cli_report.json";
+    {
+        std::ofstream ofs(dsn_path, std::ios::binary);
+        ofs << "(pcb \"cli1106.dsn\"\n"
+               "  (parser (string_quote \") (space_in_quoted_tokens on) (host_cad \"KiCad\") (host_version \"10.0.9\"))\n"
+               "  (resolution um 10)\n"
+               "  (unit um)\n"
+               "  (structure\n"
+               "    (layer F.Cu (type signal))\n"
+               "    (layer B.Cu (type signal))\n"
+               "    (boundary (path pcb 0 0 0 20000 0 20000 10000 0 10000 0 0))\n"
+               "    (via \"Via[0-1]_500:300_um\")\n"
+               "    (rule (width 200) (clearance 200))\n"
+               "  )\n"
+               "  (placement\n"
+               "    (component \"SMD\" (place U1 4000 5000 front 0))\n"
+               "    (component \"SMD\" (place U2 16000 5000 front 0))\n"
+               "  )\n"
+               "  (library\n"
+               "    (image \"SMD\" (pin \"P\" 1 0 0))\n"
+               "    (padstack \"P\" (shape (rect F.Cu -250 -250 250 250)) (attach off))\n"
+               "    (padstack \"Via[0-1]_500:300_um\" (shape (circle F.Cu 500)) (shape (circle B.Cu 500)) (attach off))\n"
+               "  )\n"
+               "  (network\n"
+               "    (net N1 (pins U1-1 U2-1))\n"
+               "    (class kicad_default N1 (circuit (use_via \"Via[0-1]_500:300_um\")) (rule (width 200) (clearance 200)))\n"
+               "  )\n"
+               "  (wiring)\n"
+               ")\n";
+    }
+    std::ostringstream out, err;
+    const int rc = run_cli({"--input", dsn_path.string(), "--output", ses_path.string(),
+                            "--diff-escape-guard", "--report", rep_path.string(), "--threads", "1"},
+                           out, err);
+    INFO(err.str());
+    REQUIRE(rc == kExitOk);
+    std::ifstream ifs(rep_path);
+    REQUIRE(ifs.good());
+    const std::string rep_json{std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>()};
+    CHECK_THAT(rep_json, ContainsSubstring("\"diff_escape_guard\""));
+    CHECK_THAT(rep_json, ContainsSubstring("\"trapped_pads_before\""));
+    CHECK_THAT(rep_json, ContainsSubstring("\"trapped_pads_after\""));
+    CHECK_THAT(rep_json, ContainsSubstring("\"guard_passes_run\""));
+    CHECK_THAT(rep_json, ContainsSubstring("\"max_reload_length_delta_um\""));
+
+    std::error_code ec;
+    std::filesystem::remove(dsn_path, ec);
+    std::filesystem::remove(ses_path, ec);
+    std::filesystem::remove(rep_path, ec);
 }

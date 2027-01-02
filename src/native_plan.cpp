@@ -477,6 +477,7 @@ struct PairTry {
     std::vector<bool> removed;  // The router found a route, but a check of the pair removed it.
     std::vector<std::pair<std::size_t, StageViolation>> violations;
     int routed = 0;
+    std::optional<StageDiffEscapeGuard> diff_escape_guard;
 };
 
 // Route the first pairs of the list, and examine each pair. Remove a pair that fails its own check.
@@ -641,6 +642,41 @@ PairTry try_pairs(const std::vector<DiffPairIntent>& pairs, std::size_t open_pai
 
     pcb = std::move(candidate);
     done.routed = routed.pairs_routed;
+    if (opt.escape_guard) {
+        StageDiffEscapeGuard g;
+        g.enabled = true;
+        g.trapped_pads_before = routed.escape_guard.trapped_pads_before;
+        g.trapped_pads_after = routed.escape_guard.trapped_pads_after;
+        g.guard_passes_run = routed.escape_guard.guard_passes_run;
+        g.probe_expansions = routed.escape_guard.probe_expansions;
+        g.rerouted_pairs = routed.escape_guard.rerouted_pairs;
+        g.rollbacks = routed.escape_guard.rollbacks;
+        g.guard_radius_um = routed.escape_guard.guard_radius_um;
+        g.improved = routed.escape_guard.improved;
+        g.modified = routed.escape_guard.modified;
+        g.trapped_pad_ids_before = routed.escape_guard.trapped_pad_ids_before;
+        g.trapped_pad_ids_after = routed.escape_guard.trapped_pad_ids_after;
+        g.guard_pad_ids = routed.escape_guard.guard_pad_ids;
+
+        // Re-check reload length invariance on the final accepted board (including any tuned meanders).
+        std::vector<DiffPairIntent> accepted_intents;
+        for (std::size_t i = 0; i < pairs.size(); ++i) {
+            if (done.pairs[i].ok) accepted_intents.push_back(pairs[i]);
+        }
+        if (!accepted_intents.empty()) {
+            const auto reload_chk = check_diff_pair_reload_length_invariance(
+                pcb, pcb.serialize(), accepted_intents, &inputs.rules, opt.reload_length_tolerance_um);
+            g.reload_length_checked = reload_chk.checked;
+            g.reload_length_ok = reload_chk.ok && (!routed.reload_length_check.checked || routed.reload_length_check.ok);
+            g.max_reload_length_delta_um =
+                std::max(reload_chk.max_delta_um, routed.reload_length_check.max_delta_um);
+        } else if (routed.reload_length_check.checked) {
+            g.reload_length_checked = true;
+            g.reload_length_ok = routed.reload_length_check.ok;
+            g.max_reload_length_delta_um = routed.reload_length_check.max_delta_um;
+        }
+        done.diff_escape_guard = std::move(g);
+    }
     return done;
 }
 
@@ -668,6 +704,10 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
     });
     DiffPairRouteOptions opt;
     opt.staggered_crossover = inputs.diff_staggered_crossover;
+    opt.escape_guard = ctx.options.diff_escape_guard;
+    opt.escape_guard_max_passes = ctx.options.diff_escape_guard_passes;
+    opt.escape_guard_radius_um = ctx.options.diff_escape_guard_radius_um;
+    opt.verify_reload_length_invariance = ctx.options.diff_escape_guard;
     opt.routing_board = &ctx.board;
     opt.routing_options = &ctx.options;
     opt.strategy = p.mode == DiffPairStageMode::Joint ? DiffPairStrategy::Joint : DiffPairStrategy::LeadAndFollow;
@@ -707,6 +747,7 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
     }
 
     out.pairs = done.pairs;
+    out.diff_escape_guard = done.diff_escape_guard;
     for (auto& [pair, v] : done.violations) out.violations.push_back(std::move(v));
     auto sort_pairs = [&] {
         std::sort(out.pairs.begin(), out.pairs.end(), [](const auto& a, const auto& b) { return a.name < b.name; });

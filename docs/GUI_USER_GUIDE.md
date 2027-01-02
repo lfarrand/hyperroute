@@ -167,7 +167,7 @@ Click a layer title to expand that tile. Step through adjacent layers with **<**
 
 ## 7. Set options and use presets
 
-Choose **All Options** in the header or **Customize Options...** in Quick Start. The **WORKSPACE** sidebar groups 449 GUI settings into ten categories. The CLI accepts 457 option names. Six negative forms such as `--no-wide-batch` and two aliases share settings with their primary flags.
+Choose **All Options** in the header or **Customize Options...** in Quick Start. The **WORKSPACE** sidebar groups 459 GUI settings into ten categories. The CLI accepts 467 option names. Six negative forms such as `--no-wide-batch` and two aliases share settings with their primary flags.
 
 ![All Options in the Dark theme showing Quick Start and Inputs](images/gui-guide/05-all-options-dark.png)
 
@@ -177,7 +177,7 @@ Choose **All Options** in the header or **Customize Options...** in Quick Start.
 | --- | --- |
 | Quick Start & Inputs | Board paths, Prompt to PCB, plans, reports and diagnostics |
 | Routing & Search | Pitch, clearance, vias, negotiation, escape and incremental scope |
-| Diff Pairs & Length Match | Coupling, skew, delay, buses, guides and swaps |
+| Diff Pairs & Length Match | Coupling, escape-trap guard (`--diff-escape-guard`), skew, delay, buses, guides and swaps |
 | Power Planes & Pours | Plane assignments, outer power-layer protection, fanout, stitching and thermal relief |
 | Placement & Floorplan | Placement, reference comparison (`--roles-from`), routability closure, decoupling span targets, region separation and floorplan approval |
 | Audits & Sign-Off | Preflight, board audits, signal integrity and EMC |

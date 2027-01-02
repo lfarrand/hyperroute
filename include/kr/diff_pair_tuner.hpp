@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/diff_pair_router.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/xsignal.hpp"
@@ -222,6 +223,14 @@ XSignalTuneResult tune_xsignal_diff_pair_skew(const KiCadPcb& pcb,
 
 // Serialize `result` to deterministic versioned JSON (schema_version = 1) with explicit units.
 std::string format_diff_pair_tune_report_json(const DiffPairTuneResult& result);
+
+// Verify that pad-center-to-pad-center + via-barrel lengths of a tuned differential pair
+// before write-back match the lengths re-measured after reloading the saved `.kicad_pcb`
+// within `< tolerance_um` (default 1.0 um) across coupled runs, meanders, and paired vias.
+DiffPairReloadLengthReport check_tuned_pair_reload_length_invariance(
+    const KiCadPcb& original_pcb, const DiffPairIntent& intent,
+    const DiffPairTuneResult& tuned, const KiCadDesignRules* rules = nullptr,
+    double tolerance_um = 1.0);
 
 // Native post-route cleanup / pull-tight with preservation of locked / tuned skew-compensation spans.
 struct NativeCleanupOptions {

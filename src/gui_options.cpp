@@ -564,6 +564,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("diff_staggered_crossover", "--diff-staggered-crossover", "Staggered Via Crossover",
                     C::DiffPairsLength, "Differential Pairs & Channels", T::BoolFlag)
             .desc("Allow a joint diff_pairs plan stage to cross a mirrored pair. Keep the pin assignments."));
+    add(SpecBuilder("diff_escape_guard", "--diff-escape-guard", "Diff-Pair Escape-Trap Guard",
+                    C::DiffPairsLength, "Differential Pairs & Channels", T::BoolFlag)
+            .desc("Detect non-pair pads newly trapped by frozen differential pairs, re-route affected pairs outside guard halos, and check reload length invariance."));
     add(SpecBuilder("list_diff_pairs", "--list-diff-pairs", "List Differential Pairs", C::DiffPairsLength, "Differential Pairs & Channels", T::FilePath)
             .desc("List the nets, explicit pairs and name matches on a native KiCad board."));
     add(SpecBuilder("inspect_diff_pair", "--inspect-diff-pair", "Inspect Differential Pair", C::DiffPairsLength, "Differential Pairs & Channels", T::String)

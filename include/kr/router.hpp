@@ -622,6 +622,13 @@ struct RouterOptions {
 
     // The caller owns the map. Use native KiCad coordinates for its zones.
     const RegionalStackMap* regional_stacks = nullptr;
+
+    // Plan item 1106: opt-in deterministic differential-pair escape-trap detection,
+    // guard-halo pair re-routing, and reload length-invariance check.
+    // Default OFF so default-off pair routes remain byte-identical.
+    bool diff_escape_guard = false;
+    int diff_escape_guard_passes = 3;
+    double diff_escape_guard_radius_um = 0.0;
 };
 
 struct RoutedWire {

@@ -7955,6 +7955,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         srep.partial = outcome.partial;
         srep.shortfalls = std::move(outcome.shortfalls);
         srep.pairs = std::move(outcome.pairs);
+        srep.diff_escape_guard = std::move(outcome.diff_escape_guard);
         srep.violations = std::move(outcome.violations);
         for (auto& v : detail::describe_violations(board, active_result, new_violations))
             srep.violations.push_back(std::move(v));
@@ -8515,6 +8516,33 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
                << json_escape(v.other) << ", \"layer\": " << json_escape(v.layer) << ", \"x_mm\": "
                << json_double(v.where.x / 1000.0) << ", \"y_mm\": " << json_double(v.where.y / 1000.0);
         });
+        if (s.diff_escape_guard) {
+            const auto& g = *s.diff_escape_guard;
+            auto write_str_vec = [&](const std::vector<std::string>& items) {
+                os << "[";
+                for (std::size_t k = 0; k < items.size(); ++k) os << (k ? ", " : "") << json_escape(items[k]);
+                os << "]";
+            };
+            os << ",\n      \"diff_escape_guard\": {\"enabled\": " << (g.enabled ? "true" : "false")
+               << ", \"trapped_pads_before\": " << g.trapped_pads_before
+               << ", \"trapped_pads_after\": " << g.trapped_pads_after
+               << ", \"guard_passes_run\": " << g.guard_passes_run
+               << ", \"probe_expansions\": " << g.probe_expansions
+               << ", \"rerouted_pairs\": " << g.rerouted_pairs
+               << ", \"rollbacks\": " << g.rollbacks
+               << ", \"guard_radius_um\": " << json_double(g.guard_radius_um)
+               << ", \"improved\": " << (g.improved ? "true" : "false")
+               << ", \"modified\": " << (g.modified ? "true" : "false")
+               << ", \"trapped_pad_ids_before\": ";
+            write_str_vec(g.trapped_pad_ids_before);
+            os << ", \"trapped_pad_ids_after\": ";
+            write_str_vec(g.trapped_pad_ids_after);
+            os << ", \"guard_pad_ids\": ";
+            write_str_vec(g.guard_pad_ids);
+            os << ", \"reload_length_checked\": " << (g.reload_length_checked ? "true" : "false")
+               << ", \"reload_length_ok\": " << (g.reload_length_ok ? "true" : "false")
+               << ", \"max_reload_length_delta_um\": " << json_double(g.max_reload_length_delta_um) << "}";
+        }
         os << "\n";
         os << "    }" << (i + 1 < report.stages.size() ? ",\n" : "\n");
     }

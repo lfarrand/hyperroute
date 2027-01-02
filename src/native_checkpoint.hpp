@@ -50,6 +50,7 @@ struct NativeCheckpointOptionContext {
     bool clamp_net_class_min = false;
     bool add_teardrops = false;
     bool diff_staggered_crossover = false;
+    bool diff_escape_guard = false;
     bool repair_hygiene = false;
     std::string fab_profile;
     std::vector<RuleFloor> rule_floors;

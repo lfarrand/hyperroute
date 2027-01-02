@@ -231,6 +231,16 @@ Use the list command alone. It returns JSON with nets and pairs. Replace `USB_D`
 
 The channel example reads a JSON specification. With `--plan plan.json`, pass a channel name or `all` to `--inspect-channel` instead. Neither inspection changes the board.
 
+### Guard non-pair IC escapes during pre-routed differential pairs
+
+```bash
+hyperroute --input board.dsn --output board.ses --pcb-in board.kicad_pcb \
+  --pcb-out routed.kicad_pcb --plan plan.json --diff-escape-guard \
+  --report report.json --plan-report plan_report.json
+```
+
+`--diff-escape-guard` is opt-in (off by default so default pair routes stay byte-identical). When a `diff_pairs` stage traps adjacent unrouted non-pair pads, it re-routes only the affected pairs outside deterministic guard halos (up to 3 outer passes) while preserving atomic coupling, polarity, clearance and skew invariants, verifies `< 1 um` pad-center plus via-barrel length invariance across `.kicad_pcb` write-back and reload, and writes `diff_escape_guard` counts (`trapped_pads_before`, `trapped_pads_after`, `guard_passes_run`, `max_reload_length_delta_um`) to the JSON reports.
+
 ### Correct skew or match delay
 
 ```bash
@@ -607,7 +617,7 @@ See [No route](troubleshooting/no-route.md), [Open connection](troubleshooting/o
 
 `--variant-portfolio` runs the normal route and compares five variants. Inspect `variant_portfolio` in the report. All attempts share any time limit. Use a direct route. Do not combine it with a multi-run `--portfolio`, either pass rollback switch, pruning, parallel A*, global routing, bus lane ordering, plan execution, saving a plan, resume or wave replay.
 
-The parser and help for this edition list **457 option names** (455 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
+The parser and help for this edition list **467 option names** (465 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
 
 ### How images work on GitHub
 

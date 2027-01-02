@@ -156,6 +156,15 @@ struct DynamicVia {
     int pair_index = -1;
 };
 
+struct GuardHalo {
+    std::string pad_id;
+    Shape shape;
+    Box bbox;
+    Vec2 pos;
+    std::vector<int> layers;
+    double standoff_um = 0.0;
+};
+
 struct PairRoutingRules {
     double width_um = 200.0;
     double half_w_um = 100.0;
@@ -259,6 +268,8 @@ struct NativeBoardContext {
 
     std::vector<DynamicSeg> dyn_segs;
     std::vector<DynamicVia> dyn_vias;
+    std::vector<GuardHalo> guard_halos;
+    std::vector<Vec2> active_pair_endpoints;
 
     explicit NativeBoardContext(const KiCadPcb& p) : pcb(&p) {
         copper_layers = p.copper_layer_names();
@@ -387,7 +398,11 @@ struct NativeBoardContext {
                        const PairRoutingRules& r,
                        const std::vector<DynamicSeg>* extra_segs = nullptr,
                        const std::vector<DynamicVia>* extra_vias = nullptr,
-                       std::string* blocker = nullptr) const {
+                       std::string* blocker = nullptr,
+                       bool check_dyn = true,
+                       int* hit_pair_index = nullptr,
+                       bool check_guards = true) const {
+        if (hit_pair_index) *hit_pair_index = -1;
         // Only a failed search asks for the name of the obstacle.
         auto blocked = [&](const char* what, std::string_view owner) {
             if (blocker) {
@@ -476,11 +491,14 @@ struct NativeBoardContext {
                     sbb.y1 + req < s.bbox.y0 || sbb.y0 - req > s.bbox.y1) {
                     continue;
                 }
-                if (dist_segment_segment(a, b, s.a, s.b) + kEpsUm < req) return blocked("a track", s.net_name);
+                if (dist_segment_segment(a, b, s.a, s.b) + kEpsUm < req) {
+                    if (hit_pair_index && s.pair_index >= 0) *hit_pair_index = s.pair_index;
+                    return blocked("a track", s.net_name);
+                }
             }
             return true;
         };
-        if (!check_dyn_segs(dyn_segs)) return false;
+        if (check_dyn && !check_dyn_segs(dyn_segs)) return false;
         if (extra_segs && !check_dyn_segs(*extra_segs)) return false;
 
         // 8. Dynamic committed & extra vias
@@ -490,12 +508,47 @@ struct NativeBoardContext {
                 const double req_hole = v.drill_r + routed_hole_clr;
                 const double req_cu = layer_list_contains(v.span_layers, layer) ? (v.copper_r + routed_clr) : 0.0;
                 const double req = std::max(req_hole, req_cu);
-                if (dist_point_segment(v.pos, a, b) + kEpsUm < req) return blocked("a via", v.net_name);
+                if (dist_point_segment(v.pos, a, b) + kEpsUm < req) {
+                    if (hit_pair_index && v.pair_index >= 0) *hit_pair_index = v.pair_index;
+                    return blocked("a via", v.net_name);
+                }
             }
             return true;
         };
-        if (!check_dyn_vias(dyn_vias)) return false;
+        if (check_dyn && !check_dyn_vias(dyn_vias)) return false;
         if (extra_vias && !check_dyn_vias(*extra_vias)) return false;
+
+        // 9. Guard halos around trapped non-pair pads (plan item 1106).
+        if (check_guards && !guard_halos.empty()) {
+            for (const auto& gh : guard_halos) {
+                if (!layer_list_contains(gh.layers, layer)) continue;
+                const double req = half_w + r.clearance_um + r.static_margin_um + gh.standoff_um;
+                if (sbb.x1 + req < gh.bbox.x0 || sbb.x0 - req > gh.bbox.x1 ||
+                    sbb.y1 + req < gh.bbox.y0 || sbb.y0 - req > gh.bbox.y1) {
+                    continue;
+                }
+                if (!segment_closer_than(a, b, gh.shape, req)) continue;
+                // When a pair's own endpoint pad sits inside `req` of the guarded non-pair pad
+                // (e.g. adjacent pins on the same IC row), allow segments that remain strictly in
+                // the half-plane on the endpoint's side away from the guarded pad and never move
+                // closer to the guarded pad than the endpoint itself.
+                bool allowed_away = false;
+                for (const Vec2& ep : active_pair_endpoints) {
+                    const double d_ep = dist_point_shape(ep, gh.shape);
+                    if (d_ep >= req) continue;
+                    const Vec2 away = ep - gh.pos;
+                    const double away_len = norm(away);
+                    if (away_len <= 1.0) continue;
+                    const Vec2 u_away = away * (1.0 / away_len);
+                    if (dot(a - ep, u_away) >= -1.0 && dot(b - ep, u_away) >= -1.0 &&
+                        !segment_closer_than(a, b, gh.shape, std::max(0.0, d_ep - 1.0))) {
+                        allowed_away = true;
+                        break;
+                    }
+                }
+                if (!allowed_away) return blocked("a guard halo", gh.pad_id);
+            }
+        }
 
         return true;
     }
@@ -504,7 +557,11 @@ struct NativeBoardContext {
                    std::string_view net, const PairRoutingRules& r,
                    const std::vector<DynamicSeg>* extra_segs = nullptr,
                    const std::vector<DynamicVia>* extra_vias = nullptr,
-                   int entry_layer = -1, int exit_layer = -1) const {
+                   int entry_layer = -1, int exit_layer = -1,
+                   bool check_dyn = true,
+                   int* hit_pair_index = nullptr,
+                   bool check_guards = true) const {
+        if (hit_pair_index) *hit_pair_index = -1;
         if (!point_inside_edges(pos, copper_r, r.edge_clearance_um, r.static_margin_um)) return false;
 
         const double static_clr = copper_r + r.clearance_um + r.static_margin_um;
@@ -610,11 +667,14 @@ struct NativeBoardContext {
                 if (s.net_name == net) continue;
                 const bool layer_hit = layer_list_contains(span_layers, s.layer);
                 const double req = std::max(layer_hit ? (s.half_w + routed_clr) : 0.0, s.half_w + routed_hole_clr);
-                if (dist_point_segment(pos, s.a, s.b) + kEpsUm < req) return false;
+                if (dist_point_segment(pos, s.a, s.b) + kEpsUm < req) {
+                    if (hit_pair_index && s.pair_index >= 0) *hit_pair_index = s.pair_index;
+                    return false;
+                }
             }
             return true;
         };
-        if (!check_dyn_segs(dyn_segs)) return false;
+        if (check_dyn && !check_dyn_segs(dyn_segs)) return false;
         if (extra_segs && !check_dyn_segs(*extra_segs)) return false;
 
         // 8. Dynamic vias (hole-to-hole applies even on same net!)
@@ -626,12 +686,28 @@ struct NativeBoardContext {
                     req = std::max(req, v.copper_r + routed_hole_clr);
                     req = std::max(req, copper_r + v.drill_r + r.hole_clearance_um + r.routed_margin_um);
                 }
-                if (norm(pos - v.pos) + kEpsUm < req) return false;
+                if (norm(pos - v.pos) + kEpsUm < req) {
+                    if (hit_pair_index && v.pair_index >= 0) *hit_pair_index = v.pair_index;
+                    return false;
+                }
             }
             return true;
         };
-        if (!check_dyn_vias(dyn_vias)) return false;
+        if (check_dyn && !check_dyn_vias(dyn_vias)) return false;
         if (extra_vias && !check_dyn_vias(*extra_vias)) return false;
+
+        // 9. Guard halos around trapped non-pair pads (plan item 1106).
+        if (check_guards && !guard_halos.empty()) {
+            for (const auto& gh : guard_halos) {
+                if (!spans_any(gh.layers)) continue;
+                const double req = std::max(static_clr, static_hole_clr) + gh.standoff_um;
+                if (pos.x + req < gh.bbox.x0 || pos.x - req > gh.bbox.x1 ||
+                    pos.y + req < gh.bbox.y0 || pos.y - req > gh.bbox.y1) {
+                    continue;
+                }
+                if (dist_point_shape(pos, gh.shape) + kEpsUm < req) return false;
+            }
+        }
 
         return true;
     }
@@ -3251,6 +3327,776 @@ void rebuild_edits_and_text(DiffPairBoardRouteResult& state, const KiCadPcb& ori
     state.routed_pcb_text = original_pcb.write_with_edits(state.edits);
 }
 
+// ---------------------------------------------------------------------------
+// Post-pair escape-trap probe & guard-halo helpers (plan item 1106)
+// ---------------------------------------------------------------------------
+
+struct CandidateEscapePad {
+    std::string pad_id;
+    std::string net_name;
+    Vec2 pos;
+    Shape shape;
+    Box bbox;
+    double drill_um = 0.0;
+    std::vector<int> layers;
+};
+
+struct EscapeTrapProbeResult {
+    std::vector<CandidateEscapePad> trapped_pads;
+    std::set<int> affected_pairs;
+    int expansions = 0;
+};
+
+double resolve_base_guard_radius_um(const KiCadDesignRules& eff_rules, const DiffPairRouteOptions& options) {
+    if (options.escape_guard_radius_um > kEpsUm) return options.escape_guard_radius_um;
+    const double w = eff_rules.board_rules.min_track_width_um.value_or(kKiCadDefaultMinTrackWidthUm);
+    const double clr = eff_rules.board_rules.min_clearance_um.value_or(kKiCadDefaultClearanceUm);
+    const double via_d = eff_rules.board_rules.min_via_diameter_um.value_or(kKiCadDefaultMinViaDiaUm);
+    return std::clamp(std::max(via_d + 2.0 * clr + w, 2.5 * (w + clr)), 500.0, 2500.0);
+}
+
+std::vector<int> signal_copper_layers_for_probe(const NativeBoardContext& board, const KiCadPcb& pcb) {
+    std::vector<int> sigs;
+    for (int i = 0; i < static_cast<int>(board.copper_layers.size()); ++i) {
+        const auto* kl = pcb.find_layer(board.copper_layers[static_cast<std::size_t>(i)]);
+        if (!kl || kl->kind != KiCadLayerKind::Power) sigs.push_back(i);
+    }
+    if (sigs.empty()) {
+        for (int i = 0; i < static_cast<int>(board.copper_layers.size()); ++i) sigs.push_back(i);
+    }
+    return sigs;
+}
+
+bool static_net_already_connected(const KiCadPcb& pcb, const std::string& net_name) {
+    const auto pads = pcb.pads_on_net(net_name);
+    if (pads.size() < 2) return true;
+    const auto segs = pcb.segments_on_net(net_name);
+    const auto arcs = pcb.arcs_on_net(net_name);
+    const auto vias = pcb.vias_on_net(net_name);
+    if (segs.empty() && arcs.empty() && vias.empty()) return false;
+
+    // Simple deterministic union-find over pads connected by existing static copper.
+    constexpr double kTolUm = 10.0;
+    const std::size_t n_pads = pads.size();
+    std::vector<int> uf(n_pads);
+    for (std::size_t i = 0; i < n_pads; ++i) uf[i] = static_cast<int>(i);
+    auto find_root = [&](int x) {
+        while (uf[static_cast<std::size_t>(x)] != x) {
+            uf[static_cast<std::size_t>(x)] = uf[static_cast<std::size_t>(uf[static_cast<std::size_t>(x)])];
+            x = uf[static_cast<std::size_t>(x)];
+        }
+        return x;
+    };
+    auto unite = [&](int a, int b) {
+        a = find_root(a);
+        b = find_root(b);
+        if (a != b) uf[static_cast<std::size_t>(b)] = a;
+    };
+
+    struct Node {
+        std::string layer;
+        Vec2 pos;
+    };
+    std::vector<Node> nodes;
+    std::vector<std::vector<int>> adj;
+    auto intern = [&](const std::string& layer, Vec2 pos) -> int {
+        for (std::size_t i = 0; i < nodes.size(); ++i) {
+            if (nodes[i].layer == layer && norm(nodes[i].pos - pos) <= kTolUm) return static_cast<int>(i);
+        }
+        nodes.push_back({layer, pos});
+        adj.emplace_back();
+        return static_cast<int>(nodes.size() - 1);
+    };
+    auto link = [&](int u, int v) {
+        if (u == v) return;
+        adj[static_cast<std::size_t>(u)].push_back(v);
+        adj[static_cast<std::size_t>(v)].push_back(u);
+    };
+    for (const auto* s : segs) link(intern(s->layer, s->start_um), intern(s->layer, s->end_um));
+    for (const auto* a : arcs) link(intern(a->layer, a->start_um), intern(a->layer, a->end_um));
+    for (const auto* v : vias) {
+        std::vector<int> vnodes;
+        for (const auto& l : v->span_layers) vnodes.push_back(intern(l, v->position_um));
+        for (std::size_t i = 1; i < vnodes.size(); ++i) link(vnodes[0], vnodes[i]);
+    }
+
+    std::vector<int> comp(nodes.size(), -1);
+    int cid = 0;
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        if (comp[i] >= 0) continue;
+        std::vector<int> q{static_cast<int>(i)};
+        comp[i] = cid;
+        for (std::size_t qi = 0; qi < q.size(); ++qi) {
+            const int u = q[qi];
+            for (int v : adj[static_cast<std::size_t>(u)]) {
+                if (comp[static_cast<std::size_t>(v)] < 0) {
+                    comp[static_cast<std::size_t>(v)] = cid;
+                    q.push_back(v);
+                }
+            }
+        }
+        ++cid;
+    }
+
+    std::map<int, int> comp_to_pad;
+    for (std::size_t pi = 0; pi < n_pads; ++pi) {
+        const Shape psh = pads[pi]->copper_shape_world();
+        for (std::size_t ni = 0; ni < nodes.size(); ++ni) {
+            if (!pads[pi]->on_layer(nodes[ni].layer)) continue;
+            if (dist_point_shape(nodes[ni].pos, psh) <= kTolUm) {
+                auto [it, ins] = comp_to_pad.emplace(comp[ni], static_cast<int>(pi));
+                if (!ins) unite(it->second, static_cast<int>(pi));
+            }
+        }
+    }
+    const int r0 = find_root(0);
+    for (std::size_t i = 1; i < n_pads; ++i) {
+        if (find_root(static_cast<int>(i)) != r0) return false;
+    }
+    return true;
+}
+
+PairRoutingRules build_probe_rules_for_net(const KiCadDesignRules& eff_rules, const std::string& net_name,
+                                           const std::vector<int>& signal_layers,
+                                           const DiffPairRouteOptions& options) {
+    PairRoutingRules r;
+    const double board_min_w = eff_rules.board_rules.min_track_width_um.value_or(kKiCadDefaultMinTrackWidthUm);
+    const double board_min_clr = eff_rules.board_rules.min_clearance_um.value_or(kKiCadDefaultClearanceUm);
+    double cls_w = board_min_w;
+    double cls_clr = board_min_clr;
+    double cls_via_dia = eff_rules.board_rules.min_via_diameter_um.value_or(kKiCadDefaultMinViaDiaUm);
+    double cls_via_drill = eff_rules.board_rules.min_via_drill_um.value_or(kKiCadDefaultMinViaDrillUm);
+    for (const auto& cls_name : eff_rules.net_classes_for_net(net_name)) {
+        if (const auto* nc = eff_rules.find_net_class(cls_name)) {
+            if (nc->track_width_um && *nc->track_width_um > kEpsUm) cls_w = std::max(cls_w, *nc->track_width_um);
+            if (nc->clearance_um && *nc->clearance_um > kEpsUm) cls_clr = std::max(cls_clr, *nc->clearance_um);
+            if (nc->via_diameter_um && *nc->via_diameter_um > kEpsUm) {
+                cls_via_dia = std::max(cls_via_dia, *nc->via_diameter_um);
+            }
+            if (nc->via_drill_um && *nc->via_drill_um > kEpsUm) {
+                cls_via_drill = std::max(cls_via_drill, *nc->via_drill_um);
+            }
+        }
+    }
+    // Allow local neck-down to board_min_w at pad exits during escape probing so wide non-pair
+    // nets are not falsely flagged when neckdown can escape cleanly.
+    r.width_um = std::min(cls_w, board_min_w);
+    r.half_w_um = 0.5 * r.width_um;
+    r.clearance_um = cls_clr;
+    r.via_drill_um = std::max(cls_via_drill, eff_rules.board_rules.min_via_drill_um.value_or(kKiCadDefaultMinViaDrillUm));
+    r.via_drill_r_um = 0.5 * r.via_drill_um;
+    r.via_annular_um = eff_rules.board_rules.min_via_annular_width_um.value_or(kKiCadDefaultMinViaAnnularUm);
+    r.via_dia_um = std::max({cls_via_dia, eff_rules.board_rules.min_via_diameter_um.value_or(kKiCadDefaultMinViaDiaUm),
+                             r.via_drill_um + 2.0 * r.via_annular_um});
+    r.via_r_um = 0.5 * r.via_dia_um;
+    r.edge_clearance_um = eff_rules.board_rules.min_copper_edge_clearance_um.value_or(kKiCadDefaultMinEdgeClearanceUm);
+    r.hole_clearance_um = eff_rules.board_rules.min_hole_clearance_um.value_or(kKiCadDefaultMinHoleClearanceUm);
+    r.hole_to_hole_um = eff_rules.board_rules.min_hole_to_hole_um.value_or(kKiCadDefaultMinHoleToHoleUm);
+    r.hole_to_hole_other_um = std::max(r.hole_to_hole_um, options.hole_to_hole_other_net_um);
+    r.static_margin_um = std::max(0.0, options.static_margin_um);
+    r.routed_margin_um = std::max(0.0, options.routed_margin_um);
+    r.allowed_layer_indices = signal_layers;
+    return r;
+}
+
+bool probe_pad_escape_bfs(const NativeBoardContext& board, const CandidateEscapePad& pad,
+                          const std::vector<const PadObstacle*>& peer_pads, const PairRoutingRules& pad_r,
+                          const std::vector<int>& signal_layers, double probe_radius_um, int max_expansions,
+                          bool allow_vias, bool include_dyn, std::set<int>* blocking_pairs_out,
+                          int& expansions_out) {
+    const double step_um = std::clamp(0.5 * (pad_r.width_um + pad_r.clearance_um), 100.0, 200.0);
+    const int half_cells = std::clamp(static_cast<int>(std::ceil(probe_radius_um / step_um)), 4, 24);
+    const int side = 2 * half_cells + 1;
+    const int n_layers = static_cast<int>(board.copper_layers.size());
+    if (n_layers <= 0) return true;
+
+    std::vector<int> all_copper_span;
+    all_copper_span.reserve(static_cast<std::size_t>(n_layers));
+    for (int i = 0; i < n_layers; ++i) all_copper_span.push_back(i);
+
+    std::vector<std::uint8_t> visited(
+        static_cast<std::size_t>(n_layers) * static_cast<std::size_t>(side) * static_cast<std::size_t>(side), 0);
+    auto vidx = [&](int l, int gx, int gy) -> std::size_t {
+        return (static_cast<std::size_t>(l) * static_cast<std::size_t>(side) +
+                static_cast<std::size_t>(gy + half_cells)) *
+                   static_cast<std::size_t>(side) +
+               static_cast<std::size_t>(gx + half_cells);
+    };
+    auto to_world = [&](int gx, int gy) -> Vec2 {
+        return {pad.pos.x + static_cast<double>(gx) * step_um, pad.pos.y + static_cast<double>(gy) * step_um};
+    };
+
+    struct State {
+        int l = 0;
+        int gx = 0;
+        int gy = 0;
+    };
+    std::vector<State> queue;
+    queue.reserve(256);
+
+    for (int l : pad.layers) {
+        if (!layer_list_contains(signal_layers, l)) continue;
+        visited[vidx(l, 0, 0)] = 1;
+        queue.push_back({l, 0, 0});
+    }
+    if (queue.empty()) return false;
+
+    int local_exp = 0;
+    for (std::size_t qi = 0; qi < queue.size() && local_exp < max_expansions; ++qi) {
+        const State cur = queue[qi];
+        ++local_exp;
+
+        if (std::abs(cur.gx) >= half_cells || std::abs(cur.gy) >= half_cells) {
+            expansions_out += local_exp;
+            return true;
+        }
+        const Vec2 p0 = to_world(cur.gx, cur.gy);
+
+        // If another pad of the same net sits within local reach, connecting directly escapes.
+        for (const auto* peer : peer_pads) {
+            if (!layer_list_contains(peer->layers, cur.l)) continue;
+            if (norm(p0 - peer->pos) <= step_um * 1.6) {
+                int hit_pair = -1;
+                if (board.segment_clear(cur.l, p0, peer->pos, pad_r.half_w_um, pad.net_name, pad_r, nullptr, nullptr,
+                                        nullptr, include_dyn, &hit_pair, /*check_guards=*/false)) {
+                    expansions_out += local_exp;
+                    return true;
+                }
+                if (include_dyn && blocking_pairs_out && hit_pair >= 0) blocking_pairs_out->insert(hit_pair);
+            }
+        }
+
+        // 8 deterministic octilinear moves on the current layer.
+        for (int nd = 0; nd < 8; ++nd) {
+            const int ngx = cur.gx + kDx[nd];
+            const int ngy = cur.gy + kDy[nd];
+            if (ngx < -half_cells || ngx > half_cells || ngy < -half_cells || ngy > half_cells) continue;
+            const std::size_t idx = vidx(cur.l, ngx, ngy);
+            if (visited[idx]) continue;
+            const Vec2 p1 = to_world(ngx, ngy);
+            int hit_pair = -1;
+            if (board.segment_clear(cur.l, p0, p1, pad_r.half_w_um, pad.net_name, pad_r, nullptr, nullptr, nullptr,
+                                    include_dyn, &hit_pair, /*check_guards=*/false)) {
+                visited[idx] = 1;
+                queue.push_back({cur.l, ngx, ngy});
+            } else if (include_dyn && blocking_pairs_out && hit_pair >= 0) {
+                blocking_pairs_out->insert(hit_pair);
+            }
+        }
+
+        // Off-pad via transitions to other allowed signal layers (no via-in-SMD-pad shortcut).
+        if (allow_vias && signal_layers.size() > 1 && pad.drill_um <= kEpsUm &&
+            (cur.gx != 0 || cur.gy != 0) &&
+            dist_point_shape(p0, pad.shape) + kEpsUm >= pad_r.via_drill_r_um) {
+            for (int l2 : signal_layers) {
+                if (l2 == cur.l) continue;
+                const std::size_t idx = vidx(l2, cur.gx, cur.gy);
+                if (visited[idx]) continue;
+                int hit_pair = -1;
+                if (board.via_clear(p0, all_copper_span, pad_r.via_r_um, pad_r.via_drill_r_um, pad.net_name, pad_r,
+                                    nullptr, nullptr, cur.l, l2, include_dyn, &hit_pair, /*check_guards=*/false)) {
+                    visited[idx] = 1;
+                    queue.push_back({l2, cur.gx, cur.gy});
+                } else if (include_dyn && blocking_pairs_out && hit_pair >= 0) {
+                    blocking_pairs_out->insert(hit_pair);
+                }
+            }
+        }
+    }
+
+    expansions_out += local_exp;
+    return false;
+}
+
+EscapeTrapProbeResult probe_non_pair_escape_traps(const NativeBoardContext& board, const KiCadPcb& pcb,
+                                                  const std::vector<DiffPairIntent>& resolved_intents,
+                                                  const KiCadDesignRules& eff_rules,
+                                                  const DiffPairRouteOptions& options) {
+    EscapeTrapProbeResult out;
+    if (board.dyn_segs.empty() && board.dyn_vias.empty()) return out;
+
+    std::set<std::string> pair_nets;
+    for (const auto& intent : resolved_intents) {
+        pair_nets.insert(intent.net_p);
+        pair_nets.insert(intent.net_n);
+    }
+    std::set<std::string> skip_nets;
+    if (options.routing_options) {
+        skip_nets.insert(options.routing_options->skip_nets.begin(), options.routing_options->skip_nets.end());
+    }
+
+    std::map<std::string, int> net_pad_counts;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& pad : fp.pads) {
+            if (!pad.net_name.empty()) ++net_pad_counts[pad.net_name];
+        }
+    }
+
+    // Collect candidate non-pair pads with deterministic stable IDs.
+    struct RawPad {
+        std::string base_id;
+        std::int64_t x_nm = 0;
+        std::int64_t y_nm = 0;
+        CandidateEscapePad data;
+    };
+    std::vector<RawPad> raw_pads;
+    std::map<std::string, bool> net_connected_cache;
+
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& pad : fp.pads) {
+            if (pad.net_name.empty()) continue;
+            if (pair_nets.count(pad.net_name) || skip_nets.count(pad.net_name)) continue;
+            if (net_pad_counts[pad.net_name] < 2) continue;
+
+            auto [it, ins] = net_connected_cache.emplace(pad.net_name, false);
+            if (ins) it->second = static_net_already_connected(pcb, pad.net_name);
+            if (it->second) continue;
+
+            std::vector<int> lidxs;
+            for (const auto& lname : pad.copper_layers) {
+                const int li = board.layer_index(lname);
+                if (li >= 0) lidxs.push_back(li);
+            }
+            if (lidxs.empty()) continue;
+
+            CandidateEscapePad cp;
+            cp.net_name = pad.net_name;
+            cp.pos = pad.position_um;
+            cp.shape = pad.copper_shape_world();
+            cp.bbox = cp.shape.bbox();
+            cp.drill_um = pad.drill_um;
+            cp.layers = std::move(lidxs);
+
+            const std::string base = fp.reference + ":" + pad.pad_number;
+            raw_pads.push_back({base, static_cast<std::int64_t>(std::llround(pad.position_um.x * 1000.0)),
+                                static_cast<std::int64_t>(std::llround(pad.position_um.y * 1000.0)), std::move(cp)});
+        }
+    }
+
+    std::sort(raw_pads.begin(), raw_pads.end(), [](const RawPad& a, const RawPad& b) {
+        if (a.base_id != b.base_id) return a.base_id < b.base_id;
+        if (a.x_nm != b.x_nm) return a.x_nm < b.x_nm;
+        return a.y_nm < b.y_nm;
+    });
+
+    std::vector<CandidateEscapePad> candidates;
+    candidates.reserve(raw_pads.size());
+    std::map<std::string, int> seen_id_count;
+    for (auto& rp : raw_pads) {
+        const int occ = ++seen_id_count[rp.base_id];
+        rp.data.pad_id = (occ == 1) ? rp.base_id : (rp.base_id + "#" + std::to_string(occ));
+        candidates.push_back(std::move(rp.data));
+    }
+
+    const double base_radius = resolve_base_guard_radius_um(eff_rules, options);
+    const double probe_radius_um = (options.escape_guard_probe_radius_um > kEpsUm)
+                                       ? options.escape_guard_probe_radius_um
+                                       : std::clamp(std::max(2400.0, 3.0 * base_radius), 2400.0, 4500.0);
+    const double adjacency_um = probe_radius_um + 1000.0;
+    const int max_exp = std::max(200, options.escape_guard_probe_max_expansions);
+    const std::vector<int> signal_layers = signal_copper_layers_for_probe(board, pcb);
+
+    auto pad_adjacent_to_pair_copper = [&](const CandidateEscapePad& cp, std::set<int>& near_pairs) -> bool {
+        bool near = false;
+        for (const auto& s : board.dyn_segs) {
+            if (cp.pos.x + adjacency_um < s.bbox.x0 || cp.pos.x - adjacency_um > s.bbox.x1 ||
+                cp.pos.y + adjacency_um < s.bbox.y0 || cp.pos.y - adjacency_um > s.bbox.y1) {
+                continue;
+            }
+            if (dist_point_segment(cp.pos, s.a, s.b) <= adjacency_um + s.half_w) {
+                near = true;
+                if (s.pair_index >= 0) near_pairs.insert(s.pair_index);
+            }
+        }
+        for (const auto& v : board.dyn_vias) {
+            if (norm(cp.pos - v.pos) <= adjacency_um + v.copper_r) {
+                near = true;
+                if (v.pair_index >= 0) near_pairs.insert(v.pair_index);
+            }
+        }
+        return near;
+    };
+
+    for (const auto& cp : candidates) {
+        std::set<int> near_pairs;
+        if (!pad_adjacent_to_pair_copper(cp, near_pairs)) continue;
+
+        std::vector<const PadObstacle*> peer_pads;
+        for (const auto& po : board.pads) {
+            if (po.net_name == cp.net_name && norm(po.pos - cp.pos) > 1.0 &&
+                norm(po.pos - cp.pos) <= probe_radius_um + 500.0) {
+                peer_pads.push_back(&po);
+            }
+        }
+
+        const PairRoutingRules pad_r = build_probe_rules_for_net(eff_rules, cp.net_name, signal_layers, options);
+        std::set<int> blocking_pairs;
+        const bool escaped_with_pairs =
+            probe_pad_escape_bfs(board, cp, peer_pads, pad_r, signal_layers, probe_radius_um, max_exp,
+                                 options.allow_vias, /*include_dyn=*/true, &blocking_pairs, out.expansions);
+        if (escaped_with_pairs) continue;
+
+        // Confirm pad was escapable BEFORE pair copper was placed (solely trapped by pairs).
+        const bool escaped_before_pairs =
+            probe_pad_escape_bfs(board, cp, peer_pads, pad_r, signal_layers, probe_radius_um, max_exp,
+                                 options.allow_vias, /*include_dyn=*/false, nullptr, out.expansions);
+        if (!escaped_before_pairs) continue;
+
+        out.trapped_pads.push_back(cp);
+        if (!blocking_pairs.empty()) {
+            out.affected_pairs.insert(blocking_pairs.begin(), blocking_pairs.end());
+        } else {
+            out.affected_pairs.insert(near_pairs.begin(), near_pairs.end());
+        }
+    }
+
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Pad-center-to-pad-center + via-barrel reload length-invariance helpers
+// ---------------------------------------------------------------------------
+
+double compute_via_barrel_um_for_reload(const KiCadPcb& pcb, std::string_view from_layer,
+                                        std::string_view to_layer) {
+    if (from_layer == to_layer) return 0.0;
+    if (pcb.stackup.has_stackup) {
+        const auto* ca = pcb.stackup.find_copper(from_layer);
+        const auto* cb = pcb.stackup.find_copper(to_layer);
+        if (ca && cb && ca->stackup_index >= 0 && cb->stackup_index >= 0 && ca->thickness_um && cb->thickness_um &&
+            *ca->thickness_um > 0.0 && *cb->thickness_um > 0.0) {
+            if (ca->stackup_index == cb->stackup_index) return 0.0;
+            const int lo = std::min(ca->stackup_index, cb->stackup_index);
+            const int hi = std::max(ca->stackup_index, cb->stackup_index);
+            double total = 0.5 * (*ca->thickness_um + *cb->thickness_um);
+            bool complete = true;
+            int die_count = 0;
+            for (const auto& d : pcb.stackup.dielectrics) {
+                if (d.stackup_index > lo && d.stackup_index < hi) {
+                    if (!d.thickness_um || *d.thickness_um <= 0.0) {
+                        complete = false;
+                        break;
+                    }
+                    total += *d.thickness_um;
+                    ++die_count;
+                }
+            }
+            if (complete && die_count > 0) {
+                for (const auto& c : pcb.stackup.copper_layers) {
+                    if (c.stackup_index > lo && c.stackup_index < hi) {
+                        if (!c.thickness_um || *c.thickness_um <= 0.0) {
+                            complete = false;
+                            break;
+                        }
+                        total += *c.thickness_um;
+                    }
+                }
+                if (complete) return total;
+            }
+        }
+    }
+    if (pcb.stackup.board_thickness_um && *pcb.stackup.board_thickness_um > 0.0) {
+        const auto copper = pcb.copper_layer_names();
+        int ia = -1, ib = -1;
+        for (int i = 0; i < static_cast<int>(copper.size()); ++i) {
+            if (copper[static_cast<std::size_t>(i)] == from_layer) ia = i;
+            if (copper[static_cast<std::size_t>(i)] == to_layer) ib = i;
+        }
+        if (ia >= 0 && ib >= 0 && copper.size() > 1) {
+            const double frac =
+                static_cast<double>(std::abs(ib - ia)) / static_cast<double>(copper.size() - 1);
+            return (*pcb.stackup.board_thickness_um) * frac;
+        }
+    }
+    return 0.0;
+}
+
+struct LegPadToPadMeasurement {
+    bool connected = false;
+    double planar_um = 0.0;
+    double via_barrel_um = 0.0;
+    double total_um = 0.0;
+};
+
+LegPadToPadMeasurement measure_leg_pad_center_and_barrel_um(const KiCadPcb& pcb, const KiCadPad& src_pad,
+                                                            const KiCadPad& dst_pad,
+                                                            const std::vector<KiCadSegment>& segs,
+                                                            const std::vector<KiCadArc>& arcs,
+                                                            const std::vector<KiCadVia>& vias) {
+    LegPadToPadMeasurement out;
+    constexpr double kConnTolUm = 5.0;
+
+    struct SubSeg {
+        Vec2 a;
+        Vec2 b;
+        std::string layer;
+        double len_um = 0.0;
+    };
+    std::vector<SubSeg> subsegs;
+    subsegs.reserve(segs.size() + arcs.size() * 4);
+
+    // Split straight segments at segment endpoints, arc endpoints, via positions, and pad centers.
+    for (std::size_t i = 0; i < segs.size(); ++i) {
+        const auto& s = segs[i];
+        const Vec2 d = s.end_um - s.start_um;
+        const double len = norm(d);
+        if (len <= kEpsUm) continue;
+        std::vector<double> cuts = {0.0, 1.0};
+        auto maybe_cut = [&](Vec2 p) {
+            const double t = dot(p - s.start_um, d) / (len * len);
+            if (t <= 1e-6 || t >= 1.0 - 1e-6) return;
+            const Vec2 proj = s.start_um + d * t;
+            if (norm(p - proj) <= kConnTolUm) cuts.push_back(t);
+        };
+        for (std::size_t j = 0; j < segs.size(); ++j) {
+            if (j == i || segs[j].layer != s.layer) continue;
+            maybe_cut(segs[j].start_um);
+            maybe_cut(segs[j].end_um);
+        }
+        for (const auto& a : arcs) {
+            if (a.layer != s.layer) continue;
+            maybe_cut(a.start_um);
+            maybe_cut(a.end_um);
+        }
+        for (const auto& v : vias) {
+            if (v.spans_layer(s.layer)) maybe_cut(v.position_um);
+        }
+        if (src_pad.on_layer(s.layer)) maybe_cut(src_pad.position_um);
+        if (dst_pad.on_layer(s.layer)) maybe_cut(dst_pad.position_um);
+        std::sort(cuts.begin(), cuts.end());
+        std::vector<double> uniq;
+        for (double c : cuts) {
+            if (uniq.empty() || c - uniq.back() > 1e-6) uniq.push_back(c);
+        }
+        for (std::size_t k = 1; k < uniq.size(); ++k) {
+            const Vec2 p0 = s.start_um + d * uniq[k - 1];
+            const Vec2 p1 = s.start_um + d * uniq[k];
+            subsegs.push_back({p0, p1, s.layer, norm(p1 - p0)});
+        }
+    }
+    for (const auto& a : arcs) {
+        const auto chords = a.chords(false);
+        const double total_arc_len = a.length_um();
+        const double chord_len_sum = [&]() {
+            double s = 0.0;
+            for (const auto& ch : chords) s += norm(ch.end_um - ch.start_um);
+            return s;
+        }();
+        for (const auto& ch : chords) {
+            const double seg_l = norm(ch.end_um - ch.start_um);
+            const double weighted_l = (chord_len_sum > kEpsUm) ? (total_arc_len * (seg_l / chord_len_sum)) : seg_l;
+            subsegs.push_back({ch.start_um, ch.end_um, a.layer, weighted_l});
+        }
+    }
+
+    struct Vertex {
+        std::string layer;
+        Vec2 pos;
+    };
+    std::vector<Vertex> verts;
+    verts.push_back({"", src_pad.position_um});  // 0: SOURCE
+    verts.push_back({"", dst_pad.position_um});  // 1: LOAD
+
+    auto intern = [&](const std::string& layer, Vec2 pos) -> int {
+        for (std::size_t i = 2; i < verts.size(); ++i) {
+            if (verts[i].layer == layer && norm(verts[i].pos - pos) <= kConnTolUm) return static_cast<int>(i);
+        }
+        verts.push_back({layer, pos});
+        return static_cast<int>(verts.size() - 1);
+    };
+
+    std::vector<std::pair<int, int>> seg_nodes;
+    seg_nodes.reserve(subsegs.size());
+    for (const auto& ss : subsegs) seg_nodes.emplace_back(intern(ss.layer, ss.a), intern(ss.layer, ss.b));
+
+    std::vector<std::vector<int>> via_nodes(vias.size());
+    for (std::size_t vi = 0; vi < vias.size(); ++vi) {
+        for (const auto& l : vias[vi].span_layers) via_nodes[vi].push_back(intern(l, vias[vi].position_um));
+    }
+
+    struct Edge {
+        int to = -1;
+        double planar_um = 0.0;
+        double barrel_um = 0.0;
+        double cost = 0.0;
+    };
+    std::vector<std::vector<Edge>> adj(verts.size());
+    auto add_undir = [&](int u, int v, double planar, double barrel, double cost) {
+        if (u == v) return;
+        adj[static_cast<std::size_t>(u)].push_back({v, planar, barrel, cost});
+        adj[static_cast<std::size_t>(v)].push_back({u, planar, barrel, cost});
+    };
+
+    for (std::size_t i = 0; i < subsegs.size(); ++i) {
+        add_undir(seg_nodes[i].first, seg_nodes[i].second, subsegs[i].len_um, 0.0, subsegs[i].len_um);
+    }
+
+    for (std::size_t vi = 0; vi < vias.size(); ++vi) {
+        const auto& v = vias[vi];
+        const double attach_r = std::max(kConnTolUm, v.size_um * 0.5);
+        const auto& lnodes = via_nodes[vi];
+        for (std::size_t a = 0; a < lnodes.size(); ++a) {
+            const std::string& la = verts[static_cast<std::size_t>(lnodes[a])].layer;
+            for (std::size_t k = 2; k < verts.size(); ++k) {
+                if (static_cast<int>(k) != lnodes[a] && verts[k].layer == la &&
+                    norm(verts[k].pos - v.position_um) <= attach_r + kEpsUm) {
+                    const double d = norm(verts[k].pos - v.position_um);
+                    add_undir(lnodes[a], static_cast<int>(k), d, 0.0, d);
+                }
+            }
+            for (std::size_t b = a + 1; b < lnodes.size(); ++b) {
+                const std::string& lb = verts[static_cast<std::size_t>(lnodes[b])].layer;
+                const double bl = compute_via_barrel_um_for_reload(pcb, la, lb);
+                add_undir(lnodes[a], lnodes[b], 0.0, bl, bl + 1e-6);
+            }
+        }
+    }
+
+    const Shape src_shape = src_pad.copper_shape_world();
+    const Shape dst_shape = dst_pad.copper_shape_world();
+    for (std::size_t k = 2; k < verts.size(); ++k) {
+        if (src_pad.on_layer(verts[k].layer) && dist_point_shape(verts[k].pos, src_shape) <= kConnTolUm) {
+            const double d = norm(verts[k].pos - src_pad.position_um);
+            const double c = (d <= kConnTolUm) ? 0.0 : d;
+            adj[0].push_back({static_cast<int>(k), c, 0.0, c});
+        }
+        if (dst_pad.on_layer(verts[k].layer) && dist_point_shape(verts[k].pos, dst_shape) <= kConnTolUm) {
+            const double d = norm(verts[k].pos - dst_pad.position_um);
+            const double c = (d <= kConnTolUm) ? 0.0 : d;
+            adj[k].push_back({1, c, 0.0, c});
+        }
+    }
+
+    const std::size_t N = verts.size();
+    std::vector<double> dist(N, std::numeric_limits<double>::infinity());
+    std::vector<int> prev_node(N, -1);
+    std::vector<Edge> prev_edge(N);
+    using QItem = std::tuple<double, int, int>;
+    std::priority_queue<QItem, std::vector<QItem>, std::greater<QItem>> pq;
+    dist[0] = 0.0;
+    pq.push({0.0, 0, 0});
+
+    while (!pq.empty()) {
+        auto [d, hops, u] = pq.top();
+        pq.pop();
+        if (d > dist[static_cast<std::size_t>(u)] + 1e-9) continue;
+        if (u == 1) break;
+        for (const auto& e : adj[static_cast<std::size_t>(u)]) {
+            const double nd = d + e.cost;
+            if (nd + 1e-9 < dist[static_cast<std::size_t>(e.to)]) {
+                dist[static_cast<std::size_t>(e.to)] = nd;
+                prev_node[static_cast<std::size_t>(e.to)] = u;
+                prev_edge[static_cast<std::size_t>(e.to)] = e;
+                pq.push({nd, hops + 1, e.to});
+            }
+        }
+    }
+
+    if (!std::isfinite(dist[1])) return out;
+
+    out.connected = true;
+    for (int cur = 1; cur != 0; cur = prev_node[static_cast<std::size_t>(cur)]) {
+        const Edge& e = prev_edge[static_cast<std::size_t>(cur)];
+        out.planar_um += e.planar_um;
+        out.via_barrel_um += e.barrel_um;
+    }
+    out.total_um = out.planar_um + out.via_barrel_um;
+    return out;
+}
+
+DiffPairReloadLengthPair compare_pair_reload_lengths(
+    const KiCadPcb& before_pcb, const KiCadPcb& after_pcb, const DiffPairIntent& raw_intent,
+    const std::vector<KiCadSegment>* extra_segs_p, const std::vector<KiCadSegment>* extra_segs_n,
+    const std::vector<KiCadVia>* extra_vias_p, const std::vector<KiCadVia>* extra_vias_n,
+    double tolerance_um) {
+    DiffPairReloadLengthPair entry;
+    entry.pair_name = raw_intent.name;
+    entry.net_p = raw_intent.net_p;
+    entry.net_n = raw_intent.net_n;
+
+    DiffPairIntent before_intent = raw_intent;
+    DiffPairIntent after_intent = raw_intent;
+    std::vector<std::string> ep_errs;
+    if (!resolve_pair_endpoints(before_pcb, before_intent, &ep_errs) || !before_intent.source_p ||
+        !before_intent.load_p || !before_intent.source_n || !before_intent.load_n) {
+        entry.error = ep_errs.empty() ? "unresolved pair endpoints before save" : ep_errs.front();
+        return entry;
+    }
+    ep_errs.clear();
+    if (!resolve_pair_endpoints(after_pcb, after_intent, &ep_errs) || !after_intent.source_p ||
+        !after_intent.load_p || !after_intent.source_n || !after_intent.load_n) {
+        entry.error = ep_errs.empty() ? "unresolved pair endpoints after reload" : ep_errs.front();
+        return entry;
+    }
+
+    const KiCadPad* sp_b = before_pcb.find_pad(before_intent.source_p->footprint_ref, before_intent.source_p->pad_number);
+    const KiCadPad* dp_b = before_pcb.find_pad(before_intent.load_p->footprint_ref, before_intent.load_p->pad_number);
+    const KiCadPad* sn_b = before_pcb.find_pad(before_intent.source_n->footprint_ref, before_intent.source_n->pad_number);
+    const KiCadPad* dn_b = before_pcb.find_pad(before_intent.load_n->footprint_ref, before_intent.load_n->pad_number);
+    const KiCadPad* sp_a = after_pcb.find_pad(after_intent.source_p->footprint_ref, after_intent.source_p->pad_number);
+    const KiCadPad* dp_a = after_pcb.find_pad(after_intent.load_p->footprint_ref, after_intent.load_p->pad_number);
+    const KiCadPad* sn_a = after_pcb.find_pad(after_intent.source_n->footprint_ref, after_intent.source_n->pad_number);
+    const KiCadPad* dn_a = after_pcb.find_pad(after_intent.load_n->footprint_ref, after_intent.load_n->pad_number);
+    if (!sp_b || !dp_b || !sn_b || !dn_b || !sp_a || !dp_a || !sn_a || !dn_a) {
+        entry.error = "missing source or load pad geometry on board";
+        return entry;
+    }
+
+    auto collect_copper = [](const KiCadPcb& pcb, const std::string& net,
+                             const std::vector<KiCadSegment>* extra_segs,
+                             const std::vector<KiCadVia>* extra_vias,
+                             std::vector<KiCadSegment>& segs, std::vector<KiCadArc>& arcs,
+                             std::vector<KiCadVia>& vias) {
+        for (const auto* s : pcb.segments_on_net(net)) segs.push_back(*s);
+        if (extra_segs) segs.insert(segs.end(), extra_segs->begin(), extra_segs->end());
+        for (const auto* a : pcb.arcs_on_net(net)) arcs.push_back(*a);
+        for (const auto* v : pcb.vias_on_net(net)) vias.push_back(*v);
+        if (extra_vias) vias.insert(vias.end(), extra_vias->begin(), extra_vias->end());
+    };
+
+    std::vector<KiCadSegment> sp_segs_b, sn_segs_b, sp_segs_a, sn_segs_a;
+    std::vector<KiCadArc> sp_arcs_b, sn_arcs_b, sp_arcs_a, sn_arcs_a;
+    std::vector<KiCadVia> sp_vias_b, sn_vias_b, sp_vias_a, sn_vias_a;
+    collect_copper(before_pcb, raw_intent.net_p, extra_segs_p, extra_vias_p, sp_segs_b, sp_arcs_b, sp_vias_b);
+    collect_copper(before_pcb, raw_intent.net_n, extra_segs_n, extra_vias_n, sn_segs_b, sn_arcs_b, sn_vias_b);
+    collect_copper(after_pcb, raw_intent.net_p, nullptr, nullptr, sp_segs_a, sp_arcs_a, sp_vias_a);
+    collect_copper(after_pcb, raw_intent.net_n, nullptr, nullptr, sn_segs_a, sn_arcs_a, sn_vias_a);
+
+    const auto mp_b = measure_leg_pad_center_and_barrel_um(before_pcb, *sp_b, *dp_b, sp_segs_b, sp_arcs_b, sp_vias_b);
+    const auto mn_b = measure_leg_pad_center_and_barrel_um(before_pcb, *sn_b, *dn_b, sn_segs_b, sn_arcs_b, sn_vias_b);
+    const auto mp_a = measure_leg_pad_center_and_barrel_um(after_pcb, *sp_a, *dp_a, sp_segs_a, sp_arcs_a, sp_vias_a);
+    const auto mn_a = measure_leg_pad_center_and_barrel_um(after_pcb, *sn_a, *dn_a, sn_segs_a, sn_arcs_a, sn_vias_a);
+
+    entry.endpoints_connected_before = mp_b.connected && mn_b.connected;
+    entry.endpoints_connected_after = mp_a.connected && mn_a.connected;
+    entry.in_memory_leg_p_um = mp_b.total_um;
+    entry.reloaded_leg_p_um = mp_a.total_um;
+    entry.delta_leg_p_um = std::abs(mp_a.total_um - mp_b.total_um);
+    entry.in_memory_leg_n_um = mn_b.total_um;
+    entry.reloaded_leg_n_um = mn_a.total_um;
+    entry.delta_leg_n_um = std::abs(mn_a.total_um - mn_b.total_um);
+    entry.in_memory_via_barrel_p_um = mp_b.via_barrel_um;
+    entry.reloaded_via_barrel_p_um = mp_a.via_barrel_um;
+    entry.in_memory_via_barrel_n_um = mn_b.via_barrel_um;
+    entry.reloaded_via_barrel_n_um = mn_a.via_barrel_um;
+    entry.in_memory_skew_um = mp_b.total_um - mn_b.total_um;
+    entry.reloaded_skew_um = mp_a.total_um - mn_a.total_um;
+    entry.delta_skew_um = std::abs(entry.reloaded_skew_um - entry.in_memory_skew_um);
+    entry.max_delta_um = std::max({entry.delta_leg_p_um, entry.delta_leg_n_um, entry.delta_skew_um});
+
+    if (!entry.endpoints_connected_before || !entry.endpoints_connected_after) {
+        entry.ok = false;
+        entry.error = "pair endpoints disconnected before or after reload";
+    } else if (entry.max_delta_um >= tolerance_um) {
+        entry.ok = false;
+        entry.error = "reload length drift " + format_um_clean(entry.max_delta_um) + " um >= tolerance " +
+                      format_um_clean(tolerance_um) + " um";
+    } else {
+        entry.ok = true;
+    }
+    return entry;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -3799,6 +4645,307 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
         }
     }
 
+    // Phase 2b (opt-in, plan item 1106): Post-pair escape-trap detection and deterministic
+    // guard-halo iterative re-routing. Default OFF so default-off pair routes stay byte-identical.
+    if (options.escape_guard) {
+        const double base_guard_radius = resolve_base_guard_radius_um(eff_rules_for_check, options);
+        result.escape_guard.enabled = true;
+        result.escape_guard.guard_radius_um = base_guard_radius;
+
+        auto build_cand_pcb_and_metrics =
+            [&](const std::vector<RoutedDiffPairResult>& cand_pairs,
+                std::vector<CoupledPairMetrics>& out_metrics, KiCadPcb& out_pcb) {
+                KiCadEditSet cand_edits;
+                for (const auto& pr : cand_pairs) {
+                    if (!pr.routed) continue;
+                    for (const auto& s : pr.segments_p) cand_edits.add_segments.push_back(s);
+                    for (const auto& s : pr.segments_n) cand_edits.add_segments.push_back(s);
+                    for (const auto& v : pr.vias_p) cand_edits.add_vias.push_back(v);
+                    for (const auto& v : pr.vias_n) cand_edits.add_vias.push_back(v);
+                }
+                out_pcb = cand_edits.empty() ? pcb : read_kicad_pcb(pcb.write_with_edits(cand_edits));
+                out_metrics.resize(cand_pairs.size());
+                for (std::size_t i = 0; i < cand_pairs.size(); ++i) {
+                    if (cand_pairs[i].routed) {
+                        out_metrics[i] = measure_coupled_pair_metrics(out_pcb, resolved_intents[i],
+                                                                      pair_rules[i].gap_um, &eff_rules_for_check,
+                                                                      options);
+                    }
+                }
+            };
+
+        using GuardScore = std::tuple<int, std::int64_t, int, std::int64_t>;
+        auto compute_guard_score = [&](int trapped_count, const std::vector<RoutedDiffPairResult>& cand_pairs,
+                                       const std::vector<CoupledPairMetrics>& metrics) -> GuardScore {
+            double coupling_sum = 0.0;
+            int routed_cnt = 0;
+            int total_vias = 0;
+            double total_len_um = 0.0;
+            for (std::size_t i = 0; i < cand_pairs.size(); ++i) {
+                if (!cand_pairs[i].routed) continue;
+                ++routed_cnt;
+                coupling_sum += metrics[i].combined_parallel_fraction;
+                total_vias += static_cast<int>(cand_pairs[i].vias_p.size() + cand_pairs[i].vias_n.size());
+                total_len_um += metrics[i].leg_p_length_um + metrics[i].leg_n_length_um;
+            }
+            const double mean_coupling = (routed_cnt > 0) ? (coupling_sum / static_cast<double>(routed_cnt)) : 0.0;
+            return {trapped_count, -static_cast<std::int64_t>(std::llround(mean_coupling * 10000.0)), total_vias,
+                    static_cast<std::int64_t>(std::llround(total_len_um * 10.0))};
+        };
+
+        auto set_active_endpoints = [&](std::size_t idx) {
+            board.active_pair_endpoints.clear();
+            auto push_ep = [&](const std::optional<DiffPairEndpoint>& ep) {
+                if (ep) board.active_pair_endpoints.push_back(ep->position_um);
+            };
+            push_ep(resolved_intents[idx].source_p);
+            push_ep(resolved_intents[idx].source_n);
+            push_ep(resolved_intents[idx].load_p);
+            push_ep(resolved_intents[idx].load_n);
+            for (const auto& hop : hops[idx]) {
+                push_ep(hop.source_p);
+                push_ep(hop.source_n);
+                push_ep(hop.load_p);
+                push_ep(hop.load_n);
+            }
+        };
+
+        EscapeTrapProbeResult init_probe =
+            probe_non_pair_escape_traps(board, pcb, resolved_intents, eff_rules_for_check, options);
+        result.escape_guard.probe_expansions += init_probe.expansions;
+        result.escape_guard.trapped_pads_before = static_cast<int>(init_probe.trapped_pads.size());
+        for (const auto& tp : init_probe.trapped_pads) {
+            result.escape_guard.trapped_pad_ids_before.push_back(tp.pad_id);
+        }
+
+        if (init_probe.trapped_pads.empty()) {
+            // Kill criterion: never change pair routes when zero non-pair pads are trapped.
+            result.escape_guard.trapped_pads_after = 0;
+            result.escape_guard.notes.push_back(
+                "escape-guard probe found 0 trapped non-pair pads; pair routes left untouched");
+        } else {
+            std::vector<CoupledPairMetrics> best_metrics;
+            KiCadPcb best_pcb;
+            build_cand_pcb_and_metrics(result.pairs, best_metrics, best_pcb);
+            std::vector<CoupledPairMetrics> baseline_metrics = best_metrics;
+            GuardScore best_score =
+                compute_guard_score(static_cast<int>(init_probe.trapped_pads.size()), result.pairs, best_metrics);
+
+            std::vector<RoutedDiffPairResult> best_pairs = result.pairs;
+            std::vector<DynamicSeg> best_dyn_segs = board.dyn_segs;
+            std::vector<DynamicVia> best_dyn_vias = board.dyn_vias;
+            EscapeTrapProbeResult best_probe = init_probe;
+
+            // Deterministic guard list sorted by stable pad ID.
+            std::map<std::string, CandidateEscapePad> guard_pads_by_id;
+            std::map<std::string, int> guard_repeat_count;
+            for (const auto& tp : init_probe.trapped_pads) {
+                guard_pads_by_id[tp.pad_id] = tp;
+                guard_repeat_count[tp.pad_id] = 1;
+            }
+
+            double radius_scale = 1.0;
+            const int max_passes = std::max(0, options.escape_guard_max_passes);
+
+            for (int pass = 1; pass <= max_passes && !best_probe.trapped_pads.empty(); ++pass) {
+                std::vector<std::size_t> affected_pairs;
+                for (int pidx : best_probe.affected_pairs) {
+                    if (pidx < 0 || static_cast<std::size_t>(pidx) >= best_pairs.size()) continue;
+                    const auto idx = static_cast<std::size_t>(pidx);
+                    if (best_pairs[idx].routed && !best_pairs[idx].locked) affected_pairs.push_back(idx);
+                }
+                if (affected_pairs.empty()) break;
+
+                ++result.escape_guard.guard_passes_run;
+
+                // Build deterministic guard halos in stable pad-ID order.
+                // When multiple neighbouring non-pair pads are trapped together, scale the default
+                // standoff by extra track-pitch lanes so subsequent general routing can escape all
+                // of them concurrently without starving the second pad.
+                const double lane_pitch_um =
+                    eff_rules_for_check.board_rules.min_track_width_um.value_or(kKiCadDefaultMinTrackWidthUm) +
+                    eff_rules_for_check.board_rules.min_clearance_um.value_or(kKiCadDefaultClearanceUm);
+                const int multi_pad_lanes =
+                    (options.escape_guard_radius_um > kEpsUm)
+                        ? 0
+                        : std::clamp(static_cast<int>(guard_repeat_count.size()) - 1, 0, 2);
+                const double eff_base_radius = base_guard_radius + static_cast<double>(multi_pad_lanes) * lane_pitch_um;
+                board.guard_halos.clear();
+                for (const auto& [pid, rep_cnt] : guard_repeat_count) {
+                    const auto& cp = guard_pads_by_id.at(pid);
+                    const double mult = std::min(2.5, (1.0 + 0.5 * static_cast<double>(rep_cnt - 1)) * radius_scale);
+                    board.guard_halos.push_back({pid, cp.shape, cp.bbox, cp.pos, cp.layers, eff_base_radius * mult});
+                }
+
+                // Restore working board state to current best before removing affected pairs.
+                board.dyn_segs = best_dyn_segs;
+                board.dyn_vias = best_dyn_vias;
+                std::vector<RoutedDiffPairResult> trial_pairs = best_pairs;
+                for (std::size_t idx : affected_pairs) {
+                    remove_pair_from_board(board, static_cast<int>(idx));
+                }
+
+                bool pass_routed_ok = true;
+                for (std::size_t idx : affected_pairs) {
+                    RoutedDiffPairResult trial = trial_pairs[idx];
+                    const int prev_exp = trial.expansions;
+                    const int prev_att = trial.attempts;
+                    trial.refusal_reasons.clear();
+                    set_active_endpoints(idx);
+                    const bool ok = attempt_route_one(idx, trial);
+                    board.active_pair_endpoints.clear();
+                    ++result.escape_guard.rerouted_pairs;
+
+                    // Account deterministic expansions even when rolled back.
+                    const int added_exp = std::max(0, trial.expansions - prev_exp);
+                    const int added_att = std::max(0, trial.attempts - prev_att);
+                    best_pairs[idx].expansions += added_exp;
+                    best_pairs[idx].attempts += added_att;
+                    trial.expansions = best_pairs[idx].expansions;
+                    trial.attempts = best_pairs[idx].attempts;
+
+                    if (!ok) {
+                        pass_routed_ok = false;
+                        break;
+                    }
+                    trial_pairs[idx] = std::move(trial);
+                    commit_pair_to_board(board, static_cast<int>(idx), trial_pairs[idx]);
+                }
+                board.guard_halos.clear();
+
+                bool invariants_ok = pass_routed_ok;
+                std::vector<CoupledPairMetrics> cand_metrics;
+                KiCadPcb cand_pcb;
+                if (invariants_ok) {
+                    build_cand_pcb_and_metrics(trial_pairs, cand_metrics, cand_pcb);
+                    if (!check_pair_atomicity_invariant(cand_pcb, resolved_intents)) {
+                        invariants_ok = false;
+                    }
+                }
+                if (invariants_ok) {
+                    for (std::size_t idx : affected_pairs) {
+                        const auto& intent = resolved_intents[idx];
+                        const auto& m = cand_metrics[idx];
+                        const auto& base_m = baseline_metrics[idx];
+                        if (!m.endpoints_connected || !m.polarity_preserved || !m.all_via_transitions_permitted ||
+                            !m.violations.empty()) {
+                            invariants_ok = false;
+                            break;
+                        }
+                        // Reject silent coupling collapse.
+                        if (options.escape_guard_min_coupling_fraction > kEpsUm &&
+                            m.combined_parallel_fraction + 1e-6 < options.escape_guard_min_coupling_fraction) {
+                            invariants_ok = false;
+                            break;
+                        }
+                        if (base_m.combined_parallel_fraction >= 0.5 && m.combined_parallel_fraction < 0.25) {
+                            invariants_ok = false;
+                            break;
+                        }
+                        // Reject silent skew or uncoupled-length degradation.
+                        if (intent.budgets.skew_limit_um &&
+                            m.abs_skew_um > *intent.budgets.skew_limit_um + kEpsUm) {
+                            invariants_ok = false;
+                            break;
+                        }
+                        if (intent.budgets.skew_limit_ps && m.signed_delay_skew_ps &&
+                            std::abs(*m.signed_delay_skew_ps) > *intent.budgets.skew_limit_ps + 1e-6) {
+                            invariants_ok = false;
+                            break;
+                        }
+                        if (intent.budgets.uncoupled_length_limit_um &&
+                            m.max_longest_uncoupled_um > *intent.budgets.uncoupled_length_limit_um + kEpsUm) {
+                            invariants_ok = false;
+                            break;
+                        }
+                        // Independent exact clearance verification without guard halos against all other pairs.
+                        remove_pair_from_board(board, static_cast<int>(idx));
+                        const bool exact_ok = verify_pair_copper_exact(
+                            board, intent, pair_rules[idx], trial_pairs[idx].segments_p, trial_pairs[idx].segments_n,
+                            trial_pairs[idx].vias_p, trial_pairs[idx].vias_n);
+                        commit_pair_to_board(board, static_cast<int>(idx), trial_pairs[idx]);
+                        if (!exact_ok) {
+                            invariants_ok = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (!invariants_ok) {
+                    // Atomic rollback to best state.
+                    board.dyn_segs = best_dyn_segs;
+                    board.dyn_vias = best_dyn_vias;
+                    ++result.escape_guard.rollbacks;
+                    ++result.total_rollbacks;
+                    result.escape_guard.notes.push_back("escape-guard pass " + std::to_string(pass) +
+                                                        " rolled back atomically (routing or pair invariant rejected)");
+                    if (!pass_routed_ok && radius_scale > 0.6) {
+                        radius_scale *= 0.75;
+                        continue;
+                    }
+                    break;
+                }
+
+                EscapeTrapProbeResult cand_probe =
+                    probe_non_pair_escape_traps(board, pcb, resolved_intents, eff_rules_for_check, options);
+                result.escape_guard.probe_expansions += cand_probe.expansions;
+                const GuardScore cand_score = compute_guard_score(static_cast<int>(cand_probe.trapped_pads.size()),
+                                                                  trial_pairs, cand_metrics);
+
+                if (cand_probe.trapped_pads.size() <= best_probe.trapped_pads.size() && cand_score < best_score) {
+                    best_pairs = std::move(trial_pairs);
+                    best_dyn_segs = board.dyn_segs;
+                    best_dyn_vias = board.dyn_vias;
+                    best_metrics = std::move(cand_metrics);
+                    best_probe = std::move(cand_probe);
+                    best_score = cand_score;
+                    result.escape_guard.modified = true;
+                    result.escape_guard.notes.push_back(
+                        "escape-guard pass " + std::to_string(pass) + " accepted: trapped pads=" +
+                        std::to_string(best_probe.trapped_pads.size()));
+                    for (const auto& tp : best_probe.trapped_pads) {
+                        guard_pads_by_id[tp.pad_id] = tp;
+                        ++guard_repeat_count[tp.pad_id];
+                    }
+                } else {
+                    // Never accept worsened trapping or inferior candidate; roll back atomically,
+                    // while accumulating any newly observed trapped pads for the next outer pass.
+                    for (const auto& tp : cand_probe.trapped_pads) {
+                        guard_pads_by_id[tp.pad_id] = tp;
+                        if (!guard_repeat_count.count(tp.pad_id)) {
+                            guard_repeat_count[tp.pad_id] = 1;
+                        }
+                    }
+                    for (const auto& tp : best_probe.trapped_pads) {
+                        ++guard_repeat_count[tp.pad_id];
+                    }
+                    board.dyn_segs = best_dyn_segs;
+                    board.dyn_vias = best_dyn_vias;
+                    ++result.escape_guard.rollbacks;
+                    ++result.total_rollbacks;
+                    result.escape_guard.notes.push_back(
+                        "escape-guard pass " + std::to_string(pass) +
+                        " rolled back atomically (no improvement: candidate trapped=" +
+                        std::to_string(cand_probe.trapped_pads.size()) + ", best trapped=" +
+                        std::to_string(best_probe.trapped_pads.size()) + ")");
+                }
+            }
+
+            result.pairs = std::move(best_pairs);
+            board.dyn_segs = std::move(best_dyn_segs);
+            board.dyn_vias = std::move(best_dyn_vias);
+            result.escape_guard.trapped_pads_after = static_cast<int>(best_probe.trapped_pads.size());
+            for (const auto& tp : best_probe.trapped_pads) {
+                result.escape_guard.trapped_pad_ids_after.push_back(tp.pad_id);
+            }
+            for (const auto& kv : guard_repeat_count) {
+                result.escape_guard.guard_pad_ids.push_back(kv.first);
+            }
+            result.escape_guard.improved =
+                result.escape_guard.trapped_pads_after < result.escape_guard.trapped_pads_before;
+        }
+    }
+
     // Phase 3: Serialize edits losslessly onto the native board and measure final copper metrics.
     for (const auto& pr : result.pairs) result.total_expansions += pr.expansions;
     rebuild_edits_and_text(result, pcb);
@@ -3820,7 +4967,53 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
         }
     }
 
+    if (options.escape_guard || options.verify_reload_length_invariance) {
+        result.reload_length_check = check_diff_pair_reload_length_invariance(
+            pcb, resolved_intents, result, &eff_rules, options.reload_length_tolerance_um);
+    }
+
     return result;
+}
+
+DiffPairReloadLengthReport check_diff_pair_reload_length_invariance(
+    const KiCadPcb& original_pcb, const std::vector<DiffPairIntent>& intents,
+    const DiffPairBoardRouteResult& routed, const KiCadDesignRules* rules, double tolerance_um) {
+    (void)rules;
+    DiffPairReloadLengthReport rep;
+    rep.checked = true;
+    rep.tolerance_um = (tolerance_um > 0.0) ? tolerance_um : 1.0;
+
+    const KiCadPcb reloaded = routed.edits.empty() ? original_pcb : read_kicad_pcb(routed.routed_pcb_text);
+    const std::size_t count = std::min(intents.size(), routed.pairs.size());
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!routed.pairs[i].routed) continue;
+        DiffPairReloadLengthPair entry = compare_pair_reload_lengths(
+            original_pcb, reloaded, intents[i], &routed.pairs[i].segments_p, &routed.pairs[i].segments_n,
+            &routed.pairs[i].vias_p, &routed.pairs[i].vias_n, rep.tolerance_um);
+        rep.max_delta_um = std::max(rep.max_delta_um, entry.max_delta_um);
+        if (!entry.ok) rep.ok = false;
+        rep.pairs.push_back(std::move(entry));
+    }
+    return rep;
+}
+
+DiffPairReloadLengthReport check_diff_pair_reload_length_invariance(
+    const KiCadPcb& pre_save_pcb, const std::string& saved_pcb_text,
+    const std::vector<DiffPairIntent>& intents, const KiCadDesignRules* rules, double tolerance_um) {
+    (void)rules;
+    DiffPairReloadLengthReport rep;
+    rep.checked = true;
+    rep.tolerance_um = (tolerance_um > 0.0) ? tolerance_um : 1.0;
+
+    const KiCadPcb reloaded = read_kicad_pcb(saved_pcb_text);
+    for (const auto& intent : intents) {
+        DiffPairReloadLengthPair entry = compare_pair_reload_lengths(
+            pre_save_pcb, reloaded, intent, nullptr, nullptr, nullptr, nullptr, rep.tolerance_um);
+        rep.max_delta_um = std::max(rep.max_delta_um, entry.max_delta_um);
+        if (!entry.ok) rep.ok = false;
+        rep.pairs.push_back(std::move(entry));
+    }
+    return rep;
 }
 
 RoutedDiffPairResult route_diff_pair(const KiCadPcb& pcb, const DiffPairIntent& intent,

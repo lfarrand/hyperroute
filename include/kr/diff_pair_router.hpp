@@ -87,6 +87,25 @@ struct DiffPairRouteOptions {
 
     // Joint search only. Exchange the sides of a mirrored pair across a layer change.
     bool staggered_crossover = false;
+
+    // Plan item 1106: opt-in deterministic escape-trap detection, guard-halo pair
+    // re-routing, and save/reload length-invariance verification. Default OFF so
+    // default-off pair routes remain byte-identical.
+    bool escape_guard = false;
+    int escape_guard_max_passes = 3;
+    // Configurable standoff radius around trapped non-pair pads (um).
+    // 0 = auto-derived deterministically from design rules.
+    double escape_guard_radius_um = 0.0;
+    // Bounded local reachability probe window radius (um). 0 = auto-derived.
+    double escape_guard_probe_radius_um = 0.0;
+    // Deterministic per-pad expansion cap for the escape-trap probe (never wall-clock time).
+    int escape_guard_probe_max_expansions = 4000;
+    // Optional minimum combined parallel coupling fraction preserved during guard passes (0 = off).
+    double escape_guard_min_coupling_fraction = 0.0;
+
+    // Verify pad-center-to-pad-center + via-barrel length invariance across write-back/reload.
+    bool verify_reload_length_invariance = false;
+    double reload_length_tolerance_um = 1.0;
 };
 
 struct PairedViaRecord {
@@ -188,6 +207,56 @@ struct RoutedDiffPairResult {
     std::vector<std::string> notes;
 };
 
+struct DiffEscapeGuardReport {
+    bool enabled = false;
+    int guard_passes_run = 0;
+    int trapped_pads_before = 0;
+    int trapped_pads_after = 0;
+    std::vector<std::string> trapped_pad_ids_before;
+    std::vector<std::string> trapped_pad_ids_after;
+    std::vector<std::string> guard_pad_ids;
+    double guard_radius_um = 0.0;
+    int probe_expansions = 0;
+    int rerouted_pairs = 0;
+    int rollbacks = 0;
+    bool improved = false;
+    bool modified = false;
+    std::vector<std::string> notes;
+};
+
+struct DiffPairReloadLengthPair {
+    std::string pair_name;
+    std::string net_p;
+    std::string net_n;
+    bool ok = false;
+    bool endpoints_connected_before = false;
+    bool endpoints_connected_after = false;
+    double in_memory_leg_p_um = 0.0;
+    double reloaded_leg_p_um = 0.0;
+    double delta_leg_p_um = 0.0;
+    double in_memory_leg_n_um = 0.0;
+    double reloaded_leg_n_um = 0.0;
+    double delta_leg_n_um = 0.0;
+    double in_memory_via_barrel_p_um = 0.0;
+    double reloaded_via_barrel_p_um = 0.0;
+    double in_memory_via_barrel_n_um = 0.0;
+    double reloaded_via_barrel_n_um = 0.0;
+    double in_memory_skew_um = 0.0;
+    double reloaded_skew_um = 0.0;
+    double delta_skew_um = 0.0;
+    double max_delta_um = 0.0;
+    std::string error;
+};
+
+struct DiffPairReloadLengthReport {
+    bool checked = false;
+    bool ok = true;
+    double tolerance_um = 1.0;
+    double max_delta_um = 0.0;
+    std::vector<DiffPairReloadLengthPair> pairs;
+    std::vector<std::string> notes;
+};
+
 struct DiffPairBoardRouteResult {
     DiffPairStrategy strategy = DiffPairStrategy::Joint;
     bool all_routed = false;
@@ -202,6 +271,8 @@ struct DiffPairBoardRouteResult {
     KiCadEditSet edits;
     std::string routed_pcb_text;
     std::vector<std::string> notes;
+    DiffEscapeGuardReport escape_guard;
+    DiffPairReloadLengthReport reload_length_check;
 };
 
 // True for a zone whose fill stays in its position: KiCad does not fill a zone with fewer than three
@@ -243,5 +314,18 @@ CoupledPairMetrics measure_coupled_pair_metrics(const KiCadPcb& pcb, const DiffP
                                                 double target_gap_um,
                                                 const KiCadDesignRules* rules = nullptr,
                                                 const DiffPairRouteOptions& options = {});
+
+// Verify that pad-center-to-pad-center + via-barrel lengths computed in memory before
+// write-back match the lengths re-measured after reloading the written `.kicad_pcb`
+// within `< tolerance_um` (default 1.0 um) across coupled runs, meanders, and paired vias.
+DiffPairReloadLengthReport check_diff_pair_reload_length_invariance(
+    const KiCadPcb& original_pcb, const std::vector<DiffPairIntent>& intents,
+    const DiffPairBoardRouteResult& routed, const KiCadDesignRules* rules = nullptr,
+    double tolerance_um = 1.0);
+
+DiffPairReloadLengthReport check_diff_pair_reload_length_invariance(
+    const KiCadPcb& pre_save_pcb, const std::string& saved_pcb_text,
+    const std::vector<DiffPairIntent>& intents, const KiCadDesignRules* rules = nullptr,
+    double tolerance_um = 1.0);
 
 }  // namespace kr

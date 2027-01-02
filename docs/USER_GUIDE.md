@@ -4324,6 +4324,16 @@ routes the other nets and adds teardrops. Change the example limit to the design
   If the check removes a pair, the stage retries the other refused pairs once. It tries search
   failures first, then pairs removed by the check, in name order within each group.
   Each retry keeps all accepted pairs. A later route stage can connect the nets of a failed pair as usual nets.
+- Pass `--diff-escape-guard` (default off) when pre-routed differential pairs may seal off neighbouring
+  unrouted single-ended IC pads. After coupled routing completes, the router runs a bounded deterministic
+  escape-trap probe (counted in expansions, never wall-clock time) on adjacent unrouted non-pair pads.
+  If zero pads are newly trapped, pair routes remain byte-identical. Otherwise, trapped pads are added
+  to a deterministic guard list sorted by stable pad ID and only affected unlocked pairs are re-routed
+  outside guard halos for up to 3 outer passes, keeping the candidate with the fewest trapped pads
+  (breaking ties by coupling fraction, via count and total length) and rolling back atomically if any
+  pair invariant, clearance or skew budget fails. The option also checks that pad-center-to-pad-center
+  plus via-barrel lengths agree within `< 1 um` after saving and reloading the `.kicad_pcb`, and emits
+  `diff_escape_guard` telemetry in `--report` and `--plan-report`.
 - A pair can cross the fill of a zone, because KiCad fills the zone again. The output board keeps
   the old fill unless you request a refill. Fill all zones before you check DRC. The fill of a teardrop, the fill of a
   zone without an outline and a keepout stay obstacles.

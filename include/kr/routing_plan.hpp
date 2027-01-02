@@ -448,6 +448,26 @@ struct StagePair {
     std::vector<StagePairWidthLayer> length_by_width_layer{};
 };
 
+// Telemetry for opt-in differential-pair escape-trap guard and reload length check (item 1106).
+struct StageDiffEscapeGuard {
+    bool enabled = false;
+    int trapped_pads_before = 0;
+    int trapped_pads_after = 0;
+    int guard_passes_run = 0;
+    int probe_expansions = 0;
+    int rerouted_pairs = 0;
+    int rollbacks = 0;
+    double guard_radius_um = 0.0;
+    bool improved = false;
+    bool modified = false;
+    std::vector<std::string> trapped_pad_ids_before;
+    std::vector<std::string> trapped_pad_ids_after;
+    std::vector<std::string> guard_pad_ids;
+    bool reload_length_checked = false;
+    bool reload_length_ok = true;
+    double max_reload_length_delta_um = 0.0;
+};
+
 struct PlanStageOutcome {
     bool ok = true;
     bool escalated = false;
@@ -470,6 +490,7 @@ struct PlanStageOutcome {
     std::vector<StagePair> pairs;
     std::vector<StageViolation> violations;
     std::vector<TrackShortfall> shortfalls{};
+    std::optional<StageDiffEscapeGuard> diff_escape_guard;
 };
 
 namespace detail {
@@ -511,6 +532,7 @@ struct StageExecutionReport {
     std::vector<StagePair> pairs;
     std::vector<StageViolation> violations;  // of the candidate, also if the runner removed it
     std::vector<TrackShortfall> shortfalls{};
+    std::optional<StageDiffEscapeGuard> diff_escape_guard;
 };
 
 struct PinAudit {

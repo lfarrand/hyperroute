@@ -2036,4 +2036,29 @@ XSignalTuneResult tune_xsignal_diff_pair_skew(const KiCadPcb& pcb,
     return tune_xsignals(pcb, cfg, rules, options);
 }
 
+DiffPairReloadLengthReport check_tuned_pair_reload_length_invariance(
+    const KiCadPcb& original_pcb, const DiffPairIntent& intent,
+    const DiffPairTuneResult& tuned, const KiCadDesignRules* rules, double tolerance_um) {
+    // Apply tuned.edits in memory (without serializing to text) so we genuinely compare
+    // pre-write-back in-memory geometry against the reloaded saved `.kicad_pcb`.
+    KiCadPcb pre_save = original_pcb;
+    if (!tuned.edits.remove_top_level_indices.empty()) {
+        const std::set<std::size_t> removed(tuned.edits.remove_top_level_indices.begin(),
+                                            tuned.edits.remove_top_level_indices.end());
+        pre_save.segments.erase(
+            std::remove_if(pre_save.segments.begin(), pre_save.segments.end(),
+                           [&](const KiCadSegment& s) { return removed.count(s.top_level_index) > 0; }),
+            pre_save.segments.end());
+        pre_save.vias.erase(
+            std::remove_if(pre_save.vias.begin(), pre_save.vias.end(),
+                           [&](const KiCadVia& v) { return removed.count(v.top_level_index) > 0; }),
+            pre_save.vias.end());
+    }
+    for (const auto& s : tuned.edits.add_segments) pre_save.segments.push_back(s);
+    for (const auto& v : tuned.edits.add_vias) pre_save.vias.push_back(v);
+
+    const std::string& saved_text = tuned.tuned_pcb_text.empty() ? original_pcb.raw_text : tuned.tuned_pcb_text;
+    return check_diff_pair_reload_length_invariance(pre_save, saved_text, {intent}, rules, tolerance_um);
+}
+
 }  // namespace kr

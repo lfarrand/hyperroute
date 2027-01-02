@@ -849,6 +849,9 @@ Options:
                          prim (nearest first, default), farthest, or dsn (order in the DSN)
   --diff-staggered-crossover  Allow a joint diff_pairs plan stage to cross a mirrored pair with two vias.
                          Keep the direction and the pin assignments (default off).
+  --diff-escape-guard    Detect non-pair pads newly trapped by frozen differential pairs, re-route affected
+                         pairs outside deterministic guard halos (up to 3 passes), and verify save/reload
+                         length invariance within 1 um (default off).
   --tune-diff-pair NAME  Adjust the skew of a differential pair. Use --output to save the board.
   --pin-swap REF:PADS    Permit pin swaps within one group, for example U1:1,2. Repeat for each group.
                          Use --output to save the board. The JSON report gives the pin changes.
@@ -6887,6 +6890,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             diff_staggered_crossover = true;
             continue;
         }
+        if (a == "--diff-escape-guard") {
+            opt.diff_escape_guard = true;
+            continue;
+        }
         if (a == "--inspect-diff-pair") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --inspect-diff-pair needs a pair name\n";
@@ -11456,6 +11463,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
                 opt_ctx.clamp_net_class_min = clamp_net_class_min;
                 opt_ctx.add_teardrops = add_teardrops;
                 opt_ctx.diff_staggered_crossover = diff_staggered_crossover;
+                opt_ctx.diff_escape_guard = opt.diff_escape_guard;
                 opt_ctx.repair_hygiene = repair_hygiene;
                 if (fab_profile) opt_ctx.fab_profile = fab_profile->id;
                 opt_ctx.rule_floors = floors;
@@ -12467,6 +12475,63 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         if (opt.self_check) {
             const auto& check = res.work.self_check;
             r << ",\n  \"self_check\": {\"runs\": " << check.runs << ", \"failures\": " << check.failures() << "}";
+        }
+        if (opt.diff_escape_guard) {
+            StageDiffEscapeGuard agg;
+            agg.enabled = true;
+            if (plan_exec_report) {
+                for (const auto& st : plan_exec_report->stages) {
+                    if (!st.diff_escape_guard) continue;
+                    const auto& g = *st.diff_escape_guard;
+                    agg.trapped_pads_before += g.trapped_pads_before;
+                    agg.trapped_pads_after += g.trapped_pads_after;
+                    agg.guard_passes_run += g.guard_passes_run;
+                    agg.probe_expansions += g.probe_expansions;
+                    agg.rerouted_pairs += g.rerouted_pairs;
+                    agg.rollbacks += g.rollbacks;
+                    if (g.guard_radius_um > agg.guard_radius_um) agg.guard_radius_um = g.guard_radius_um;
+                    agg.improved = agg.improved || g.improved;
+                    agg.modified = agg.modified || g.modified;
+                    agg.trapped_pad_ids_before.insert(agg.trapped_pad_ids_before.end(),
+                                                      g.trapped_pad_ids_before.begin(),
+                                                      g.trapped_pad_ids_before.end());
+                    agg.trapped_pad_ids_after.insert(agg.trapped_pad_ids_after.end(),
+                                                     g.trapped_pad_ids_after.begin(),
+                                                     g.trapped_pad_ids_after.end());
+                    agg.guard_pad_ids.insert(agg.guard_pad_ids.end(),
+                                             g.guard_pad_ids.begin(), g.guard_pad_ids.end());
+                    if (g.reload_length_checked) {
+                        agg.reload_length_checked = true;
+                        agg.reload_length_ok = agg.reload_length_ok && g.reload_length_ok;
+                        agg.max_reload_length_delta_um =
+                            std::max(agg.max_reload_length_delta_um, g.max_reload_length_delta_um);
+                    }
+                }
+            }
+            auto write_id_list = [&](const std::vector<std::string>& ids) {
+                r << "[";
+                for (std::size_t k = 0; k < ids.size(); ++k) r << (k ? ", " : "") << json_str(ids[k]);
+                r << "]";
+            };
+            r << ",\n  \"diff_escape_guard\": {\"enabled\": true"
+              << ", \"trapped_pads_before\": " << agg.trapped_pads_before
+              << ", \"trapped_pads_after\": " << agg.trapped_pads_after
+              << ", \"guard_passes_run\": " << agg.guard_passes_run
+              << ", \"probe_expansions\": " << agg.probe_expansions
+              << ", \"rerouted_pairs\": " << agg.rerouted_pairs
+              << ", \"rollbacks\": " << agg.rollbacks
+              << ", \"guard_radius_um\": " << agg.guard_radius_um
+              << ", \"improved\": " << (agg.improved ? "true" : "false")
+              << ", \"modified\": " << (agg.modified ? "true" : "false")
+              << ", \"trapped_pad_ids_before\": ";
+            write_id_list(agg.trapped_pad_ids_before);
+            r << ", \"trapped_pad_ids_after\": ";
+            write_id_list(agg.trapped_pad_ids_after);
+            r << ", \"guard_pad_ids\": ";
+            write_id_list(agg.guard_pad_ids);
+            r << ", \"reload_length_checked\": " << (agg.reload_length_checked ? "true" : "false")
+              << ", \"reload_length_ok\": " << (agg.reload_length_ok ? "true" : "false")
+              << ", \"max_reload_length_delta_um\": " << agg.max_reload_length_delta_um << "}";
         }
         if (yield_set) r << ",\n  \"yield_stop_exp\": " << opt.yield_stop_exp_per_cleared;
         if (!via_spans.empty()) r << ",\n  \"via_spans\": " << board.via_span_rules.drill_pairs.size();

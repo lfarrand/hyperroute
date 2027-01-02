@@ -1161,3 +1161,30 @@ TEST_CASE("The pair tuner uses the cutouts of a keepout", "[diff_pair_tuner][zon
     CHECK_FALSE(tuned(with_keepout(outer)));
     CHECK(tuned(with_keepout(outer + cutout)));
 }
+
+TEST_CASE("Tuned differential-pair meanders preserve pad-center + via-barrel lengths within 1 um on reload",
+          "[diff_pair_tuner][item1106]") {
+    const TunerBoardBuilder bb = make_asymmetric_launch_board(0.70, 26.0, /*include_stackup=*/true);
+    const KiCadPcb orig_pcb = read_kicad_pcb(bb.build());
+    const KiCadDesignRules rules = make_default_rules();
+    const DiffPairIntent intent = make_dp_intent();
+
+    DiffPairTuneOptions opts;
+    opts.skew_limit_um = 40.0;
+    opts.check_em_effective_skew = false;
+    const DiffPairTuneResult tuned = tune_diff_pair_skew(orig_pcb, intent, &rules, opts);
+    REQUIRE(tuned.ok);
+    REQUIRE(tuned.modified);
+
+    const DiffPairReloadLengthReport rep =
+        check_tuned_pair_reload_length_invariance(orig_pcb, intent, tuned, &rules, 1.0);
+    REQUIRE(rep.checked);
+    CHECK(rep.ok);
+    CHECK(rep.max_delta_um < 1.0);
+    REQUIRE(rep.pairs.size() == 1);
+    CHECK(rep.pairs.front().endpoints_connected_before);
+    CHECK(rep.pairs.front().endpoints_connected_after);
+    CHECK(rep.pairs.front().delta_leg_p_um < 1.0);
+    CHECK(rep.pairs.front().delta_leg_n_um < 1.0);
+    CHECK(rep.pairs.front().delta_skew_um < 1.0);
+}
