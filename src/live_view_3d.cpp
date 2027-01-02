@@ -320,6 +320,7 @@ uniform int uSample;
 uniform int uMaskPreset;
 uniform int uStageMode;
 uniform float uXray;
+uniform float uExplode;
 uniform float uFly;
 uniform int uInnerCount;
 uniform int uLinearAccum;
@@ -923,6 +924,107 @@ vec3 shadeHit(Hit h, vec3 V, inout uint rng) {
 }
 
 ${studioFilm}
+)HR_3D";
+        s += R"HR_3D(
+float explodedLayerZ(int i, int totalLayers) {
+  float denom = max(1.0, float(totalLayers - 1));
+  float assembled = mix(uHalfH, -uHalfH, float(i) / denom);
+  float gap = uExplode * (0.64 / denom);
+  float centerIdx = 0.5 * float(totalLayers - 1);
+  return assembled + (centerIdx - float(i)) * gap;
+}
+
+vec3 explodedLayerTint(int i, int totalLayers) {
+  if (i == 0) return vec3(0.91, 0.32, 0.29);
+  if (i == totalLayers - 1) return vec3(0.26, 0.60, 0.96);
+  int m = (i - 1) % 6;
+  if (m == 0) return vec3(0.25, 0.81, 0.53);
+  if (m == 1) return vec3(0.94, 0.72, 0.22);
+  if (m == 2) return vec3(0.71, 0.46, 0.95);
+  if (m == 3) return vec3(0.22, 0.81, 0.84);
+  if (m == 4) return vec3(0.96, 0.52, 0.28);
+  return vec3(0.93, 0.40, 0.68);
+}
+
+vec3 traceExplodedStack(vec3 ro, vec3 rd, vec3 bg) {
+  int totalLayers = clamp(uInnerCount + 2, 2, 16);
+  vec3 acc = vec3(0.0);
+  float trans = 1.0;
+  bool topFirst = (rd.z <= 0.0);
+  int startIdx = topFirst ? 0 : (totalLayers - 1);
+  int stepIdx = topFirst ? 1 : -1;
+
+  for (int step = 0; step < 16; step++) {
+    if (step >= totalLayers || trans < 0.02) break;
+    int li = startIdx + step * stepIdx;
+    float zPlane = explodedLayerZ(li, totalLayers);
+    if (abs(rd.z) > 1e-4) {
+      float t = (zPlane - ro.z) / rd.z;
+      if (t > 0.001) {
+        vec3 p = ro + rd * t;
+        vec2 uv = worldToUv(p.xy);
+        if (inUv(uv)) {
+          float body = texture(uMaskTex, uv).r;
+          if (body > 0.45) {
+            vec3 tint = explodedLayerTint(li, totalLayers);
+            float cu = 0.0;
+            float pad = 0.0;
+            if (li == 0) {
+              vec3 c = texture(uTopTex, uv).rgb;
+              pad = c.r;
+              cu = max(c.r, c.g);
+            } else if (li == totalLayers - 1) {
+              vec3 c = texture(uBotTex, uv).rgb;
+              pad = c.r;
+              cu = max(c.r, c.g);
+            } else {
+              vec3 sl = texture(uStack, vec3(uv, float(li))).rgb;
+              cu = sl.r * (1.0 - sl.b);
+            }
+            float edge = step(0.45, body) * (1.0 - smoothstep(0.0, 0.03, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y))));
+            vec3 planeCol = mix(tint * 0.48, tint * 1.15, cu);
+            planeCol = mix(planeCol, vec3(0.96, 0.80, 0.42), pad * 0.85);
+            planeCol += tint * edge * 0.45;
+            float alpha = clamp(0.18 + 0.62 * cu + 0.22 * pad + 0.25 * edge, 0.16, 0.90);
+            acc += trans * planeCol * alpha;
+            trans *= (1.0 - alpha);
+          }
+        }
+      }
+    }
+    // March spanning via barrels across the Z-gap between adjacent layers.
+    int nextLi = li + stepIdx;
+    if (step + 1 < totalLayers && trans > 0.02) {
+      int slabIdx = min(li, nextLi);
+      float zA = explodedLayerZ(li, totalLayers);
+      float zB = explodedLayerZ(nextLi, totalLayers);
+      float zLo = min(zA, zB);
+      float zHi = max(zA, zB);
+      float t0, t1;
+      if (intersectBox(ro, rd, vec3(-uHalfXY, zLo), vec3(uHalfXY, zHi), t0, t1)) {
+        float ts = max(t0, 0.001);
+        if (ts < t1) {
+          const int GSTEPS = 12;
+          float dt = (t1 - ts) / float(GSTEPS);
+          for (int g = 0; g < GSTEPS; g++) {
+            vec3 pg = ro + rd * (ts + (float(g) + 0.5) * dt);
+            vec2 guv = worldToUv(pg.xy);
+            if (!inUv(guv)) continue;
+            vec3 sl = texture(uStack, vec3(guv, float(slabIdx))).rgb;
+            if (sl.g > 0.35 || sl.b > 0.5) {
+              vec3 barrelCol = vec3(0.95, 0.78, 0.40);
+              float ba = 0.78;
+              acc += trans * barrelCol * ba;
+              trans *= (1.0 - ba);
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+  return acc + trans * bg;
+}
 
 void main() {
   uvec2 px = uvec2(gl_FragCoord.xy);
@@ -998,8 +1100,12 @@ void main() {
 
   vec3 col = studioBackdrop(bgUv);
   if (traceActive) {
-    Hit h = traceScene(ro, rd, true);
-    if (h.hit) col = shadeHit(h, -rd, rng);
+    if (uExplode > 0.001) {
+      col = traceExplodedStack(ro, rd, col);
+    } else {
+      Hit h = traceScene(ro, rd, true);
+      if (h.hit) col = shadeHit(h, -rd, rng);
+    }
   }
   if (divider) col = mix(col, vec3(0.08, 0.11, 0.16), 0.8);
   if (uLinearAccum == 0) {
@@ -1121,6 +1227,18 @@ void main() {
   let maskPreset = 0;
   let stageMode = 0;
   let xray = 0.0;
+  let explodeVal = 0.0;
+  let turntablePlaying = false;
+  let explodeCycle = false;
+  let turntableRpm = 6.0;
+  let showLayerLabels = true;
+  let userReducedMotion = !!reducedMotion.matches;
+  let explodeAnimRaf = 0;
+  let explodeAnimLast = 0;
+  let explodeCycleTime = 0;
+  let layerMeta = [];
+  const overlayCanvas = cfg.overlay || null;
+  const overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
   let lastSyncKey = '';
   let recording = null;
   let flyPlay = null;
@@ -1191,6 +1309,11 @@ void main() {
     const tw = bw + 2.0 * pad, th = bh + 2.0 * pad;
     const longest = Math.max(tw, th);
     const nLayers = Math.max(2, state.layers.length);
+    layerMeta = state.layers.map((l, idx) => ({
+      index: idx,
+      name: l.name || (idx === 0 ? 'F.Cu' : idx === nLayers - 1 ? 'B.Cu' : ('In' + idx + '.Cu')),
+      label: l.label || (idx === 0 ? 'Front Copper' : idx === nLayers - 1 ? 'Back Copper' : ('Inner ' + idx))
+    }));
     // Keep the stack texture near or below 64 MiB on boards with many layers.
     const scale = Math.min(maxTexSize / longest, Math.sqrt(16777216 / ((nLayers - 1) * tw * th)));
     texW = Math.max(64, Math.min(maxTexSize, Math.round(tw * scale)));
@@ -1509,6 +1632,7 @@ void main() {
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uMaskPreset'), maskPreset);
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uStageMode'), stageMode);
     gl.uniform1f(gl.getUniformLocation(traceProg, 'uXray'), xray);
+    gl.uniform1f(gl.getUniformLocation(traceProg, 'uExplode'), explodeVal);
     gl.uniform1f(gl.getUniformLocation(traceProg, 'uFly'), flyProgress);
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uInnerCount'), innerCount);
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uLinearAccum'), hasHalfFloat ? 1 : 0);
@@ -1529,9 +1653,137 @@ void main() {
     gl.uniform1i(gl.getUniformLocation(dispProg, 'uAccum'), 0);
     gl.uniform1i(gl.getUniformLocation(dispProg, 'uLinearAccum'), hasHalfFloat ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    drawExplodeOverlay(pos, [rx, ry, rz], [ux, uy, uz], [fx, fy, fz], accumW, accumH);
     if (recording) return;
     if (cfg.onSpp) cfg.onSpp(sampleIdx, MAX_SPP);
-    if (!flyPlay&&!transAnim&&sampleIdx<MAX_SPP) scheduleFrame();
+    if (!flyPlay&&!transAnim&&!explodeAnimRaf&&sampleIdx<MAX_SPP) scheduleFrame();
+  }
+
+  function notifyExplode() {
+    if (cfg.onExplode) {
+      cfg.onExplode({
+        explode: explodeVal,
+        playing: turntablePlaying,
+        cycle: explodeCycle,
+        rpm: turntableRpm,
+        labels: showLayerLabels,
+        reducedMotion: userReducedMotion
+      });
+    }
+  }
+
+  function layerBadgeColor(i, total) {
+    if (i === 0) return '#e8524a';
+    if (i === total - 1) return '#4298f5';
+    const pal = ['#40ce86', '#f0b838', '#b676f2', '#38ced6', '#f48448', '#ec66ae'];
+    return pal[(i - 1) % pal.length];
+  }
+
+  function drawExplodeOverlay(camPos, right, up, fwd, w, h) {
+    if (!overlayCanvas || !overlayCtx) return;
+    if (overlayCanvas.width !== w || overlayCanvas.height !== h) {
+      overlayCanvas.width = w;
+      overlayCanvas.height = h;
+    }
+    overlayCtx.clearRect(0, 0, w, h);
+    if (!active || !showLayerLabels || explodeVal <= 0.01 || !layerMeta.length) return;
+    const total = Math.max(2, layerMeta.length);
+    const denom = Math.max(1, total - 1);
+    const gap = explodeVal * (0.64 / denom);
+    const aspect = w / Math.max(1, h);
+    const projPt = (wx, wy, wz) => {
+      const dx = wx - camPos[0], dy = wy - camPos[1], dz = wz - camPos[2];
+      const cx = dx * right[0] + dy * right[1] + dz * right[2];
+      const cy = dx * up[0] + dy * up[1] + dz * up[2];
+      const cz = dx * fwd[0] + dy * fwd[1] + dz * fwd[2];
+      if (cz <= 0.05) return null;
+      const sx = (0.5 + 0.5 * (cx / (cz * aspect * cam.fovTan))) * w;
+      const sy = (0.5 - 0.5 * (cy / (cz * cam.fovTan))) * h;
+      return { x: sx, y: sy };
+    };
+    const items = [];
+    for (let i = 0; i < total; i++) {
+      const assembled = halfH - (i / denom) * (2.0 * halfH);
+      const z = assembled + (0.5 * (total - 1) - i) * gap;
+      let best = null;
+      for (const [ex, ey] of [[halfXY[0], -halfXY[1]], [halfXY[0], halfXY[1]], [-halfXY[0], halfXY[1]], [-halfXY[0], -halfXY[1]]]) {
+        const p = projPt(ex, ey, z);
+        if (p && (!best || p.x > best.x)) best = p;
+      }
+      if (!best) continue;
+      const meta = layerMeta[i] || { name: 'L' + i, label: 'Layer ' + i };
+      items.push({ i, ax: best.x, ay: best.y, ly: Math.max(22, Math.min(h - 22, best.y)),
+                   text: meta.label + ' (' + meta.name + ')', col: layerBadgeColor(i, total) });
+    }
+    items.sort((a, b) => a.ly - b.ly);
+    const minSep = Math.max(20, Math.min(28, h / Math.max(10, total + 3)));
+    for (let k = 1; k < items.length; k++) {
+      if (items[k].ly < items[k - 1].ly + minSep) items[k].ly = items[k - 1].ly + minSep;
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    overlayCtx.font = '600 ' + Math.round(11 * dpr) + 'px system-ui,sans-serif';
+    for (const it of items) {
+      const tw = overlayCtx.measureText(it.text).width;
+      const pad = 7 * dpr;
+      const bw = tw + pad * 2 + 8 * dpr;
+      const bh = 20 * dpr;
+      const bx = Math.max(8 * dpr, Math.min(w - bw - 8 * dpr, it.ax + 24 * dpr));
+      const by = Math.max(8 * dpr, Math.min(h - bh - 8 * dpr, it.ly - bh * 0.5));
+      overlayCtx.strokeStyle = it.col;
+      overlayCtx.lineWidth = 1.4 * dpr;
+      overlayCtx.beginPath();
+      overlayCtx.moveTo(it.ax, it.ay);
+      overlayCtx.lineTo(bx, by + bh * 0.5);
+      overlayCtx.stroke();
+      overlayCtx.fillStyle = it.col;
+      overlayCtx.beginPath();
+      overlayCtx.arc(it.ax, it.ay, 3 * dpr, 0, Math.PI * 2);
+      overlayCtx.fill();
+      overlayCtx.fillStyle = 'rgba(16,21,30,0.88)';
+      overlayCtx.fillRect(bx, by, bw, bh);
+      overlayCtx.strokeRect(bx, by, bw, bh);
+      overlayCtx.fillStyle = it.col;
+      overlayCtx.fillRect(bx + 3 * dpr, by + 3 * dpr, 4 * dpr, bh - 6 * dpr);
+      overlayCtx.fillStyle = '#ecf2fa';
+      overlayCtx.fillText(it.text, bx + pad + 6 * dpr, by + bh * 0.68);
+    }
+  }
+
+  function stopExplodeAnim() {
+    if (explodeAnimRaf) { cancelAnimationFrame(explodeAnimRaf); explodeAnimRaf = 0; }
+    explodeAnimLast = 0;
+  }
+
+  function ensureExplodeAnim() {
+    if (!active || userReducedMotion || (!turntablePlaying && !explodeCycle)) {
+      stopExplodeAnim();
+      return;
+    }
+    if (explodeAnimRaf) return;
+    explodeAnimLast = performance.now();
+    function tick(now) {
+      if (!active || userReducedMotion || (!turntablePlaying && !explodeCycle)) {
+        stopExplodeAnim();
+        return;
+      }
+      const dt = Math.min(0.1, Math.max(0.0, (now - explodeAnimLast) * 0.001));
+      explodeAnimLast = now;
+      if (turntablePlaying) {
+        cam.yaw += (turntableRpm / 60.0) * Math.PI * 2.0 * dt;
+      }
+      if (explodeCycle) {
+        explodeCycleTime += dt;
+        const period = 8.0;
+        const phase = (explodeCycleTime % period) / period;
+        const tri = phase < 0.5 ? phase * 2.0 : (1.0 - phase) * 2.0;
+        explodeVal = tri * tri * (3.0 - 2.0 * tri);
+      }
+      sampleIdx = 0;
+      renderStep();
+      notifyExplode();
+      explodeAnimRaf = requestAnimationFrame(tick);
+    }
+    explodeAnimRaf = requestAnimationFrame(tick);
   }
 
   function scheduleFrame() {
@@ -1769,6 +2021,11 @@ void main() {
   canvas.addEventListener('mousedown', e => {
     if (recording) return;
     stopTransition();
+    if (turntablePlaying) {
+      turntablePlaying = false;
+      ensureExplodeAnim();
+      notifyExplode();
+    }
     mode = (e.button === 2 || e.shiftKey) ? 2 : 1;
     lx = e.clientX; ly = e.clientY;
     canvas.classList.add('dragging');
@@ -1818,11 +2075,13 @@ void main() {
     },
     setActive(on) {
       active = !!on;
-      if (active) resetAccum();
+      if (active) { resetAccum(); ensureExplodeAnim(); notifyExplode(); }
       else {
         stopTransition();
         stopFlythrough(true);
         stopVideo(true);
+        stopExplodeAnim();
+        if (overlayCtx && overlayCanvas) overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
         if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       }
     },
@@ -1862,6 +2121,58 @@ void main() {
     setXray(v) {
       xray = Math.max(0.0, Math.min(0.85, Number(v) || 0.0));
       resetAccum();
+    },
+    setExplode(v) {
+      explodeCycle = false;
+      explodeVal = Math.max(0.0, Math.min(1.0, Number(v) || 0.0));
+      ensureExplodeAnim();
+      notifyExplode();
+      resetAccum();
+    },
+    toggleTurntable() {
+      if (userReducedMotion) { turntablePlaying = false; notifyExplode(); return false; }
+      turntablePlaying = !turntablePlaying;
+      ensureExplodeAnim();
+      notifyExplode();
+      return turntablePlaying;
+    },
+    toggleExplodeCycle() {
+      explodeCycle = !explodeCycle;
+      if (userReducedMotion) {
+        explodeVal = explodeCycle ? 0.75 : 0.0;
+        resetAccum();
+      } else {
+        ensureExplodeAnim();
+      }
+      notifyExplode();
+      return explodeCycle;
+    },
+    setTurntableRpm(rpm) {
+      turntableRpm = Math.max(0.5, Math.min(60.0, Number(rpm) || 6.0));
+      notifyExplode();
+    },
+    toggleLayerLabels() {
+      showLayerLabels = !showLayerLabels;
+      notifyExplode();
+      resetAccum();
+      return showLayerLabels;
+    },
+    toggleReducedMotion() {
+      userReducedMotion = !userReducedMotion;
+      if (userReducedMotion) {
+        turntablePlaying = false;
+        stopExplodeAnim();
+        if (explodeCycle) explodeVal = 0.75;
+      } else {
+        ensureExplodeAnim();
+      }
+      notifyExplode();
+      resetAccum();
+      return userReducedMotion;
+    },
+    getExplodeState() {
+      return { explode: explodeVal, playing: turntablePlaying, cycle: explodeCycle,
+               rpm: turntableRpm, labels: showLayerLabels, reducedMotion: userReducedMotion };
     },
     resize() {
       if (active) resetAccum();

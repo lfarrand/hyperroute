@@ -744,6 +744,8 @@ add_library(kr_core STATIC
   src/gui_options.cpp
   src/gui_hud_presets.cpp
   src/gui_quick_view.cpp
+  src/exploded_3d_layers.cpp
+  include/kr/exploded_3d_layers.hpp
   src/gui_thermal_overlay.cpp
   include/kr/gui_thermal_overlay.hpp
   src/gui_xray_view.cpp

@@ -9,6 +9,7 @@
 #include "gui_runner.hpp"
 #include "gui_xray_canvas.hpp"
 #include "imgui.h"
+#include "kr/exploded_3d_layers.hpp"
 #include "kr/gui_layer_grid.hpp"
 #include "kr/gui_quick_view.hpp"
 #include "kr/gui_theme.hpp"
@@ -31,6 +32,7 @@ struct GuiQuickViewState {
     GuiQuickBoardSync sync;
     GuiCamera2D cam2d;
     GuiCamera3D cam3d;
+    ExplodedTurntableState exploded_3d;
     XrayCanvas xray;
     GuiLayerGridState layer_grid;
     GuiQuickSplitMode split_mode = GuiQuickSplitMode::Split2D3D;

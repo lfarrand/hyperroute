@@ -124,6 +124,7 @@ public:
     const std::string& layer_error() const { return layer_error_; }
     bool show_xray(const std::string& net);
     XrayCanvas& xray() { return quick_view_.xray; }
+    ExplodedTurntableState& exploded_3d() { return quick_view_.exploded_3d; }
     std::string take_pending_export_png();
     void notify_export_png_result(bool ok, const std::string& path, const std::string& error);
     void set_category(GuiCategory cat) { active_category_ = cat; }

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_pcb.hpp"
 #include "kr/gui_quick_view.hpp"
+#include "kr/exploded_3d_layers.hpp"
 #include "kr/gui_layer_grid.hpp"
 
 #include <algorithm>
@@ -580,6 +581,15 @@ static bool load_preview(std::string_view kicad_pcb_text, const std::string& dis
         loaded.copper_layers = pcb.copper_layer_names();
         if (loaded.copper_layers.empty()) {
             loaded.copper_layers = {"F.Cu", "B.Cu"};
+        }
+        loaded.copper_layer_labels = derive_exploded_layer_labels(pcb);
+        if (loaded.copper_layer_labels.size() != loaded.copper_layers.size()) {
+            loaded.copper_layer_labels.clear();
+            const int total = static_cast<int>(loaded.copper_layers.size());
+            for (int i = 0; i < total; ++i) {
+                loaded.copper_layer_labels.push_back(
+                    exploded_layer_display_label(loaded.copper_layers[static_cast<std::size_t>(i)], i, total));
+            }
         }
         loaded.layer_count = loaded.copper_layers.size();
 

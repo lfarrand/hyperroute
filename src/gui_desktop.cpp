@@ -386,6 +386,34 @@ void GuiApp::desktop_inspector() {
                            b.layers, b.nets, b.components, b.pads, b.tracks, b.vias, b.polygons);
     }
     if (ImGui::CollapsingHeader("View Configuration")) render_layers(0, 13 * em);
+    if (ImGui::CollapsingHeader("3D Exploded Stackup")) {
+        auto& exp = quick_view_.exploded_3d;
+        float explode_pct = static_cast<float>(exp.current_explode_t() * 100.0);
+        if (ImGui::SliderFloat("Explode##Insp3D", &explode_pct, 0.0f, 100.0f, "%.0f%%")) {
+            exp.set_explode_factor(static_cast<double>(explode_pct) * 0.01);
+            desktop_.focus = "3D";
+        }
+        ImGui::BeginDisabled(exp.config.reduced_motion);
+        if (ImGui::Button(exp.config.turntable_playing ? "Pause Turntable##Insp" : "Play Turntable##Insp")) {
+            exp.set_turntable_playing(!exp.config.turntable_playing, &quick_view_.cam3d);
+            desktop_.focus = "3D";
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button(exp.config.explode_cycle ? "Stop Cycle##Insp" : "Explode Cycle##Insp")) {
+            exp.set_explode_cycle(!exp.config.explode_cycle);
+            desktop_.focus = "3D";
+        }
+        float rpm_val = static_cast<float>(exp.config.rpm);
+        if (ImGui::SliderFloat("RPM##Insp3D", &rpm_val, 1.0f, 30.0f, "%.1f RPM")) {
+            exp.config.rpm = std::clamp(static_cast<double>(rpm_val), 0.5, 60.0);
+        }
+        ImGui::Checkbox("Layer Labels##Insp3D", &exp.config.show_layer_labels);
+        bool reduced = exp.config.reduced_motion;
+        if (ImGui::Checkbox("Reduced Motion##Insp3D", &reduced)) {
+            exp.set_reduced_motion(reduced, &quick_view_.cam3d);
+        }
+    }
     for (bool nets : {true, false}) {
         if (!ImGui::CollapsingHeader(nets ? "Nets" : "Objects")) continue;
         ImGui::BeginChild(nets ? "Net list" : "Object list", {0, 14 * em});

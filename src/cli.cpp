@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/project_view_only.hpp"
 #include "kr/studio_post_stage.hpp"
+#include "kr/exploded_3d_layers.hpp"
 #include "kr/gui_xray_view.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/placement_compare.hpp"
@@ -335,6 +336,7 @@ Options:
   --circuit-json-out FILE  Export --pcb-in FILE.kicad_pcb to Circuit JSON. See --report or stdout.
   --export-hyp FILE      Export a checked .hyp file from a routed --pcb-in board. Review losses on stderr.
   --export-kicad FILE    export --pcb-in FILE.hr as a .kicad_pcb without routing
+  --export-exploded-turntable PATH  export deterministic rotating exploded copper-layer APNG (+ manifest/frames) from --pcb-in
   --studio-render FILE   render a KiCad board to --output FILE.png or FILE.exr
   --camera NAME          Studio (default), Iso, Top, Bottom or HeroMacro
   --width N              image width in pixels (1..4096, default 1024)
@@ -4399,6 +4401,88 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         }
     }
     if (std::find(args.begin(), args.end(), "--studio-render") != args.end()) return run_studio(args, out, err);
+    if (std::find(args.begin(), args.end(), "--export-exploded-turntable") != args.end()) {
+        std::string pcb_in;
+        std::string out_path;
+        ExplodedTurntableConfig cfg;
+        cfg.explode_cycle = true;
+        cfg.turntable_playing = true;
+        cfg.rpm = 20.0;
+        cfg.cycle_period_sec = 3.0;
+        cfg.fps = 24;
+        cfg.frame_count = 72;
+        cfg.width = 640;
+        cfg.height = 480;
+        cfg.threads = 1;
+        std::set<std::string> seen;
+        try {
+            auto parse_int = [](const std::string& val, int lo, int hi, const std::string& opt) -> int {
+                int v = 0;
+                const auto* end = val.data() + val.size();
+                const auto r = std::from_chars(val.data(), end, v);
+                if (r.ec != std::errc{} || r.ptr != end || v < lo || v > hi) {
+                    throw std::invalid_argument("Invalid value for " + opt);
+                }
+                return v;
+            };
+            for (std::size_t i = 0; i < args.size(); i += 2) {
+                const auto& a = args[i];
+                if (i + 1 == args.size() || !seen.insert(a).second || args[i + 1].starts_with("--")) {
+                    throw std::invalid_argument("Missing value or repeated option " + a);
+                }
+                const auto& val = args[i + 1];
+                if (a == "--export-exploded-turntable") out_path = val;
+                else if (a == "--pcb-in") pcb_in = val;
+                else if (a == "--width") cfg.width = parse_int(val, 128, 1920, a);
+                else if (a == "--height") cfg.height = parse_int(val, 128, 1080, a);
+                else if (a == "--threads") cfg.threads = parse_int(val, 1, 64, a);
+                else throw std::invalid_argument("Unexpected option for --export-exploded-turntable: " + a);
+            }
+            if (pcb_in.empty() || out_path.empty() || !native_extension(pcb_in) || same_file(pcb_in, out_path)) {
+                throw std::invalid_argument(
+                    "Use --pcb-in BOARD.kicad_pcb --export-exploded-turntable OUT.apng|DIR [--width W] [--height H] [--threads N]");
+            }
+        } catch (const std::invalid_argument& e) {
+            err << "error: " << e.what() << '\n';
+            return kExitUsage;
+        }
+        GuiQuickBoardScene scene;
+        std::string load_err;
+        if (!gui_load_quick_board_file(pcb_in, scene, load_err)) {
+            err << "error: --export-exploded-turntable: " << load_err << '\n';
+            return kExitError;
+        }
+        const auto res = export_exploded_turntable(scene, fs::path(out_path), cfg, false);
+        if (!res.ok) {
+            err << "error: --export-exploded-turntable: " << res.error << '\n';
+            return kExitError;
+        }
+        if (job) {
+            job->artifacts["apng"] = res.apng_path.string();
+            job->artifacts["manifest"] = res.manifest_path.string();
+        }
+        auto esc_json = [](std::string_view sv) {
+            std::string s;
+            s.reserve(sv.size() + 4u);
+            for (unsigned char ch : sv) {
+                if (ch == '"' || ch == '\\') { s.push_back('\\'); s.push_back(static_cast<char>(ch)); }
+                else if (ch >= 0x20u) s.push_back(static_cast<char>(ch));
+            }
+            return s;
+        };
+        out << "{\"schema\":\"kr.exploded_turntable.v1\",\"apng_path\":\"" << esc_json(res.apng_path.generic_string())
+            << "\",\"manifest_path\":\"" << esc_json(res.manifest_path.generic_string())
+            << "\",\"apng_sha256\":\"" << res.apng_sha256
+            << "\",\"manifest_sha256\":\"" << res.manifest_sha256
+            << "\",\"frame_count\":" << res.frame_count
+            << ",\"fps\":" << res.fps
+            << ",\"width\":" << res.width
+            << ",\"height\":" << res.height
+            << ",\"layer_count\":" << res.layer_count
+            << ",\"via_barrels\":" << res.via_barrel_count
+            << ",\"threads\":" << cfg.threads << "}\n";
+        return kExitOk;
+    }
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
     if (!args.empty() && (args.front() == "--prompt" || args.front() == "--prompt-out" ||
                           args.front() == "--prompt-edit"))

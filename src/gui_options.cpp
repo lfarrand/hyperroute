@@ -268,6 +268,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("export_kicad", "--export-kicad", "Export to KiCad", C::QuickStart, "Board conversion", T::FilePath)
             .out_path().filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
             .desc("Export a HyperRoute board from --pcb-in without routing."));
+    add(SpecBuilder("export_exploded_turntable", "--export-exploded-turntable", "Export Exploded 3D Turntable", C::QuickStart, "Studio render", T::FilePath)
+            .out_path().filter("Animated PNG (*.apng;*.png)").hint("turntable.apng")
+            .desc("Export a deterministic rotating exploded copper-layer APNG and manifest JSON from --pcb-in."));
     add(SpecBuilder("view_only", "--view-only", "View Only (CLI run)", C::QuickStart, "Board inspection", T::BoolFlag)
             .desc("Permit only read-only inspection on standard output."));
     add(SpecBuilder("inspect_hr", "--inspect-hr", "Verify .hr", C::QuickStart, "Board conversion", T::FilePath)

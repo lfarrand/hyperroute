@@ -5,6 +5,7 @@
 // Clean-room C++20 / HTML5 / JS implementation with zero external dependencies.
 
 #include "kr/live_view.hpp"
+#include "kr/exploded_3d_layers.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/layout_copper.hpp"
 
@@ -829,10 +830,18 @@ std::string LiveViewServer::build_static_json(const Board& board, const KiCadPcb
     o << "]},\"planes\":";
     write_planes(o, planes);
     o << ",\"layers\":[";
+    const auto native_labels = native ? derive_exploded_layer_labels(*native) : std::vector<std::string>{};
+    const int total_layers = static_cast<int>(board.layers.size());
     for (std::size_t li = 0; li < board.layers.size(); ++li) {
         if (li) o << ',';
+        const std::string label = (li < native_labels.size() && !native_labels[li].empty())
+            ? native_labels[li]
+            : exploded_layer_display_label(board.layers[li].name, static_cast<int>(li), total_layers,
+                                           {}, board.layers[li].power ? "power" : "signal");
         o << "{\"index\":" << li << ",\"name\":";
         write_json_str(o, board.layers[li].name);
+        o << ",\"label\":";
+        write_json_str(o, label);
         o << ",\"power\":" << (board.layers[li].power ? "true" : "false") << '}';
     }
     o << "],\"nets\":[";
@@ -1615,6 +1624,7 @@ main{flex:1;display:flex;min-height:0;}
 #board,#board3d{width:100%;height:100%;display:block;cursor:grab;}
 #board.dragging,#board3d.dragging{cursor:grabbing;}
 #board3d{display:none;}
+#board3d-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none;z-index:3;}
 #bar3d{position:absolute;left:10px;top:10px;right:10px;display:none;align-items:center;gap:6px;flex-wrap:wrap;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:7px;padding:6px 10px;font-size:12px;z-index:5;}
 #bar3d.show{display:flex;}
 #bar3d button{padding:3px 7px;font-size:12px;}
@@ -1739,6 +1749,7 @@ header,#bar3d{max-height:40vh;overflow:auto}
   <div id="viewport">
     <canvas id="board" tabindex="0" aria-label="Board. Arrows pan, plus and minus zoom, F or 0 fits, Escape clears selection."></canvas>
     <canvas id="board3d" tabindex="0" aria-label="3D board. Arrows orbit, Shift and arrows pan, plus and minus zoom, F or 0 fits, Escape clears selection."></canvas>
+    <canvas id="board3d-overlay" aria-hidden="true"></canvas>
     <div id="bar3d">
       <span class="pgrp"><span class="plbl">Multiview</span>
         <button id="btn-3d-top" data-proj3d="plan" type="button">Plan</button>
@@ -1777,6 +1788,14 @@ header,#bar3d{max-height:40vh;overflow:auto}
         <option value="2">Studio Dark</option>
       </select></label>
       <label>X-Ray <input id="rng-xray" type="range" min="0" max="85" value="0"><span id="xray-val">0%</span></label>
+      <span class="pgrp"><span class="plbl">Explode</span>
+        <label><input id="rng-explode" type="range" min="0" max="100" value="0" aria-label="Explode copper layers"><span id="explode-val">0%</span></label>
+        <button id="btn-3d-turntable" type="button" aria-pressed="false">Turntable</button>
+        <button id="btn-3d-explode-cycle" type="button" aria-pressed="false">Cycle</button>
+        <label>RPM <input id="rng-rpm" type="range" min="1" max="30" value="6"><span id="rpm-val">6</span></label>
+        <button id="btn-3d-layer-labels" type="button" aria-pressed="true">Labels</button>
+        <button id="btn-3d-reduced-motion" type="button" aria-pressed="false">Reduced Motion</button>
+      </span>
       <button id="btn-3d-png" type="button">Save PNG</button>
       <button id="btn-3d-video" type="button" aria-pressed="false">Save Video</button>
       <button id="btn-3d-flythrough" type="button" aria-pressed="false">Fly-through</button>
@@ -1910,6 +1929,7 @@ function cameraButtons(host, action, threeD) {
   const PALETTE = ['#e05555','#4a9eff','#3ec97a','#e5b842','#b47aea','#48c9d8','#f08a4b','#d966a3'];
   const boardCanvas = document.getElementById('board');
   const board3dCanvas = document.getElementById('board3d');
+  const board3dOverlay = document.getElementById('board3d-overlay');
   const ctx = boardCanvas.getContext('2d');
   const chartCanvas = document.getElementById('chart');
   const cctx = chartCanvas.getContext('2d');
@@ -1929,6 +1949,14 @@ function cameraButtons(host, action, threeD) {
   const selStage = document.getElementById('sel-stage');
   const rngXray = document.getElementById('rng-xray');
   const xrayVal = document.getElementById('xray-val');
+  const rngExplode = document.getElementById('rng-explode');
+  const explodeVal = document.getElementById('explode-val');
+  const btn3dTurntable = document.getElementById('btn-3d-turntable');
+  const btn3dExplodeCycle = document.getElementById('btn-3d-explode-cycle');
+  const rngRpm = document.getElementById('rng-rpm');
+  const rpmVal = document.getElementById('rpm-val');
+  const btn3dLayerLabels = document.getElementById('btn-3d-layer-labels');
+  const btn3dReducedMotion = document.getElementById('btn-3d-reduced-motion');
 
   let state = null;
   let layerVis = {};
@@ -1961,6 +1989,19 @@ function cameraButtons(host, action, threeD) {
   const r3d = (typeof window.__createHR3D === 'function')
     ? window.__createHR3D({
         canvas: board3dCanvas,
+        overlay: board3dOverlay,
+        onExplode: (st) => {
+          const pct = Math.round((st.explode || 0) * 100);
+          rngExplode.value = String(pct);
+          explodeVal.textContent = pct + '%';
+          btn3dTurntable.setAttribute('aria-pressed', String(!!st.playing));
+          btn3dTurntable.textContent = st.playing ? 'Pause' : 'Turntable';
+          btn3dTurntable.disabled = !!st.reducedMotion;
+          btn3dExplodeCycle.setAttribute('aria-pressed', String(!!st.cycle));
+          btn3dLayerLabels.setAttribute('aria-pressed', String(!!st.labels));
+          btn3dReducedMotion.setAttribute('aria-pressed', String(!!st.reducedMotion));
+          rpmVal.textContent = String(Math.round(st.rpm || 6));
+        },
         onSpp: (cur, max) => {
           sppBadge.setAttribute('aria-busy', String(cur < max));
           sppBadge.textContent = cur + '/' + max + ' spp';
@@ -2014,6 +2055,7 @@ function cameraButtons(host, action, threeD) {
     updateCameraButtons(is3d);
     boardCanvas.style.display = is3d ? 'none' : 'block';
     board3dCanvas.style.display = is3d ? 'block' : 'none';
+    board3dOverlay.style.display = is3d ? 'block' : 'none';
     bar3d.classList.toggle('show', is3d);
     if (is3d) {
       coordsEl.textContent = 'Drag: orbit | Shift/Right-drag: pan | Wheel: zoom';
@@ -2912,6 +2954,20 @@ function cameraButtons(host, action, threeD) {
     xrayVal.textContent = pct + '%';
     if (r3d) r3d.setXray(pct / 100);
   };
+  rngExplode.oninput = () => {
+    const pct = Number(rngExplode.value);
+    explodeVal.textContent = pct + '%';
+    if (r3d) r3d.setExplode(pct / 100);
+  };
+  btn3dTurntable.onclick = () => { if (r3d) r3d.toggleTurntable(); };
+  btn3dExplodeCycle.onclick = () => { if (r3d) r3d.toggleExplodeCycle(); };
+  rngRpm.oninput = () => {
+    const rpm = Number(rngRpm.value);
+    rpmVal.textContent = String(rpm);
+    if (r3d) r3d.setTurntableRpm(rpm);
+  };
+  btn3dLayerLabels.onclick = () => { if (r3d) r3d.toggleLayerLabels(); };
+  btn3dReducedMotion.onclick = () => { if (r3d) r3d.toggleReducedMotion(); };
   document.getElementById('btn-fit').onclick = fitView;
   document.getElementById('btn-clear-net').onclick = () => {
     netInput.value = '';

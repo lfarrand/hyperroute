@@ -372,6 +372,7 @@ add_executable(kr_tests
   test_gui_schematic.cpp
   test_gui_schematic_editor.cpp
   test_gui_quick_view.cpp
+  test_exploded_3d_layers.cpp
   test_gui_runner.cpp
   test_scene_worker.cpp
   test_board_search.cpp

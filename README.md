@@ -1563,6 +1563,7 @@ The terminal reads the last complete progress line in each file.
 | `--circuit-json-out FILE` | | Write a tscircuit JSON array offline. Use `--pcb-in BOARD.kicad_pcb`. Check the loss report on standard output or set `--report LOSS.json`. |
 | `--export-hyp FILE` | | Export a routed `--pcb-in` board (`.kicad_pcb` or `.hr`) to a distinct `.hyp` file for signal analysis. Supply the stackup and zone fills. Review each loss on standard error. See the HyperLynx 2.10 subset in docs/ARCHITECTURE.md. |
 | `--export-kicad FILE` | | Export the `.hr` board given by `--pcb-in` to a distinct `.kicad_pcb` file without routing. |
+| `--export-exploded-turntable PATH` | | Export a deterministic rotating exploded 3D copper-layer APNG and companion manifest JSON (plus PNG frame sequence when `PATH` is a directory) from `--pcb-in`, with optional `--width`, `--height`, and `--threads`. |
 | `--view-only` | off | Permit only inspection commands with output to the console. Use with `--board-facts`, `--list-diff-pairs`, `--inspect-hr` or `--pcb-in BOARD --audit-board`. Refuse file output and changes to the design. |
 | `--inspect-hr FILE` | | Verify the entire binary board and print its size and entity counts as JSON. Use alone. |
 | `--pcb-in FILE` | | Optional native `.hr` or `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |

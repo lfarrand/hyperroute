@@ -117,6 +117,7 @@ struct GuiQuickBoardScene {
     double board_thickness_mm = 1.6;
 
     std::vector<std::string> copper_layers;
+    std::vector<std::string> copper_layer_labels;
     std::vector<double> copper_layer_z_mm;
     std::vector<std::vector<GuiVec2>> outline_polygons_mm;
     std::vector<GuiEdgeLine> outline_edges_mm;

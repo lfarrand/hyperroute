@@ -367,7 +367,62 @@ void gui_render_3d_pane(GuiQuickViewState& qstate, const GuiQuickCallbacks& cb,
         if (flow_3d_btn("Bottom", w_bot, false)) pending_bot = true;
         if (flow_3d_btn("Fit##3D", w_fit, false)) pending_fit = true;
     }
-    const float hdr_h = one_row ? single_row_h : (ImGui::GetCursorPosY() + pad_y);
+    const float hdr_top_h = one_row ? single_row_h : (ImGui::GetCursorPosY() + pad_y);
+
+    // Compact exploded copper-layer stackup & turntable toolbar row (Item 1109)
+    const float exp_row_y = hdr_top_h + std::round(2.0f * s);
+    ImGui::SetCursorPos(ImVec2(pad_x, exp_row_y));
+    auto& exp = qstate.exploded_3d;
+    float explode_pct = static_cast<float>(exp.current_explode_t() * 100.0);
+    const float slider_w = std::clamp(pane_w * 0.22f, std::round(64.0f * s), std::round(130.0f * s));
+    ImGui::SetNextItemWidth(slider_w);
+    if (ImGui::SliderFloat("Explode##3D", &explode_pct, 0.0f, 100.0f, "%.0f%%")) {
+        exp.set_explode_factor(static_cast<double>(explode_pct) * 0.01);
+    }
+    auto flow_ctrl = [&](float ctrl_w) {
+        const float cur_right = ImGui::GetItemRectMax().x - win_pos.x;
+        if (cur_right + gap_sm + ctrl_w <= max_btn_right) {
+            ImGui::SameLine(0.0f, gap_sm);
+        } else {
+            ImGui::SetCursorPosX(pad_x);
+        }
+    };
+    const char* play_lbl = exp.config.turntable_playing ? "Pause##3DTurn" : "Turntable##3DTurn";
+    const float w_play = q_btn_w(play_lbl);
+    flow_ctrl(w_play);
+    ImGui::BeginDisabled(exp.config.reduced_motion);
+    if (ImGui::Button(play_lbl, ImVec2(w_play, 0.0f))) {
+        exp.set_turntable_playing(!exp.config.turntable_playing, &qstate.cam3d);
+    }
+    ImGui::EndDisabled();
+
+    const char* cyc_lbl = exp.config.explode_cycle ? "Cycle: On##3DCyc" : "Cycle##3DCyc";
+    const float w_cyc = q_btn_w(cyc_lbl);
+    flow_ctrl(w_cyc);
+    if (ImGui::Button(cyc_lbl, ImVec2(w_cyc, 0.0f))) {
+        exp.set_explode_cycle(!exp.config.explode_cycle);
+    }
+
+    const float rpm_w = std::round(76.0f * s);
+    flow_ctrl(rpm_w);
+    float rpm_val = static_cast<float>(exp.config.rpm);
+    ImGui::SetNextItemWidth(rpm_w);
+    if (ImGui::SliderFloat("##3DRpm", &rpm_val, 1.0f, 30.0f, "%.0f RPM")) {
+        exp.config.rpm = std::clamp(static_cast<double>(rpm_val), 0.5, 60.0);
+    }
+
+    const float w_lbl = q_btn_w("Labels") + std::round(22.0f * s);
+    flow_ctrl(w_lbl);
+    ImGui::Checkbox("Labels##3DLbl", &exp.config.show_layer_labels);
+
+    const float w_rm = q_btn_w("Reduced Motion") + std::round(22.0f * s);
+    flow_ctrl(w_rm);
+    bool reduced_motion = exp.config.reduced_motion;
+    if (ImGui::Checkbox("Reduced Motion##3DRM", &reduced_motion)) {
+        exp.set_reduced_motion(reduced_motion, &qstate.cam3d);
+    }
+
+    const float hdr_h = ImGui::GetCursorPosY() + pad_y;
     ImGui::PopStyleVar();
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -400,6 +455,7 @@ void gui_render_3d_pane(GuiQuickViewState& qstate, const GuiQuickCallbacks& cb,
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
         qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Iso, cv_w, cv_h);
     }
+    bool user_orbited = false;
     if (active) {
         if (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0f) ||
             ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0f) ||
@@ -408,7 +464,13 @@ void gui_render_3d_pane(GuiQuickViewState& qstate, const GuiQuickCallbacks& cb,
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         } else if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f)) {
             qstate.cam3d.orbit_pixels(io.MouseDelta.x, io.MouseDelta.y);
+            user_orbited = true;
         }
+    }
+    if (user_orbited) {
+        qstate.exploded_3d.notify_orbit_override(qstate.cam3d);
+    } else if (!inspecting) {
+        qstate.exploded_3d.step(static_cast<double>(io.DeltaTime), qstate.cam3d);
     }
     if (hovered && io.MouseWheel != 0.0f && !q_zoom_mod_held(io)) {
         qstate.cam3d.zoom_factor(std::pow(1.16f, io.MouseWheel));
@@ -427,9 +489,43 @@ void gui_render_3d_pane(GuiQuickViewState& qstate, const GuiQuickCallbacks& cb,
 
     auto camera = qstate.cam3d;
     camera.inspect_plane = inspecting;
-    const auto draw_items = gui_build_3d_scene_items(qstate.scene, qstate.filter, camera,
-                                                     cv_x, cv_y, cv_w, cv_h);
-    gui_draw_3d_items(dl, draw_items);
+    const double cur_explode_t = inspecting ? 0.0 : qstate.exploded_3d.current_explode_t();
+    if (cur_explode_t > 1e-4) {
+        const auto frame = build_exploded_stackup_frame(
+            qstate.scene, qstate.filter, camera, cur_explode_t,
+            qstate.exploded_3d.config.show_layer_labels,
+            cv_x, cv_y, cv_w, cv_h, qstate.exploded_3d.config.max_layer_gap_mm);
+        gui_draw_3d_items(dl, frame.draw_items);
+        if (qstate.exploded_3d.config.show_layer_labels) {
+            const ImU32 pill_bg = dark ? IM_COL32(16, 21, 30, 224) : IM_COL32(248, 250, 252, 236);
+            const ImU32 pill_fg = dark ? IM_COL32(236, 242, 250, 255) : IM_COL32(22, 28, 38, 255);
+            for (const auto& lbl : frame.labels) {
+                if (!lbl.visible) continue;
+                const std::string text = lbl.display_label + " (" + lbl.canonical_name + ")";
+                const ImVec2 ts = ImGui::CalcTextSize(text.c_str());
+                const float pad_h = std::round(6.0f * s);
+                const float pad_v = std::round(3.0f * s);
+                const float swatch_w = std::round(4.0f * s);
+                const float box_w = ts.x + pad_h * 2.0f + swatch_w + std::round(4.0f * s);
+                const float box_h = ts.y + pad_v * 2.0f;
+                const float bx = std::clamp(lbl.label_screen.x, cv_x + 4.0f, std::max(cv_x + 4.0f, cv_x + cv_w - box_w - 4.0f));
+                const float by = std::clamp(lbl.label_screen.y - box_h * 0.5f, cv_y + 4.0f, std::max(cv_y + 4.0f, cv_y + cv_h - box_h - 4.0f));
+                const ImU32 col_u32 = q_layer_u32(lbl.color);
+                dl->AddLine(ImVec2(lbl.anchor_screen.x, lbl.anchor_screen.y),
+                            ImVec2(bx, by + box_h * 0.5f), q_layer_u32(lbl.color, 0.85f), 1.3f);
+                dl->AddCircleFilled(ImVec2(lbl.anchor_screen.x, lbl.anchor_screen.y), 2.8f * s, col_u32);
+                dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + box_w, by + box_h), pill_bg, 4.0f * s);
+                dl->AddRect(ImVec2(bx, by), ImVec2(bx + box_w, by + box_h), col_u32, 4.0f * s, 0, 1.0f);
+                dl->AddRectFilled(ImVec2(bx + 3.0f * s, by + 3.0f * s),
+                                  ImVec2(bx + 3.0f * s + swatch_w, by + box_h - 3.0f * s), col_u32, 2.0f);
+                dl->AddText(ImVec2(bx + pad_h + swatch_w + 2.0f * s, by + pad_v), pill_fg, text.c_str());
+            }
+        }
+    } else {
+        const auto draw_items = gui_build_3d_scene_items(qstate.scene, qstate.filter, camera,
+                                                         cv_x, cv_y, cv_w, cv_h);
+        gui_draw_3d_items(dl, draw_items);
+    }
     if (inspecting) {
         const auto scale = camera.project(camera.target_x_mm, camera.target_y_mm, 0, cv_x, cv_y, cv_w, cv_h);
         cb.lasso->pcb(*cb.pcb, {cv_x, cv_y}, {cv_w, cv_h}, {camera.target_x_mm, camera.target_y_mm},

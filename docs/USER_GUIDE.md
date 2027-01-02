@@ -2333,6 +2333,12 @@ With only a DSN, the regular views stay available. Without `--live-hold`, the se
   The viewer combines four samples for each video frame.
 - Click **BOM & Details** in the 3D scene (or open the **BOM** tab in the 2D sidebar) to view read-only **Board Details** (exact outline dimensions, copper layer count, board thickness, footprint count) and the grouped BOM (`ICs`, `Passives`, `Connectors`, `Other`; columns `Ref`, `Qty`, `Value`, `Footprint`, `MPN`, `DNP`). Identical parts collapse into expandable reference groups. Click a group or an individual reference to highlight and focus that component in both the 2D and 3D views.
 - Click **2D Layout** in the 3D scene for a smooth camera transition from the 3D view to the top-down orthographic 2D layout view. Click **3D Scene** in the 2D header to return smoothly to the 3D scene.
+- **Exploded 3D Copper-Layer Stackup & Turntable:** In both the native desktop **3D** tab (plus the **3D Exploded Stackup** section of the desktop Inspector) and the local browser WebGL2 3D toolbar, drag **Explode** (`0%–100%`) to separate every copper layer (`F.Cu`, `In1.Cu`..`InN.Cu`, `B.Cu`) along Z into color-coded translucent planes with per-layer labels (`Front Copper`, `Ground`, `Power`, `Inner N`, `Back Copper`) and continuous spanning via barrels across the gaps. Toggle **Turntable** (play/pause), **Cycle** (smooth explode/collapse), **RPM**, **Labels**, and **Reduced Motion** (snaps cleanly to a static non-animated pose). Dragging to orbit yields the turntable cleanly to interactive camera control.
+- **Offline Deterministic Turntable Export:** Export a byte-identical animated APNG and companion manifest JSON (or PNG frame sequence + manifest when passing a directory path) without opening a window:
+
+```sh
+hyperroute --pcb-in board.kicad_pcb --export-exploded-turntable turntable.apng --width 800 --height 600 --threads 4
+```
 
 The viewer estimates the solder profile from the position of each metal lead. The text on an IC shows the board reference.
 Use the board data and the part model for dimensions.
