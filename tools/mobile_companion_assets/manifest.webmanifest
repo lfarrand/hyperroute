@@ -1,0 +1,19 @@
+{
+  "name": "HyperRoute Mobile Companion",
+  "short_name": "HyperRoute",
+  "description": "Touch-first KiCad schematic & PCB editor, live DRC/ERC, Git clone, local AI inspector, and 3D exploded layer viewer.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0d1117">
+  <title>HyperRoute Mobile Companion</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <img src="/icon.svg" alt="HyperRoute" class="brand-icon" width="26" height="26">
+        <div class="brand-titles">
+          <span class="brand-name">HyperRoute</span>
+          <span id="active-doc-label" class="doc-subtitle">No design open</span>
+        </div>
+      </div>
+
+      <nav class="main-tabs" aria-label="Workspace Views">
+        <button type="button" class="tab-btn active" data-view="home" id="tab-home">Home</button>
+        <button type="button" class="tab-btn" data-view="canvas" id="tab-canvas">Canvas</button>
+        <button type="button" class="tab-btn" data-view="3d" id="tab-3d">3D</button>
+      </nav>
+
+      <div class="session-controls">
+        <button type="button" id="btn-mode-toggle" class="mode-pill view-only" title="Toggle View Only / Edit Unlocked">
+          View Only
+        </button>
+        <button type="button" id="btn-disconnect" class="icon-btn" title="Disconnect and release locks">
+          Sign Out
+        </button>
+      </div>
+    </header>
+
+    <!-- Status / Error Toast -->
+    <div id="toast-banner" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Main Views Container -->
+    <main class="views-container">
+      <!-- HOME WORKSPACE -->
+      <section id="view-home" class="view active" aria-label="Mobile Home Workspace">
+        <div class="home-grid">
+          <!-- AI Agent Card -->
+          <article class="card card-ai">
+            <div class="card-header">
+              <h2>AI Agent</h2>
+              <button type="button" id="btn-new-conv" class="chip-btn">New Chat</button>
+            </div>
+            <div id="ai-messages" class="ai-thread" aria-live="polite">
+              <div class="ai-msg assistant">
+                HyperRoute Local AI Inspector ready. Ask about nets, KiCad DRC/ERC, stackup layers, or measurements.
+              </div>
+            </div>
+            <form id="ai-form" class="inline-form">
+              <input id="ai-prompt" type="text" placeholder="Ask AI about this board, nets, DRC, or stackup…" autocomplete="off" required>
+              <button type="submit" id="ai-send" class="primary-btn">Send</button>
+            </form>
+            <div class="sub-section">
+              <h3>Saved Conversations</h3>
+              <ul id="saved-conversations" class="item-list compact"></ul>
+            </div>
+          </article>
+
+          <!-- New / Open / Clone Projects Card -->
+          <article class="card card-projects">
+            <div class="card-header">
+              <h2>New / Open / Clone</h2>
+              <button type="button" id="btn-refresh-ws" class="chip-btn">Refresh</button>
+            </div>
+
+            <div class="action-stack">
+              <form id="new-project-form" class="inline-form">
+                <input id="new-project-name" type="text" placeholder="New KiCad project name…" autocomplete="off">
+                <button type="submit" id="btn-new-project" class="secondary-btn">New</button>
+              </form>
+
+              <form id="clone-repo-form" class="inline-form">
+                <input id="clone-url" type="text" placeholder="Git repo URL or local allowed path…" autocomplete="off">
+                <button type="submit" id="btn-clone-repo" class="secondary-btn">Clone</button>
+              </form>
+            </div>
+
+            <div class="sub-section">
+              <h3>Open Workspace Designs</h3>
+              <ul id="workspace-designs" class="item-list"></ul>
+            </div>
+          </article>
+
+          <!-- My Parts Browser Card -->
+          <article class="card card-parts">
+            <div class="card-header">
+              <h2>My Parts</h2>
+              <span id="selected-part-pill" class="badge">Selected: Resistor 0603 (10k)</span>
+            </div>
+            <input id="parts-search" type="search" class="search-input" placeholder="Search footprints, symbols, values…">
+            <div id="parts-list" class="parts-grid"></div>
+          </article>
+
+          <!-- Recent Designs Card -->
+          <article class="card card-recent">
+            <div class="card-header">
+              <h2>Recent Designs</h2>
+              <span id="kicad-status-pill" class="badge">KiCad CLI</span>
+            </div>
+            <ul id="recent-designs" class="item-list"></ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- TOUCH SCHEMATIC / PCB CANVAS -->
+      <section id="view-canvas" class="view" aria-label="Touch Schematic and PCB Canvas">
+        <div class="canvas-topbar">
+          <label class="filter-group">
+            <span>Nets Filter</span>
+            <select id="nets-filter" aria-label="Nets Filter">
+              <option value="">All Nets</option>
+            </select>
+          </label>
+
+          <button type="button" id="drc-badge" class="drc-badge neutral" title="Run or inspect live KiCad DRC/ERC">
+            DRC: --
+          </button>
+
+          <div id="measure-readout" class="measure-pill" title="Live ΔX / ΔY / distance readout">
+            ΔX 0.00 · ΔY 0.00 · dist 0.00 mm
+          </div>
+
+          <div class="canvas-quick-actions">
+            <button type="button" id="btn-undo" class="chip-btn" disabled>Undo</button>
+            <button type="button" id="btn-redo" class="chip-btn" disabled>Redo</button>
+            <button type="button" id="btn-save" class="chip-btn" disabled>Save</button>
+          </div>
+        </div>
+
+        <!-- Contextual tool options strip (e.g. label text or active copper layer) -->
+        <div id="tool-context-bar" class="tool-context-bar hidden">
+          <input id="label-input" type="text" value="NET_1" placeholder="Label text…" aria-label="Label text">
+          <select id="layer-select" aria-label="Active copper layer">
+            <option value="F.Cu">F.Cu</option>
+            <option value="B.Cu">B.Cu</option>
+          </select>
+          <span id="tool-hint" class="tool-hint">Tap canvas to place</span>
+        </div>
+
+        <div class="canvas-stage" id="canvas-stage">
+          <canvas id="cad-canvas" aria-label="Schematic and PCB interactive touch canvas"></canvas>
+          <div id="canvas-empty-state" class="empty-overlay">
+            Open a `.kicad_pcb` or `.kicad_sch` design from Home to start viewing or editing.
+          </div>
+        </div>
+
+        <!-- DRC/ERC Findings Drawer -->
+        <aside id="drc-drawer" class="drawer hidden" aria-label="DRC and ERC Findings">
+          <div class="drawer-header">
+            <h3 id="drc-drawer-title">KiCad DRC / ERC</h3>
+            <div class="drawer-actions">
+              <button type="button" id="btn-run-drc" class="primary-btn small">Re-run</button>
+              <button type="button" id="btn-close-drc" class="chip-btn">Close</button>
+            </div>
+          </div>
+          <div id="drc-summary" class="drc-summary"></div>
+          <ul id="drc-findings-list" class="item-list compact"></ul>
+        </aside>
+
+        <!-- More Tools Sheet -->
+        <aside id="more-sheet" class="drawer hidden" aria-label="More Canvas Tools">
+          <div class="drawer-header">
+            <h3>More Tools</h3>
+            <button type="button" id="btn-close-more" class="chip-btn">Close</button>
+          </div>
+          <div class="more-grid">
+            <button type="button" id="btn-zoom-fit" class="secondary-btn">Zoom Fit</button>
+            <button type="button" id="btn-toggle-measure" class="secondary-btn">Measure ΔX/ΔY</button>
+            <button type="button" id="btn-delete-selected" class="danger-btn">Delete Selected</button>
+            <button type="button" id="btn-open-3d-from-canvas" class="secondary-btn">Open 3D Stackup</button>
+          </div>
+        </aside>
+
+        <!-- Touch-First Bottom Action Bar -->
+        <div id="canvas-bottom-bar" class="bottom-bar" role="toolbar" aria-label="Canvas Touch Tools">
+          <button type="button" class="tool-btn active" data-tool="select" id="tool-select">Select</button>
+          <button type="button" class="tool-btn" data-tool="wire" id="tool-wire">Wire</button>
+          <button type="button" class="tool-btn" data-tool="part" id="tool-part">Part</button>
+          <button type="button" class="tool-btn" data-tool="label" id="tool-label">Label</button>
+          <button type="button" class="tool-btn" data-tool="more" id="tool-more">More</button>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE 3D VIEWER & EXPLODED LAYER STACKUP -->
+      <section id="view-3d" class="view" aria-label="Interactive 3D PCB and Exploded Layer Stackup">
+        <div class="viewer3d-topbar">
+          <div class="preset-group" role="group" aria-label="3D Camera Presets">
+            <button type="button" class="chip-btn preset-btn" data-preset="Top" id="preset-top">Top</button>
+            <button type="button" class="chip-btn preset-btn" data-preset="Bottom" id="preset-bottom">Bottom</button>
+            <button type="button" class="chip-btn preset-btn" data-preset="THT" id="preset-tht">THT</button>
+            <button type="button" class="chip-btn preset-btn active" data-preset="Perspective" id="preset-perspective">Perspective</button>
+          </div>
+          <div class="anim-group">
+            <button type="button" id="btn-turntable-play" class="primary-btn small">Play Turntable</button>
+            <button type="button" id="btn-explode-cycle" class="chip-btn">Explode Cycle</button>
+            <button type="button" id="btn-layer-labels" class="chip-btn active">Labels</button>
+          </div>
+        </div>
+
+        <div class="explode-bar">
+          <label for="explode-slider">Exploded Layer Stackup</label>
+          <input id="explode-slider" type="range" min="0" max="1" step="0.01" value="0">
+          <span id="explode-value" class="badge">t = 0.00</span>
+        </div>
+
+        <div class="canvas-stage" id="viewer3d-stage">
+          <canvas id="viewer-3d-canvas" aria-label="Interactive 3D exploded PCB stackup canvas"></canvas>
+          <div id="viewer3d-empty-state" class="empty-overlay">
+            Open a `.kicad_pcb` board to explore interactive 3D presets and the animated exploded copper stackup.
+          </div>
+        </div>
+
+        <div id="layer-legend" class="layer-legend" aria-label="Exploded Copper Layers"></div>
+      </section>
+    </main>
+
+    <!-- Pairing / Auth Modal -->
+    <div id="auth-overlay" class="auth-overlay">
+      <div class="auth-card">
+        <img src="/icon.svg" alt="HyperRoute" width="48" height="48">
+        <h1>HyperRoute Mobile Companion</h1>
+        <p>Enter your pairing token from the host console or open the QR pairing link. Sessions always start in <strong>View Only</strong> mode.</p>
+        <form id="auth-form" class="auth-form">
+          <input id="pairing-token-input" type="password" placeholder="Pairing token…" autocomplete="off" required>
+          <button type="submit" id="btn-pair-submit" class="primary-btn">Connect (View Only)</button>
+        </form>
+        <div id="auth-error" class="auth-error hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
