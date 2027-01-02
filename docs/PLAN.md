@@ -2927,6 +2927,19 @@ item's work can be done on a cloud machine.
 | 1082 | Verify on-chip electromigration and supply voltage drop | CI, PC | power integrity, IC reliability, tests | 898, 1080, 1081 | open |
 | 1083 | Apply metal fill and repeat all affected checks | CI, PC | IC fill, verification, tests | 1078, 1079, 1081, 1082 | open |
 | 1084 | Prepare a foundry signoff record and tapeout package | CI, PC | IC release, evidence, tests | 1073, 1083 | open |
+| 1085 | Verify PyPEEC results and show AC current density in the local viewer | CI, PC | PyPEEC, EM verification, field slices, tests | 307, 559, 562, 727 | open |
+| 1086 | Preserve board cutouts and rotated rectangles in placement and geometry checks | CI, PC | placement, outline readers, tests | 54, 61, 377, 384 | open |
+| 1087 | Check converter topology and supply evidence before reporting an input capacitor result | CI, PC | converter inference, decoupling, tests | 196, 376, 380 | open |
+| 1088 | Check whether Stop leaves a KiCad export running under a wrapper | CI, PC | scene export, live viewer, tests | 378, 417, 581 | open |
+| 1089 | Check two nets on one pad number in the board audit | CI, PC | board audit, pad identity, tests | 329, 373, 379 | open |
+| 1090 | Compare open connections independently of zone fill order | CI | netlist comparison, tests | 310 | open |
+| 1091 | Compare the variant portfolio with the default on all 29 boards | PC | portfolio, benchmarks | 134, 135 | open |
+| 1092 | Check pour bridges on the four-layer pico-ice board at full budget | CI, PC | pour bridges, refill, tests | 93, 192, 237 | open |
+| 1093 | Measure multigrid resources on a large multilayer board | PC | thermal solver, multigrid, tests | 96, 151 | open |
+| 1094 | Require a copper layer comparison before Gerbonara can report a pass | CI, PC | fabrication output, tests | 190, 525 | open |
+| 1095 | Check the reported DRC counts before accepting a layout | CI | layout benchmark, tests | 184 | open |
+| 1096 | Verify the backend and library used by gpuroute | CI, PC | external routers, benchmark, tests | 185 | open |
+| 1097 | Review polarity labels on fine-pitch connectors | CI, PC | silkscreen audit, tests | 197 | open |
 
 ### Order of work
 
@@ -3033,6 +3046,12 @@ stays in the item table.
 | 83 | Process verification and extraction | 1078, 1079, 1080 | Run DRC and LVS independently. Extract only matched connectivity. |
 | 84 | Extracted analog performance and reliability | 1081, 1082 | Reuse the same test benches and current waveforms. |
 | 85 | Metal fill and foundry handoff | 1083, 1084 | Keep the silicon deliverable separate from software releases. |
+| 86 | PyPEEC verification and field slices | 1085 | Check paired meshes and show the selected drive and frequency. |
+| 87 | Placement geometry, converter evidence, viewer export and connectivity | 1086, 1087, 1088, 1089, 1090 | Check each report with independent controls. |
+| 88 | Portfolio comparison on StudyPC | 1091 | Use the exclusive PC slot for all 29 boards. |
+| 89 | Public board and thermal solver checks | 1092, 1093 | Run the thermal comparison in an exclusive slot. |
+| 90 | Gerber copper area verification | 1094 | Check each copper layer against the plot. |
+| 91 | Benchmark reports and connector markings | 1095, 1096, 1097 | Check the evidence for each reported result. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4162,6 +4181,44 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1083** Apply metal fill and repeat all affected checks (follows 1078, 1079, 1081, 1082).
     <!-- 1084 -->
     - **1084** Prepare a foundry signoff record and tapeout package (follows 1073, 1083).
+
+86. **Wave 86.** PyPEEC verification and field slices.
+    <!-- 1085 -->
+    - **1085** Verify PyPEEC results and show AC current density in the local viewer (follows 559, 562, 727).
+
+87. **Wave 87.** Placement geometry, converter evidence, viewer export and connectivity.
+    <!-- 1086 -->
+    - **1086** Preserve board cutouts and rotated rectangles in placement and geometry checks (follows 377, 384).
+    <!-- 1087 -->
+    - **1087** Check converter topology and supply evidence before reporting an input capacitor result.
+    <!-- 1088 -->
+    - **1088** Check whether Stop leaves a KiCad export running under a wrapper (follows 417, 581).
+    <!-- 1089 -->
+    - **1089** Check two nets on one pad number in the board audit (follows 373).
+    <!-- 1090 -->
+    - **1090** Compare open connections independently of zone fill order.
+
+88. **Wave 88.** Portfolio comparison on StudyPC.
+    <!-- 1091 -->
+    - **1091** Compare the variant portfolio with the default on all 29 boards (follows 135).
+
+89. **Wave 89.** Public board and thermal solver checks.
+    <!-- 1092 -->
+    - **1092** Check pour bridges on the four-layer pico-ice board at full budget (follows 237).
+    <!-- 1093 -->
+    - **1093** Measure multigrid resources on a large multilayer board (follows 96).
+
+90. **Wave 90.** Gerber copper area verification.
+    <!-- 1094 -->
+    - **1094** Require a copper layer comparison before Gerbonara can report a pass (follows 525).
+
+91. **Wave 91.** Benchmark reports and connector markings.
+    <!-- 1095 -->
+    - **1095** Check the reported DRC counts before accepting a layout.
+    <!-- 1096 -->
+    - **1096** Verify the backend and library used by gpuroute.
+    <!-- 1097 -->
+    - **1097** Review polarity labels on fine-pitch connectors.
 
 <!-- plan_graph: end order -->
 
@@ -5462,6 +5519,71 @@ flowchart LR
     i1083["1083 Apply metal fill and repeat all affected checks"]
     %% 1084
     i1084["1084 Prepare a foundry signoff record and tapeout package"]
+  end
+  %% Lane: PyPEEC verification and field slices
+  subgraph pypeec_verification_and_field_slices ["Lane: PyPEEC verification and field slices"]
+    %% 1085
+    i1085["1085 Verify PyPEEC results and show AC current density in the local viewer"]
+  end
+  %% Lane: Placement and outline geometry
+  subgraph placement_and_outline_geometry ["Lane: Placement and outline geometry"]
+    %% 1086
+    i1086["1086 Preserve board cutouts and rotated rectangles in placement and geometry checks"]
+  end
+  %% Lane: Converter and decoupling evidence
+  subgraph converter_and_decoupling_evidence ["Lane: Converter and decoupling evidence"]
+    %% 1087
+    i1087["1087 Check converter topology and supply evidence before reporting an input capacitor result"]
+  end
+  %% Lane: Local viewer export cleanup
+  subgraph local_viewer_export_cleanup ["Lane: Local viewer export cleanup"]
+    %% 1088
+    i1088["1088 Check whether Stop leaves a KiCad export running under a wrapper"]
+  end
+  %% Lane: Pad identity in the board audit
+  subgraph pad_identity_in_the_board_audit ["Lane: Pad identity in the board audit"]
+    %% 1089
+    i1089["1089 Check two nets on one pad number in the board audit"]
+  end
+  %% Lane: Open connections across zone fills
+  subgraph open_connections_across_zone_fills ["Lane: Open connections across zone fills"]
+    %% 1090
+    i1090["1090 Compare open connections independently of zone fill order"]
+  end
+  %% Lane: Variant portfolio comparison
+  subgraph variant_portfolio_comparison ["Lane: Variant portfolio comparison"]
+    %% 1091
+    i1091["1091 Compare the variant portfolio with the default on all 29 boards"]
+  end
+  %% Lane: Public four-layer pour bridges
+  subgraph public_four_layer_pour_bridges ["Lane: Public four-layer pour bridges"]
+    %% 1092
+    i1092["1092 Check pour bridges on the four-layer pico-ice board at full budget"]
+  end
+  %% Lane: Thermal multigrid resources
+  subgraph thermal_multigrid_resources ["Lane: Thermal multigrid resources"]
+    %% 1093
+    i1093["1093 Measure multigrid resources on a large multilayer board"]
+  end
+  %% Lane: Gerbonara copper area
+  subgraph gerbonara_copper_area ["Lane: Gerbonara copper area"]
+    %% 1094
+    i1094["1094 Require a copper layer comparison before Gerbonara can report a pass"]
+  end
+  %% Lane: External layout judge
+  subgraph external_layout_judge ["Lane: External layout judge"]
+    %% 1095
+    i1095["1095 Check the reported DRC counts before accepting a layout"]
+  end
+  %% Lane: External router backend
+  subgraph external_router_backend ["Lane: External router backend"]
+    %% 1096
+    i1096["1096 Verify the backend and library used by gpuroute"]
+  end
+  %% Lane: Fine-pitch connector labels
+  subgraph fine_pitch_connector_labels ["Lane: Fine-pitch connector labels"]
+    %% 1097
+    i1097["1097 Review polarity labels on fine-pitch connectors"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -8285,6 +8407,18 @@ flowchart LR
   i1073 --> i1084
   %% 1084 follows 1083
   i1083 --> i1084
+  %% 1085 follows 559
+  %% 1085 follows 562
+  %% 1085 follows 727
+  %% 1086 follows 377
+  %% 1086 follows 384
+  %% 1088 follows 417
+  %% 1088 follows 581
+  %% 1089 follows 373
+  %% 1091 follows 135
+  %% 1092 follows 237
+  %% 1093 follows 96
+  %% 1094 follows 525
 ```
 
 <!-- plan_graph: end graph -->
@@ -8792,7 +8926,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | Retained GPU 2D board renderer | `src/gui_pcb.cpp`, `src/gui_quick_canvas.cpp`, `src/gui_app.cpp`, `CMakeLists.txt` | **1053** | Batch and instance 2D board geometry on D3D11, Metal, OpenGL 3.3, or Vulkan for sub-16 ms dense drags and sub-1 ms layer switches. |
 | Reproducible Windows installer | `tools/build_release_attestation.py`, `.github/workflows/release.yml`, `CMakeLists.txt` | **1054**, **1059** | Package GUI, CLI, AI worker, and libraries into a reproducible signed Windows installer with clean uninstall and SBOM hooks. |
 | Opt-in BYO-key frontier LLM adapter | `src/gui_local_ai_panel.cpp`, `src/gui_ai_worker.cpp`, `src/export_redaction.cpp` | **1055** | Add an off-by-default BYO-key frontier LLM sidebar adapter gated by explicit consent and item 893 redaction over the verified edit loop. |
-| DRC result readers and Apply | `tools/kicad_roundtrip.py`, `tools/drc_physical_compare.py`, `tools/bench_repeat.py`, `tools/hard_regions.py`, `tools/gap_report.py`, `kicad_plugin/hyperroute_ipc/route_preview.py` | **1061** | Keep an unknown result distinct from a clean result in each consumer. |
+| DRC result readers and Apply | `tools/kicad_noswig.py`, `tests/python/test_no_swig_harness.py`, `tools/kicad_roundtrip.py`, `tools/drc_physical_compare.py`, `tools/bench_repeat.py`, `tools/hard_regions.py`, `tools/gap_report.py`, `kicad_plugin/hyperroute_ipc/route_preview.py` | **1061** | Keep an unknown result distinct from a clean result in each consumer. |
 | Build demand and local quotations | `src/assembly_variant.cpp`, `tools/part_evidence_compare.py` | **1062**, **1063** | Resolve fitted demand and authorised supply independently. |
 | Offline build readiness | `tools/part_alternatives.py`, `src/assembly_stock.cpp`, `src/variant_cost.cpp`, `src/cli.cpp` | **1064**, **1065**, **1066**, **1067** | Check approval before allocation. Price only the selected purchases. |
 | ActiveBOM build report | `src/gui_activebom_collab_panel.cpp` | **1068** | Show the offline result without changing it. |
@@ -8803,6 +8937,19 @@ file before the next writer starts. File order does not add a technical prerequi
 | Process verification and extraction | `src/pex_extract.cpp`, `src/package_codesign.cpp` | **1078**, **1079**, **1080** | Run DRC and LVS independently. Extract only matched connectivity. |
 | Extracted analog performance and reliability | `src/spice_sim.cpp`, `src/multidomain_pdn_gen7.cpp` | **1081**, **1082** | Reuse the same test benches and current waveforms. |
 | Metal fill and foundry handoff | `tools/release_manifest.py`, `docs/PLAN.md` | **1083**, **1084** | Keep the silicon deliverable separate from software releases. |
+| PyPEEC verification and field slices | `tools/em3d_pypeec.py`, `tools/pyhyperem/project.py`, `src/em3d_verify.cpp`, `src/em3d_field_slices.cpp` | **1085** | Verify both meshes and show the stationary board. |
+| Placement and outline geometry | `tools/placement_eval.py`, `tools/heldout_corpus.py`, `tools/kicad_noswig.py`, `src/placement_io.cpp`, `src/board_audit.cpp` | **1086** | Check synthetic boards without opening sealed data. |
+| Converter and decoupling evidence | `src/region_infer.cpp`, `src/commutation_loop.cpp`, `src/teardrops.cpp`, `tests/test_converter_input_cap.cpp`, `tests/test_commutation_loop.cpp` | **1087** | Separate the loop label from the input capacitor result. |
+| Local viewer export cleanup | `src/scene_export.cpp`, `src/scene_export.hpp`, `tests/test_live_view.cpp`, `tests/scene_cli_fixture.cpp` | **1088** | Check the export process separately from the renderer. |
+| Pad identity in the board audit | `src/board_audit.cpp`, `src/fab_board_limits.cpp`, `src/open_pin_audit.cpp`, `tests/test_fab_board_limits.cpp` | **1089** | Check the pin assignment separately from the copper gap. |
+| Open connections across zone fills | `tools/netlist_check.py`, `tests/python/test_netlist_check.py` | **1090** | Check all possible fills before reporting agreement. |
+| Variant portfolio comparison | `tools/ab_bench.py`, `tools/bench.py`, `tests/test_variant_portfolio.cpp` | **1091** | Compare paired runs on all 29 boards. |
+| Public four-layer pour bridges | `src/pour_island_bridge.cpp`, `tests/test_pour_island_bridge.cpp` | **1092** | Use verified refills on a copy. |
+| Thermal multigrid resources | `src/thermal_dc.cpp`, `tests/test_thermal_dc.cpp` | **1093** | Compare the same grid with two sheet limits. |
+| Gerbonara copper area | `tools/fab_output_check.py`, `tests/python/test_fab_output_check.py`, `tests/python/test_fab_sliver_190.py` | **1094** | A missing comparison cannot pass. |
+| External layout judge | `tools/ai_layout_bench.py`, `tests/python/test_ai_layout_bench.py` | **1095** | Check both counts before reporting a pass. |
+| External router backend | `tools/other_routers.py`, `tools/kicad_roundtrip.py`, `tools/bench.py`, `tests/python/test_gpuroute_harness.py` | **1096** | Verify the backend through the final row. |
+| Fine-pitch connector labels | `src/semantic_silkscreen.cpp`, `tests/test_semantic_silkscreen.cpp` | **1097** | Keep the 0.5 mm limit during review. |
 
 ### Scope and dependency record
 
@@ -15444,7 +15591,7 @@ apply in a single undo, DSN export never blocks the wx UI thread, and Python cov
 3. `src/place_route_loop.cpp` adds `CorrectionAction::StitchViasAndReroute` and `escalate_parallel_transition_vias()` with exact `verify_routes()` clearance rollback to clear single-via and `via_barrel` min-cut ampacity bottlenecks.
 4. `src/current_sizing.cpp` adds opt-in IPC-2152 adjacent-plane thermal-coupling modifiers (`resolve_adjacent_plane_coupling`) from `KiCadStackup::dielectrics_between` (default off to keep baseline routes unchanged).
 5. `src/existing.cpp` replaces endpoint-only `in_plane()` checks in `analyse_existing()` with exact segment-to-polygon-with-holes intersection (`dist_segment_shape`), and `tests/test_existing_normalize.cpp` adds regression tests for traces that cross a pour without an endpoint or via inside the pour.
-Verification: Catch2 suites (`[golden]`, `[existing_normalize]`, `[current_sizing]`, `[power_planes]`, `[place_route_loop]`, `[kicad_pcb]`, `[cli]`) passed with byte-identical default `[golden]` routes, `0` warnings under `clang++-18 -Wshadow -Werror` and `g++ -Wall -Wextra -Wpedantic -Wsequence-point -Werror`, and `92.26%` (`1,252/1,357`) `llvm-cov-18` changed-line C++ coverage. Live KiCad `10.0.9` DRC checks in native WSL `ext4` passed with `0` new DRC violations on `ESP32-C3-DevKit-Lipo` (`auto_planes` `140/140`; `bcu_gnd` `140/140`, `1t == 4t` exact; `both_gnd_share` improved from `137/140` to `139/140` with live starved-thermal relaxation `relax=1`) and `pico-ice` (`designer_split_share` `287/313`, `5` filled zones including two `VBUS` split territories, `0` new DRC, and `1t == 4t` exact).
+Verification: Catch2 suites (`[golden]`, `[existing_normalize]`, `[current_sizing]`, `[power_planes]`, `[place_route_loop]`, `[kicad_pcb]`, `[cli]`) passed with byte-identical default `[golden]` routes, `0` warnings under `clang++-18 -Wshadow -Werror` and `g++ -Wall -Wextra -Wpedantic -Wsequence-point -Werror`, and `92.26%` (`1,252/1,357`) `llvm-cov-18` changed-line C++ coverage. Live KiCad `10.0.9` DRC checks in native WSL `ext4` passed with `0` new DRC violations on `ESP32-C3-DevKit-Lipo` (`auto_planes` `140/140`; `bcu_gnd` `140/140`, `1t == 4t` exact; `both_gnd_share` improved from `137/140` to `139/140` with live starved-thermal relaxation `relax=1`) and `pico-ice` (`designer_split_share` `287/313`, `5` filled zones including two `VBUS` split territories, `0` new DRC, four threads only). Only the restricted run at `266/313` compared one and four threads. Item 1092 checks full-budget determinism.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** `tests/test_existing.cpp` does not exist; the file is `tests/test_existing_normalize.cpp`.
 
@@ -37346,6 +37493,12 @@ Keep board data local. Use the existing CPU checks for every proposed edit and r
 
 **Tests.** Replay missing severity data, null counts, missing reports, unchanged findings, new warnings and new errors. Check each list one below and at its measured limit, on input and output. Check a full connection score with incomplete evidence. Hide warnings and try Apply. Check that the board stays unchanged. Include a clean control that can apply. Keep the original step 18 video expansion failure.
 
+**Open counts (2 January 2027).** [PR #407](https://github.com/lfarrand/hyperroute/pull/407) added the reader for item 222. The provider refused the review request. The original owner could not confirm the result. Item 1090 checks the order of valid entries. This check concerns the list itself.
+
+**Evidence.** Python tests used simulated CLI reports with the off-board pads in `NoSwigBoardPipeline`. They did not run KiCad. When the total report omitted `unconnected_items`, the reader reported zero total opens and two on the board. When the report for the board alone omitted the field, the reader reported three total opens and zero on the board. An empty JSON object in place of the list gave the same results.
+
+**Open count tests.** In both reports, require `unconnected_items` to be a list. Test each report separately with the other report valid. Reject an absent field, null, a string or an object. Report incomplete evidence. Never convert these cases to zero or use the geometry fallback for them. Accept an empty list as zero. Check one and 498 entries. At 499 entries, keep the list count unknown. Test a valid copper count separately and record its source. Reject a copper count below the reported lower bound. Keep the report marked as truncated even when geometry gives a count. Repeat with KiCad 10.0.9 before qualification.
+
 **Done when.** All readers agree on the same fixtures. No unknown result counts as zero, passes a gate or permits Apply. Repeat all 29 boards on the PC. Record and resolve each new physical finding, including those on coldfire, video and the incremental Q1 case on pic_programmer. Require zero new violations. Do not use these counts for a speed claim.
 
 ## Supply chain logistics (items 1062 to 1072)
@@ -37591,6 +37744,210 @@ Lee requested this module on 2027-01-01. Items 1062 to 1067 deliver the offline 
 **Scope.** Collect the exact GDSII or OASIS stream, top cell, process revision, approved tool and deck versions, reports, exceptions, approvals and checksums. Validate the foundry checklist and submission format. Keep the package local for an authorised person to review and submit.
 
 **Done when.** Run an end-to-end test from a synthetic schematic through final fill and archive readback. Reject a stale report, altered stream, unresolved violation, expired waiver or missing approval. Label demonstrations as such. Require foundry-approved evidence and human acceptance for production signoff. Never submit automatically.
+
+### 1085. Verify PyPEEC results and show AC current density in the local viewer
+
+**Status:** open
+
+**Source.** [PR 480](https://github.com/lfarrand/hyperroute/pull/480), included in [PR 482](https://github.com/lfarrand/hyperroute/pull/482). Item 562 exports one mesh result. The Python interface returns it without the checks in item 559 or the viewer in item 727.
+
+**Depends on.** 307, 559, 562, 727.
+
+**Scope.** Use the same cutout bytes, port order, reference impedances and frequencies for a coarse mesh and a finer mesh. Record the solver version, threads, run time, cell counts and mesh checks. Form the complex impedance matrix from resistance and inductance at each frequency. Convert it to power-wave S parameters with the declared port references. Give both runs and the selected metric to item 559. Keep a single result `extracted`. Only the verifier can give a pass.
+
+Read the sparse cells with X as the fastest index. Use the first cell centre, pitch and downward Y axis to place each slice at the correct Z elevation. Convert metres to millimetres and A/m² to A/mm². Preserve the drive, frequency, scale and gaps in the data. Let item 727 show a stationary board without a moving plane. Do not invent phase from a magnitude.
+
+**Tests.** Use a known two-port network and fixed limits. Check a converged pair and an excessive refinement change. Reject changed cutouts, swapped ports, missing references, different frequency grids, incomplete runs and failures of passivity or reciprocity. Keep solver refusals and missing evidence visible.
+
+**Done when.** Only a complete pair within the limits passes. Round-trip an asymmetric grid through the slice codec and local viewer. Check Y orientation, origin, depth, current scale and probe values at two drives and two frequencies. Reject duplicate or invalid indices. Clear a stale view when a slice is missing. Repeat the six item 307 reference checks within the item 562 limits and the two-branch repeatability test.
+
+### Follow-up checks for placement, power and the viewer (items 1086 to 1088)
+
+### 1086. Preserve board cutouts and rotated rectangles in placement and geometry checks
+
+**Status:** open
+
+**Depends on.** 54, 61, 377, 384.
+
+**Source.** [PR 453](https://github.com/lfarrand/hyperroute/pull/453), included in [PR 458](https://github.com/lfarrand/hyperroute/pull/458). The original owner could not confirm this review.
+
+**Evidence (2 January 2027).** The placement reader found eight edges on a 30 mm by 20 mm board with a square cutout. It found four edges without the cutout. Both boards gave the same DSN. A sharp 4 mm square in a footprint at 45 degrees gave a height of zero.
+
+**Scope.** Keep each inner edge loop when the placement tool exports a DSN. If it cannot represent a loop safely, refuse the export with a reason. Use all four corners of a rotated rectangle for the geometry fingerprint. Keep the sealed corpus and its records unchanged.
+
+**Investigation.** Check the copper and courtyard readers for rounded rectangles and curves. Check old centre-and-angle arcs separately. Identify each reader that silently loses geometry. Preserve the shape within the declared error or report the unsupported shape.
+
+**Tests.** Use a synthetic outer rectangle from (0, 0) to (30, 20) mm. Add a cutout from (7, 8) to (12, 13) mm. Check both export results. For each accepted DSN, request a route across the cutout location. Check the import with KiCad 10.0.9. Include an uncut control, two cutouts and a reversed inner loop.
+
+**Done when.** No accepted route enters a cutout. The 4 mm square at 45 degrees spans 5.656854 mm on both axes within 0.005 mm. Check 0 and 90 degrees, a non-square rectangle and a rounded control. Cover each confirmed reader defect with a regression test.
+
+### 1087. Check converter topology and supply evidence before reporting an input capacitor result
+
+**Status:** open
+
+**Depends on.** 196, 376, 380.
+
+**Source.** [PR 455](https://github.com/lfarrand/hyperroute/pull/455) and [PR 458](https://github.com/lfarrand/hyperroute/pull/458). The original owner could not confirm this review.
+
+**Evidence (2 January 2027).** Item 380 records a possible false pass for a Ćuk converter with two windings in one part. The coupling check skips nets on the other pins of that inductor. The step-up test checks the capacitor result but does not check the loop label. The following board cases still need reproduction.
+
+**Investigation.** Check U4 (LT1373) on `flat_hierarchy` and `pic_programmer`. Check the four motor driver loops on `splitflap_driver` without inventing an inductor. Check the separate decoupling review for U5 on the Olimex `ESP32-PoE-ISO_Rev_N1.kicad_pcb` at `c19307ec`. Use `Spare1` as its supply. Keep the existing U5, C27 and D5 converter result. Compare automatic selection with an explicit supply declaration. Record the pin and net evidence for each decision.
+
+**Tests.** Make a coupled Ćuk fixture with the input pin off the inductor net. Compare it with a separate-winding circuit, a SEPIC, a true step-down converter, a step-up converter and an inductor-free motor driver. Test both a supply and an unrelated signal named `Spare1`. Include a bootstrap capacitor and a snubber as controls.
+
+**Done when.** Assert the topology, loop terminals and input capacitor state separately. An uncertain winding or supply cannot give a pass or a step-down warning. Report the reason. Preserve valid step-down results and explicit supply and ground choices. Add a regression for each reproduced error. Record any case that cannot be reproduced.
+
+### 1088. Check whether Stop leaves a KiCad export running under a wrapper
+
+**Status:** open
+
+**Depends on.** 378, 417, 581.
+
+**Source.** [PR 454](https://github.com/lfarrand/hyperroute/pull/454), included in [PR 460](https://github.com/lfarrand/hyperroute/pull/460). The original owner could not confirm this review.
+
+**Investigation (2 January 2027).** The [user guide](USER_GUIDE.md) specifies KiCad 10 on `PATH`. It does not define wrapper support. The exporter stops the process it starts. The current cancellation fixture replaces itself with a sleeper. It does not leave a separate child. Check whether a supported launch can leave the child running. Items 417 and 581 cover the renderer and viewer controls.
+
+**Tests.** Use a local test wrapper that starts a separate export process and waits for it. Confirm that the child is active before Stop. Record the state of both processes and the temporary files after Stop. Repeat on Windows and POSIX. Include a direct launch, normal completion and an unrelated process with the same executable name.
+
+**Done when.** Document the supported launch paths. For each supported path, Stop ends only the export job and its children. Normal completion returns the expected scene. Temporary files close and the unrelated process keeps running. If wrappers are outside the contract, document that limit and test the supported path. Keep the existing graphics qualification unchanged.
+
+### 1089. Check two nets on one pad number in the board audit
+
+**Status:** open
+
+**Depends on.** 329, 373, 379.
+
+**Source.** [PR 444](https://github.com/lfarrand/hyperroute/pull/444), included in [PR 450](https://github.com/lfarrand/hyperroute/pull/450). The provider refused the review request. The original owner could not confirm the result.
+
+**Investigation (2 January 2027).** Two square copper pads on U1 had the number 1. Each side measured 0.5 mm. One pad used net A and the other used net B. At gaps of 0.20 and 0.21 mm, KiCad 10.0.9 reported `shorting_items` twice at each gap. It reported no short at 1.5 mm. A cached HyperRoute build with local changes at `13ccc4dfb` returned 0 at all three gaps. This evidence is preliminary. Item 324 checks selected DC terminals. Item 379 checks open pins. Check the native board audit separately.
+
+**Tests.** Build a clean revision and record its full commit ID. Use the same synthetic board and project settings for KiCad 10.0.9 and HyperRoute. Run `kicad-cli pcb drc --format json --severity-error -o drc.json board.kicad_pcb`. Run `hyperroute --pcb-in board.kicad_pcb --audit-board --fab-profile 2026-standard-2layer --audit-json audit.json`. Compare the two reports and record the audit exit code. Repeat the three gaps. Add a gap below the fabrication limit, contact and overlap. Set `duplicate_pad_numbers_are_jumpers` to yes and no. Test a net tie, one shared net, one or both pads without a net, and distinct pad numbers. Repeat with the pads in reverse order.
+
+**Done when.** Record the result for each case. Explain any change with distance or pad order. Distinguish a conflicting pin assignment from a copper spacing error. If the board audit misses a confirmed conflict, add a regression test and specify the finding and verdict. Preserve valid net ties. Record any inconsistent KiCad results as unresolved.
+
+### 1090. Compare open connections independently of zone fill order
+
+**Status:** open
+
+**Depends on.** 310.
+
+**Source.** [PR 421](https://github.com/lfarrand/hyperroute/pull/421), included in [PR 433](https://github.com/lfarrand/hyperroute/pull/433). The provider refused the review request. The original owner could not confirm this result.
+
+**Evidence (2 January 2027).** The Python comparison from item 310 gives different results for the same open connections. Each fill of a zone has the same UUID. The first match in `compare_opens` can use a copper group that another entry needs. Item 525 checks a fabrication package against IPC-D-356. Item 1061 checks the completeness of saved DRC results. Neither selects the fill for a DRC entry.
+
+**Reproduction.** Use `Opens.compare` in `tests/python/test_netlist_check.py` with one net A. Give zone z two fills on copper groups 1 and 2. Give zone w two fills on groups 1 and 3. Put pad c on group 3. Each tool reports two opens. With `unconnected("zc", "wc")`, one open matches and two differences have no cause. Reverse the entries and both opens match. The result of `failed` changes. This test used Python only. It did not run KiCad or KLayout.
+
+**Tests.** Reverse the fills of each zone and the DRC entries independently. Check all eight combinations. Include a unique match, ambiguous endpoints, an extra open in each tool, equal counts at different pads and a missing item. Reject a report at the KiCad limit. Check a complete report just below the limit.
+
+**Done when.** The same physical evidence gives the same matches, differences and verdict in every order. Use the available evidence to resolve the endpoints. If the evidence cannot distinguish conflicting results, report the ambiguity and withhold a pass. Keep genuine extra and missing opens visible. Never infer agreement from equal counts alone.
+
+### 1091. Compare the variant portfolio with the default on all 29 boards
+
+**Status:** open
+
+**Depends on.** 134, 135.
+
+**Source.** [PR 384](https://github.com/lfarrand/hyperroute/pull/384) entered [PR 470](https://github.com/lfarrand/hyperroute/pull/470). The original owner confirmed the missing comparison on 2 January 2027.
+
+**Counts.** The [29-board check on shared ub-1](../bench/sweeps/2026-12-28_item135-variant-portfolio/README.md) found one more connection on `ulx3s` and 53 fewer vias in total. No board lost a connection or had a new KiCad DRC violation. This check gives no PC speed result.
+
+**Time.** In [StudyPC Slot 4](../bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md), block 1 ran the default on all 29 boards. Block 2 compared both settings on seven demos. The portfolio took 3.21 to 8.11 times as long on those demos. This screen omitted `video` and all 21 KRT boards.
+
+**Do.** Use one build on StudyPC in an exclusive slot. Compare the default with `--variant-portfolio` on all eight demos and all 21 KRT boards. Follow the [PC timing protocol](BENCHMARKS.md#pc-timing-protocol) with ordinary pages. Use the same DSN and project rules for each pair. Discard the warm-up and run at least three interleaved rounds. Keep the option off by default. Keep the recorded `PASS_KEEP_OPT_IN` decision. Do not reopen the retired boards.
+
+**Tests.** Check that attempt zero matches the default byte for byte. Check session repeatability and thread independence for each setting. Import each result and run an independent KiCad 10.0.9 DRC check. Compare connections with the default on each board. Reject incomplete DRC reports and missing pairs.
+
+**Done when.** A record gives the build, inputs, session hashes, expansions, routed connections, vias, DRC results and M2 timing statistics for both settings on each board. Each board has zero new violations and no loss of connections. Report overlapping time ranges as unresolved.
+
+### 1092. Check pour bridges on the four-layer pico-ice board at full budget
+
+**Status:** open
+
+**Depends on.** 93, 192, 237.
+
+**Source.** [PR 370](https://github.com/lfarrand/hyperroute/pull/370) requested a new check after the bridge work. The original owner separated two runs on 2 January 2027. The full run with four threads connected 287 of 313 connections. Only the restricted run compared one and four threads. It connected 266 of 313 with `--max-iterations 1 --repair-rounds 0 --no-cleanup`. The [earlier 311 of 313](../bench/sweeps/2026-12-15_auto-planes-opensource-validation/README.md) used a different setup without planes.
+
+**Do.** Use the public four-layer board and its project rules. Exercise `plan_pour_island_bridges` on a copy through an opt-in check. Use the full budget with cleanup and repair. Compare the same split planes with and without bridges. Record the revision, input hashes, clearance rules, plane assignments, share and commands. Keep the private board checks in item 17. Leave the routing defaults unchanged.
+
+**Tests.** Run each setting with one and four threads. Refill each trial with KiCad 10.0.9. Compare the pads on each island before and after refill. Test a legal bridge, a blocked bridge and a failed refill. Reject incomplete results. Keep the input intact.
+
+**Done when.** Record routed and open counts and the DRC differences for each run. Identify the pads and net for each open pour connection. Show the verified bridge or give the reason it stays open. No connection is lost and there are zero new DRC violations. The full session hashes match across thread counts for each setting with the same output name.
+
+### 1093. Measure multigrid resources on a large multilayer board
+
+**Status:** open
+
+**Depends on.** 96, 151.
+
+**Source.** [PR 376](https://github.com/lfarrand/hyperroute/pull/376) left a [resource check](../bench/sweeps/2026-12-20_item151-sublayers/README.md) open. [StudyPC Slot 4](../bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md) compares two multigrid methods. The corresponding 501 by 503 thermal test has one copper layer. It cannot show the cost of adding sheets between copper layers.
+
+**Do.** Use a large multilayer case with a dielectric thick enough to add three sheets. Compare `max_dielectric_sublayers` of 0 and 3 with geometric multigrid. Keep the build, grid, materials, heat sources, boundary conditions and solver tolerances fixed. Use an exclusive StudyPC slot and the [M2 protocol](BENCHMARKS.md#pc-timing-protocol). Use ordinary pages, discard warm-ups and run at least three interleaved rounds.
+
+**Tests.** Check the actual sheet count for each cap and confirm that the grid did not change. Check convergence, final residual, heat balance and repeatability within each setting. Include an iteration limit that prevents convergence. Exclude failed solves from any timing conclusion.
+
+**Done when.** File the case, commands, build and environment. Give peak process memory, elapsed time, sheet count, iterations and convergence for each run. Report M2 statistics for both settings. Mark overlapping ranges unresolved. Limit the result to this case. Do not use it to approve part ratings.
+
+### 1094. Require a copper layer comparison before Gerbonara can report a pass
+
+**Status:** open
+
+**Depends on.** 190, 525.
+
+**Source.** [PR 373](https://github.com/lfarrand/hyperroute/pull/373) used simulated area checks. Item 525 added an independent netlist check. A netlist result does not verify copper area. Its live demo tests permit an unavailable Gerbonara module. The original owner found no public record of a live area comparison.
+
+**Evidence (2 January 2027).** In `run_gerbonara_area_check`, the initial value of `all_ok` is true. With module discovery and import simulated, an empty list and a profile-only list each returned `pass` with zero layers. A missing copper file returned an error. Simulated matching copper areas passed. A change on the second layer gave a mismatch. These checks did not read real plots with Gerbonara.
+
+**Do.** Return an explicit non-pass with a reason when no copper layer was compared. Keep missing tools, unreadable plots and area differences distinct. Preserve the independent netlist verdict. Verify the area check on public KiCad 10.0.9 plots of `interf_u` and `pic_programmer` with Gerbonara and KLayout installed.
+
+**Tests.** Check empty and profile-only inputs, a missing module, a missing copper plot and an unsupported area reader. Compare two matching copper layers and exclude a profile layer. Change one copper area beyond both tolerances and require a mismatch on that layer. Check the reported layer count in each case.
+
+**Done when.** A pass requires a nonempty comparison that covers all expected copper layers within tolerance. File the board and plot identities, commands, tool versions and compared layers. Give both areas, absolute and relative differences, tolerances and verdicts for each layer. No skipped or simulated test can satisfy the live check.
+
+### 1095. Check the reported DRC counts before accepting a layout
+
+**Status:** open
+
+**Depends on.** 184.
+
+**Source.** [PR 353](https://github.com/lfarrand/hyperroute/pull/353) left a live check of the external judge open. The original owner confirmed a separate error in the report reader.
+
+**Evidence (2 January 2027).** A simulated judge returned exit code zero with two filtered violations. The adapter reported `same_rules_passed=1` and `all_passed=true` for one run. One open connection or missing output gave the same result. The text reader also used a raw count as the filtered count.
+
+**Do.** Require exit code zero and explicit zero counts for filtered violations and open connections. Keep raw counts and exclusions separate. Preserve the output and give the reason when a result cannot be assessed. Keep the referee and the check for new DRC violations independent.
+
+**Tests.** Exercise JSON and text reports through the judge reader and the summary. Use clean counts, excluded raw findings, one filtered violation and one open connection. Include empty, partial, raw-only, malformed and conflicting reports. Reject negative, fractional and Boolean counts. Check a failed process with zero counts and a batch with one failed board.
+
+**Done when.** Only complete clean results count towards `same_rules_passed`. Any failed or unassessed board prevents `all_passed`. Report simulated tests separately. For a live check, use an authorised checkout and record its revision, commands, output and parsed counts. Keep third-party files outside this repository.
+
+### 1096. Verify the backend and library used by gpuroute
+
+**Status:** open
+
+**Depends on.** 185.
+
+**Source.** [PR 357](https://github.com/lfarrand/hyperroute/pull/357) requires a real ROCm check before publication of HIP results. Item 289 compares Freerouting. It does not verify gpuroute.
+
+**Evidence (2 January 2027).** In a simulated run, the adapter reported HIP when the solution did not identify a backend. When the solution identified the CPU, the report kept the HIP library path and hash. The benchmark also restored these fields from the HIP manifest when the CPU fields were empty.
+
+**Do.** Store the requested backend separately. Require evidence from the run before labelling it HIP. If the router falls back to the CPU, identify the CPU library only when its identity is known. Otherwise leave its path and hash unset. Keep the fallback visible. Do not infer execution from a command, manifest or installed library.
+
+**Tests.** Use distinct CPU and HIP library contents. Check confirmed CPU and HIP, CPU fallback, absent or unknown backend, and missing or malformed stage reports. Check the stage report, the round-trip report and the final benchmark row. Verify that later steps cannot restore an incorrect hash.
+
+**Done when.** No unverified result counts as HIP. No CPU result carries a HIP library path or hash. Before publishing any HIP comparison, run a real check in an exclusive slot with ROCm and `hipcc`. Record the device, versions, command, build, loaded library hash, actual backend and KiCad 10.0.9 results. Simulated tests cannot qualify the device.
+
+### 1097. Review polarity labels on fine-pitch connectors
+
+**Status:** open
+
+**Depends on.** 197.
+
+**Source.** [PR 359](https://github.com/lfarrand/hyperroute/pull/359) reports distance differences of 0.131 mm and 0.182 mm at `USB1` on `esp_prog`. The existing 0.182 mm test uses a 2.54 mm pitch. It does not establish the intended pin on a fine-pitch connector.
+
+**Do.** Keep the 0.5 mm ambiguity limit. Identify the intended pin and net independently of the audit output. Use the schematic, connector drawing and board markings. Record ambiguous labels separately. Include both USB1 cases and connectors with different pitches.
+
+**Tests.** Compare correct, swapped and ambiguous labels. Include adjacent pads on the same net and on different nets. Check rotated parts and mirrored back-side markings. Test differences below, at and above 0.5 mm. Keep the 2.54 mm control.
+
+**Done when.** File each label, pitch, reference decision, two distances and audit result. Report false alarms and missed contradictions by pitch. Swapped labels must fail. Ambiguous evidence must never give a pass. Document any disagreement without changing the limit.
 
 ## 5. Findings for later stages, and left out on purpose
 

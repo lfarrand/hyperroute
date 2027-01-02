@@ -1,5 +1,23 @@
 # HyperRoute: status
 
+**2 January 2027. Items 1095 to 1097 are open.** In simulated runs, the [layout adapter](docs/PLAN.md#1095-check-the-reported-drc-counts-before-accepting-a-layout) accepted two filtered violations. The [gpuroute report](docs/PLAN.md#1096-verify-the-backend-and-library-used-by-gpuroute) kept a HIP library hash after CPU fallback. The [connector review](docs/PLAN.md#1097-review-polarity-labels-on-fine-pitch-connectors) keeps the 0.5 mm limit.
+
+**2 January 2027. Item 1094 is open.** The [Gerbonara area check](docs/PLAN.md#1094-require-a-copper-layer-comparison-before-gerbonara-can-report-a-pass) reported a pass with zero copper layers in two simulated cases. The live check still needs public KiCad 10.0.9 plots, Gerbonara and KLayout.
+
+**2 January 2027. Items 1092 and 1093 are open.** The [four-layer pour check](docs/PLAN.md#1092-check-pour-bridges-on-the-four-layer-pico-ice-board-at-full-budget) needs a full-budget comparison with one and four threads. The [thermal check](docs/PLAN.md#1093-measure-multigrid-resources-on-a-large-multilayer-board) compares sublayer caps of 0 and 3 on StudyPC.
+
+**2 January 2027. Item 1091 is open.** In a 29-board check on shared ub-1, the variant portfolio gained one connection on `ulx3s`. StudyPC compared both settings on seven demos. The [full PC comparison](docs/PLAN.md#1091-compare-the-variant-portfolio-with-the-default-on-all-29-boards) must include `video` and all 21 KRT boards. The option stays off by default. The retired boards stay closed.
+
+**2 January 2027. Item 1061 remains open.** With simulated CLI reports, the reader counted a missing list of open connections as zero. Check the [total and on-board counts](docs/PLAN.md#1061-check-physical-drc-evidence-in-every-result-reader-and-before-apply) separately. Live KiCad verification remains open.
+
+**2 January 2027. Item 1090 is open.** In a Python test, reversing two DRC entries changed the [open connection comparison](docs/PLAN.md#1090-compare-open-connections-independently-of-zone-fill-order) from two unexplained differences to none. Check all eight orders of entries and zone fills.
+
+**2 January 2027. Item 1089 is open.** KiCad 10.0.9 reported a short between two pads with one number and different nets. A cached build with local changes returned 0. Repeat the [pad checks](docs/PLAN.md#1089-check-two-nets-on-one-pad-number-in-the-board-audit) on a clean revision.
+
+**2 January 2027. Items 1086 to 1088 are open.** Synthetic checks reproduced a missing cutout in a placement DSN and a zero-height rotated square. The converter reports and the viewer export under a wrapper need investigation. The original owners could not confirm these cases. See [the checks](docs/PLAN.md#follow-up-checks-for-placement-power-and-the-viewer-items-1086-to-1088).
+
+**1 January 2027. Item 1085 is open.** The [PR 480](https://github.com/lfarrand/hyperroute/pull/480) adapter exports PyPEEC results for one mesh. The local viewer cannot read its current maps. Connect the viewer and check two mesh sizes before reporting a pass.
+
 **1 January 2027 · Item 847 reopened.** The board path still needs the cut check before item 846 runs SQP. The Slot 5 audit measurements remain valid.
 
 **1 January 2027 · Analog IC design.** [Items 1073 to 1084](docs/PLAN.md#analog-ic-design-from-schematic-to-tapeout-items-1073-to-1084) are open. Start with process kit validation. PCB checks do not qualify a chip for manufacture.
@@ -79,15 +97,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1084.
+- Items in the plan: 1097.
 
 - Done: 891.
 
-- Not done: 193.
+- Not done: 206.
 
 - In progress: 46.
 
-- Open: 146.
+- Open: 159.
 
 - Blocked: 1.
 
@@ -1466,7 +1484,7 @@ Default routing did not change.
 
 **20 December 2026.** [PR #370](https://github.com/lfarrand/hyperroute/pull/370) completes item 93 (`done 2026-12-20`), unblocking item 115 and leaving only item 17 before item 192.
 HyperRoute adds geodesic multi-component split planes with castellated edge-pin snapping and bridge-channel records, bounded outer-layer starved-thermal local clearance relaxation before solid fallback, per-branch and per-layer width stepping, automatic parallel via-stitching escalation in the place-route loop, opt-in IPC-2152 adjacent-plane thermal coupling via `KiCadStackup::dielectrics_between`, and exact segment-to-pour intersection in `--drop-dangling`.
-Catch2 suites (`[golden]` unchanged), `clang++-18` and `g++` zero-warning builds, `92.26%` `llvm-cov-18` changed-line C++ coverage, and live KiCad 10.0.9 DRC checks on `ESP32-C3-DevKit-Lipo` (`both_gnd_share` `137/140 -> 139/140`, `relax=1`, `0` new DRC, `1t == 4t` exact) and `pico-ice` (`287/313`, `5` filled zones, `0` new DRC, `1t == 4t` exact) passed.
+Catch2 suites (`[golden]` unchanged), `clang++-18` and `g++` zero-warning builds, `92.26%` `llvm-cov-18` changed-line C++ coverage, and live KiCad 10.0.9 DRC checks on `ESP32-C3-DevKit-Lipo` (`both_gnd_share` `137/140 -> 139/140`, `relax=1`, `0` new DRC, `1t == 4t` exact) and `pico-ice` (`287/313`, `5` filled zones, `0` new DRC, four threads only) passed. Only the restricted run at `266/313` compared one and four threads.
 Default routing did not change.
 
 **20 December 2026.** [PR #373](https://github.com/lfarrand/hyperroute/pull/373) completes item 190 (`done 2026-12-20`).
@@ -3162,6 +3180,44 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1083** Apply metal fill and repeat all affected checks (follows 1078, 1079, 1081, 1082).
     <!-- 1084 -->
     - **1084** Prepare a foundry signoff record and tapeout package (follows 1073, 1083).
+
+86. **Wave 86.** PyPEEC verification and field slices.
+    <!-- 1085 -->
+    - **1085** Verify PyPEEC results and show AC current density in the local viewer (follows 559, 562, 727).
+
+87. **Wave 87.** Placement geometry, converter evidence, viewer export and connectivity.
+    <!-- 1086 -->
+    - **1086** Preserve board cutouts and rotated rectangles in placement and geometry checks (follows 377, 384).
+    <!-- 1087 -->
+    - **1087** Check converter topology and supply evidence before reporting an input capacitor result.
+    <!-- 1088 -->
+    - **1088** Check whether Stop leaves a KiCad export running under a wrapper (follows 417, 581).
+    <!-- 1089 -->
+    - **1089** Check two nets on one pad number in the board audit (follows 373).
+    <!-- 1090 -->
+    - **1090** Compare open connections independently of zone fill order.
+
+88. **Wave 88.** Portfolio comparison on StudyPC.
+    <!-- 1091 -->
+    - **1091** Compare the variant portfolio with the default on all 29 boards (follows 135).
+
+89. **Wave 89.** Public board and thermal solver checks.
+    <!-- 1092 -->
+    - **1092** Check pour bridges on the four-layer pico-ice board at full budget (follows 237).
+    <!-- 1093 -->
+    - **1093** Measure multigrid resources on a large multilayer board (follows 96).
+
+90. **Wave 90.** Gerber copper area verification.
+    <!-- 1094 -->
+    - **1094** Require a copper layer comparison before Gerbonara can report a pass (follows 525).
+
+91. **Wave 91.** Benchmark reports and connector markings.
+    <!-- 1095 -->
+    - **1095** Check the reported DRC counts before accepting a layout.
+    <!-- 1096 -->
+    - **1096** Verify the backend and library used by gpuroute.
+    <!-- 1097 -->
+    - **1097** Review polarity labels on fine-pitch connectors.
 
 <!-- plan_graph: end order -->
 
