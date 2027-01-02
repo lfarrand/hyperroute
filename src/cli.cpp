@@ -86,6 +86,7 @@
 #include "kr/spice_sim.hpp"
 #include "kr/part_heights.hpp"
 #include "kr/pin_assignment.hpp"
+#include "kr/pour_island_bridge.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
@@ -284,6 +285,8 @@ Options:
   --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
                          micrometres (default 0 = dedicated via per pad)
   --relax-thermal-gap    try a smaller gap at full spoke width on outer pads first
+  --pour-bridges         plan and verify current-sized bridges across disconnected copper pour
+                         islands using live KiCad 10.0.9 refill and DRC (requires --pcb-in; default off)
   --current-plane LAYER  assume a continuous plane next to a trace for current sizing (repeatable)
   --plane-solid-nets NAMES  comma-separated (or @FILE, repeatable) net names emitted with solid
                          pad connections (connect_pads yes) instead of thermal relief spokes
@@ -2555,6 +2558,72 @@ std::string power_planes_json(const PowerPlanePlanReport& pp) {
     return o.str();
 }
 
+std::string pour_bridges_json(const Board& board, const PourBridgeRunSummary& pb) {
+    auto drc_obj = [](const PourBridgeDrcCounts& d) {
+        std::ostringstream s;
+        s << "{\"errors\": " << d.errors << ", \"warnings\": " << d.warnings << ", \"unconnected\": " << d.unconnected
+          << ", \"new_errors\": " << d.new_errors << ", \"new_warnings\": " << d.new_warnings << "}";
+        return s.str();
+    };
+    auto islands_obj = [&](const PourIslands& map) {
+        std::ostringstream s;
+        s << "{";
+        bool first_net = true;
+        for (const auto& [ni, list] : map) {
+            if (!first_net) s << ", ";
+            first_net = false;
+            const std::string net_name =
+                (ni >= 0 && static_cast<std::size_t>(ni) < board.nets.size()) ? board.nets[ni].name : "";
+            s << json_str(net_name) << ": [";
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                const auto& isl = list[i];
+                s << (i ? ", " : "") << "{\"pads\": [";
+                for (std::size_t k = 0; k < isl.pads.size(); ++k) {
+                    const auto& pad = board.pads[isl.pads[k]];
+                    s << (k ? ", " : "") << json_str(pad.ref + "-" + pad.pin);
+                }
+                s << "], \"pad_indices\": [";
+                for (std::size_t k = 0; k < isl.pads.size(); ++k) s << (k ? ", " : "") << isl.pads[k];
+                s << "], \"fill_count\": " << isl.fills.size();
+                if (!isl.cause.empty()) s << ", \"cause\": " << json_str(isl.cause);
+                s << "}";
+            }
+            s << "]";
+        }
+        s << "}";
+        return s.str();
+    };
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::fixed << std::setprecision(3)
+      << "{\"enabled\": " << (pb.enabled ? "true" : "false")
+      << ", \"kicad_version\": " << json_str(pb.kicad_version)
+      << ", \"drc_complete\": " << (pb.drc_complete ? "true" : "false")
+      << ", \"refill_calls\": " << pb.refill_calls
+      << ", \"drc_rejected_trials\": " << pb.drc_rejected_trials
+      << ", \"bridges_placed\": " << pb.plan.bridges.size()
+      << ", \"drc_before\": " << drc_obj(pb.drc_before)
+      << ", \"drc_after\": " << drc_obj(pb.drc_after)
+      << ", \"bridges\": [";
+    for (std::size_t i = 0; i < pb.plan.bridges.size(); ++i) {
+        const auto& br = pb.plan.bridges[i];
+        const auto& from_pad = board.pads[br.from_pad];
+        const auto& to_pad = board.pads[br.to_pad];
+        o << (i ? ", " : "")
+          << "{\"net\": " << json_str(board.nets[br.net].name)
+          << ", \"from_pad\": " << json_str(from_pad.ref + "-" + from_pad.pin)
+          << ", \"to_pad\": " << json_str(to_pad.ref + "-" + to_pad.pin)
+          << ", \"from_layer\": " << json_str(board.layers[br.from_layer].name)
+          << ", \"to_layer\": " << json_str(board.layers[br.to_layer].name)
+          << ", \"wire_layer\": " << json_str(board.layers[br.wire.layer].name)
+          << ", \"width_um\": " << br.wire.width
+          << ", \"via_count\": " << br.vias.size() << "}";
+    }
+    o << "], \"before_islands\": " << islands_obj(pb.plan.before)
+      << ", \"after_islands\": " << islands_obj(pb.plan.after) << "}";
+    return o.str();
+}
+
 std::string current_sizing_json(const CurrentSizingReport& cs) {
     std::ostringstream o;
     o << std::fixed << std::setprecision(3)
@@ -4291,6 +4360,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::string sch_out;
     std::string sch_sync;
     bool pour_layer_cost = false;
+    bool pour_bridges = false;
     std::string query_spec;
     bool seed_plan = false, seed_conflict = false, approval_conflict = false;
     std::string approval_file;
@@ -5054,6 +5124,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
         if (a == "--relax-thermal-gap") {
             opt.relax_thermal_gap = true;
+            continue;
+        }
+        if (a == "--pour-bridges") {
+            pour_bridges = true;
             continue;
         }
         if (a == "--current-plane") {
@@ -9652,6 +9726,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: --pcb-out requires --pcb-in <board.kicad_pcb>\n";
         return kExitUsage;
     }
+    if (pour_bridges && pcb_in.empty()) {
+        err << "error: --pour-bridges requires --pcb-in <board.kicad_pcb>\n";
+        return kExitUsage;
+    }
     if (!pcb_out.empty()) {
         std::string pext = fs::path(pcb_out).extension().string();
         for (auto& ch : pext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -10630,6 +10708,70 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return fail("operation.failed", input, e.what());
         }
     }
+    // Opt-in post-route pour-island bridge planning with live KiCad 10.0.9 refill + fail-closed DRC.
+    std::optional<PourBridgeRunSummary> pour_bridge_summary;
+    if (pour_bridges && pcb_in_doc) {
+        std::set<int> pour_nets;
+        for (const auto& z : res.power_planes.zones) {
+            const int ni = board.net_index(z.net_name);
+            if (ni >= 0) pour_nets.insert(ni);
+        }
+        for (const auto& z : pcb_in_doc->zones) {
+            if (z.is_keepout) continue;
+            const int ni = board.net_index(z.net_name);
+            if (ni >= 0) pour_nets.insert(ni);
+        }
+        try {
+            const NativePlanInputs bridge_inputs{*pcb_in_doc, {}, {}, load_companion_project(pcb_in).value_or(""),
+                                                 load_companion_dru_text(pcb_in)};
+            const char* kicad_env = std::getenv("KR_KICAD_CLI");
+            const std::string kicad_cmd = (kicad_env && *kicad_env) ? std::string(kicad_env) : std::string("kicad-cli");
+            auto render_pcb = [&](const RouteResult& candidate) {
+                return pcb_in_doc->write_with_edits(build_non_native_pcb_edits(*pcb_in_doc, board, candidate, opt));
+            };
+            auto pb = run_pour_island_bridges_checked(board, opt, res, pour_nets, bridge_inputs, render_pcb, kicad_cmd);
+            if (!pb.plan.bridges.empty()) {
+                res.nets.resize(board.nets.size());
+                for (const auto& br : pb.plan.bridges) {
+                    auto& nr = res.nets[br.net];
+                    nr.wires.push_back(br.wire);
+                    nr.vias.insert(nr.vias.end(), br.vias.begin(), br.vias.end());
+                }
+                for (int ni : pour_nets) {
+                    auto count_pad_islands = [](const std::vector<PourIsland>& isls) {
+                        int n = 0;
+                        for (const auto& isl : isls)
+                            if (!isl.pads.empty()) ++n;
+                        return n;
+                    };
+                    const int before_n = pb.plan.before.count(ni) ? count_pad_islands(pb.plan.before.at(ni)) : 0;
+                    const int after_n = pb.plan.after.count(ni) ? count_pad_islands(pb.plan.after.at(ni)) : 0;
+                    if (before_n > after_n) {
+                        auto& nr = res.nets[ni];
+                        nr.connections_routed = std::min(nr.connections, nr.connections_routed + (before_n - after_n));
+                        if (after_n <= 1) nr.issues.clear();
+                    }
+                }
+                res.connections_routed = 0;
+                res.nets_complete = 0;
+                for (const auto& nr : res.nets) {
+                    res.connections_routed += nr.connections_routed;
+                    if (nr.connections > 0 && nr.connections_routed >= nr.connections) ++res.nets_complete;
+                }
+                res.audit = detail::audit_copper(board, res, opt);
+                res.notes.push_back("pour bridges: placed " + std::to_string(pb.plan.bridges.size()) +
+                                    " KiCad-verified bridge(s) across " + std::to_string(pb.refill_calls) +
+                                    " refill(s)");
+            } else {
+                res.notes.push_back("pour bridges: 0 legal bridges placed across " + std::to_string(pb.refill_calls) +
+                                    " refill(s)");
+            }
+            pour_bridge_summary = std::move(pb);
+        } catch (const std::exception& e) {
+            err << "error: --pour-bridges failed: " << e.what() << "\n";
+            return fail("operation.failed", pcb_in, e.what());
+        }
+    }
     // A plan already has these counts. The report, the audit and the exit code use them.
     detail::PourCheck pour_check;
     const auto check_final_pours = [&](const std::string* edited) {
@@ -11222,6 +11364,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             r << ",\n  \"bus_lane_orders\": " << bus_lane_orders_json(res.bus_lane_orders);
         if (res.power_planes.enabled)
             r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
+        if (pour_bridge_summary)
+            r << ",\n  \"pour_bridges\": " << pour_bridges_json(board, *pour_bridge_summary);
         const auto clearance = detail::clearance_metrics(board, res, opt);
         const auto old_precision = r.precision(17);
         r << ",\n  \"clearance_min_ratio\": ";

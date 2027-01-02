@@ -1601,7 +1601,8 @@ std::multiset<ViolationSig> collect_drc_sigs(const DrcJson& root) {
 
 DrcJson run_kicad_drc_once(const fs::path& program, const ScratchDir& scratch, const std::string& tag,
                            const std::string& pcb_text, const NativePlanInputs& inputs, bool save_board,
-                           const std::function<bool()>& cancel, std::string* saved_pcb_out) {
+                           const std::function<bool()>& cancel, std::string* saved_pcb_out,
+                           bool all_track_errors = false) {
     const fs::path pcb_path = scratch.dir / (tag + ".kicad_pcb");
     const fs::path drc_path = scratch.dir / (tag + ".drc.json");
     write_text_file(pcb_path, pcb_text);
@@ -1609,6 +1610,7 @@ DrcJson run_kicad_drc_once(const fs::path& program, const ScratchDir& scratch, c
     if (!inputs.dru_text.empty()) write_text_file(scratch.dir / (tag + ".kicad_dru"), inputs.dru_text);
 
     std::vector<fs::path> args{program, "pcb", "drc", "--refill-zones"};
+    if (all_track_errors) args.emplace_back("--all-track-errors");
     if (save_board) args.emplace_back("--save-board");
     args.insert(args.end(), {"--format", "json", "--units", "mm", "--severity-all", "--output", drc_path, pcb_path});
     const ProcResult pr = run_kicad_process(program, args, scratch.dir, tag, std::chrono::seconds(300), cancel);
@@ -1842,6 +1844,178 @@ detail::PourCheck check_pour_connections(const Board& board, const NativePlanInp
     if (!summary.cut_opens.empty()) throw std::runtime_error(summary.cut_opens);
     if (summary.opens_by_net.contains("")) throw std::runtime_error("KiCad lists an open connection without a known net.");
     return {std::move(summary.refilled_pcb_text), std::move(summary.opens_by_net), summary.version};
+}
+
+namespace {
+
+void validate_kicad_drc_completeness(const DrcJson& root, const std::string& side) {
+    using Kind = DrcJson::Kind;
+    const std::string prefix = side.empty() ? "" : (side + ": ");
+    if (root.kind != Kind::Object) throw std::runtime_error(prefix + "KiCad DRC JSON must be an object.");
+    for (const char* flag : {"truncated", "drc_truncated", "incomplete", "malformed", "missing",
+                             "timed_out", "error", "saturated", "unconnected_truncated"}) {
+        if (const auto* f = field(root, flag)) {
+            const bool truthy = (f->kind == Kind::Bool && f->bool_val) ||
+                                (f->kind == Kind::Number && f->num_val != 0.0) ||
+                                (f->kind == Kind::String && !f->str_val.empty());
+            if (truthy) throw std::runtime_error(prefix + "KiCad DRC report flagged '" + std::string(flag) + "'.");
+        }
+    }
+    if (const auto* comp = field(root, "complete")) {
+        if (comp->kind != Kind::Bool || !comp->bool_val)
+            throw std::runtime_error(prefix + "KiCad DRC report is marked incomplete.");
+    }
+    if (const auto* st = field(root, "status")) {
+        if (st->kind != Kind::String || (st->str_val != "ok" && st->str_val != "complete"))
+            throw std::runtime_error(prefix + "KiCad DRC report has incomplete status.");
+    }
+    const auto* version = field(root, "kicad_version");
+    if (!version || version->kind != Kind::String || !is_supported_kicad_version(version->str_val))
+        throw std::runtime_error(prefix + "Missing or unsupported kicad_version (requires 10.0.9).");
+    if (const auto* inc = field(root, "included_severities")) {
+        if (inc->kind != Kind::Array)
+            throw std::runtime_error(prefix + "Invalid 'included_severities' in KiCad DRC JSON.");
+        std::set<std::string> sevs;
+        for (const auto& s : inc->arr_val) {
+            if (s.kind != Kind::String ||
+                (s.str_val != "error" && s.str_val != "warning" && s.str_val != "exclusion" && s.str_val != "ignore"))
+                throw std::runtime_error(prefix + "Unknown severity in 'included_severities'.");
+            sevs.insert(s.str_val);
+        }
+        if (!sevs.count("error") || !sevs.count("warning"))
+            throw std::runtime_error(prefix + "KiCad DRC report must include both 'error' and 'warning' severities.");
+    }
+    check_drc_report(root);
+    const auto* unconn = field(root, "unconnected_items");
+    if (unconn->arr_val.size() >= kMaxListedOpens)
+        throw std::runtime_error(prefix + "KiCad unconnected_items reached reporting limit (" +
+                                 std::to_string(unconn->arr_val.size()) + " >= " + std::to_string(kMaxListedOpens) +
+                                 "); report may be truncated.");
+    std::map<std::string, int> per_type;
+    for (const auto& v : field(root, "violations")->arr_val) {
+        const std::string& type = field(v, "type")->str_val;
+        const int cap = (type == "clearance") ? static_cast<int>(kMaxListedOpens) : kMaxListedOfType;
+        if (++per_type[type] >= cap)
+            throw std::runtime_error(prefix + "KiCad violation type '" + type + "' reached reporting limit (" +
+                                     std::to_string(cap) + "); report may be truncated.");
+    }
+}
+
+PourBridgeDrcCounts summarize_pour_bridge_drc(const DrcJson& drc, const std::multiset<ViolationSig>* baseline) {
+    PourBridgeDrcCounts out;
+    if (const auto* unconn = field(drc, "unconnected_items"); unconn && unconn->kind == DrcJson::Kind::Array)
+        out.unconnected = static_cast<int>(unconn->arr_val.size());
+    std::multiset<ViolationSig> remaining = baseline ? *baseline : std::multiset<ViolationSig>{};
+    if (const auto* viols = field(drc, "violations"); viols && viols->kind == DrcJson::Kind::Array) {
+        for (const auto& v : viols->arr_val) {
+            const std::string type = field(v, "type") ? field(v, "type")->str_val : "";
+            const std::string sev = field(v, "severity") ? field(v, "severity")->str_val : "";
+            if (sev == "error") ++out.errors;
+            else if (sev == "warning") ++out.warnings;
+            if (baseline) {
+                const ViolationSig sig = make_violation_sig(v);
+                const auto it = remaining.find(sig);
+                if (it != remaining.end()) {
+                    remaining.erase(it);
+                } else {
+                    if (sev == "error") ++out.new_errors;
+                    else if (sev == "warning") ++out.new_warnings;
+                    out.new_finding_summaries.push_back(sev + ":" + type);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+void validate_pour_bridge_drc_json(const std::string& json_text, const std::string& side) {
+    DrcJson root;
+    std::string error;
+    if (!detail::StrictJsonParser(json_text).parse(root, error))
+        throw std::runtime_error((side.empty() ? "" : side + ": ") + "Invalid KiCad DRC JSON: " + error);
+    validate_kicad_drc_completeness(root, side);
+}
+
+PourBridgeRunSummary run_pour_island_bridges_checked(
+    const Board& board, const RouterOptions& options, const RouteResult& route, const std::set<int>& nets,
+    const NativePlanInputs& inputs, const std::function<std::string(const RouteResult&)>& render_pcb,
+    const std::string& kicad_cli_command) {
+    PourBridgeRunSummary out;
+    out.enabled = true;
+    if (nets.empty()) {
+        out.drc_complete = true;
+        return out;
+    }
+    const auto program = resolve_kicad_cli(kicad_cli_command);
+    if (program.empty())
+        throw std::runtime_error("Cannot find KiCad 10.0.9 command '" + kicad_cli_command + "' for --pour-bridges.");
+    ScratchDir scratch;
+    bool have_baseline = false;
+    std::multiset<ViolationSig> baseline_sigs;
+    std::string initial_saved_pcb;
+    int call_idx = 0;
+
+    auto refill = [&](const RouteResult& candidate) -> KiCadPcb {
+        const std::string tag = "bridge_" + std::to_string(++call_idx);
+        ++out.refill_calls;
+        std::string saved;
+        const auto drc =
+            run_kicad_drc_once(program, scratch, tag, render_pcb(candidate), inputs, true, options.cancel, &saved, true);
+        validate_kicad_drc_completeness(drc, tag);
+        if (saved.empty()) throw std::runtime_error(tag + ": KiCad refill produced an empty board file.");
+        KiCadPcb pcb = read_kicad_pcb(saved);
+        if (!have_baseline) {
+            have_baseline = true;
+            out.kicad_version = field(drc, "kicad_version")->str_val;
+            baseline_sigs = collect_drc_sigs(drc);
+            out.drc_before = summarize_pour_bridge_drc(drc, nullptr);
+            out.drc_after = out.drc_before;
+            initial_saved_pcb = std::move(saved);
+            return pcb;
+        }
+        const auto counts = summarize_pour_bridge_drc(drc, &baseline_sigs);
+        if (counts.new_errors > 0 || counts.new_warnings > 0) {
+            ++out.drc_rejected_trials;
+            // Reject this candidate bridge cleanly while allowing other sites to be tried.
+            pcb.zones.clear();
+            return pcb;
+        }
+        return pcb;
+    };
+
+    out.plan = plan_pour_island_bridges(board, options, route, nets, refill);
+    if (out.plan.bridges.empty()) {
+        out.refilled_pcb_text = std::move(initial_saved_pcb);
+        out.drc_after = out.drc_before;
+        out.drc_complete = true;
+        return out;
+    }
+
+    // Re-verify the final bridged board end-to-end with KiCad 10.0.9 refill + DRC.
+    RouteResult final_route = route;
+    final_route.nets.resize(board.nets.size());
+    for (const auto& bridge : out.plan.bridges) {
+        auto& nr = final_route.nets[bridge.net];
+        nr.wires.push_back(bridge.wire);
+        nr.vias.insert(nr.vias.end(), bridge.vias.begin(), bridge.vias.end());
+    }
+    ++out.refill_calls;
+    std::string final_saved;
+    const auto final_drc =
+        run_kicad_drc_once(program, scratch, "bridge_final", render_pcb(final_route), inputs, true, options.cancel,
+                           &final_saved, true);
+    validate_kicad_drc_completeness(final_drc, "bridge_final");
+    if (final_saved.empty()) throw std::runtime_error("bridge_final: KiCad refill produced an empty board file.");
+    out.drc_after = summarize_pour_bridge_drc(final_drc, &baseline_sigs);
+    if (out.drc_after.new_errors > 0 || out.drc_after.new_warnings > 0)
+        throw std::runtime_error("Final bridged board introduced " + std::to_string(out.drc_after.new_errors) +
+                                 " new KiCad DRC error(s) and " + std::to_string(out.drc_after.new_warnings) +
+                                 " new warning(s).");
+    out.refilled_pcb_text = std::move(final_saved);
+    out.drc_complete = true;
+    return out;
 }
 
 void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx, const NativePlanInputs& inputs,

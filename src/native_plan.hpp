@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "kr/pour_island_bridge.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/teardrops.hpp"
 
@@ -47,6 +48,37 @@ inline void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, co
 detail::PourCheck check_pour_connections(const Board& board, const NativePlanInputs& inputs,
                                          const std::string& command, const std::string& text,
                                          const std::function<bool()>& cancel);
+
+struct PourBridgeDrcCounts {
+    int errors = 0;
+    int warnings = 0;
+    int unconnected = 0;
+    int new_errors = 0;
+    int new_warnings = 0;
+    std::vector<std::string> new_finding_summaries;
+};
+
+struct PourBridgeRunSummary {
+    bool enabled = false;
+    std::string kicad_version;
+    bool drc_complete = false;
+    int refill_calls = 0;
+    int drc_rejected_trials = 0;
+    PourBridgeDrcCounts drc_before;
+    PourBridgeDrcCounts drc_after;
+    PourBridgePlan plan;
+    std::string refilled_pcb_text;
+};
+
+// Fail-closed KiCad 10.0.9 DRC completeness validator (errors + warnings, reporting caps, version).
+void validate_pour_bridge_drc_json(const std::string& json_text, const std::string& side = "");
+
+// Run plan_pour_island_bridges backed by live KiCad 10.0.9 refill + fail-closed DRC checks on a fresh copy.
+PourBridgeRunSummary run_pour_island_bridges_checked(
+    const Board& board, const RouterOptions& options, const RouteResult& route, const std::set<int>& nets,
+    const NativePlanInputs& inputs, const std::function<std::string(const RouteResult&)>& render_pcb,
+    const std::string& kicad_cli_command = "kicad-cli");
+
 void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx, const NativePlanInputs& inputs,
                           const std::string& kicad_cli_command, const std::set<std::string>& keep,
                           std::string& text, PlanStageOutcome& out, bool allow_repair = true);

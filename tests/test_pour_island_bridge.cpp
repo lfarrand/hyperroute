@@ -4,7 +4,13 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 #include "kr/pour_island_bridge.hpp"
 #include "native_plan.hpp"
@@ -331,4 +337,319 @@ TEST_CASE("Pour bridge matches KiCad 10.0.9 on the split ground pour", "[pour_br
     const auto result = plan_pour_island_bridges(f.b, f.opt, f.r, {0}, live);
     f.check_bridge(result);
     CHECK(f.calls == 2);
+}
+
+TEST_CASE("Pour bridge DRC completeness validator enforces KiCad 10.0.9 limits fail-closed", "[pour_bridge]") {
+    auto make_entry = [](const std::string& type, const std::string& sev, int idx) {
+        return std::string("{\"type\":\"") + type + "\",\"severity\":\"" + sev +
+               "\",\"items\":[{\"description\":\"Pad " + std::to_string(idx) +
+               " [GND]\",\"pos\":{\"x\":" + std::to_string(idx) + ",\"y\":1.0}}]}";
+    };
+    auto make_doc = [](const std::string& viols, const std::string& opens,
+                       const std::string& version = "10.0.9",
+                       const std::string& extra = "") {
+        return std::string("{\"kicad_version\":\"") + version +
+               "\",\"coordinate_units\":\"mm\",\"included_severities\":[\"error\",\"warning\",\"exclusion\"],"
+               "\"ignored_checks\":[],\"violations\":[" + viols + "],\"unconnected_items\":[" + opens + "]" + extra + "}";
+    };
+
+    // One below every KiCad 10.0.9 reporting limit: 498 opens, 498 clearance, 198 combined non-clearance.
+    std::string clr_498, tw_198, opens_498;
+    for (int i = 0; i < 498; ++i) {
+        if (i) {
+            clr_498 += ",";
+            opens_498 += ",";
+        }
+        clr_498 += make_entry("clearance", "error", i);
+        opens_498 += make_entry("unconnected_items", "error", i);
+    }
+    for (int i = 0; i < 198; ++i) {
+        if (i) tw_198 += ",";
+        tw_198 += make_entry("track_width", i < 100 ? "error" : "warning", i);
+    }
+    CHECK_NOTHROW(validate_pour_bridge_drc_json(make_doc(clr_498 + "," + tw_198, opens_498), "ok"));
+
+    // At limit: 499 unconnected -> rejected fail-closed.
+    CHECK_THROWS_AS(validate_pour_bridge_drc_json(
+                        make_doc(clr_498, opens_498 + "," + make_entry("unconnected_items", "error", 498)), "opens"),
+                    std::runtime_error);
+    // At limit: 499 clearance -> rejected fail-closed.
+    CHECK_THROWS_AS(validate_pour_bridge_drc_json(
+                        make_doc(clr_498 + "," + make_entry("clearance", "error", 498), ""), "clearance"),
+                    std::runtime_error);
+    // At limit: 199 non-clearance combined error + warning -> rejected fail-closed.
+    CHECK_THROWS_AS(validate_pour_bridge_drc_json(
+                        make_doc(tw_198 + "," + make_entry("track_width", "warning", 198), ""), "tw"),
+                    std::runtime_error);
+
+    // Unsupported version, missing severity, incomplete flags, ignored unconnected_items, bad JSON.
+    CHECK_THROWS_AS(validate_pour_bridge_drc_json(make_doc("", "", "9.0.1"), "ver"), std::runtime_error);
+    CHECK_THROWS_AS(validate_pour_bridge_drc_json(make_doc("", "", "10.0.9", ",\"truncated\":true"), "trunc"),
+                    std::runtime_error);
+    CHECK_THROWS_AS(validate_pour_bridge_drc_json(make_doc("", "", "10.0.9", ",\"complete\":false"), "comp"),
+                    std::runtime_error);
+    CHECK_THROWS_AS(validate_pour_bridge_drc_json(make_doc("", "", "10.0.9", ",\"status\":\"failed\""), "st"),
+                    std::runtime_error);
+    CHECK_THROWS_AS(
+        validate_pour_bridge_drc_json(
+            "{\"kicad_version\":\"10.0.9\",\"coordinate_units\":\"mm\",\"included_severities\":[\"error\"],"
+            "\"ignored_checks\":[],\"violations\":[],\"unconnected_items\":[]}",
+            "sev"),
+        std::runtime_error);
+    CHECK_THROWS_AS(
+        validate_pour_bridge_drc_json(
+            "{\"kicad_version\":\"10.0.9\",\"coordinate_units\":\"mm\","
+            "\"ignored_checks\":[{\"key\":\"unconnected_items\"}],\"violations\":[],\"unconnected_items\":[]}",
+            "ign"),
+        std::runtime_error);
+    CHECK_THROWS_AS(validate_pour_bridge_drc_json("{invalid", "json"), std::runtime_error);
+}
+
+TEST_CASE("Checked pour bridge runner handles empty nets, missing KiCad, and fake DRC rejection", "[pour_bridge]") {
+    SplitPour f;
+    const auto base = read_kicad_pcb(R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (general (thickness 1.6))
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+      (gr_rect (start 0 0) (end 20 10) (stroke (width 0.05) (type solid)) (fill no) (layer "Edge.Cuts"))
+      (zone (net "GND") (layer "F.Cu") (hatch edge 0.5) (connect_pads yes (clearance 0.2))
+        (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
+        (polygon (pts (xy 1 1) (xy 19 1) (xy 19 9) (xy 1 9))))))pcb");
+    const NativePlanInputs inputs{base, {}, {}, {}};
+    auto render = [&](const RouteResult&) { return base.raw_text; };
+
+    const auto empty_res = run_pour_island_bridges_checked(f.b, f.opt, f.r, {}, inputs, render, "/nonexistent/kicad-cli");
+    CHECK(empty_res.enabled);
+    CHECK(empty_res.drc_complete);
+    CHECK(empty_res.plan.bridges.empty());
+
+    CHECK_THROWS_AS(
+        run_pour_island_bridges_checked(f.b, f.opt, f.r, {0}, inputs, render, "/nonexistent/kicad-cli"),
+        std::runtime_error);
+
+#ifndef _WIN32
+    namespace fs = std::filesystem;
+    const fs::path tmp = fs::temp_directory_path() / "kr_test_pour_bridge_fake_cli";
+    fs::remove_all(tmp);
+    fs::create_directories(tmp);
+    const fs::path fake_cli = tmp / "fake_kicad.sh";
+    const fs::path counter_file = tmp / "calls.txt";
+    // Call 1 (baseline): returns two filled polygons and 1 open.
+    // Call 2 (first candidate bridge): returns a new DRC warning -> must be rejected cleanly!
+    // Call 3+ (next candidate + final check): returns clean 0-new-DRC refilled polygons -> accepted!
+    {
+        std::ofstream sh(fake_cli);
+        sh << "#!/bin/sh\n"
+              "out=''\n"
+              "pcb=''\n"
+              "while [ $# -gt 0 ]; do\n"
+              "  if [ \"$1\" = '--output' ]; then out=\"$2\"; shift 2; continue; fi\n"
+              "  pcb=\"$1\"; shift\n"
+              "done\n"
+              "n=0\n"
+              "if [ -f '" << counter_file.string() << "' ]; then n=$(cat '" << counter_file.string() << "'); fi\n"
+              "n=$((n + 1))\n"
+              "echo $n > '" << counter_file.string() << "'\n"
+              "cat > \"$pcb\" <<'EOFPCB'\n"
+              "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+              "  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+              "  (zone (net \"GND\") (layer \"F.Cu\") (polygon (pts (xy 1 1) (xy 19 1) (xy 19 9) (xy 1 9)))\n"
+              "    (filled_polygon (layer \"F.Cu\") (pts (xy 1 1) (xy 9.6 1) (xy 9.6 9) (xy 1 9)))\n"
+              "    (filled_polygon (layer \"F.Cu\") (pts (xy 10.4 1) (xy 19 1) (xy 19 9) (xy 10.4 9)))))\n"
+              "EOFPCB\n"
+              "if [ $n -eq 1 ]; then\n"
+              "  printf '%s\\n' '{\"kicad_version\":\"10.0.9\",\"coordinate_units\":\"mm\","
+              "\"included_severities\":[\"error\",\"warning\"],\"ignored_checks\":[],"
+              "\"violations\":[],\"unconnected_items\":[{\"type\":\"unconnected_items\",\"severity\":\"error\","
+              "\"items\":[{\"description\":\"Pad 1 [GND] of J1\",\"pos\":{\"x\":2,\"y\":5}}]}]}' > \"$out\"\n"
+              "elif [ $n -eq 2 ]; then\n"
+              "  printf '%s\\n' '{\"kicad_version\":\"10.0.9\",\"coordinate_units\":\"mm\","
+              "\"included_severities\":[\"error\",\"warning\"],\"ignored_checks\":[],"
+              "\"violations\":[{\"type\":\"track_dangling\",\"severity\":\"warning\","
+              "\"items\":[{\"description\":\"Track [GND]\",\"pos\":{\"x\":5,\"y\":5}}]}],"
+              "\"unconnected_items\":[]}' > \"$out\"\n"
+              "else\n"
+              "  printf '%s\\n' '{\"kicad_version\":\"10.0.9\",\"coordinate_units\":\"mm\","
+              "\"included_severities\":[\"error\",\"warning\"],\"ignored_checks\":[],"
+              "\"violations\":[],\"unconnected_items\":[]}' > \"$out\"\n"
+              "fi\n";
+    }
+    ::chmod(fake_cli.c_str(), 0755);
+    const auto res = run_pour_island_bridges_checked(f.b, f.opt, f.r, {0}, inputs, render, fake_cli.string());
+    CHECK(res.drc_complete);
+    CHECK(res.kicad_version == "10.0.9");
+    CHECK(res.drc_rejected_trials == 1);
+    CHECK(res.plan.bridges.size() == 1);
+    CHECK(res.drc_before.unconnected == 1);
+    CHECK(res.drc_after.unconnected == 0);
+    CHECK(res.drc_after.new_errors == 0);
+    CHECK(res.drc_after.new_warnings == 0);
+    fs::remove_all(tmp);
+#endif
+}
+
+TEST_CASE("Checked pour bridge runner verifies legal and blocked bridges with live KiCad 10.0.9",
+          "[pour_bridge][pour_bridge_live]") {
+    if (!std::getenv("KR_POUR_BRIDGE_KICAD")) SKIP("Set KR_POUR_BRIDGE_KICAD for a live refill.");
+    SplitPour f;
+    const auto make_pcb = [](bool block_back) {
+        std::string s = R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (general (thickness 1.6))
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user)
+              (3 "B.Mask" user) (25 "Edge.Cuts" user) (35 "F.Fab" user))
+      (setup (pad_to_mask_clearance 0))
+      (gr_rect (start 0 0) (end 20 10) (stroke (width 0.05) (type solid)) (fill no) (layer "Edge.Cuts"))
+      (footprint "T:J1" (layer "F.Cu") (at 2 5)
+        (property "Reference" "J1" (at 0 -2 0) (layer "F.Fab")) (attr smd)
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "GND")))
+      (footprint "T:J2" (layer "F.Cu") (at 18 5)
+        (property "Reference" "J2" (at 0 -2 0) (layer "F.Fab")) (attr smd)
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "GND")))
+      (segment (start 10 1) (end 10 9) (width 0.4) (layer "F.Cu") (net "SIG"))
+)pcb";
+        if (block_back) s += "      (segment (start 10 1) (end 10 9) (width 0.4) (layer \"B.Cu\") (net \"SIG2\"))\n";
+        s += R"pcb(      (zone (net "GND") (layer "F.Cu") (hatch edge 0.5) (connect_pads yes (clearance 0.2))
+        (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
+        (polygon (pts (xy 1 1) (xy 19 1) (xy 19 9) (xy 1 9))))))pcb";
+        return read_kicad_pcb(s);
+    };
+
+    SECTION("legal pour bridge connects islands cleanly with zero new KiCad DRC findings") {
+        const auto base = make_pcb(false);
+        const NativePlanInputs inputs{base, {}, {}, {}};
+        auto render = [&](const RouteResult& r) {
+            KiCadEditSet edits;
+            for (const auto& v : r.nets[0].vias)
+                edits.add_vias.push_back(make_kicad_via(f.b, 0, v.padstack, v.pos, true, &base));
+            for (const auto& w : r.nets[0].wires) {
+                KiCadSegment seg;
+                seg.start_um = {w.pts.front().x, -w.pts.front().y};
+                seg.end_um = {w.pts.back().x, -w.pts.back().y};
+                seg.width_um = w.width;
+                seg.layer = f.b.layers[w.layer].name;
+                seg.net_name = "GND";
+                edits.add_segments.push_back(seg);
+            }
+            return base.write_with_edits(edits);
+        };
+        const auto run = run_pour_island_bridges_checked(f.b, f.opt, f.r, {0}, inputs, render, "kicad-cli");
+        CHECK(run.drc_complete);
+        CHECK(run.kicad_version.starts_with("10.0.9"));
+        CHECK(run.drc_before.unconnected == 1);
+        CHECK(run.drc_after.unconnected == 0);
+        CHECK(run.drc_after.new_errors == 0);
+        CHECK(run.drc_after.new_warnings == 0);
+        f.check_bridge(run.plan);
+    }
+
+    SECTION("blocked pour bridge refuses cleanly with explicit cause and zero new KiCad DRC findings") {
+        f.b.fixed_wires.push_back({1, 1, 400, {{10000, -1000}, {10000, -9000}}});
+        const auto base = make_pcb(true);
+        const NativePlanInputs inputs{base, {}, {}, {}};
+        auto render = [&](const RouteResult&) { return base.raw_text; };
+        const auto run = run_pour_island_bridges_checked(f.b, f.opt, f.r, {0}, inputs, render, "kicad-cli");
+        CHECK(run.drc_complete);
+        CHECK(run.plan.bridges.empty());
+        CHECK(run.drc_before.unconnected == 1);
+        CHECK(run.drc_after.unconnected == 1);
+        CHECK(run.drc_after.new_errors == 0);
+        CHECK(run.drc_after.new_warnings == 0);
+        REQUIRE(run.plan.after.at(0).size() == 2);
+        CHECK(run.plan.after.at(0)[1].cause.find("SIG") != std::string::npos);
+    }
+}
+
+TEST_CASE("Pour bridge gap-proximate search bridges large offset polygons via existing vias and facing fill sites",
+          "[pour_bridge]") {
+    // Two large polygons whose 3x3 bbox centers are blocked by wide horizontal keepouts,
+    // while their facing boundary gap (x = 9.6..10.4 mm, y = 2.0..3.0 mm) is clear on B.Cu.
+    Board b;
+    b.layers = {{"F.Cu"}, {"B.Cu"}};
+    b.boundaries = {{{0, 0}, {30000, 0}, {30000, -20000}, {0, -20000}}};
+    b.vias.push_back({"Via", 600, 300, 0, 1});
+    b.forbid_via_in_pad = true;
+    b.nets = {{"GND", {0, 1}, 200, 200, 0, "Default"}, {"SIG", {}, 400, 200, -1, "Default"}};
+    b.pads.push_back({"J1", "1", 0, {2000, -18000}, {{0, Shape::rect(1500, -18500, 2500, -17500)}}});
+    b.pads.push_back({"J2", "1", 0, {28000, -18000}, {{0, Shape::rect(27500, -18500, 28500, -17500)}}});
+    // Full vertical separator on F.Cu splits the GND pour at x = 15 mm.
+    b.fixed_wires.push_back({1, 0, 400, {{15000, -1000}, {15000, -19000}}});
+    // On B.Cu, block y = -4500..-19500 (so every 3x3 bbox point at y = -5500, -10000, -14500 is blocked!),
+    // leaving only the facing northern corridor y = -1500..-3500 open on B.Cu.
+    b.keepouts.push_back({Keepout::Kind::All, 1, Shape::rect(14600, -19500, 15400, -4500)});
+
+    RouteResult r;
+    r.nets.resize(2);
+    // Add an existing routed via on the left island inside the open northern corridor,
+    // and a fixed via on the right island inside the open northern corridor.
+    r.nets[0].vias.push_back({0, {13500, -2500}});
+    b.fixed_vias.push_back({0, 0, {16500, -2500}});
+
+    KiCadPcb pcb;
+    pcb.zones.resize(1);
+    pcb.zones[0].net_name = "GND";
+    pcb.zones[0].layers = {"F.Cu"};
+    pcb.zones[0].filled_polygons = {fill(1000, 14600, 1000, 19000), fill(15400, 29000, 1000, 19000)};
+
+    RouterOptions opt;
+    const auto plan = plan_pour_island_bridges(b, opt, r, {0}, [&](const RouteResult&) { return pcb; });
+    REQUIRE(plan.bridges.size() == 1);
+    CHECK(plan.bridges[0].wire.layer == 1);
+    // Connected directly between the two existing through-vias on B.Cu -> 0 new vias needed!
+    CHECK(plan.bridges[0].vias.empty());
+    CHECK(plan.after.at(0).size() == 1);
+
+    // Without existing vias, gap-proximate fill sites in the open northern corridor still bridge with 2 new vias!
+    r.nets[0].vias.clear();
+    b.fixed_vias.clear();
+    const auto plan2 = plan_pour_island_bridges(b, opt, r, {0}, [&](const RouteResult&) { return pcb; });
+    REQUIRE(plan2.bridges.size() == 1);
+    CHECK(plan2.bridges[0].wire.layer == 1);
+    CHECK(plan2.bridges[0].vias.size() == 2);
+    CHECK(plan2.after.at(0).size() == 1);
+    RouteResult trial = r;
+    trial.nets[0].wires.push_back(plan2.bridges[0].wire);
+    trial.nets[0].vias = plan2.bridges[0].vias;
+    CHECK(verify_routes(b, trial, opt).empty());
+}
+
+TEST_CASE("Pour bridge accepts exact KiCad rule-clearance antipad on a foreign plane layer", "[pour_bridge]") {
+    // Regression: on a 4-layer board, KiCad refills a foreign GND plane on In1.Cu right up to
+    // the exact rule clearance (via_radius + zone_clearance, without the router's extra margin).
+    SplitPour f;
+    f.b.layers = {{"F.Cu"}, {"In1.Cu"}, {"B.Cu"}};
+    f.b.vias[0].bot = 2;
+    f.b.nets.push_back({"PWR", {}, 200, 200, 0, "Default"});
+    f.opt.clearance_margin_um = 10.0;
+    const auto plan = plan_pour_island_bridges(f.b, f.opt, f.r, {0}, [&](const RouteResult& r) {
+        auto pcb = f.pcb;
+        // Foreign PWR plane on In1.Cu with exact rule-clearance antipads (no extra +10 um router margin)
+        // around any placed GND via.
+        KiCadZone pwr;
+        pwr.net_name = "PWR";
+        pwr.layers = {"In1.Cu"};
+        pwr.clearance_um = 200.0;
+        const double antipad = f.b.vias[0].diameter / 2.0 + 200.0;  // 500 um exact rule clearance
+        if (r.nets[0].vias.empty()) {
+            auto z = fill(1000, 19000);
+            z.layer = "In1.Cu";
+            z.net_name = "PWR";
+            pwr.filled_polygons.push_back(z);
+        } else {
+            // Place a foreign plane polygon strictly between the two vias at exact antipad distance (500 um)
+            // from BOTH via centers (zero extra router margin), matching KiCad's antipad cutout.
+            double x_lo = 1e9, x_hi = -1e9;
+            for (const auto& v : r.nets[0].vias) {
+                x_lo = std::min(x_lo, v.pos.x);
+                x_hi = std::max(x_hi, v.pos.x);
+            }
+            auto z = fill(x_lo + antipad, x_hi - antipad);
+            z.layer = "In1.Cu";
+            z.net_name = "PWR";
+            pwr.filled_polygons.push_back(z);
+        }
+        pcb.zones.push_back(pwr);
+        return pcb;
+    });
+    REQUIRE(plan.bridges.size() == 1);
+    CHECK(plan.bridges[0].wire.layer == 2);  // Must NOT cut the foreign PWR plane on In1.Cu!
+    CHECK(plan.after.at(0).size() == 1);
 }

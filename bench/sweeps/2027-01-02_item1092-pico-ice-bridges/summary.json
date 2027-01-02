@@ -1,0 +1,3209 @@
+{
+  "item": 1092,
+  "date": "2027-01-02",
+  "base_commit": "cc7cdce8fad4ddb34684054ab7da03299c839f65",
+  "branch": "item-1092-pico-ice-bridges",
+  "host_slot": "shared (no wall-clock speed claims; deterministic counts, DRC, and SHA-256 verification only)",
+  "kicad_cli_version": "10.0.9",
+  "pcbnew_version": "10.0.9",
+  "board": {
+    "name": "pico-ice",
+    "revision": "Rev3",
+    "upstream_repo": "https://github.com/tinyvision-ai-inc/pico-ice",
+    "upstream_commit": "00e13360969d01fbb9663e4ea17f723c1a8e8400",
+    "license": "MIT",
+    "layers": [
+      "F.Cu",
+      "In1.Cu",
+      "In2.Cu",
+      "B.Cu"
+    ],
+    "kicad_total_ratsnest": 313
+  },
+  "inputs": {
+    "hashes_before": {
+      "upstream_pcb_sha256": "71471afa7c6aea83338bfd1e36d463f3a8efba5c6cce07795d70bea1a53675b8",
+      "upstream_pro_sha256": "81c42e8aa62c3293eaa01c4ec3ba159b1d25187d2fff7c8affd768d9109e8370",
+      "prepared_pcb_sha256": "620838c743902d3721fa5f16ef15561d6a3970566acc435438ebeb02a3252bfc",
+      "prepared_pro_sha256": "81c42e8aa62c3293eaa01c4ec3ba159b1d25187d2fff7c8affd768d9109e8370",
+      "prepared_dsn_sha256": "a78e426f3b9e906f97af195c416e8db886c0fb21865513fe026c37b54f1d948a"
+    },
+    "hashes_after": {
+      "upstream_pcb_sha256": "71471afa7c6aea83338bfd1e36d463f3a8efba5c6cce07795d70bea1a53675b8",
+      "upstream_pro_sha256": "81c42e8aa62c3293eaa01c4ec3ba159b1d25187d2fff7c8affd768d9109e8370",
+      "prepared_pcb_sha256": "620838c743902d3721fa5f16ef15561d6a3970566acc435438ebeb02a3252bfc",
+      "prepared_pro_sha256": "81c42e8aa62c3293eaa01c4ec3ba159b1d25187d2fff7c8affd768d9109e8370",
+      "prepared_dsn_sha256": "a78e426f3b9e906f97af195c416e8db886c0fb21865513fe026c37b54f1d948a"
+    },
+    "inputs_unchanged": true
+  },
+  "routing_config": {
+    "full_budget": true,
+    "cleanup_enabled": true,
+    "repair_enabled": true,
+    "plane_spec": "GND:In1.Cu,+3V3:In2.Cu,VBUS:In2.Cu,VDC:In2.Cu",
+    "plane_share_um": 2500.0,
+    "clearance_rules": {
+      "edge_clearance_um": 635.0,
+      "min_clearance_um": 127.0,
+      "hole_clearance_um": 254.0,
+      "hole_to_hole_um": 254.0
+    },
+    "output_basename": "pico-ice.ses",
+    "pcb_output_basename": "pico-ice.kicad_pcb",
+    "commands": {
+      "without_bridges_1t": "hyperroute --input prepared/pico-ice.dsn --output without_bridges_1t/pico-ice.ses --pcb-in prepared/pico-ice.kicad_pcb --pcb-out without_bridges_1t/pico-ice.kicad_pcb --report without_bridges_1t/report.json --edge-clearance-um 635.0 --min-clearance-um 127.0 --hole-clearance-um 254.0 --hole-to-hole-um 254.0 --plane GND:In1.Cu,+3V3:In2.Cu,VBUS:In2.Cu,VDC:In2.Cu --plane-share 2500 --threads 1",
+      "without_bridges_4t": "hyperroute --input prepared/pico-ice.dsn --output without_bridges_4t/pico-ice.ses --pcb-in prepared/pico-ice.kicad_pcb --pcb-out without_bridges_4t/pico-ice.kicad_pcb --report without_bridges_4t/report.json --edge-clearance-um 635.0 --min-clearance-um 127.0 --hole-clearance-um 254.0 --hole-to-hole-um 254.0 --plane GND:In1.Cu,+3V3:In2.Cu,VBUS:In2.Cu,VDC:In2.Cu --plane-share 2500 --threads 4",
+      "with_bridges_1t": "hyperroute --input prepared/pico-ice.dsn --output with_bridges_1t/pico-ice.ses --pcb-in prepared/pico-ice.kicad_pcb --pcb-out with_bridges_1t/pico-ice.kicad_pcb --report with_bridges_1t/report.json --edge-clearance-um 635.0 --min-clearance-um 127.0 --hole-clearance-um 254.0 --hole-to-hole-um 254.0 --plane GND:In1.Cu,+3V3:In2.Cu,VBUS:In2.Cu,VDC:In2.Cu --plane-share 2500 --pour-bridges --threads 1",
+      "with_bridges_4t": "hyperroute --input prepared/pico-ice.dsn --output with_bridges_4t/pico-ice.ses --pcb-in prepared/pico-ice.kicad_pcb --pcb-out with_bridges_4t/pico-ice.kicad_pcb --report with_bridges_4t/report.json --edge-clearance-um 635.0 --min-clearance-um 127.0 --hole-clearance-um 254.0 --hole-to-hole-um 254.0 --plane GND:In1.Cu,+3V3:In2.Cu,VBUS:In2.Cu,VDC:In2.Cu --plane-share 2500 --pour-bridges --threads 4"
+    },
+    "kicad_drc_command": "kicad-cli pcb drc --refill-zones --save-board --all-track-errors --severity-all --format json --units mm --output drc_post_refill.json refilled.kicad_pcb"
+  },
+  "baseline_stripped_drc": {
+    "errors": 2,
+    "warnings": 118,
+    "unconnected": 313,
+    "violation_types": {
+      "footprint_type_mismatch:error": 2,
+      "lib_footprint_issues:warning": 101,
+      "silk_over_copper:warning": 13,
+      "silk_edge_clearance:warning": 4
+    }
+  },
+  "determinism": {
+    "without_bridges_1t_eq_4t_ses": true,
+    "without_bridges_1t_eq_4t_pcb": true,
+    "with_bridges_1t_eq_4t_ses": true,
+    "with_bridges_1t_eq_4t_pcb": true
+  },
+  "trials": {
+    "with_bridges_4t": {
+      "with_bridges": true,
+      "threads": 4,
+      "exit_code": 2,
+      "router_connections_routed": 286,
+      "router_connections_total": 305,
+      "router_nets_complete": 83,
+      "router_nets_total": 95,
+      "router_expansions": 109102864,
+      "router_iterations": 20,
+      "ses_sha256": "a36b1e798960952b568da2e92a6bd6faef78d49959d63209228dee8581dd001b",
+      "pcb_out_sha256": "4dac6329019af11ce343d2b08557943609b670c23cdee2e95d45ebf2b7ccdeaa",
+      "kicad_unconnected_pre_refill": 96,
+      "kicad_unconnected_post_refill": 18,
+      "kicad_routed_post_refill": 295,
+      "kicad_total_ratsnest": 313,
+      "drc": {
+        "verdict": "clean",
+        "complete": true,
+        "kicad_version": "10.0.9",
+        "before_errors": 2,
+        "before_warnings": 118,
+        "after_errors": 2,
+        "after_warnings": 118,
+        "new_errors": [],
+        "new_warnings": [],
+        "reasons": [],
+        "capped_types": []
+      },
+      "pcbnew": {
+        "pcbnew_version": "10.0.9",
+        "zones": [
+          {
+            "name": "hyperroute_whole_GND",
+            "net": "GND",
+            "layer": "In1.Cu",
+            "outlines": 2,
+            "area_mm2": 884.747
+          },
+          {
+            "name": "hyperroute_split_+3V3",
+            "net": "+3V3",
+            "layer": "In2.Cu",
+            "outlines": 11,
+            "area_mm2": 406.443
+          },
+          {
+            "name": "hyperroute_split_VBUS",
+            "net": "VBUS",
+            "layer": "In2.Cu",
+            "outlines": 3,
+            "area_mm2": 20.47
+          },
+          {
+            "name": "hyperroute_split_VBUS",
+            "net": "VBUS",
+            "layer": "In2.Cu",
+            "outlines": 1,
+            "area_mm2": 2.824
+          },
+          {
+            "name": "hyperroute_split_VDC",
+            "net": "VDC",
+            "layer": "In2.Cu",
+            "outlines": 1,
+            "area_mm2": 112.688
+          }
+        ],
+        "vias": 241,
+        "tracks_by_layer": {
+          "F.Cu": 621,
+          "In2.Cu": 210,
+          "B.Cu": 498
+        },
+        "total_tracks": 1329
+      },
+      "open_items_post_refill": [
+        {
+          "net": "+3V3",
+          "items": [
+            "Pad 1 [+3V3] of SJ5 on F.Cu",
+            "Pad 1 [+3V3] of U4 on B.Cu"
+          ]
+        },
+        {
+          "net": "+3V3",
+          "items": [
+            "Pad 42 [+3V3] of U3 on F.Cu",
+            "Pad 33 [+3V3] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "+3V3",
+          "items": [
+            "Zone 'hyperroute_split_+3V3' [+3V3] on In2.Cu, priority 1",
+            "Zone 'hyperroute_split_+3V3' [+3V3] on In2.Cu, priority 1"
+          ]
+        },
+        {
+          "net": "VBUS",
+          "items": [
+            "Pad 1 [VBUS] of SJ2 on B.Cu",
+            "Pad 4 [VBUS] of U1 on B.Cu"
+          ]
+        },
+        {
+          "net": "VBUS",
+          "items": [
+            "Via [VBUS] on F.Cu - B.Cu",
+            "Pad 1 [VBUS] of C3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_DONE_ADC0",
+          "items": [
+            "Pad 2 [/ICE_DONE_ADC0] of R25 on F.Cu",
+            "Pad 38 [/ICE_DONE_ADC0] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_SO",
+          "items": [
+            "Pad 14 [/ICE_SO] of U3 on F.Cu",
+            "Track [/ICE_SO] on In2.Cu, length 0.6081 mm"
+          ]
+        },
+        {
+          "net": "/ICE_23",
+          "items": [
+            "Pad 23 [/ICE_23] of U6 on F.Cu",
+            "Pad 7 [/ICE_23] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_18",
+          "items": [
+            "Pad 18 [/ICE_18] of U6 on F.Cu",
+            "Pad 9 [/ICE_18] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_18",
+          "items": [
+            "PTH pad 8 [/ICE_18] of J3",
+            "Pad 18 [/ICE_18] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_27",
+          "items": [
+            "PTH pad 9 [/ICE_27] of J3",
+            "Pad 27 [/ICE_27] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ADC3",
+          "items": [
+            "Pad 41 [/ADC3] of U3 on F.Cu",
+            "PTH pad 21 [/ADC3] of J3"
+          ]
+        },
+        {
+          "net": "/ICE_35_G0",
+          "items": [
+            "PTH pad 18 [/ICE_35_G0] of J2",
+            "Pad 1 [/ICE_35_G0] of R12 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_35_G0",
+          "items": [
+            "Pad 35 [/ICE_35_G0] of U6 on F.Cu",
+            "PTH pad 18 [/ICE_35_G0] of J2"
+          ]
+        },
+        {
+          "net": "/ICE_11",
+          "items": [
+            "PTH pad 19 [/ICE_11] of J2",
+            "Pad 11 [/ICE_11] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/XOUT",
+          "items": [
+            "Pad 1 [/XOUT] of R1 on F.Cu",
+            "Pad 21 [/XOUT] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "+1V2",
+          "items": [
+            "Pad 1 [+1V2] of C37 on B.Cu",
+            "Pad 1 [+1V2] of U1 on B.Cu"
+          ]
+        },
+        {
+          "net": "+1V2",
+          "items": [
+            "Pad 1 [+1V2] of U1 on B.Cu",
+            "Pad 2 [+1V2] of SJ4 on B.Cu"
+          ]
+        }
+      ],
+      "pour_bridges": {
+        "enabled": true,
+        "kicad_version": "10.0.9",
+        "drc_complete": true,
+        "refill_calls": 1,
+        "drc_rejected_trials": 0,
+        "bridges_placed": 0,
+        "drc_before": {
+          "errors": 2,
+          "warnings": 118,
+          "unconnected": 18,
+          "new_errors": 0,
+          "new_warnings": 0
+        },
+        "drc_after": {
+          "errors": 2,
+          "warnings": 118,
+          "unconnected": 18,
+          "new_errors": 0,
+          "new_warnings": 0
+        },
+        "bridges": [],
+        "before_islands": {
+          "GND": [
+            {
+              "pads": [
+                "C16-2",
+                "C5-2",
+                "C1-2",
+                "C6-2",
+                "C31-2",
+                "C2-2",
+                "C29-2",
+                "C30-2",
+                "C17-2",
+                "C22-2",
+                "C21-2",
+                "C14-2",
+                "C28-2",
+                "C12-2",
+                "C19-2",
+                "C11-2",
+                "C18-2",
+                "C25-2",
+                "C15-2",
+                "C10-2",
+                "C24-2",
+                "D3-1",
+                "R7-2",
+                "C3-2",
+                "C33-2",
+                "C34-2",
+                "C32-2",
+                "SW2-1",
+                "SW2-SH1",
+                "SW2-SH1@1",
+                "SW2-SH2",
+                "SW2-SH2@1",
+                "J1-A1",
+                "J1-A12",
+                "J1-B1",
+                "J1-B12",
+                "J1-S1",
+                "J1-S1@1",
+                "J1-S1@2",
+                "J1-S1@3",
+                "J3-13",
+                "J3-14",
+                "J3-31",
+                "J3-32",
+                "J3-40",
+                "J2-4",
+                "J2-7",
+                "J2-8",
+                "J2-25",
+                "J2-26",
+                "J2-38",
+                "R24-2",
+                "R10-2",
+                "SW1-1",
+                "SW1-SH1",
+                "SW1-SH1@1",
+                "SW1-SH2",
+                "SW1-SH2@1",
+                "RN1-1",
+                "RN1-2",
+                "RN1-3",
+                "RN1-4",
+                "U3-19",
+                "U3-57",
+                "U3-57@1",
+                "U3-57@2",
+                "U3-57@3",
+                "U3-57@4",
+                "U3-57@5",
+                "U3-57@6",
+                "U3-57@7",
+                "U3-57@8",
+                "U3-57@9",
+                "Y1-2",
+                "Y1-4",
+                "U6-49",
+                "R13-1",
+                "C26-2",
+                "C9-2",
+                "C36-2",
+                "C27-2",
+                "C4-2",
+                "C37-2",
+                "C7-2",
+                "C13-2",
+                "C8-2",
+                "U8-4",
+                "U2-4",
+                "C42-2",
+                "U5-4",
+                "U4-2",
+                "U4-5",
+                "Q1-2",
+                "U1-2",
+                "U1-5"
+              ],
+              "pad_indices": [
+                19,
+                21,
+                23,
+                25,
+                27,
+                29,
+                33,
+                35,
+                37,
+                39,
+                41,
+                43,
+                45,
+                47,
+                49,
+                51,
+                53,
+                55,
+                57,
+                59,
+                61,
+                62,
+                67,
+                75,
+                77,
+                79,
+                81,
+                82,
+                84,
+                85,
+                86,
+                87,
+                92,
+                99,
+                100,
+                107,
+                108,
+                109,
+                110,
+                111,
+                130,
+                131,
+                148,
+                149,
+                157,
+                161,
+                164,
+                165,
+                182,
+                183,
+                195,
+                199,
+                201,
+                211,
+                213,
+                214,
+                215,
+                216,
+                217,
+                218,
+                219,
+                220,
+                243,
+                281,
+                282,
+                283,
+                284,
+                285,
+                286,
+                287,
+                288,
+                289,
+                290,
+                292,
+                294,
+                345,
+                348,
+                351,
+                353,
+                355,
+                357,
+                366,
+                368,
+                370,
+                372,
+                374,
+                378,
+                386,
+                392,
+                396,
+                408,
+                411,
+                419,
+                422,
+                425
+              ],
+              "fill_count": 2
+            }
+          ],
+          "VBUS": [
+            {
+              "pads": [
+                "PTC1-1",
+                "C3-1",
+                "J3-39"
+              ],
+              "pad_indices": [
+                30,
+                74,
+                156
+              ],
+              "fill_count": 1
+            },
+            {
+              "pads": [
+                "C9-1",
+                "U4-4",
+                "D6-1",
+                "SJ2-1"
+              ],
+              "pad_indices": [
+                352,
+                410,
+                412,
+                414
+              ],
+              "fill_count": 2
+            },
+            {
+              "pads": [
+                "C7-1",
+                "U1-4"
+              ],
+              "pad_indices": [
+                369,
+                424
+              ],
+              "fill_count": 1
+            }
+          ],
+          "+3V3": [
+            {
+              "pads": [
+                "R14-2",
+                "C22-1",
+                "C21-1",
+                "C28-1",
+                "C25-1",
+                "C24-1",
+                "R21-1",
+                "SJ1-2",
+                "J3-15",
+                "J3-16",
+                "J2-5",
+                "J2-6",
+                "D1-2",
+                "U6-22",
+                "U6-33",
+                "C26-1",
+                "D4-2",
+                "C13-1",
+                "U8-8",
+                "R8-2",
+                "U4-1"
+              ],
+              "pad_indices": [
+                9,
+                38,
+                40,
+                44,
+                54,
+                60,
+                70,
+                117,
+                132,
+                133,
+                162,
+                163,
+                296,
+                318,
+                329,
+                350,
+                362,
+                371,
+                382,
+                402,
+                407
+              ],
+              "fill_count": 2
+            },
+            {
+              "pads": [
+                "R16-2",
+                "C16-1",
+                "U3-22"
+              ],
+              "pad_indices": [
+                11,
+                18,
+                246
+              ],
+              "fill_count": 2
+            },
+            {
+              "pads": [
+                "C17-1",
+                "U3-33"
+              ],
+              "pad_indices": [
+                36,
+                257
+              ],
+              "fill_count": 1
+            },
+            {
+              "pads": [
+                "C12-1",
+                "C19-1",
+                "C11-1",
+                "C18-1",
+                "C15-1",
+                "C10-1",
+                "SJ5-1",
+                "J3-33",
+                "J3-34",
+                "J3-35",
+                "U3-1",
+                "U3-10",
+                "U3-42",
+                "U3-43",
+                "U3-44",
+                "U3-48",
+                "U3-49",
+                "R3-1",
+                "C8-1",
+                "U2-8"
+              ],
+              "pad_indices": [
+                46,
+                48,
+                50,
+                52,
+                56,
+                58,
+                114,
+                150,
+                151,
+                152,
+                225,
+                234,
+                266,
+                267,
+                268,
+                272,
+                273,
+                346,
+                373,
+                390
+              ],
+              "fill_count": 6
+            }
+          ],
+          "VDC": [
+            {
+              "pads": [
+                "R22-1",
+                "R20-1",
+                "J1-A4",
+                "J1-A9",
+                "J1-B4",
+                "J1-B9",
+                "J3-36",
+                "D5-2"
+              ],
+              "pad_indices": [
+                88,
+                90,
+                93,
+                98,
+                101,
+                106,
+                153,
+                203
+              ],
+              "fill_count": 1
+            }
+          ]
+        },
+        "after_islands": {
+          "GND": [
+            {
+              "pads": [
+                "C16-2",
+                "C5-2",
+                "C1-2",
+                "C6-2",
+                "C31-2",
+                "C2-2",
+                "C29-2",
+                "C30-2",
+                "C17-2",
+                "C22-2",
+                "C21-2",
+                "C14-2",
+                "C28-2",
+                "C12-2",
+                "C19-2",
+                "C11-2",
+                "C18-2",
+                "C25-2",
+                "C15-2",
+                "C10-2",
+                "C24-2",
+                "D3-1",
+                "R7-2",
+                "C3-2",
+                "C33-2",
+                "C34-2",
+                "C32-2",
+                "SW2-1",
+                "SW2-SH1",
+                "SW2-SH1@1",
+                "SW2-SH2",
+                "SW2-SH2@1",
+                "J1-A1",
+                "J1-A12",
+                "J1-B1",
+                "J1-B12",
+                "J1-S1",
+                "J1-S1@1",
+                "J1-S1@2",
+                "J1-S1@3",
+                "J3-13",
+                "J3-14",
+                "J3-31",
+                "J3-32",
+                "J3-40",
+                "J2-4",
+                "J2-7",
+                "J2-8",
+                "J2-25",
+                "J2-26",
+                "J2-38",
+                "R24-2",
+                "R10-2",
+                "SW1-1",
+                "SW1-SH1",
+                "SW1-SH1@1",
+                "SW1-SH2",
+                "SW1-SH2@1",
+                "RN1-1",
+                "RN1-2",
+                "RN1-3",
+                "RN1-4",
+                "U3-19",
+                "U3-57",
+                "U3-57@1",
+                "U3-57@2",
+                "U3-57@3",
+                "U3-57@4",
+                "U3-57@5",
+                "U3-57@6",
+                "U3-57@7",
+                "U3-57@8",
+                "U3-57@9",
+                "Y1-2",
+                "Y1-4",
+                "U6-49",
+                "R13-1",
+                "C26-2",
+                "C9-2",
+                "C36-2",
+                "C27-2",
+                "C4-2",
+                "C37-2",
+                "C7-2",
+                "C13-2",
+                "C8-2",
+                "U8-4",
+                "U2-4",
+                "C42-2",
+                "U5-4",
+                "U4-2",
+                "U4-5",
+                "Q1-2",
+                "U1-2",
+                "U1-5"
+              ],
+              "pad_indices": [
+                19,
+                21,
+                23,
+                25,
+                27,
+                29,
+                33,
+                35,
+                37,
+                39,
+                41,
+                43,
+                45,
+                47,
+                49,
+                51,
+                53,
+                55,
+                57,
+                59,
+                61,
+                62,
+                67,
+                75,
+                77,
+                79,
+                81,
+                82,
+                84,
+                85,
+                86,
+                87,
+                92,
+                99,
+                100,
+                107,
+                108,
+                109,
+                110,
+                111,
+                130,
+                131,
+                148,
+                149,
+                157,
+                161,
+                164,
+                165,
+                182,
+                183,
+                195,
+                199,
+                201,
+                211,
+                213,
+                214,
+                215,
+                216,
+                217,
+                218,
+                219,
+                220,
+                243,
+                281,
+                282,
+                283,
+                284,
+                285,
+                286,
+                287,
+                288,
+                289,
+                290,
+                292,
+                294,
+                345,
+                348,
+                351,
+                353,
+                355,
+                357,
+                366,
+                368,
+                370,
+                372,
+                374,
+                378,
+                386,
+                392,
+                396,
+                408,
+                411,
+                419,
+                422,
+                425
+              ],
+              "fill_count": 2
+            }
+          ],
+          "VBUS": [
+            {
+              "pads": [
+                "PTC1-1",
+                "C3-1",
+                "J3-39"
+              ],
+              "pad_indices": [
+                30,
+                74,
+                156
+              ],
+              "fill_count": 1
+            },
+            {
+              "pads": [
+                "C9-1",
+                "U4-4",
+                "D6-1",
+                "SJ2-1"
+              ],
+              "pad_indices": [
+                352,
+                410,
+                412,
+                414
+              ],
+              "fill_count": 2,
+              "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+            },
+            {
+              "pads": [
+                "C7-1",
+                "U1-4"
+              ],
+              "pad_indices": [
+                369,
+                424
+              ],
+              "fill_count": 1,
+              "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+            }
+          ],
+          "+3V3": [
+            {
+              "pads": [
+                "R14-2",
+                "C22-1",
+                "C21-1",
+                "C28-1",
+                "C25-1",
+                "C24-1",
+                "R21-1",
+                "SJ1-2",
+                "J3-15",
+                "J3-16",
+                "J2-5",
+                "J2-6",
+                "D1-2",
+                "U6-22",
+                "U6-33",
+                "C26-1",
+                "D4-2",
+                "C13-1",
+                "U8-8",
+                "R8-2",
+                "U4-1"
+              ],
+              "pad_indices": [
+                9,
+                38,
+                40,
+                44,
+                54,
+                60,
+                70,
+                117,
+                132,
+                133,
+                162,
+                163,
+                296,
+                318,
+                329,
+                350,
+                362,
+                371,
+                382,
+                402,
+                407
+              ],
+              "fill_count": 2
+            },
+            {
+              "pads": [
+                "R16-2",
+                "C16-1",
+                "U3-22"
+              ],
+              "pad_indices": [
+                11,
+                18,
+                246
+              ],
+              "fill_count": 2,
+              "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and /ICE_38"
+            },
+            {
+              "pads": [
+                "C17-1",
+                "U3-33"
+              ],
+              "pad_indices": [
+                36,
+                257
+              ],
+              "fill_count": 1,
+              "cause": "No legal bridge at the tested sites. clearance 45.8971 um < 137 um between +3V3 and /ICE_6"
+            },
+            {
+              "pads": [
+                "C12-1",
+                "C19-1",
+                "C11-1",
+                "C18-1",
+                "C15-1",
+                "C10-1",
+                "SJ5-1",
+                "J3-33",
+                "J3-34",
+                "J3-35",
+                "U3-1",
+                "U3-10",
+                "U3-42",
+                "U3-43",
+                "U3-44",
+                "U3-48",
+                "U3-49",
+                "R3-1",
+                "C8-1",
+                "U2-8"
+              ],
+              "pad_indices": [
+                46,
+                48,
+                50,
+                52,
+                56,
+                58,
+                114,
+                150,
+                151,
+                152,
+                225,
+                234,
+                266,
+                267,
+                268,
+                272,
+                273,
+                346,
+                373,
+                390
+              ],
+              "fill_count": 6,
+              "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and GND"
+            }
+          ],
+          "VDC": [
+            {
+              "pads": [
+                "R22-1",
+                "R20-1",
+                "J1-A4",
+                "J1-A9",
+                "J1-B4",
+                "J1-B9",
+                "J3-36",
+                "D5-2"
+              ],
+              "pad_indices": [
+                88,
+                90,
+                93,
+                98,
+                101,
+                106,
+                153,
+                203
+              ],
+              "fill_count": 1
+            }
+          ]
+        }
+      },
+      "island_accounting": {
+        "per_net": {
+          "+3V3": {
+            "before_pad_islands": 4,
+            "after_pad_islands": 4,
+            "connections_gained": 0,
+            "before_total_fills": 11,
+            "after_total_fills": 11,
+            "remaining_open_islands": [
+              {
+                "net": "+3V3",
+                "primary_island_pads": [
+                  "R14-2",
+                  "C22-1",
+                  "C21-1",
+                  "C28-1",
+                  "C25-1",
+                  "C24-1",
+                  "R21-1",
+                  "SJ1-2",
+                  "J3-15",
+                  "J3-16",
+                  "J2-5",
+                  "J2-6",
+                  "D1-2",
+                  "U6-22",
+                  "U6-33",
+                  "C26-1",
+                  "D4-2",
+                  "C13-1",
+                  "U8-8",
+                  "R8-2",
+                  "U4-1"
+                ],
+                "open_island_pads": [
+                  "R16-2",
+                  "C16-1",
+                  "U3-22"
+                ],
+                "fill_count": 2,
+                "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and /ICE_38"
+              },
+              {
+                "net": "+3V3",
+                "primary_island_pads": [
+                  "R14-2",
+                  "C22-1",
+                  "C21-1",
+                  "C28-1",
+                  "C25-1",
+                  "C24-1",
+                  "R21-1",
+                  "SJ1-2",
+                  "J3-15",
+                  "J3-16",
+                  "J2-5",
+                  "J2-6",
+                  "D1-2",
+                  "U6-22",
+                  "U6-33",
+                  "C26-1",
+                  "D4-2",
+                  "C13-1",
+                  "U8-8",
+                  "R8-2",
+                  "U4-1"
+                ],
+                "open_island_pads": [
+                  "C17-1",
+                  "U3-33"
+                ],
+                "fill_count": 1,
+                "cause": "No legal bridge at the tested sites. clearance 45.8971 um < 137 um between +3V3 and /ICE_6"
+              },
+              {
+                "net": "+3V3",
+                "primary_island_pads": [
+                  "R14-2",
+                  "C22-1",
+                  "C21-1",
+                  "C28-1",
+                  "C25-1",
+                  "C24-1",
+                  "R21-1",
+                  "SJ1-2",
+                  "J3-15",
+                  "J3-16",
+                  "J2-5",
+                  "J2-6",
+                  "D1-2",
+                  "U6-22",
+                  "U6-33",
+                  "C26-1",
+                  "D4-2",
+                  "C13-1",
+                  "U8-8",
+                  "R8-2",
+                  "U4-1"
+                ],
+                "open_island_pads": [
+                  "C12-1",
+                  "C19-1",
+                  "C11-1",
+                  "C18-1",
+                  "C15-1",
+                  "C10-1",
+                  "SJ5-1",
+                  "J3-33",
+                  "J3-34",
+                  "J3-35",
+                  "U3-1",
+                  "U3-10",
+                  "U3-42",
+                  "U3-43",
+                  "U3-44",
+                  "U3-48",
+                  "U3-49",
+                  "R3-1",
+                  "C8-1",
+                  "U2-8"
+                ],
+                "fill_count": 6,
+                "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and GND"
+              }
+            ]
+          },
+          "GND": {
+            "before_pad_islands": 1,
+            "after_pad_islands": 1,
+            "connections_gained": 0,
+            "before_total_fills": 2,
+            "after_total_fills": 2,
+            "remaining_open_islands": []
+          },
+          "VBUS": {
+            "before_pad_islands": 3,
+            "after_pad_islands": 3,
+            "connections_gained": 0,
+            "before_total_fills": 4,
+            "after_total_fills": 4,
+            "remaining_open_islands": [
+              {
+                "net": "VBUS",
+                "primary_island_pads": [
+                  "PTC1-1",
+                  "C3-1",
+                  "J3-39"
+                ],
+                "open_island_pads": [
+                  "C9-1",
+                  "U4-4",
+                  "D6-1",
+                  "SJ2-1"
+                ],
+                "fill_count": 2,
+                "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+              },
+              {
+                "net": "VBUS",
+                "primary_island_pads": [
+                  "PTC1-1",
+                  "C3-1",
+                  "J3-39"
+                ],
+                "open_island_pads": [
+                  "C7-1",
+                  "U1-4"
+                ],
+                "fill_count": 1,
+                "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+              }
+            ]
+          },
+          "VDC": {
+            "before_pad_islands": 1,
+            "after_pad_islands": 1,
+            "connections_gained": 0,
+            "before_total_fills": 1,
+            "after_total_fills": 1,
+            "remaining_open_islands": []
+          }
+        },
+        "connections_lost": 0,
+        "lost_details": [],
+        "remaining_open_count": 5,
+        "remaining_open_islands": [
+          {
+            "net": "+3V3",
+            "primary_island_pads": [
+              "R14-2",
+              "C22-1",
+              "C21-1",
+              "C28-1",
+              "C25-1",
+              "C24-1",
+              "R21-1",
+              "SJ1-2",
+              "J3-15",
+              "J3-16",
+              "J2-5",
+              "J2-6",
+              "D1-2",
+              "U6-22",
+              "U6-33",
+              "C26-1",
+              "D4-2",
+              "C13-1",
+              "U8-8",
+              "R8-2",
+              "U4-1"
+            ],
+            "open_island_pads": [
+              "R16-2",
+              "C16-1",
+              "U3-22"
+            ],
+            "fill_count": 2,
+            "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and /ICE_38"
+          },
+          {
+            "net": "+3V3",
+            "primary_island_pads": [
+              "R14-2",
+              "C22-1",
+              "C21-1",
+              "C28-1",
+              "C25-1",
+              "C24-1",
+              "R21-1",
+              "SJ1-2",
+              "J3-15",
+              "J3-16",
+              "J2-5",
+              "J2-6",
+              "D1-2",
+              "U6-22",
+              "U6-33",
+              "C26-1",
+              "D4-2",
+              "C13-1",
+              "U8-8",
+              "R8-2",
+              "U4-1"
+            ],
+            "open_island_pads": [
+              "C17-1",
+              "U3-33"
+            ],
+            "fill_count": 1,
+            "cause": "No legal bridge at the tested sites. clearance 45.8971 um < 137 um between +3V3 and /ICE_6"
+          },
+          {
+            "net": "+3V3",
+            "primary_island_pads": [
+              "R14-2",
+              "C22-1",
+              "C21-1",
+              "C28-1",
+              "C25-1",
+              "C24-1",
+              "R21-1",
+              "SJ1-2",
+              "J3-15",
+              "J3-16",
+              "J2-5",
+              "J2-6",
+              "D1-2",
+              "U6-22",
+              "U6-33",
+              "C26-1",
+              "D4-2",
+              "C13-1",
+              "U8-8",
+              "R8-2",
+              "U4-1"
+            ],
+            "open_island_pads": [
+              "C12-1",
+              "C19-1",
+              "C11-1",
+              "C18-1",
+              "C15-1",
+              "C10-1",
+              "SJ5-1",
+              "J3-33",
+              "J3-34",
+              "J3-35",
+              "U3-1",
+              "U3-10",
+              "U3-42",
+              "U3-43",
+              "U3-44",
+              "U3-48",
+              "U3-49",
+              "R3-1",
+              "C8-1",
+              "U2-8"
+            ],
+            "fill_count": 6,
+            "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and GND"
+          },
+          {
+            "net": "VBUS",
+            "primary_island_pads": [
+              "PTC1-1",
+              "C3-1",
+              "J3-39"
+            ],
+            "open_island_pads": [
+              "C9-1",
+              "U4-4",
+              "D6-1",
+              "SJ2-1"
+            ],
+            "fill_count": 2,
+            "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+          },
+          {
+            "net": "VBUS",
+            "primary_island_pads": [
+              "PTC1-1",
+              "C3-1",
+              "J3-39"
+            ],
+            "open_island_pads": [
+              "C7-1",
+              "U1-4"
+            ],
+            "fill_count": 1,
+            "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+          }
+        ],
+        "all_opens_explained": true
+      },
+      "power_planes_notes": [
+        "power plane pour for net 'VBUS' has 2 unbridged disconnected copper island(s)",
+        "power plane pour for net '+3V3' has 4 unbridged disconnected copper island(s)"
+      ]
+    },
+    "without_bridges_4t": {
+      "with_bridges": false,
+      "threads": 4,
+      "exit_code": 2,
+      "router_connections_routed": 286,
+      "router_connections_total": 305,
+      "router_nets_complete": 83,
+      "router_nets_total": 95,
+      "router_expansions": 109102864,
+      "router_iterations": 20,
+      "ses_sha256": "a36b1e798960952b568da2e92a6bd6faef78d49959d63209228dee8581dd001b",
+      "pcb_out_sha256": "4dac6329019af11ce343d2b08557943609b670c23cdee2e95d45ebf2b7ccdeaa",
+      "kicad_unconnected_pre_refill": 96,
+      "kicad_unconnected_post_refill": 18,
+      "kicad_routed_post_refill": 295,
+      "kicad_total_ratsnest": 313,
+      "drc": {
+        "verdict": "clean",
+        "complete": true,
+        "kicad_version": "10.0.9",
+        "before_errors": 2,
+        "before_warnings": 118,
+        "after_errors": 2,
+        "after_warnings": 118,
+        "new_errors": [],
+        "new_warnings": [],
+        "reasons": [],
+        "capped_types": []
+      },
+      "pcbnew": {
+        "pcbnew_version": "10.0.9",
+        "zones": [
+          {
+            "name": "hyperroute_whole_GND",
+            "net": "GND",
+            "layer": "In1.Cu",
+            "outlines": 2,
+            "area_mm2": 884.747
+          },
+          {
+            "name": "hyperroute_split_+3V3",
+            "net": "+3V3",
+            "layer": "In2.Cu",
+            "outlines": 11,
+            "area_mm2": 406.443
+          },
+          {
+            "name": "hyperroute_split_VBUS",
+            "net": "VBUS",
+            "layer": "In2.Cu",
+            "outlines": 3,
+            "area_mm2": 20.47
+          },
+          {
+            "name": "hyperroute_split_VBUS",
+            "net": "VBUS",
+            "layer": "In2.Cu",
+            "outlines": 1,
+            "area_mm2": 2.824
+          },
+          {
+            "name": "hyperroute_split_VDC",
+            "net": "VDC",
+            "layer": "In2.Cu",
+            "outlines": 1,
+            "area_mm2": 112.688
+          }
+        ],
+        "vias": 241,
+        "tracks_by_layer": {
+          "F.Cu": 621,
+          "In2.Cu": 210,
+          "B.Cu": 498
+        },
+        "total_tracks": 1329
+      },
+      "open_items_post_refill": [
+        {
+          "net": "+3V3",
+          "items": [
+            "Pad 1 [+3V3] of SJ5 on F.Cu",
+            "Pad 1 [+3V3] of U4 on B.Cu"
+          ]
+        },
+        {
+          "net": "+3V3",
+          "items": [
+            "Pad 42 [+3V3] of U3 on F.Cu",
+            "Pad 33 [+3V3] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "+3V3",
+          "items": [
+            "Zone 'hyperroute_split_+3V3' [+3V3] on In2.Cu, priority 1",
+            "Zone 'hyperroute_split_+3V3' [+3V3] on In2.Cu, priority 1"
+          ]
+        },
+        {
+          "net": "VBUS",
+          "items": [
+            "Pad 1 [VBUS] of SJ2 on B.Cu",
+            "Pad 4 [VBUS] of U1 on B.Cu"
+          ]
+        },
+        {
+          "net": "VBUS",
+          "items": [
+            "Via [VBUS] on F.Cu - B.Cu",
+            "Pad 1 [VBUS] of C3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_DONE_ADC0",
+          "items": [
+            "Pad 2 [/ICE_DONE_ADC0] of R25 on F.Cu",
+            "Pad 38 [/ICE_DONE_ADC0] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_SO",
+          "items": [
+            "Pad 14 [/ICE_SO] of U3 on F.Cu",
+            "Track [/ICE_SO] on In2.Cu, length 0.6081 mm"
+          ]
+        },
+        {
+          "net": "/ICE_23",
+          "items": [
+            "Pad 23 [/ICE_23] of U6 on F.Cu",
+            "Pad 7 [/ICE_23] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_18",
+          "items": [
+            "Pad 18 [/ICE_18] of U6 on F.Cu",
+            "Pad 9 [/ICE_18] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_18",
+          "items": [
+            "PTH pad 8 [/ICE_18] of J3",
+            "Pad 18 [/ICE_18] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_27",
+          "items": [
+            "PTH pad 9 [/ICE_27] of J3",
+            "Pad 27 [/ICE_27] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ADC3",
+          "items": [
+            "Pad 41 [/ADC3] of U3 on F.Cu",
+            "PTH pad 21 [/ADC3] of J3"
+          ]
+        },
+        {
+          "net": "/ICE_35_G0",
+          "items": [
+            "PTH pad 18 [/ICE_35_G0] of J2",
+            "Pad 1 [/ICE_35_G0] of R12 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_35_G0",
+          "items": [
+            "Pad 35 [/ICE_35_G0] of U6 on F.Cu",
+            "PTH pad 18 [/ICE_35_G0] of J2"
+          ]
+        },
+        {
+          "net": "/ICE_11",
+          "items": [
+            "PTH pad 19 [/ICE_11] of J2",
+            "Pad 11 [/ICE_11] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/XOUT",
+          "items": [
+            "Pad 1 [/XOUT] of R1 on F.Cu",
+            "Pad 21 [/XOUT] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "+1V2",
+          "items": [
+            "Pad 1 [+1V2] of C37 on B.Cu",
+            "Pad 1 [+1V2] of U1 on B.Cu"
+          ]
+        },
+        {
+          "net": "+1V2",
+          "items": [
+            "Pad 1 [+1V2] of U1 on B.Cu",
+            "Pad 2 [+1V2] of SJ4 on B.Cu"
+          ]
+        }
+      ],
+      "pour_bridges": null,
+      "island_accounting": null,
+      "power_planes_notes": [
+        "power plane pour for net 'VBUS' has 2 unbridged disconnected copper island(s)",
+        "power plane pour for net '+3V3' has 4 unbridged disconnected copper island(s)"
+      ]
+    },
+    "with_bridges_1t": {
+      "with_bridges": true,
+      "threads": 1,
+      "exit_code": 2,
+      "router_connections_routed": 286,
+      "router_connections_total": 305,
+      "router_nets_complete": 83,
+      "router_nets_total": 95,
+      "router_expansions": 109102864,
+      "router_iterations": 20,
+      "ses_sha256": "a36b1e798960952b568da2e92a6bd6faef78d49959d63209228dee8581dd001b",
+      "pcb_out_sha256": "4dac6329019af11ce343d2b08557943609b670c23cdee2e95d45ebf2b7ccdeaa",
+      "kicad_unconnected_pre_refill": 96,
+      "kicad_unconnected_post_refill": 18,
+      "kicad_routed_post_refill": 295,
+      "kicad_total_ratsnest": 313,
+      "drc": {
+        "verdict": "clean",
+        "complete": true,
+        "kicad_version": "10.0.9",
+        "before_errors": 2,
+        "before_warnings": 118,
+        "after_errors": 2,
+        "after_warnings": 118,
+        "new_errors": [],
+        "new_warnings": [],
+        "reasons": [],
+        "capped_types": []
+      },
+      "pcbnew": {
+        "pcbnew_version": "10.0.9",
+        "zones": [
+          {
+            "name": "hyperroute_whole_GND",
+            "net": "GND",
+            "layer": "In1.Cu",
+            "outlines": 2,
+            "area_mm2": 884.747
+          },
+          {
+            "name": "hyperroute_split_+3V3",
+            "net": "+3V3",
+            "layer": "In2.Cu",
+            "outlines": 11,
+            "area_mm2": 406.443
+          },
+          {
+            "name": "hyperroute_split_VBUS",
+            "net": "VBUS",
+            "layer": "In2.Cu",
+            "outlines": 3,
+            "area_mm2": 20.47
+          },
+          {
+            "name": "hyperroute_split_VBUS",
+            "net": "VBUS",
+            "layer": "In2.Cu",
+            "outlines": 1,
+            "area_mm2": 2.824
+          },
+          {
+            "name": "hyperroute_split_VDC",
+            "net": "VDC",
+            "layer": "In2.Cu",
+            "outlines": 1,
+            "area_mm2": 112.688
+          }
+        ],
+        "vias": 241,
+        "tracks_by_layer": {
+          "F.Cu": 621,
+          "In2.Cu": 210,
+          "B.Cu": 498
+        },
+        "total_tracks": 1329
+      },
+      "open_items_post_refill": [
+        {
+          "net": "+3V3",
+          "items": [
+            "Pad 1 [+3V3] of SJ5 on F.Cu",
+            "Pad 1 [+3V3] of U4 on B.Cu"
+          ]
+        },
+        {
+          "net": "+3V3",
+          "items": [
+            "Pad 42 [+3V3] of U3 on F.Cu",
+            "Pad 33 [+3V3] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "+3V3",
+          "items": [
+            "Zone 'hyperroute_split_+3V3' [+3V3] on In2.Cu, priority 1",
+            "Zone 'hyperroute_split_+3V3' [+3V3] on In2.Cu, priority 1"
+          ]
+        },
+        {
+          "net": "VBUS",
+          "items": [
+            "Pad 1 [VBUS] of SJ2 on B.Cu",
+            "Pad 4 [VBUS] of U1 on B.Cu"
+          ]
+        },
+        {
+          "net": "VBUS",
+          "items": [
+            "Track [VBUS] on B.Cu, length 1.8344 mm",
+            "Pad 1 [VBUS] of C3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_DONE_ADC0",
+          "items": [
+            "Pad 2 [/ICE_DONE_ADC0] of R25 on F.Cu",
+            "Pad 38 [/ICE_DONE_ADC0] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_SO",
+          "items": [
+            "Pad 14 [/ICE_SO] of U3 on F.Cu",
+            "Track [/ICE_SO] on B.Cu, length 1.5965 mm"
+          ]
+        },
+        {
+          "net": "/ICE_23",
+          "items": [
+            "Pad 23 [/ICE_23] of U6 on F.Cu",
+            "Pad 7 [/ICE_23] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_18",
+          "items": [
+            "Pad 18 [/ICE_18] of U6 on F.Cu",
+            "Pad 9 [/ICE_18] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_18",
+          "items": [
+            "PTH pad 8 [/ICE_18] of J3",
+            "Pad 18 [/ICE_18] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_27",
+          "items": [
+            "PTH pad 9 [/ICE_27] of J3",
+            "Pad 27 [/ICE_27] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ADC3",
+          "items": [
+            "Pad 41 [/ADC3] of U3 on F.Cu",
+            "PTH pad 21 [/ADC3] of J3"
+          ]
+        },
+        {
+          "net": "/ICE_35_G0",
+          "items": [
+            "PTH pad 18 [/ICE_35_G0] of J2",
+            "Pad 1 [/ICE_35_G0] of R12 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_35_G0",
+          "items": [
+            "Pad 35 [/ICE_35_G0] of U6 on F.Cu",
+            "PTH pad 18 [/ICE_35_G0] of J2"
+          ]
+        },
+        {
+          "net": "/ICE_11",
+          "items": [
+            "PTH pad 19 [/ICE_11] of J2",
+            "Pad 11 [/ICE_11] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/XOUT",
+          "items": [
+            "Pad 1 [/XOUT] of R1 on F.Cu",
+            "Pad 21 [/XOUT] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "+1V2",
+          "items": [
+            "Pad 1 [+1V2] of C37 on B.Cu",
+            "Pad 1 [+1V2] of U1 on B.Cu"
+          ]
+        },
+        {
+          "net": "+1V2",
+          "items": [
+            "Pad 1 [+1V2] of U1 on B.Cu",
+            "Pad 2 [+1V2] of SJ4 on B.Cu"
+          ]
+        }
+      ],
+      "pour_bridges": {
+        "enabled": true,
+        "kicad_version": "10.0.9",
+        "drc_complete": true,
+        "refill_calls": 1,
+        "drc_rejected_trials": 0,
+        "bridges_placed": 0,
+        "drc_before": {
+          "errors": 2,
+          "warnings": 118,
+          "unconnected": 18,
+          "new_errors": 0,
+          "new_warnings": 0
+        },
+        "drc_after": {
+          "errors": 2,
+          "warnings": 118,
+          "unconnected": 18,
+          "new_errors": 0,
+          "new_warnings": 0
+        },
+        "bridges": [],
+        "before_islands": {
+          "GND": [
+            {
+              "pads": [
+                "C16-2",
+                "C5-2",
+                "C1-2",
+                "C6-2",
+                "C31-2",
+                "C2-2",
+                "C29-2",
+                "C30-2",
+                "C17-2",
+                "C22-2",
+                "C21-2",
+                "C14-2",
+                "C28-2",
+                "C12-2",
+                "C19-2",
+                "C11-2",
+                "C18-2",
+                "C25-2",
+                "C15-2",
+                "C10-2",
+                "C24-2",
+                "D3-1",
+                "R7-2",
+                "C3-2",
+                "C33-2",
+                "C34-2",
+                "C32-2",
+                "SW2-1",
+                "SW2-SH1",
+                "SW2-SH1@1",
+                "SW2-SH2",
+                "SW2-SH2@1",
+                "J1-A1",
+                "J1-A12",
+                "J1-B1",
+                "J1-B12",
+                "J1-S1",
+                "J1-S1@1",
+                "J1-S1@2",
+                "J1-S1@3",
+                "J3-13",
+                "J3-14",
+                "J3-31",
+                "J3-32",
+                "J3-40",
+                "J2-4",
+                "J2-7",
+                "J2-8",
+                "J2-25",
+                "J2-26",
+                "J2-38",
+                "R24-2",
+                "R10-2",
+                "SW1-1",
+                "SW1-SH1",
+                "SW1-SH1@1",
+                "SW1-SH2",
+                "SW1-SH2@1",
+                "RN1-1",
+                "RN1-2",
+                "RN1-3",
+                "RN1-4",
+                "U3-19",
+                "U3-57",
+                "U3-57@1",
+                "U3-57@2",
+                "U3-57@3",
+                "U3-57@4",
+                "U3-57@5",
+                "U3-57@6",
+                "U3-57@7",
+                "U3-57@8",
+                "U3-57@9",
+                "Y1-2",
+                "Y1-4",
+                "U6-49",
+                "R13-1",
+                "C26-2",
+                "C9-2",
+                "C36-2",
+                "C27-2",
+                "C4-2",
+                "C37-2",
+                "C7-2",
+                "C13-2",
+                "C8-2",
+                "U8-4",
+                "U2-4",
+                "C42-2",
+                "U5-4",
+                "U4-2",
+                "U4-5",
+                "Q1-2",
+                "U1-2",
+                "U1-5"
+              ],
+              "pad_indices": [
+                19,
+                21,
+                23,
+                25,
+                27,
+                29,
+                33,
+                35,
+                37,
+                39,
+                41,
+                43,
+                45,
+                47,
+                49,
+                51,
+                53,
+                55,
+                57,
+                59,
+                61,
+                62,
+                67,
+                75,
+                77,
+                79,
+                81,
+                82,
+                84,
+                85,
+                86,
+                87,
+                92,
+                99,
+                100,
+                107,
+                108,
+                109,
+                110,
+                111,
+                130,
+                131,
+                148,
+                149,
+                157,
+                161,
+                164,
+                165,
+                182,
+                183,
+                195,
+                199,
+                201,
+                211,
+                213,
+                214,
+                215,
+                216,
+                217,
+                218,
+                219,
+                220,
+                243,
+                281,
+                282,
+                283,
+                284,
+                285,
+                286,
+                287,
+                288,
+                289,
+                290,
+                292,
+                294,
+                345,
+                348,
+                351,
+                353,
+                355,
+                357,
+                366,
+                368,
+                370,
+                372,
+                374,
+                378,
+                386,
+                392,
+                396,
+                408,
+                411,
+                419,
+                422,
+                425
+              ],
+              "fill_count": 2
+            }
+          ],
+          "VBUS": [
+            {
+              "pads": [
+                "PTC1-1",
+                "C3-1",
+                "J3-39"
+              ],
+              "pad_indices": [
+                30,
+                74,
+                156
+              ],
+              "fill_count": 1
+            },
+            {
+              "pads": [
+                "C9-1",
+                "U4-4",
+                "D6-1",
+                "SJ2-1"
+              ],
+              "pad_indices": [
+                352,
+                410,
+                412,
+                414
+              ],
+              "fill_count": 2
+            },
+            {
+              "pads": [
+                "C7-1",
+                "U1-4"
+              ],
+              "pad_indices": [
+                369,
+                424
+              ],
+              "fill_count": 1
+            }
+          ],
+          "+3V3": [
+            {
+              "pads": [
+                "R14-2",
+                "C22-1",
+                "C21-1",
+                "C28-1",
+                "C25-1",
+                "C24-1",
+                "R21-1",
+                "SJ1-2",
+                "J3-15",
+                "J3-16",
+                "J2-5",
+                "J2-6",
+                "D1-2",
+                "U6-22",
+                "U6-33",
+                "C26-1",
+                "D4-2",
+                "C13-1",
+                "U8-8",
+                "R8-2",
+                "U4-1"
+              ],
+              "pad_indices": [
+                9,
+                38,
+                40,
+                44,
+                54,
+                60,
+                70,
+                117,
+                132,
+                133,
+                162,
+                163,
+                296,
+                318,
+                329,
+                350,
+                362,
+                371,
+                382,
+                402,
+                407
+              ],
+              "fill_count": 2
+            },
+            {
+              "pads": [
+                "R16-2",
+                "C16-1",
+                "U3-22"
+              ],
+              "pad_indices": [
+                11,
+                18,
+                246
+              ],
+              "fill_count": 2
+            },
+            {
+              "pads": [
+                "C17-1",
+                "U3-33"
+              ],
+              "pad_indices": [
+                36,
+                257
+              ],
+              "fill_count": 1
+            },
+            {
+              "pads": [
+                "C12-1",
+                "C19-1",
+                "C11-1",
+                "C18-1",
+                "C15-1",
+                "C10-1",
+                "SJ5-1",
+                "J3-33",
+                "J3-34",
+                "J3-35",
+                "U3-1",
+                "U3-10",
+                "U3-42",
+                "U3-43",
+                "U3-44",
+                "U3-48",
+                "U3-49",
+                "R3-1",
+                "C8-1",
+                "U2-8"
+              ],
+              "pad_indices": [
+                46,
+                48,
+                50,
+                52,
+                56,
+                58,
+                114,
+                150,
+                151,
+                152,
+                225,
+                234,
+                266,
+                267,
+                268,
+                272,
+                273,
+                346,
+                373,
+                390
+              ],
+              "fill_count": 6
+            }
+          ],
+          "VDC": [
+            {
+              "pads": [
+                "R22-1",
+                "R20-1",
+                "J1-A4",
+                "J1-A9",
+                "J1-B4",
+                "J1-B9",
+                "J3-36",
+                "D5-2"
+              ],
+              "pad_indices": [
+                88,
+                90,
+                93,
+                98,
+                101,
+                106,
+                153,
+                203
+              ],
+              "fill_count": 1
+            }
+          ]
+        },
+        "after_islands": {
+          "GND": [
+            {
+              "pads": [
+                "C16-2",
+                "C5-2",
+                "C1-2",
+                "C6-2",
+                "C31-2",
+                "C2-2",
+                "C29-2",
+                "C30-2",
+                "C17-2",
+                "C22-2",
+                "C21-2",
+                "C14-2",
+                "C28-2",
+                "C12-2",
+                "C19-2",
+                "C11-2",
+                "C18-2",
+                "C25-2",
+                "C15-2",
+                "C10-2",
+                "C24-2",
+                "D3-1",
+                "R7-2",
+                "C3-2",
+                "C33-2",
+                "C34-2",
+                "C32-2",
+                "SW2-1",
+                "SW2-SH1",
+                "SW2-SH1@1",
+                "SW2-SH2",
+                "SW2-SH2@1",
+                "J1-A1",
+                "J1-A12",
+                "J1-B1",
+                "J1-B12",
+                "J1-S1",
+                "J1-S1@1",
+                "J1-S1@2",
+                "J1-S1@3",
+                "J3-13",
+                "J3-14",
+                "J3-31",
+                "J3-32",
+                "J3-40",
+                "J2-4",
+                "J2-7",
+                "J2-8",
+                "J2-25",
+                "J2-26",
+                "J2-38",
+                "R24-2",
+                "R10-2",
+                "SW1-1",
+                "SW1-SH1",
+                "SW1-SH1@1",
+                "SW1-SH2",
+                "SW1-SH2@1",
+                "RN1-1",
+                "RN1-2",
+                "RN1-3",
+                "RN1-4",
+                "U3-19",
+                "U3-57",
+                "U3-57@1",
+                "U3-57@2",
+                "U3-57@3",
+                "U3-57@4",
+                "U3-57@5",
+                "U3-57@6",
+                "U3-57@7",
+                "U3-57@8",
+                "U3-57@9",
+                "Y1-2",
+                "Y1-4",
+                "U6-49",
+                "R13-1",
+                "C26-2",
+                "C9-2",
+                "C36-2",
+                "C27-2",
+                "C4-2",
+                "C37-2",
+                "C7-2",
+                "C13-2",
+                "C8-2",
+                "U8-4",
+                "U2-4",
+                "C42-2",
+                "U5-4",
+                "U4-2",
+                "U4-5",
+                "Q1-2",
+                "U1-2",
+                "U1-5"
+              ],
+              "pad_indices": [
+                19,
+                21,
+                23,
+                25,
+                27,
+                29,
+                33,
+                35,
+                37,
+                39,
+                41,
+                43,
+                45,
+                47,
+                49,
+                51,
+                53,
+                55,
+                57,
+                59,
+                61,
+                62,
+                67,
+                75,
+                77,
+                79,
+                81,
+                82,
+                84,
+                85,
+                86,
+                87,
+                92,
+                99,
+                100,
+                107,
+                108,
+                109,
+                110,
+                111,
+                130,
+                131,
+                148,
+                149,
+                157,
+                161,
+                164,
+                165,
+                182,
+                183,
+                195,
+                199,
+                201,
+                211,
+                213,
+                214,
+                215,
+                216,
+                217,
+                218,
+                219,
+                220,
+                243,
+                281,
+                282,
+                283,
+                284,
+                285,
+                286,
+                287,
+                288,
+                289,
+                290,
+                292,
+                294,
+                345,
+                348,
+                351,
+                353,
+                355,
+                357,
+                366,
+                368,
+                370,
+                372,
+                374,
+                378,
+                386,
+                392,
+                396,
+                408,
+                411,
+                419,
+                422,
+                425
+              ],
+              "fill_count": 2
+            }
+          ],
+          "VBUS": [
+            {
+              "pads": [
+                "PTC1-1",
+                "C3-1",
+                "J3-39"
+              ],
+              "pad_indices": [
+                30,
+                74,
+                156
+              ],
+              "fill_count": 1
+            },
+            {
+              "pads": [
+                "C9-1",
+                "U4-4",
+                "D6-1",
+                "SJ2-1"
+              ],
+              "pad_indices": [
+                352,
+                410,
+                412,
+                414
+              ],
+              "fill_count": 2,
+              "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+            },
+            {
+              "pads": [
+                "C7-1",
+                "U1-4"
+              ],
+              "pad_indices": [
+                369,
+                424
+              ],
+              "fill_count": 1,
+              "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+            }
+          ],
+          "+3V3": [
+            {
+              "pads": [
+                "R14-2",
+                "C22-1",
+                "C21-1",
+                "C28-1",
+                "C25-1",
+                "C24-1",
+                "R21-1",
+                "SJ1-2",
+                "J3-15",
+                "J3-16",
+                "J2-5",
+                "J2-6",
+                "D1-2",
+                "U6-22",
+                "U6-33",
+                "C26-1",
+                "D4-2",
+                "C13-1",
+                "U8-8",
+                "R8-2",
+                "U4-1"
+              ],
+              "pad_indices": [
+                9,
+                38,
+                40,
+                44,
+                54,
+                60,
+                70,
+                117,
+                132,
+                133,
+                162,
+                163,
+                296,
+                318,
+                329,
+                350,
+                362,
+                371,
+                382,
+                402,
+                407
+              ],
+              "fill_count": 2
+            },
+            {
+              "pads": [
+                "R16-2",
+                "C16-1",
+                "U3-22"
+              ],
+              "pad_indices": [
+                11,
+                18,
+                246
+              ],
+              "fill_count": 2,
+              "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and /ICE_38"
+            },
+            {
+              "pads": [
+                "C17-1",
+                "U3-33"
+              ],
+              "pad_indices": [
+                36,
+                257
+              ],
+              "fill_count": 1,
+              "cause": "No legal bridge at the tested sites. clearance 45.8971 um < 137 um between +3V3 and /ICE_6"
+            },
+            {
+              "pads": [
+                "C12-1",
+                "C19-1",
+                "C11-1",
+                "C18-1",
+                "C15-1",
+                "C10-1",
+                "SJ5-1",
+                "J3-33",
+                "J3-34",
+                "J3-35",
+                "U3-1",
+                "U3-10",
+                "U3-42",
+                "U3-43",
+                "U3-44",
+                "U3-48",
+                "U3-49",
+                "R3-1",
+                "C8-1",
+                "U2-8"
+              ],
+              "pad_indices": [
+                46,
+                48,
+                50,
+                52,
+                56,
+                58,
+                114,
+                150,
+                151,
+                152,
+                225,
+                234,
+                266,
+                267,
+                268,
+                272,
+                273,
+                346,
+                373,
+                390
+              ],
+              "fill_count": 6,
+              "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and GND"
+            }
+          ],
+          "VDC": [
+            {
+              "pads": [
+                "R22-1",
+                "R20-1",
+                "J1-A4",
+                "J1-A9",
+                "J1-B4",
+                "J1-B9",
+                "J3-36",
+                "D5-2"
+              ],
+              "pad_indices": [
+                88,
+                90,
+                93,
+                98,
+                101,
+                106,
+                153,
+                203
+              ],
+              "fill_count": 1
+            }
+          ]
+        }
+      },
+      "island_accounting": {
+        "per_net": {
+          "+3V3": {
+            "before_pad_islands": 4,
+            "after_pad_islands": 4,
+            "connections_gained": 0,
+            "before_total_fills": 11,
+            "after_total_fills": 11,
+            "remaining_open_islands": [
+              {
+                "net": "+3V3",
+                "primary_island_pads": [
+                  "R14-2",
+                  "C22-1",
+                  "C21-1",
+                  "C28-1",
+                  "C25-1",
+                  "C24-1",
+                  "R21-1",
+                  "SJ1-2",
+                  "J3-15",
+                  "J3-16",
+                  "J2-5",
+                  "J2-6",
+                  "D1-2",
+                  "U6-22",
+                  "U6-33",
+                  "C26-1",
+                  "D4-2",
+                  "C13-1",
+                  "U8-8",
+                  "R8-2",
+                  "U4-1"
+                ],
+                "open_island_pads": [
+                  "R16-2",
+                  "C16-1",
+                  "U3-22"
+                ],
+                "fill_count": 2,
+                "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and /ICE_38"
+              },
+              {
+                "net": "+3V3",
+                "primary_island_pads": [
+                  "R14-2",
+                  "C22-1",
+                  "C21-1",
+                  "C28-1",
+                  "C25-1",
+                  "C24-1",
+                  "R21-1",
+                  "SJ1-2",
+                  "J3-15",
+                  "J3-16",
+                  "J2-5",
+                  "J2-6",
+                  "D1-2",
+                  "U6-22",
+                  "U6-33",
+                  "C26-1",
+                  "D4-2",
+                  "C13-1",
+                  "U8-8",
+                  "R8-2",
+                  "U4-1"
+                ],
+                "open_island_pads": [
+                  "C17-1",
+                  "U3-33"
+                ],
+                "fill_count": 1,
+                "cause": "No legal bridge at the tested sites. clearance 45.8971 um < 137 um between +3V3 and /ICE_6"
+              },
+              {
+                "net": "+3V3",
+                "primary_island_pads": [
+                  "R14-2",
+                  "C22-1",
+                  "C21-1",
+                  "C28-1",
+                  "C25-1",
+                  "C24-1",
+                  "R21-1",
+                  "SJ1-2",
+                  "J3-15",
+                  "J3-16",
+                  "J2-5",
+                  "J2-6",
+                  "D1-2",
+                  "U6-22",
+                  "U6-33",
+                  "C26-1",
+                  "D4-2",
+                  "C13-1",
+                  "U8-8",
+                  "R8-2",
+                  "U4-1"
+                ],
+                "open_island_pads": [
+                  "C12-1",
+                  "C19-1",
+                  "C11-1",
+                  "C18-1",
+                  "C15-1",
+                  "C10-1",
+                  "SJ5-1",
+                  "J3-33",
+                  "J3-34",
+                  "J3-35",
+                  "U3-1",
+                  "U3-10",
+                  "U3-42",
+                  "U3-43",
+                  "U3-44",
+                  "U3-48",
+                  "U3-49",
+                  "R3-1",
+                  "C8-1",
+                  "U2-8"
+                ],
+                "fill_count": 6,
+                "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and GND"
+              }
+            ]
+          },
+          "GND": {
+            "before_pad_islands": 1,
+            "after_pad_islands": 1,
+            "connections_gained": 0,
+            "before_total_fills": 2,
+            "after_total_fills": 2,
+            "remaining_open_islands": []
+          },
+          "VBUS": {
+            "before_pad_islands": 3,
+            "after_pad_islands": 3,
+            "connections_gained": 0,
+            "before_total_fills": 4,
+            "after_total_fills": 4,
+            "remaining_open_islands": [
+              {
+                "net": "VBUS",
+                "primary_island_pads": [
+                  "PTC1-1",
+                  "C3-1",
+                  "J3-39"
+                ],
+                "open_island_pads": [
+                  "C9-1",
+                  "U4-4",
+                  "D6-1",
+                  "SJ2-1"
+                ],
+                "fill_count": 2,
+                "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+              },
+              {
+                "net": "VBUS",
+                "primary_island_pads": [
+                  "PTC1-1",
+                  "C3-1",
+                  "J3-39"
+                ],
+                "open_island_pads": [
+                  "C7-1",
+                  "U1-4"
+                ],
+                "fill_count": 1,
+                "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+              }
+            ]
+          },
+          "VDC": {
+            "before_pad_islands": 1,
+            "after_pad_islands": 1,
+            "connections_gained": 0,
+            "before_total_fills": 1,
+            "after_total_fills": 1,
+            "remaining_open_islands": []
+          }
+        },
+        "connections_lost": 0,
+        "lost_details": [],
+        "remaining_open_count": 5,
+        "remaining_open_islands": [
+          {
+            "net": "+3V3",
+            "primary_island_pads": [
+              "R14-2",
+              "C22-1",
+              "C21-1",
+              "C28-1",
+              "C25-1",
+              "C24-1",
+              "R21-1",
+              "SJ1-2",
+              "J3-15",
+              "J3-16",
+              "J2-5",
+              "J2-6",
+              "D1-2",
+              "U6-22",
+              "U6-33",
+              "C26-1",
+              "D4-2",
+              "C13-1",
+              "U8-8",
+              "R8-2",
+              "U4-1"
+            ],
+            "open_island_pads": [
+              "R16-2",
+              "C16-1",
+              "U3-22"
+            ],
+            "fill_count": 2,
+            "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and /ICE_38"
+          },
+          {
+            "net": "+3V3",
+            "primary_island_pads": [
+              "R14-2",
+              "C22-1",
+              "C21-1",
+              "C28-1",
+              "C25-1",
+              "C24-1",
+              "R21-1",
+              "SJ1-2",
+              "J3-15",
+              "J3-16",
+              "J2-5",
+              "J2-6",
+              "D1-2",
+              "U6-22",
+              "U6-33",
+              "C26-1",
+              "D4-2",
+              "C13-1",
+              "U8-8",
+              "R8-2",
+              "U4-1"
+            ],
+            "open_island_pads": [
+              "C17-1",
+              "U3-33"
+            ],
+            "fill_count": 1,
+            "cause": "No legal bridge at the tested sites. clearance 45.8971 um < 137 um between +3V3 and /ICE_6"
+          },
+          {
+            "net": "+3V3",
+            "primary_island_pads": [
+              "R14-2",
+              "C22-1",
+              "C21-1",
+              "C28-1",
+              "C25-1",
+              "C24-1",
+              "R21-1",
+              "SJ1-2",
+              "J3-15",
+              "J3-16",
+              "J2-5",
+              "J2-6",
+              "D1-2",
+              "U6-22",
+              "U6-33",
+              "C26-1",
+              "D4-2",
+              "C13-1",
+              "U8-8",
+              "R8-2",
+              "U4-1"
+            ],
+            "open_island_pads": [
+              "C12-1",
+              "C19-1",
+              "C11-1",
+              "C18-1",
+              "C15-1",
+              "C10-1",
+              "SJ5-1",
+              "J3-33",
+              "J3-34",
+              "J3-35",
+              "U3-1",
+              "U3-10",
+              "U3-42",
+              "U3-43",
+              "U3-44",
+              "U3-48",
+              "U3-49",
+              "R3-1",
+              "C8-1",
+              "U2-8"
+            ],
+            "fill_count": 6,
+            "cause": "No legal bridge at the tested sites. clearance 0 um < 137 um between +3V3 and GND"
+          },
+          {
+            "net": "VBUS",
+            "primary_island_pads": [
+              "PTC1-1",
+              "C3-1",
+              "J3-39"
+            ],
+            "open_island_pads": [
+              "C9-1",
+              "U4-4",
+              "D6-1",
+              "SJ2-1"
+            ],
+            "fill_count": 2,
+            "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+          },
+          {
+            "net": "VBUS",
+            "primary_island_pads": [
+              "PTC1-1",
+              "C3-1",
+              "J3-39"
+            ],
+            "open_island_pads": [
+              "C7-1",
+              "U1-4"
+            ],
+            "fill_count": 1,
+            "cause": "No legal bridge at the tested sites. The bridge wire would cut a foreign copper pour on In2.Cu."
+          }
+        ],
+        "all_opens_explained": true
+      },
+      "power_planes_notes": [
+        "power plane pour for net 'VBUS' has 2 unbridged disconnected copper island(s)",
+        "power plane pour for net '+3V3' has 4 unbridged disconnected copper island(s)"
+      ]
+    },
+    "without_bridges_1t": {
+      "with_bridges": false,
+      "threads": 1,
+      "exit_code": 2,
+      "router_connections_routed": 286,
+      "router_connections_total": 305,
+      "router_nets_complete": 83,
+      "router_nets_total": 95,
+      "router_expansions": 109102864,
+      "router_iterations": 20,
+      "ses_sha256": "a36b1e798960952b568da2e92a6bd6faef78d49959d63209228dee8581dd001b",
+      "pcb_out_sha256": "4dac6329019af11ce343d2b08557943609b670c23cdee2e95d45ebf2b7ccdeaa",
+      "kicad_unconnected_pre_refill": 96,
+      "kicad_unconnected_post_refill": 18,
+      "kicad_routed_post_refill": 295,
+      "kicad_total_ratsnest": 313,
+      "drc": {
+        "verdict": "clean",
+        "complete": true,
+        "kicad_version": "10.0.9",
+        "before_errors": 2,
+        "before_warnings": 118,
+        "after_errors": 2,
+        "after_warnings": 118,
+        "new_errors": [],
+        "new_warnings": [],
+        "reasons": [],
+        "capped_types": []
+      },
+      "pcbnew": {
+        "pcbnew_version": "10.0.9",
+        "zones": [
+          {
+            "name": "hyperroute_whole_GND",
+            "net": "GND",
+            "layer": "In1.Cu",
+            "outlines": 2,
+            "area_mm2": 884.747
+          },
+          {
+            "name": "hyperroute_split_+3V3",
+            "net": "+3V3",
+            "layer": "In2.Cu",
+            "outlines": 11,
+            "area_mm2": 406.443
+          },
+          {
+            "name": "hyperroute_split_VBUS",
+            "net": "VBUS",
+            "layer": "In2.Cu",
+            "outlines": 3,
+            "area_mm2": 20.47
+          },
+          {
+            "name": "hyperroute_split_VBUS",
+            "net": "VBUS",
+            "layer": "In2.Cu",
+            "outlines": 1,
+            "area_mm2": 2.824
+          },
+          {
+            "name": "hyperroute_split_VDC",
+            "net": "VDC",
+            "layer": "In2.Cu",
+            "outlines": 1,
+            "area_mm2": 112.688
+          }
+        ],
+        "vias": 241,
+        "tracks_by_layer": {
+          "F.Cu": 621,
+          "In2.Cu": 210,
+          "B.Cu": 498
+        },
+        "total_tracks": 1329
+      },
+      "open_items_post_refill": [
+        {
+          "net": "+3V3",
+          "items": [
+            "Pad 1 [+3V3] of SJ5 on F.Cu",
+            "Pad 1 [+3V3] of U4 on B.Cu"
+          ]
+        },
+        {
+          "net": "+3V3",
+          "items": [
+            "Pad 42 [+3V3] of U3 on F.Cu",
+            "Pad 33 [+3V3] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "+3V3",
+          "items": [
+            "Zone 'hyperroute_split_+3V3' [+3V3] on In2.Cu, priority 1",
+            "Zone 'hyperroute_split_+3V3' [+3V3] on In2.Cu, priority 1"
+          ]
+        },
+        {
+          "net": "VBUS",
+          "items": [
+            "Pad 1 [VBUS] of SJ2 on B.Cu",
+            "Pad 4 [VBUS] of U1 on B.Cu"
+          ]
+        },
+        {
+          "net": "VBUS",
+          "items": [
+            "Track [VBUS] on B.Cu, length 0.9172 mm",
+            "Pad 1 [VBUS] of C3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_DONE_ADC0",
+          "items": [
+            "Pad 2 [/ICE_DONE_ADC0] of R25 on F.Cu",
+            "Pad 38 [/ICE_DONE_ADC0] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_SO",
+          "items": [
+            "Pad 14 [/ICE_SO] of U3 on F.Cu",
+            "Track [/ICE_SO] on In2.Cu, length 0.6081 mm"
+          ]
+        },
+        {
+          "net": "/ICE_23",
+          "items": [
+            "Pad 23 [/ICE_23] of U6 on F.Cu",
+            "Pad 7 [/ICE_23] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_18",
+          "items": [
+            "Pad 18 [/ICE_18] of U6 on F.Cu",
+            "Pad 9 [/ICE_18] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_18",
+          "items": [
+            "PTH pad 8 [/ICE_18] of J3",
+            "Pad 18 [/ICE_18] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_27",
+          "items": [
+            "PTH pad 9 [/ICE_27] of J3",
+            "Pad 27 [/ICE_27] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ADC3",
+          "items": [
+            "Pad 41 [/ADC3] of U3 on F.Cu",
+            "PTH pad 21 [/ADC3] of J3"
+          ]
+        },
+        {
+          "net": "/ICE_35_G0",
+          "items": [
+            "PTH pad 18 [/ICE_35_G0] of J2",
+            "Pad 1 [/ICE_35_G0] of R12 on F.Cu"
+          ]
+        },
+        {
+          "net": "/ICE_35_G0",
+          "items": [
+            "Pad 35 [/ICE_35_G0] of U6 on F.Cu",
+            "PTH pad 18 [/ICE_35_G0] of J2"
+          ]
+        },
+        {
+          "net": "/ICE_11",
+          "items": [
+            "PTH pad 19 [/ICE_11] of J2",
+            "Pad 11 [/ICE_11] of U6 on F.Cu"
+          ]
+        },
+        {
+          "net": "/XOUT",
+          "items": [
+            "Pad 1 [/XOUT] of R1 on F.Cu",
+            "Pad 21 [/XOUT] of U3 on F.Cu"
+          ]
+        },
+        {
+          "net": "+1V2",
+          "items": [
+            "Pad 1 [+1V2] of C37 on B.Cu",
+            "Pad 1 [+1V2] of U1 on B.Cu"
+          ]
+        },
+        {
+          "net": "+1V2",
+          "items": [
+            "Pad 1 [+1V2] of U1 on B.Cu",
+            "Pad 2 [+1V2] of SJ4 on B.Cu"
+          ]
+        }
+      ],
+      "pour_bridges": null,
+      "island_accounting": null,
+      "power_planes_notes": [
+        "power plane pour for net 'VBUS' has 2 unbridged disconnected copper island(s)",
+        "power plane pour for net '+3V3' has 4 unbridged disconnected copper island(s)"
+      ]
+    }
+  },
+  "diagnostic_counterfactual_in1_slotting_refused": {
+    "description": "Before guarding wire_clear_of_foreign_fills against pre-refill foreign planes, straight 0-via segments on In1.Cu bridged 4/5 open pour connections (+3V3: 4->1 islands, VBUS: 3->2 islands; 295/313 -> 299/313 routed; 0 new KiCad DRC findings), but carved 4 slots (2.34-9.12 mm, -8.37 mm^2 area) across hyperroute_whole_GND on In1.Cu (884.75 -> 876.38 mm^2). Shipped wire_clear_of_foreign_fills forbids slotting foreign copper pours, keeping In1.Cu GND 100% intact.",
+    "ses_sha256_unprotected": "aab8b5fb1c48c493eee188930213ec08c647352be37f988164fd047c465f3f99",
+    "in1_tracks_slotted": 4,
+    "gnd_area_before_mm2": 884.75,
+    "gnd_area_slotted_mm2": 876.38,
+    "kicad_routed_slotted": 299
+  }
+}

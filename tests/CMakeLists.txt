@@ -915,6 +915,9 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_floorplan_signals PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_region_agreement COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_region_agreement.py)
   set_tests_properties(python_region_agreement PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 1092: fail-closed KiCad 10.0.9 pour-island bridge verification and determinism.
+  add_test(NAME python_pour_bridges COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pour_bridges.py)
+  set_tests_properties(python_pour_bridges PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
   # Plan item 182: zero-SWIG optional routing mode and audit verdict qualification harness.

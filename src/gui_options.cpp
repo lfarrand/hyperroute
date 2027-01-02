@@ -572,6 +572,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("plane_solid_nets", "--plane-solid-nets", "Solid-Connect Plane Nets", C::PowerPlanes, "Vias & Thermal Relief", T::RepeatableList)
             .adv().hint("GND,+5V")
             .desc("Nets emitted with solid pad connections instead of thermal relief spokes."));
+    add(SpecBuilder("pour_bridges", "--pour-bridges", "Verify Pour Island Bridges", C::PowerPlanes, "Stitching & Pour Discipline", T::BoolFlag)
+            .adv()
+            .desc("Plan and verify current-sized bridges across disconnected copper pour islands with live KiCad 10.0.9 refill and DRC (requires --pcb-in)."));
     add(SpecBuilder("stitch_spacing_mm", "--stitch-spacing-mm", "Stitching Via Grid Spacing", C::PowerPlanes, "Stitching & Pour Discipline", T::Double)
             .unit("mm").def_dbl(0.0, 0.0, 1000.0)
             .desc("Deterministic plane stitching via pitch in mm (0 = off, or 0.5..1000 mm)."));
@@ -1942,6 +1945,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     }
     if (pex_mode && pcb_in.empty() && input.empty()) {
         add_err("pcb_in", "--extract-pex requires --pcb-in or --input (.kicad_pcb)");
+    }
+    if (state.value("pour_bridges").bool_val && pcb_in.empty()) {
+        add_err("pour_bridges", "--pour-bridges requires --pcb-in");
     }
     const bool place_active = state.value("place").str_val != "off" ||
                               !state.value("floorplan").str_val.empty() ||

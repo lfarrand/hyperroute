@@ -219,6 +219,126 @@ std::vector<Site> sites(const Board& b, const PourIsland& island) {
     return out;
 }
 
+double box_point_dist2(const Box& box, Vec2 p) {
+    const double dx = p.x < box.x0 ? (box.x0 - p.x) : (p.x > box.x1 ? (p.x - box.x1) : 0.0);
+    const double dy = p.y < box.y0 ? (box.y0 - p.y) : (p.y > box.y1 ? (p.y - box.y1) : 0.0);
+    return dx * dx + dy * dy;
+}
+
+// Deterministic gap-proximate sites: existing vias already touching the island plus
+// board-aligned interior fill samples facing the target island's pads/fills.
+std::vector<Site> local_gap_sites(const Board& written, const RouteResult& current, int net,
+                                  const PourIsland& island, const PourIsland& other) {
+    std::vector<Box> other_boxes;
+    for (int pi : other.pads)
+        for (const auto& c : written.pads[pi].copper) other_boxes.push_back(c.shape.bbox());
+    for (const auto& f : other.fills) other_boxes.push_back(f.shape.bbox());
+    if (other_boxes.empty()) return {};
+
+    auto dist2_to_other = [&](Vec2 p) {
+        double best = 1e30;
+        for (const auto& bx : other_boxes) best = std::min(best, box_point_dist2(bx, p));
+        return best;
+    };
+
+    std::vector<Site> out;
+    for (int pi : island.pads) {
+        const auto& pad = written.pads[pi];
+        for (int l = 0; l < static_cast<int>(written.layers.size()); ++l)
+            if (pad.on_layer(l)) out.push_back({l, snap(pad.pos, written.units_per_um()), nullptr});
+    }
+    auto add_via_if_in_island = [&](const LayerSpan& span, Vec2 pos, double radius) {
+        const Shape disc = Shape::circle(pos, radius);
+        bool touches = false;
+        for (const auto& f : island.fills) {
+            if (spans_overlap(span, {f.layer, f.layer}) && shapes_connect(disc, f.shape)) {
+                touches = true;
+                break;
+            }
+        }
+        if (!touches) return;
+        const Vec2 sp = snap(pos, written.units_per_um());
+        for (int l = span.from; l <= span.to && l < static_cast<int>(written.layers.size()); ++l)
+            if (l >= 0) out.push_back({l, sp, nullptr});
+    };
+    for (const auto& v : written.fixed_vias) {
+        if (v.net != net) continue;
+        const auto& ps = written.vias.at(v.padstack);
+        const bool custom = v.layer_from >= 0 || v.layer_to >= 0 || v.kind != ViaKind::Through;
+        add_via_if_in_island(custom ? resolve_via_span(written, v) : effective_via_span(written, ps), v.pos,
+                             ps.diameter / 2);
+    }
+    for (const auto& v : current.nets[net].vias) {
+        const auto& ps = written.vias.at(v.padstack);
+        add_via_if_in_island(effective_via_span(written, ps), v.pos, ps.diameter / 2);
+    }
+
+    constexpr double kPitchUm = 500.0;
+    constexpr double kReachUm = 5000.0;
+    struct RankedFillSite {
+        long long d2_key;
+        Site site;
+    };
+    std::vector<RankedFillSite> fill_sites;
+    for (const auto& f : island.fills) {
+        const Box fb = f.shape.bbox();
+        for (const auto& ob : other_boxes) {
+            const double x0 = std::max(fb.x0, ob.x0 - kReachUm);
+            const double x1 = std::min(fb.x1, ob.x1 + kReachUm);
+            const double y0 = std::max(fb.y0, ob.y0 - kReachUm);
+            const double y1 = std::min(fb.y1, ob.y1 + kReachUm);
+            if (x0 > x1 || y0 > y1) continue;
+            const long long gx0 = static_cast<long long>(std::ceil(x0 / kPitchUm));
+            const long long gx1 = static_cast<long long>(std::floor(x1 / kPitchUm));
+            const long long gy0 = static_cast<long long>(std::ceil(y0 / kPitchUm));
+            const long long gy1 = static_cast<long long>(std::floor(y1 / kPitchUm));
+            for (long long gx = gx0; gx <= gx1; ++gx) {
+                for (long long gy = gy0; gy <= gy1; ++gy) {
+                    const Vec2 p = snap({gx * kPitchUm, gy * kPitchUm}, written.units_per_um());
+                    if (point_in_shape(p, f.shape)) {
+                        const long long d2 = static_cast<long long>(std::llround(dist2_to_other(p)));
+                        fill_sites.push_back({d2, {f.layer, p, &f.shape}});
+                    }
+                }
+            }
+        }
+    }
+    auto rkey = [](const RankedFillSite& r) {
+        return std::tuple{r.d2_key, r.site.layer, r.site.pos.x, r.site.pos.y};
+    };
+    std::sort(fill_sites.begin(), fill_sites.end(), [&](const auto& a, const auto& c) { return rkey(a) < rkey(c); });
+    std::set<std::tuple<int, long long, long long>> seen;
+    for (const auto& s : out)
+        seen.emplace(s.layer, static_cast<long long>(std::llround(s.pos.x * written.units_per_um())),
+                     static_cast<long long>(std::llround(s.pos.y * written.units_per_um())));
+    std::vector<Vec2> chosen_fill_pts;
+    int added = 0;
+    constexpr double kMinFillSiteSpacingUm = 1000.0;
+    for (const auto& r : fill_sites) {
+        const auto k = std::tuple{r.site.layer,
+                                  static_cast<long long>(std::llround(r.site.pos.x * written.units_per_um())),
+                                  static_cast<long long>(std::llround(r.site.pos.y * written.units_per_um()))};
+        if (!seen.count(k)) {
+            const bool too_close = std::any_of(chosen_fill_pts.begin(), chosen_fill_pts.end(), [&](Vec2 prev) {
+                return norm(prev - r.site.pos) < kMinFillSiteSpacingUm;
+            });
+            if (too_close) continue;
+            seen.insert(k);
+            chosen_fill_pts.push_back(r.site.pos);
+            out.push_back(r.site);
+            if (++added >= 48) break;
+        }
+    }
+    auto skey = [](const Site& s) { return std::tuple{s.fill != nullptr, s.layer, s.pos.x, s.pos.y}; };
+    std::sort(out.begin(), out.end(), [&](const Site& a, const Site& c) { return skey(a) < skey(c); });
+    out.erase(std::unique(out.begin(), out.end(),
+                          [](const Site& a, const Site& c) {
+                              return a.fill == c.fill && a.layer == c.layer && a.pos.x == c.pos.x && a.pos.y == c.pos.y;
+                          }),
+              out.end());
+    return out;
+}
+
 // Each transfer row starts at the end of the track and follows its centreline.
 // Every barrel must reach the same island. Never reduce the count to make a fit.
 bool transfer(const Board& b, const RouterOptions& opt, int count, const Site& site, Vec2 other,
@@ -260,24 +380,48 @@ bool improves(const PourIslands& before, const PourIslands& after, const PourBri
     return true;
 }
 
+bool wire_clear_of_foreign_fills(const Board& b, const RouterOptions& opt, const PourBridge& bridge,
+                                   const KiCadPcb& pcb) {
+    const auto& w = bridge.wire;
+    auto base_clr = [&](int net) {
+        const double c = (net >= 0 && net < static_cast<int>(b.nets.size())) ? b.nets[net].clearance : b.default_clearance;
+        return std::max(c, opt.min_clearance_um);
+    };
+    constexpr double kChordTolUm = 2.0;
+    for (const auto& z : pcb.zones) {
+        if (z.is_keepout || z.net_name == b.nets[bridge.net].name) continue;
+        const double gap = std::max({base_clr(bridge.net), base_clr(b.net_index(z.net_name)), z.clearance_um});
+        const double need_wire = std::max(0.0, w.width / 2 + gap - kChordTolUm);
+        for (const auto& f : z.filled_polygons) {
+            if (fill_layer(b, pcb, f) == w.layer &&
+                dist_segment_shape(w.pts.front(), w.pts.back(), fill_shape(f)) < need_wire)
+                return false;
+        }
+    }
+    return true;
+}
+
 // The route verifier checks fixed and routed objects. Only the new refill
 // tells us where the copper of a neighbouring zone actually ends.
 bool clear_of_fills(const Board& b, const RouterOptions& opt, const PourBridge& bridge, const KiCadPcb& pcb) {
-    const auto& w = bridge.wire;
+    if (!wire_clear_of_foreign_fills(b, opt, bridge, pcb)) return false;
+    auto base_clr = [&](int net) {
+        const double c = (net >= 0 && net < static_cast<int>(b.nets.size())) ? b.nets[net].clearance : b.default_clearance;
+        return std::max(c, opt.min_clearance_um);
+    };
+    // KiCad refills foreign zones to the exact rule clearance (using polygonal
+    // chord approximations around circular via antipads), not the router's extra margin.
+    constexpr double kChordTolUm = 2.0;
     for (const auto& z : pcb.zones) {
         if (z.is_keepout || z.net_name == b.nets[bridge.net].name) continue;
-        const double gap = std::max({detail::net_clearance(b, bridge.net, opt),
-                                     detail::net_clearance(b, b.net_index(z.net_name), opt),
-                                     z.clearance_um + opt.clearance_margin_um});
+        const double gap = std::max({base_clr(bridge.net), base_clr(b.net_index(z.net_name)), z.clearance_um});
         for (const auto& f : z.filled_polygons) {
             const auto shape = fill_shape(f);
-            if (fill_layer(b, pcb, f) == w.layer &&
-                dist_segment_shape(w.pts.front(), w.pts.back(), shape) < w.width / 2 + gap)
-                return false;
             for (const auto& v : bridge.vias) {
                 const auto& ps = b.vias[v.padstack];
-                if (dist_point_shape(v.pos, shape) < std::max(ps.diameter / 2 + gap,
-                        ps.drill / 2 + opt.hole_clearance_um + opt.clearance_margin_um))
+                const double need_via =
+                    std::max(0.0, std::max(ps.diameter / 2 + gap, ps.drill / 2 + opt.hole_clearance_um) - kChordTolUm);
+                if (dist_point_shape(v.pos, shape) < need_via)
                     return false;
             }
         }
@@ -341,12 +485,18 @@ PourBridgePlan plan_pour_island_bridges(const Board& board, const RouterOptions&
         return result;
     };
     auto state = measure(current, initial);
+    KiCadPcb current_pcb = initial;
     for (int net : nets) plan.before[net] = state.at(net);
 
     const auto margin = detail::with_margin(options);
     const detail::StaticChecker checker(written, margin);
     auto attempt = [&](const PourBridge& bridge, std::string& reason) {
         const auto& wire = bridge.wire;
+        if (!wire_clear_of_foreign_fills(board, options, bridge, current_pcb)) {
+            if (reason.empty())
+                reason = "The bridge wire would cut a foreign copper pour on " + board.layers[wire.layer].name + ".";
+            return false;
+        }
         std::vector<Violation> violations;
         checker.check(bridge.net, wire.layer, false, Shape::capsule(wire.pts.front(), wire.pts.back(), wire.width / 2),
                       0, violations);
@@ -361,7 +511,7 @@ PourBridgePlan plan_pour_island_bridges(const Board& board, const RouterOptions&
             if (reason.empty()) reason = violations.front().what;
             return false;
         }
-        const auto pcb = refill(trial);
+        auto pcb = refill(trial);
         auto next = measure(trial, pcb);
         if (!improves(state, next, bridge)) {
             reason = "The refill failed to join the pads or caused a split in an existing pad group.";
@@ -381,6 +531,7 @@ PourBridgePlan plan_pour_island_bridges(const Board& board, const RouterOptions&
         if (!safe(bridge) || !std::all_of(plan.bridges.begin(), plan.bridges.end(), safe)) return false;
         current = std::move(trial);
         state = std::move(next);
+        current_pcb = std::move(pcb);
         plan.bridges.push_back(bridge);
         return true;
     };
@@ -404,6 +555,46 @@ PourBridgePlan plan_pour_island_bridges(const Board& board, const RouterOptions&
                     }
                 }
             }
+        }
+        // Fallback: try gap-proximate interior fill sites and existing island vias, shortest bridges first.
+        const auto gap_left = local_gap_sites(written, current, net, a, b);
+        const auto gap_right = local_gap_sites(written, current, net, b, a);
+        struct Candidate {
+            int changes;
+            long long dist_um;
+            int wire_layer;
+            std::size_t li;
+            std::size_t ri;
+        };
+        std::vector<Candidate> cands;
+        for (int changes = 0; changes <= (sizes.count ? 2 : 0); ++changes) {
+            for (int l = 0; l < static_cast<int>(sizes.widths.size()); ++l) {
+                if (sizes.widths[l] <= 0) continue;
+                for (std::size_t li = 0; li < gap_left.size(); ++li) {
+                    for (std::size_t ri = 0; ri < gap_right.size(); ++ri) {
+                        const auto& p = gap_left[li];
+                        const auto& q = gap_right[ri];
+                        const double d = norm(p.pos - q.pos);
+                        if ((p.layer != l) + (q.layer != l) != changes || d <= kZeroGap || d > 15000.0) continue;
+                        cands.push_back({changes, static_cast<long long>(std::llround(d)), l, li, ri});
+                    }
+                }
+            }
+        }
+        auto ckey = [&](const Candidate& c) {
+            const auto& p = gap_left[c.li];
+            const auto& q = gap_right[c.ri];
+            return std::tuple{c.changes, c.dist_um, c.wire_layer, p.layer, q.layer, p.pos.x, p.pos.y, q.pos.x, q.pos.y};
+        };
+        std::sort(cands.begin(), cands.end(), [&](const auto& x, const auto& y) { return ckey(x) < ckey(y); });
+        for (const auto& c : cands) {
+            const auto& p = gap_left[c.li];
+            const auto& q = gap_right[c.ri];
+            PourBridge bridge{net, a.pads.front(), b.pads.front(), p.layer, q.layer,
+                              {c.wire_layer, sizes.widths[c.wire_layer], {p.pos, q.pos}}, {}};
+            if (transfer(board, options, sizes.count, p, q.pos, bridge) &&
+                transfer(board, options, sizes.count, q, p.pos, bridge) && attempt(bridge, reason))
+                return true;
         }
         return false;
     };
