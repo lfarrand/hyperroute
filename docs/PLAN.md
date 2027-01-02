@@ -2689,7 +2689,7 @@ item's work can be done on a cloud machine.
 | 844 | Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export | CI | ai_watch_review_pack, ai_autofix_studio_bridge, gui_local_ai_panel, tests | 815, 822, 827, 828, 829 | open |
 | 845 | Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs | CI, PC | kicad_roundtrip, ci_regression, bench_history, tests | 6, 50, 108, 133, 222 | done 2026-12-31 |
 | 846 | Relaxed-clearance rescue routing (60% to 80%) with continuous off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization (--relax-rescue) | CI, PC | router_repair, cli, verify, tests | 14, 53, 143, 228 | done 2026-12-31 |
-| 847 | Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) | CI | global_router, topology_lock, local_clearance, cli, tests | 11, 31, 99, 130, 143, 229, 391 | in progress |
+| 847 | Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) | CI | global_router, topology_lock, local_clearance, cli, tests | 11, 31, 99, 130, 143, 229, 391 | done 2027-01-02 |
 | 848 | Deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and pre-route thermal-spoke corridor protection | CI, PC | power_planes, pour_island_bridge, cli, tests | 68, 237, 365, 526, 703 | done 2026-12-31 |
 | 849 | Seeded broken-board physical DRC defect-injection parity suite and weekly upstream KiCad drift CI job | CI | verify, kicad_roundtrip, tests | 106, 108, 143, 145, 597, 845 | done 2027-01-01 |
 | 850 | Approved manufacturer 2D datasheet land-pattern footprint auditor with handedness-aware rigid alignment (--audit-land-patterns) | CI | footprint_gen, input_referee, part_library_workflow, cli, tests | 186, 401, 455, 602, 817 | done 2027-01-01 |
@@ -2805,8 +2805,8 @@ item's work can be done on a cloud machine.
 | 960 | Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL | CI | hw_fw_lockstep, swap_contract, ai_schematic_copilot, tests | 256, 258, 410, 501, 665, 684, 732, 822, 899, 959 | done 2027-01-01 |
 | 961 | Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients | CI | fw_noise_schedule, pin_voltage_limits, spice_sim, tests | 407, 635, 793, 898, 960 | done 2027-01-01 |
 | 962 | Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone <2,000 LoC zero-dependency proof kernel | CI | proof_carrying_layout, insulation_surface, tests | 246, 247, 248, 250, 251, 506, 507, 672, 687, 794, 864, 903, 959 | done 2027-01-01 |
-| 963 | Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs | CI | circuit_crate, design_block, collab_oplog, tests | 286, 507, 604, 657, 687, 840, 865, 895, 939, 959, 960 | open |
-| 964 | Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector | CI | semantic_git_merge, router_repair, collab_oplog, tests | 53, 109, 198, 400, 483, 516, 598, 846, 848, 914, 918, 963 | open |
+| 963 | Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs | CI | circuit_crate, design_block, collab_oplog, tests | 286, 507, 604, 657, 687, 840, 865, 895, 939, 959, 960 | done 2027-01-02 |
+| 964 | Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector | CI | semantic_git_merge, router_repair, collab_oplog, tests | 53, 109, 198, 400, 483, 516, 598, 846, 848, 914, 918, 963 | done 2027-01-02 |
 | 965 | Air-gapped local bench instrument bus (USBTMC/USB-CDC/CMSIS-DAP/LXI/UVC IR), cross-instrument event-order alignment, live boundary-scan overlay, and AR optical-probe digital twin | CI | local_instrument_twin, gui_ai_engineering, tests | 286, 410, 541, 566, 610, 725, 732, 798, 802, 825, 828, 956 | open |
 | 966 | Closed-loop measured-to-simulated inverse-physics calibration (.hrcal.json Reality-to-Solver Loop) with Fisher parameter-identifiability guards | CI | inverse_physics_cal, em3d_optimetrics, stackup_dispersion, tests | 286, 541, 559, 568, 798, 802, 919, 926, 933, 940, 941, 944, 965 | open |
 | 967 | Optimal minimal panel test-coupon designer statistically distinguishing competing fabrication etch, dispersion, and roughness process models | CI | panel_coupon_doe, fab_profile_audit, stackup_dispersion, tests | 268, 606, 662, 678, 966 | open |
@@ -2890,7 +2890,7 @@ item's work can be done on a cloud machine.
 | 1045 | Add mid-solve Fast Placement cancellation, tracked-board reroute handling, and exact polygon pads in DSN preview | CI, PC, Mac | gui_fast_placement_panel, gui_quick_view, gui_quick_canvas, tests | 786 | done 2026-12-31 |
 | 1046 | Replace Linux-only `<dlfcn.h>` in `src/amd_bvh_hip.hip` and wire opt-in `KR_ENABLE_GPU_MIS_HIP` and `KR_GPU_ESCAPE_MACROS` builds | CI, PC | amd_bvh_hip, CMakeLists, tests | 83, 84, 212, 213 | done 2026-12-31 |
 | 1047 | Support two-face via backdrill cuts in `ViaPadstack` and `import_tracks()` | CI, PC | board, via_spans, native_plan, tests | 742 | done 2027-01-01 |
-| 1048 | Unified dockable multi-window workspace, split Schematic/2D/3D tabs, searchable multi-project sidebar, consolidated right inspector, and Altium-style default hotkeys, menus, and saturated layer palette | CI, PC, Mac | gui_app, gui_inspector, gui_keymap, gui_project_files_panel, tests | 785, 863, 867, 889 | open |
+| 1048 | Unified dockable multi-window workspace, split Schematic/2D/3D tabs, searchable multi-project sidebar, consolidated right inspector, and Altium-style default hotkeys, menus, and saturated layer palette | CI, PC, Mac | gui_app, gui_inspector, gui_keymap, gui_project_files_panel, tests | 785, 863, 867, 889 | done 2027-01-02 |
 | 1049 | G grid pitch popup, coordinate/grid status bar, right-sidebar Snap Options panel, anchored Copy/Paste ghost, align/layer-step shortcuts, bottom PCB layer tab strip, and cursor-anchored zoom | CI, PC, Mac | gui_app, gui_pcb, gui_inspector, tests | 785, 1048 | open |
 | 1050 | Ctrl+Click unselected segment drag with obstacle-stop clamping, Ctrl+Click 45-degree route auto-complete, Ctrl+W routing options popover, and live 45-degree pad/via entry glossing | CI, PC, Mac | gui_interactive_router, pns_shove, topological_sketch_router, tests | 866, 876, 883, 890, 1048, 1049 | open |
 | 1051 | Live canvas polygon edge/vertex drag with incremental repour, Polygon Manager, reversible KiCad-safe Shelve/Unshelve Polygons, Board Shape from Selected Primitives, starter outline, and corner round/chamfer drag | CI, PC, Mac | incremental_copper_healer, zone_refiller, gui_pcb, gui_app, tests | 862, 878, 1048, 1049 | open |
@@ -3724,7 +3724,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 845 -->
     <!-- 846 -->
     <!-- 847 -->
-    - **847** Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) (in progress; follows 391).
     <!-- 848 -->
     <!-- 849 -->
     <!-- 850 -->
@@ -3897,15 +3896,13 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 958 -->
     - **958** Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding (in progress; follows 769, 811, 821, 920, 922, 923, 925).
 
-53. **Wave 53.** HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge.
+53. **Wave 53.** HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge. No open items.
     <!-- 959 -->
     <!-- 960 -->
     <!-- 961 -->
     <!-- 962 -->
     <!-- 963 -->
-    - **963** Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs (follows 507, 604, 657, 687, 840, 865, 895, 939, 959, 960).
     <!-- 964 -->
-    - **964** Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector (follows 483, 516, 598, 846, 848, 914, 918, 963).
 
 54. **Wave 54.** HyperRoute 2030+ Closed-Loop Physical Lab Digital Twin, Inverse-Physics Calibration, Optimal Panel Coupons, and Verifier-Guided Local AI Self-Improvement.
     <!-- 965 -->
@@ -4084,7 +4081,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 73. **Wave 73.** Unified desktop UX, GPU 2D renderer, Windows installer, and opt-in frontier LLM adapter.
     <!-- 1048 -->
-    - **1048** Unified dockable multi-window workspace, split Schematic/2D/3D tabs, searchable multi-project sidebar, consolidated right inspector, and Altium-style default hotkeys, menus, and saturated layer palette (follows 785, 863, 867, 889).
     <!-- 1049 -->
     - **1049** G grid pitch popup, coordinate/grid status bar, right-sidebar Snap Options panel, anchored Copy/Paste ghost, align/layer-step shortcuts, bottom PCB layer tab strip, and cursor-anchored zoom (follows 785, 1048).
     <!-- 1050 -->
@@ -4948,13 +4944,10 @@ flowchart LR
     i857["857 Declarative versioned component-rule catalogue with strict overrides and end-to-end per-instance evidence-to-measurement ledger"]
   end
   %% Lane: Off-lattice SQP rescue, planar cut certificates, in-memory zone refill, and counterfactual open diagnostics
-  subgraph off_lattice_sqp_rescue_planar_cut_certificates_in_memory_zone_refill_and_counterfactual_open_diagnostics ["Lane: Off-lattice SQP rescue, planar cut certificates, in-memory zone refill, and counterfactual open diagnostics"]
     %% 846
     %% 847
-    i847["847 Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) (in progress)"]
     %% 848
     %% 852
-  end
   %% Lane: Staggered diff crossover, search efficiency guards, and approved stack/layer advisor
   subgraph staggered_diff_crossover_search_efficiency_guards_and_approved_stack_layer_advisor ["Lane: Staggered diff crossover, search efficiency guards, and approved stack/layer advisor"]
     %% 851
@@ -5158,13 +5151,9 @@ flowchart LR
     %% 960
     %% 961
   %% Lane: Proof-carrying layouts, Verifiable Circuit Crates, and semantic Git hardware merge
-  subgraph proof_carrying_layouts_verifiable_circuit_crates_and_semantic_git_hardware_merge ["Lane: Proof-carrying layouts, Verifiable Circuit Crates, and semantic Git hardware merge"]
     %% 962
     %% 963
-    i963["963 Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs"]
     %% 964
-    i964["964 Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector"]
-  end
   %% Lane: Air-gapped lab instrument twin, inverse-physics calibration, and optimal panel coupons
   subgraph air_gapped_lab_instrument_twin_inverse_physics_calibration_and_optimal_panel_coupons ["Lane: Air-gapped lab instrument twin, inverse-physics calibration, and optimal panel coupons"]
     %% 965
@@ -5394,7 +5383,6 @@ flowchart LR
   %% Lane: Unified dockable desktop workspace
   subgraph unified_dockable_desktop_workspace ["Lane: Unified dockable desktop workspace"]
     %% 1048
-    i1048["1048 Unified dockable multi-window workspace, split Schematic/2D/3D tabs, searchable multi-project sidebar, consolidated right inspector, and Altium-style default hotkeys, menus, and saturated layer palette"]
     %% 1056
     i1056["1056 Show transient EM fields as animated arrows in 3D"]
     %% 1057
@@ -7577,7 +7565,6 @@ flowchart LR
   %% 964 follows 914
   %% 964 follows 918
   %% 964 follows 963
-  i963 --> i964
   %% 965 follows 541
   %% 965 follows 566
   %% 965 follows 610
@@ -7678,7 +7665,6 @@ flowchart LR
   %% 974 follows 944
   i944 --> i974
   %% 974 follows 963
-  i963 --> i974
   %% 975 follows 608
   %% 975 follows 676
   %% 975 follows 680
@@ -7840,7 +7826,6 @@ flowchart LR
   %% 997 follows 836
   i836 --> i997
   %% 997 follows 847
-  i847 --> i997
   %% 998 follows 207
   %% 998 follows 627
   %% 998 follows 774
@@ -7929,7 +7914,6 @@ flowchart LR
   i945 --> i1008
   %% 1008 follows 962
   %% 1008 follows 963
-  i963 --> i1008
   %% 1008 follows 965
   i965 --> i1008
   %% 1008 follows 966
@@ -8074,7 +8058,6 @@ flowchart LR
   %% 1020 follows 960
   %% 1020 follows 962
   %% 1020 follows 963
-  i963 --> i1020
   %% 1020 follows 1019
   i1019 --> i1020
   %% 1021 follows 736
@@ -8272,33 +8255,27 @@ flowchart LR
   %% 1048 follows 889
   %% 1049 follows 785
   %% 1049 follows 1048
-  i1048 --> i1049
   %% 1050 follows 866
   %% 1050 follows 876
   %% 1050 follows 883
   %% 1050 follows 890
   %% 1050 follows 1048
-  i1048 --> i1050
   %% 1050 follows 1049
   i1049 --> i1050
   %% 1051 follows 862
   %% 1051 follows 878
   %% 1051 follows 1048
-  i1048 --> i1051
   %% 1051 follows 1049
   i1049 --> i1051
   %% 1052 follows 785
   %% 1052 follows 1048
-  i1048 --> i1052
   %% 1053 follows 785
   %% 1053 follows 878
   %% 1053 follows 1048
-  i1048 --> i1053
   %% 1054 follows 137
   i137 --> i1054
   %% 1054 follows 785
   %% 1054 follows 1048
-  i1048 --> i1054
   %% 1055 follows 810
   %% 1055 follows 829
   i829 --> i1055
@@ -8307,11 +8284,8 @@ flowchart LR
   %% 1055 follows 1021
   i1021 --> i1055
   %% 1055 follows 1048
-  i1048 --> i1055
   %% 1056 follows 1048
-  i1048 --> i1056
   %% 1057 follows 1048
-  i1048 --> i1057
   %% 1058 follows 1050
   i1050 --> i1058
   %% 1059 follows 137
@@ -33313,7 +33287,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 847. Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts)
 
-**Status:** in progress
+**Status:** done 2027-01-02
+
+**Result (2027-01-02, Wave 11 Board pre-check).** Added `cuts::detail::board_precheck()` before subdivision and SQP legalization in `src/copper_legalize.cpp`, `src/cut_capacity.cpp`, `include/kr/copper_legalize.hpp`, `include/kr/cut_capacity.hpp`, and `src/router_repair.cpp`, together with `std::optional<std::size_t> cut_overfull_count` reporting (`null` when skipped or incomplete) and cancellation/deadline handling across rescue trials (`src/cli.cpp`, `tests/test_copper_legalize.cpp`). Both `Layout` and `Board` paths now check fixed planar cuts before SQP and confirm fixed conflicts with the original verifier while allowing movable crossings.
 
 **Reopened 2027-01-01.** The `Layout` path checks cuts before SQP. The `Board` path calls `realize` without this check. The optional CLI audit follows rescue. Slot 5 measured the audit only. Its results remain valid for that scope.
 
@@ -35614,7 +35590,9 @@ Synthesized from the two independent 2026-12-30 long-term strategic vision audit
 
 ### 963. Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs
 
-**Status:** open
+**Status:** done 2027-01-02
+
+**Result (2027-01-02, Wave 11).** Implemented signed offline `.hrcrate` archives, deterministic SemVer `hr.lock` resolution, Item `687` Ed25519 verification, and 5-domain pre-layout composition checks across power/inrush/shared-return, signal/bus timing, thermal flux, Huygens EM boundary, and fabrication/mechanical contracts in `include/kr/circuit_crate.hpp`, `src/circuit_crate.cpp`, `tests/test_circuit_crate.cpp`, `tests/test_hw_fw_fpga_cosynth.cpp`, `.github/scripts/offline.py`, `docs/ARCHITECTURE.md`, and `docs/USER_GUIDE.md`.
 
 **Priority / Source.** `P0` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G6` + Astra 6.3 Extra High `V5`).
 
@@ -35632,7 +35610,9 @@ Synthesized from the two independent 2026-12-30 long-term strategic vision audit
 
 ### 964. Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector
 
-**Status:** open
+**Status:** done 2027-01-02
+
+**Result (2027-01-02, Wave 11).** Implemented deterministic offline `hyperroute merge-driver` 3-way KiCad S-expression merging for `.kicad_sch` and `.kicad_pcb` with algebraic `RefDes`/UUID/net-code reconciliation, companion schematic-PCB parity and KiCad `10.0.9` verification, localized copper conflict repair, and minimal cross-branch physical regression bisection in `include/kr/semantic_merge_driver.hpp`, `src/semantic_merge_driver.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `tests/test_semantic_merge_driver.cpp`, `README.md`, `docs/ARCHITECTURE.md`, and `docs/USER_GUIDE.md`.
 
 **Priority / Source.** `P0` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G9` + Astra 6.3 Extra High `V6`).
 
@@ -37285,7 +37265,9 @@ Keep board data local. Use the existing CPU checks for every proposed edit and r
 
 ### 1048. Unified dockable multi-window workspace, split Schematic/2D/3D tabs, searchable multi-project sidebar, consolidated right inspector, and Altium-style default hotkeys, menus, and saturated layer palette
 
-**Status:** open
+**Status:** done 2027-01-02
+
+**Result (2027-01-02, Wave 11).** Upgraded vendored Dear ImGui to `v1.91.9-docking` (`third_party/imgui/`) with native Win32/DX11 and GLFW/OpenGL3 multi-viewport rendering and added `src/gui_desktop.hpp` / `src/gui_desktop.cpp` wired through `src/gui_app.cpp`, `src/gui_keymap.cpp`, `src/gui_main.cpp`, `src/gui_pcb.cpp`, `src/gui_quick_canvas.cpp`, `src/gui_schematic_view.cpp`, and `src/gui_theme.cpp`. Provides dockable tear-off panels, unified Schematic/2D/3D tabs and split view, searchable multi-project sidebar, consolidated right inspector with `Selection Filter` chips and `Board Information`, persisted layout/preset preferences, and Decision 55 Altium-style default menus, hotkeys, and saturated layer palette with KiCad and HyperRoute Classic presets selectable (`tests/test_gui_workspace.cpp`, `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md`).
 
 **Priority / Source.** `P0` (Lee, 2027-01-01, Desktop UX Audit — Phase DV #1; Decision 55).
 

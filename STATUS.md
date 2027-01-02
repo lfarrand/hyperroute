@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**2 January 2027 · Merge Train 32 Wave 11 candidate (items 847, 963, 964, and 1048 done, plus PR-steward plan updates for items 1061 and 1085–1097).** Closed reopened item **847** with the `Board` fixed-cut pre-check before subdivision and SQP legalization (`include/kr/copper_legalize.hpp`, `include/kr/cut_capacity.hpp`, `src/copper_legalize.cpp`, `src/cut_capacity.cpp`, `src/router_repair.cpp`, `src/cli.cpp`, `tests/test_copper_legalize.cpp`, including item 846 optional `cut_overfull_count` telemetry and first-stop/deadline handling); completed Phase DE items **963** signed offline `.hrcrate` archives, deterministic `hr.lock` resolution, and 5-domain pre-layout composition proofs (`include/kr/circuit_crate.hpp`, `src/circuit_crate.cpp`, `tests/test_circuit_crate.cpp`, `tests/test_hw_fw_fpga_cosynth.cpp`, `.github/scripts/offline.py`) and **964** deterministic offline `hyperroute merge-driver` 3-way KiCad AST/copper merging and physical regression bisection (`include/kr/semantic_merge_driver.hpp`, `src/semantic_merge_driver.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `tests/test_semantic_merge_driver.cpp`); and completed Phase DV item **1048** unified dockable multi-window desktop workspace on Dear ImGui `v1.91.9-docking` with split Schematic/2D/3D tabs, searchable multi-project sidebar, consolidated right inspector, and Altium-style default menus, hotkeys, and saturated layer palette (`src/gui_desktop.hpp`, `src/gui_desktop.cpp`, `src/gui_app.cpp`, `src/gui_keymap.cpp`, `src/gui_main.cpp`, `src/gui_schematic_view.cpp`, `src/gui_theme.cpp`, `tests/test_gui_workspace.cpp`).
+
 **2 January 2027. Items 1095 to 1097 are open.** In simulated runs, the [layout adapter](docs/PLAN.md#1095-check-the-reported-drc-counts-before-accepting-a-layout) accepted two filtered violations. The [gpuroute report](docs/PLAN.md#1096-verify-the-backend-and-library-used-by-gpuroute) kept a HIP library hash after CPU fallback. The [connector review](docs/PLAN.md#1097-review-polarity-labels-on-fine-pitch-connectors) keeps the 0.5 mm limit.
 
 **2 January 2027. Item 1094 is open.** The [Gerbonara area check](docs/PLAN.md#1094-require-a-copper-layer-comparison-before-gerbonara-can-report-a-pass) reported a pass with zero copper layers in two simulated cases. The live check still needs public KiCad 10.0.9 plots, Gerbonara and KLayout.
@@ -99,13 +101,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 1097.
 
-- Done: 891.
+- Done: 895.
 
-- Not done: 206.
+- Not done: 202.
 
-- In progress: 46.
+- In progress: 45.
 
-- Open: 159.
+- Open: 156.
 
 - Blocked: 1.
 
@@ -2723,7 +2725,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 845 -->
     <!-- 846 -->
     <!-- 847 -->
-    - **847** Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) (in progress; follows 391).
     <!-- 848 -->
     <!-- 849 -->
     <!-- 850 -->
@@ -2896,15 +2897,13 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 958 -->
     - **958** Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding (in progress; follows 769, 811, 821, 920, 922, 923, 925).
 
-53. **Wave 53.** HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge.
+53. **Wave 53.** HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge. No open items.
     <!-- 959 -->
     <!-- 960 -->
     <!-- 961 -->
     <!-- 962 -->
     <!-- 963 -->
-    - **963** Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs (follows 507, 604, 657, 687, 840, 865, 895, 939, 959, 960).
     <!-- 964 -->
-    - **964** Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector (follows 483, 516, 598, 846, 848, 914, 918, 963).
 
 54. **Wave 54.** HyperRoute 2030+ Closed-Loop Physical Lab Digital Twin, Inverse-Physics Calibration, Optimal Panel Coupons, and Verifier-Guided Local AI Self-Improvement.
     <!-- 965 -->
@@ -3083,7 +3082,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 73. **Wave 73.** Unified desktop UX, GPU 2D renderer, Windows installer, and opt-in frontier LLM adapter.
     <!-- 1048 -->
-    - **1048** Unified dockable multi-window workspace, split Schematic/2D/3D tabs, searchable multi-project sidebar, consolidated right inspector, and Altium-style default hotkeys, menus, and saturated layer palette (follows 785, 863, 867, 889).
     <!-- 1049 -->
     - **1049** G grid pitch popup, coordinate/grid status bar, right-sidebar Snap Options panel, anchored Copy/Paste ghost, align/layer-step shortcuts, bottom PCB layer tab strip, and cursor-anchored zoom (follows 785, 1048).
     <!-- 1050 -->
