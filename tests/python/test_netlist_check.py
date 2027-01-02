@@ -11,6 +11,7 @@ files and its DRC report, all from KiCad 10.0.9.
 import contextlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 import shutil
@@ -94,6 +95,11 @@ class Netlist(unittest.TestCase):
         self.assertEqual(found["a1"]["at"], {0: (1_000_000, 1_000_000)})
         self.assertEqual((sorted(found["v1"]["at"]), found["v1"]["span"]), ([0, 1], (0, 1)))
         self.assertEqual(found["z1"]["at"], {1: None})
+        self.assertEqual(found["z1"]["layers"], ("In1.Cu",))
+        self.assertEqual(found["z1"]["outline_pos"], (0, 0))
+        self.assertEqual(found["p1"]["layers"], ("F.Cu",))
+        self.assertEqual(found["s1"]["layers"], ("B.Cu",))
+        self.assertEqual(found["v1"]["layers"], ("F.Cu", "In1.Cu"))
         self.assertEqual(nc.plot_origin(board), (10_000_000, 20_500_000))
 
     def test_a_net_tie_names_its_pads(self):
@@ -194,6 +200,307 @@ class Opens(unittest.TestCase):
             self.compare(items, [{1}, {2}], unconnected("ax"))
         with self.assertRaisesRegex(nc.CheckError, "stops its report"):
             self.compare(items, [{1}, {2}], unconnected(*["ab"] * ns.DRC_UNCONNECTED_CAP))
+        with self.assertRaisesRegex(nc.CheckError, "stops its report"):
+            self.compare(items, [{1}, {2}], {**unconnected("ab"), "unconnected_truncated": True})
+        with self.assertRaisesRegex(nc.CheckError, "invalid unconnected_items"):
+            self.compare(items, [{1}, {2}], {"unconnected_items": None})
+        with self.assertRaisesRegex(nc.CheckError, "without two items"):
+            self.compare(items, [{1}, {2}], {"unconnected_items": [{"items": [entry("a")]}]})
+        with self.assertRaisesRegex(nc.CheckError, "coordinate_units"):
+            self.compare(items, [{1}, {2}], {**unconnected("ab"), "coordinate_units": "km"})
+        bad_pos = {"unconnected_items": [{"items": [entry("a", x=float("nan")), entry("b")]}]}
+        with self.assertRaisesRegex(nc.CheckError, "invalid DRC coordinate"):
+            self.compare(items, [{1}, {2}], bad_pos)
+        bool_pos = {"unconnected_items": [{"items": [entry("a", x=True), entry("b")]}]}
+        with self.assertRaisesRegex(nc.CheckError, "invalid DRC coordinate"):
+            self.compare(items, [{1}, {2}], bool_pos)
+
+    def _row(self, counts, differences):
+        return {"no_copper": [], "opens": [], "shorts": [],
+                "kicad": {"opens": counts, "shorts": {"same": 0, "kicad": 0, "klayout": 0},
+                          "differences": differences}}
+
+    def test_zone_fill_and_drc_order_invariance_all_8_combinations(self):
+        # Exact reproduction (Item 1090): z has fills on groups 1 and 2, w on 1 and 3, pad c on 3.
+        z_fills = [(item("z", "A", uuid="z", kind="zone"), {1}),
+                   (item("z", "A", uuid="z", kind="zone"), {2})]
+        w_fills = [(item("w", "A", uuid="w", kind="zone"), {1}),
+                   (item("w", "A", uuid="w", kind="zone"), {3})]
+        pad_c = (item("c", "A"), {3})
+        results = []
+        for rev_z, rev_w, rev_drc in itertools.product((False, True), repeat=3):
+            zf = list(reversed(z_fills)) if rev_z else list(z_fills)
+            wf = list(reversed(w_fills)) if rev_w else list(w_fills)
+            all_rows = zf + wf + [pad_c]
+            items = [row[0] for row in all_rows]
+            groups = [row[1] for row in all_rows]
+            pairs = ["wc", "zc"] if rev_drc else ["zc", "wc"]
+            counts, diffs = self.compare(items, groups, unconnected(*pairs))
+            verdict = nc.failed(self._row(counts, diffs))
+            results.append((counts, diffs, verdict))
+            # Swapping endpoint order inside each DRC entry must also match identically.
+            swapped = [p[::-1] for p in pairs]
+            counts_s, diffs_s = self.compare(items, groups, unconnected(*swapped))
+            self.assertEqual((counts_s, diffs_s), (counts, diffs))
+        self.assertEqual(len(results), 8)
+        for counts, diffs, verdict in results:
+            self.assertEqual(counts, {"kicad": 2, "klayout": 2, "same": 2})
+            self.assertEqual(diffs, [])
+            self.assertFalse(verdict)
+
+    def test_global_matching_handles_higher_order_cycle_in_any_order(self):
+        # 4 pieces: ab=(1,2), bc=(2,3), zc in {(1,3), (4,3)}. Taking (1,3) forms a 3-cycle with ab+bc.
+        z_fills = [(item("z", "A", uuid="z", kind="zone"), {1}),
+                   (item("z", "A", uuid="z", kind="zone"), {4})]
+        pads = [(item("a", "A"), {1}), (item("b", "A"), {2}), (item("c", "A"), {3})]
+        for rev_z in (False, True):
+            all_rows = (list(reversed(z_fills)) if rev_z else list(z_fills)) + pads
+            items = [r[0] for r in all_rows]
+            groups = [r[1] for r in all_rows]
+            for perm in itertools.permutations(["zc", "ab", "bc"]):
+                counts, diffs = self.compare(items, groups, unconnected(*perm))
+                self.assertEqual(counts, {"kicad": 3, "klayout": 3, "same": 3})
+                self.assertEqual(diffs, [])
+
+    def test_genuinely_ambiguous_copied_pads_report_ambiguity_and_withhold_pass(self):
+        u1 = (item("U1-1", "A", uuid="u", at=(0, 0), layers=("F.Cu",)), {1})
+        u2 = (item("U2-1", "A", uuid="u", at=(0, 0), layers=("F.Cu",)), {2})
+        b = (item("R1-1", "A", uuid="b", at=(10_000_000, 0), layers=("F.Cu",)), {1})
+        c = (item("R2-1", "A", uuid="c", at=(20_000_000, 0), layers=("F.Cu",)), {2})
+        seen = []
+        for pair in ((u1, u2), (u2, u1)):
+            for drc_pair in ("ub", "bu"):
+                rows = list(pair) + [b, c]
+                counts, diffs = self.compare([r[0] for r in rows], [r[1] for r in rows],
+                                             unconnected(drc_pair))
+                self.assertEqual(counts, {"kicad": 1, "klayout": 1, "same": 0})
+                self.assertEqual([d["only"] for d in diffs], ["ambiguous"])
+                self.assertIsNone(diffs[0]["cause"])
+                self.assertTrue(nc.failed(self._row(counts, diffs)))
+                seen.append((counts, diffs))
+        self.assertEqual(len({json.dumps(x, sort_keys=True) for x in seen}), 1)
+
+    def test_genuinely_ambiguous_cross_net_endpoints_withhold_pass(self):
+        items = [item("a1", "A", uuid="u", at=(0, 0)), item("a2", "B", uuid="u", at=(0, 0)),
+                 item("b1", "A", uuid="v", at=(0, 0)), item("b2", "B", uuid="v", at=(0, 0))]
+        groups = [{1}, {2}, {3}, {4}]
+        counts, diffs = self.compare(items, groups, unconnected("uv"))
+        self.assertEqual(counts, {"kicad": 1, "klayout": 2, "same": 0})
+        self.assertIn("ambiguous", [d["only"] for d in diffs])
+        self.assertTrue(nc.failed(self._row(counts, diffs)))
+        # Reversing items must yield the exact same result.
+        counts_r, diffs_r = self.compare(list(reversed(items)), list(reversed(groups)), unconnected("vu"))
+        self.assertEqual((counts_r, diffs_r), (counts, diffs))
+
+    def test_genuinely_ambiguous_zone_missing_open_reports_ambiguity_and_keeps_missing_visible(self):
+        # z fills on groups 1 and 2, c on group 3, pads a on 1 and b on 2.
+        # Only 1 KiCad open zc against 2 KLayout opens: cannot tell whether a or b stayed open.
+        z1 = (item("z", "A", uuid="z", kind="zone"), {1})
+        z2 = (item("z", "A", uuid="z", kind="zone"), {2})
+        rest = [(item("a", "A"), {1}), (item("b", "A"), {2}), (item("c", "A"), {3})]
+        out = []
+        for fills in ((z1, z2), (z2, z1)):
+            rows = list(fills) + rest
+            counts, diffs = self.compare([r[0] for r in rows], [r[1] for r in rows], unconnected("zc"))
+            self.assertEqual(counts, {"kicad": 1, "klayout": 2, "same": 1})
+            self.assertEqual([d["only"] for d in diffs], ["klayout", "ambiguous"])
+            self.assertTrue(nc.failed(self._row(counts, diffs)))
+            out.append((counts, diffs))
+        self.assertEqual(out[0], out[1])
+
+    def test_copied_pads_on_same_copper_group_do_not_conflict(self):
+        items = [item("U1-1", "A", uuid="u", at=(0, 0)), item("U2-1", "A", uuid="u", at=(0, 0)),
+                 item("R1-1", "A", uuid="b", at=(10_000_000, 0))]
+        counts, diffs = self.compare(items, [{1}, {1}, {2}], unconnected("ub"))
+        self.assertEqual((counts, diffs), ({"kicad": 1, "klayout": 1, "same": 1}, []))
+        self.assertFalse(nc.failed(self._row(counts, diffs)))
+
+    def test_equal_counts_with_zones_at_different_pieces_must_not_pass(self):
+        # KLayout has 2 opens ({1}, {2}, {3}); KiCad has 2 opens (za, zb) that only bridge {1, 2}.
+        z1 = (item("z", "A", uuid="z", kind="zone"), {1})
+        z2 = (item("z", "A", uuid="z", kind="zone"), {2})
+        pads = [(item("a", "A"), {1}), (item("b", "A"), {2}), (item("c", "A"), {3})]
+        out = []
+        for fills in ((z1, z2), (z2, z1)):
+            for pairs in (("za", "zb"), ("zb", "za")):
+                rows = list(fills) + pads
+                counts, diffs = self.compare([r[0] for r in rows], [r[1] for r in rows],
+                                             unconnected(*pairs))
+                self.assertEqual(counts, {"kicad": 2, "klayout": 2, "same": 1})
+                self.assertEqual([d["only"] for d in diffs], ["kicad", "klayout"])
+                self.assertTrue(nc.failed(self._row(counts, diffs)))
+                out.append((counts, diffs))
+        self.assertEqual(len({json.dumps(x, sort_keys=True) for x in out}), 1)
+
+    def test_layer_net_and_coordinate_evidence_resolve_endpoints(self):
+        # Layer evidence distinguishes zone fills on F.Cu (group 1) vs B.Cu (group 2).
+        items = [item("zone on F.Cu", "A", uuid="z", kind="zone", layers=("F.Cu",)),
+                 item("zone on B.Cu", "A", uuid="z", kind="zone", layers=("B.Cu",)),
+                 item("a", "A", layers=("F.Cu",)), item("b", "A", layers=("B.Cu",))]
+        groups = [{1}, {2}, {1}, {2}]
+        # Naming F.Cu resolves z to group 1 (same group as a) -> equal counts 1 vs 1 must NOT pass!
+        drc_f = {"unconnected_items": [{"items": [
+            {"uuid": "z", "description": "Zone [A] on F.Cu, priority 0", "pos": {"x": 0.0, "y": 0.0}},
+            {"uuid": "a", "description": "Pad 1 [A] of R1 on F.Cu", "pos": {"x": 0.0, "y": 0.0}},
+        ]}]}
+        counts_f, diffs_f = self.compare(items, groups, drc_f)
+        self.assertEqual(counts_f, {"kicad": 1, "klayout": 1, "same": 0})
+        self.assertEqual([d["only"] for d in diffs_f], ["kicad", "klayout"])
+        self.assertTrue(nc.failed(self._row(counts_f, diffs_f)))
+        # Naming B.Cu (explicit layer field) resolves z to group 2 -> unique match!
+        drc_b = {"unconnected_items": [{"items": [
+            {"uuid": "z", "description": "Zone [A]", "layer": "B.Cu", "pos": {"x": 0.0, "y": 0.0}},
+            {"uuid": "a", "description": "Pad 1 [A] of R1", "layers": ["F.Cu"], "pos": {"x": 0.0, "y": 0.0}},
+        ]}]}
+        self.assertEqual(self.compare(items, groups, drc_b), ({"kicad": 1, "klayout": 1, "same": 1}, []))
+        # Multi-layer KiCad summaries ("F.Cu and B.Cu" and "F.Cu, B.Cu and 2 more") keep all fills.
+        for desc in ("Zone [A] on F.Cu and B.Cu, priority 0",
+                     "Zone [A] on F.Cu, B.Cu and 2 more, priority 0"):
+            drc_multi = {"unconnected_items": [{"items": [
+                {"uuid": "z", "description": desc, "pos": {"x": 0.0, "y": 0.0}},
+                {"uuid": "a", "description": "Pad 1 [A] of R1 on F.Cu", "pos": {"x": 0.0, "y": 0.0}},
+            ]}]}
+            self.assertEqual(self.compare(items, groups, drc_multi),
+                             ({"kicad": 1, "klayout": 1, "same": 1}, []))
+        # Explicit wildcard layers ("*.Cu") do not exclude copper layers.
+        drc_wild = {"unconnected_items": [{"items": [
+            {"uuid": "z", "description": "Zone [A]", "layers": "*.Cu", "pos": {"x": 0.0, "y": 0.0}},
+            {"uuid": "a", "description": "Pad 1 [A] of R1", "pos": {"x": 0.0, "y": 0.0}},
+        ]}]}
+        self.assertEqual(self.compare(items, groups, drc_wild),
+                         ({"kicad": 1, "klayout": 1, "same": 1}, []))
+        # Coordinate units (mils) + net in description resolve copied parts even at identical pos.
+        copied = [item("a1", "A", uuid="u", at=(0, 0)), item("a2", "B", uuid="u", at=(0, 0)),
+                  item("b1", "B", uuid="w", at=(254_000, 0))]
+        drc_net = {"coordinate_units": "mils", "unconnected_items": [{"items": [
+            {"uuid": "u", "description": "Pad 1 [B] of U1", "pos": {"x": 0.0, "y": 0.0}},
+            {"uuid": "w", "description": "Pad 1 [B] of U2", "pos": {"x": 10.0, "y": 0.0}},
+        ]}]}
+        self.assertEqual(self.compare(copied, [{1}, {2}, {3}], drc_net),
+                         ({"kicad": 1, "klayout": 1, "same": 1}, []))
+        # Distinct copied zones with different outline_pos are resolved by pos.
+        zones = [item("zone on F.Cu", "A", uuid="z", kind="zone", outline_pos=(0, 0)),
+                 item("zone on F.Cu", "A", uuid="z", kind="zone", outline_pos=(10_000_000, 0)),
+                 item("a", "A")]
+        drc_z = {"unconnected_items": [{"items": [
+            {"uuid": "z", "description": "Zone [A] on F.Cu", "pos": {"x": 10.0, "y": 0.0}},
+            {"uuid": "a", "description": "Pad 1 [A] of R1", "pos": {"x": 0.0, "y": 0.0}},
+        ]}]}
+        self.assertEqual(self.compare(zones, [{1}, {2}, {1}], drc_z),
+                         ({"kicad": 1, "klayout": 1, "same": 1}, []))
+
+    def test_unconnected_items_cap_accepts_498_and_rejects_499(self):
+        cap = ns.DRC_UNCONNECTED_CAP
+        self.assertEqual(cap, 499)
+        items = [item(f"p{i}", "A") for i in range(cap)]
+        groups = [{i + 1} for i in range(cap)]
+        drc_498 = {"unconnected_items": [
+            {"items": [entry(f"p{i}", "A"), entry(f"p{i + 1}", "A")]} for i in range(cap - 1)
+        ]}
+        counts, diffs = self.compare(items, groups, drc_498)
+        self.assertEqual(counts, {"kicad": 498, "klayout": 498, "same": 498})
+        self.assertEqual(diffs, [])
+        self.assertFalse(nc.failed(self._row(counts, diffs)))
+        # Adding one more entry reaches the 499 cap and must be rejected.
+        drc_499 = {"unconnected_items": drc_498["unconnected_items"] + [
+            {"items": [entry("p0", "A"), entry("p1", "A")]}
+        ]}
+        with self.assertRaisesRegex(nc.CheckError, "stops its report at 499"):
+            self.compare(items, groups, drc_499)
+
+    def test_many_ambiguous_non_zone_entries_stay_bounded_and_withhold_pass(self):
+        # 7 independent ambiguous copied-pad entries -> 2^7 = 128 > _MAX_OBJECT_ASSIGNMENTS (64).
+        items, groups, pairs = [], [], []
+        g = 1
+        for k in range(7):
+            items.append(item(f"u{k}a", "A", uuid=f"u{k}", at=(k * 1_000_000, 0)))
+            groups.append({g})
+            items.append(item(f"u{k}b", "A", uuid=f"u{k}", at=(k * 1_000_000, 0)))
+            groups.append({g + 1})
+            items.append(item(f"p{k}", "A", uuid=f"p{k}", at=(k * 1_000_000, 1_000_000)))
+            groups.append({g})
+            pairs.append((f"u{k}", f"p{k}"))
+            g += 2
+        drc = {"unconnected_items": [
+            {"items": [entry(a, "A", x=k), entry(b, "A", x=k, y=1.0)]}
+            for k, (a, b) in enumerate(pairs)
+        ]}
+        counts, diffs = self.compare(items, groups, drc)
+        self.assertEqual(counts["kicad"], 7)
+        self.assertEqual(counts["same"], 0)
+        self.assertIn("ambiguous", [d["only"] for d in diffs])
+        self.assertTrue(nc.failed(self._row(counts, diffs)))
+
+    def test_matroid_intersection_augmenting_paths_single_cycle_multihop_and_stop(self):
+        # 1) Length-3 augmenting path: canonical first entry ("a", "c") greedily takes (1, 3),
+        # blocking ("c", "z") which only has (1, 3); BFS swaps ("a", "c") to (2, 3).
+        items = [item("a", "A", uuid="a", kind="zone"), item("a", "A", uuid="a", kind="zone"),
+                 item("z", "A", uuid="z", kind="zone"), item("z", "A", uuid="z", kind="zone"),
+                 item("c", "A")]
+        groups = [{1}, {2}, {1}, {3}, {3}]
+        self.assertEqual(self.compare(items, groups, unconnected("ac", "zc")),
+                         ({"kicad": 2, "klayout": 2, "same": 2}, []))
+
+        # 2) Higher-order 3-cycle augmenting path: canonical first ("a", "d") takes (1, 3),
+        # ("b", "c") takes (1, 2), blocking ("c", "d") = (2, 3); BFS swaps ("a", "d") to (4, 3).
+        items2 = [item("a", "A", uuid="a", kind="zone"), item("a", "A", uuid="a", kind="zone"),
+                  item("b", "A"), item("c", "A"), item("d", "A")]
+        groups2 = [{1}, {4}, {1}, {2}, {3}]
+        self.assertEqual(self.compare(items2, groups2, unconnected("ad", "bc", "cd")),
+                         ({"kicad": 3, "klayout": 3, "same": 3}, []))
+
+        # 3) Length-5 multi-hop augmenting path: ("a", "d") takes (1, 4), ("b", "d") takes (2, 4),
+        # blocking ("c", "d") = (2, 4); BFS chains a->(3,4), b->(1,4), c->(2,4).
+        items3 = [item("a", "A", uuid="a", kind="zone"), item("a", "A", uuid="a", kind="zone"),
+                  item("b", "A", uuid="b", kind="zone"), item("b", "A", uuid="b", kind="zone"),
+                  item("c", "A", uuid="c", kind="zone"), item("c", "A", uuid="c", kind="zone"),
+                  item("d", "A")]
+        groups3 = [{1}, {3}, {1}, {2}, {2}, {4}, {4}]
+        self.assertEqual(self.compare(items3, groups3, unconnected("ad", "bd", "cd")),
+                         ({"kicad": 3, "klayout": 3, "same": 3}, []))
+
+        # 4) Non-empty X1 and X2 with no augmenting path (target is None) terminates cleanly.
+        items4 = [item("a", "A", uuid="a", kind="zone"), item("a", "A", uuid="a", kind="zone"),
+                  item("p", "A"), item("q", "A"), item("r", "A"), item("s", "A")]
+        groups4 = [{1}, {2}, {3}, {4}, {5}, {4}]
+        counts4, diffs4 = self.compare(items4, groups4, unconnected("ap", "qr", "sr"))
+        self.assertEqual(counts4, {"kicad": 3, "klayout": 4, "same": 2})
+        self.assertEqual([d["only"] for d in diffs4], ["kicad", "klayout", "ambiguous"])
+
+    def test_agreeing_object_interpretations_pass_and_common_extra_stays_visible(self):
+        # Two copied pads on groups 1 and 2, already joined by ab; ub spans {1, 2, 3} either way.
+        items = [item("u1", "A", uuid="u", at=(0, 0)), item("u2", "A", uuid="u", at=(0, 0)),
+                 item("a", "A", at=(10_000_000, 0)), item("b", "A", at=(20_000_000, 0)),
+                 item("c", "A", at=(30_000_000, 0))]
+        groups = [{1}, {2}, {1}, {2}, {3}]
+        self.assertEqual(self.compare(items, groups, unconnected("ab", "uc")),
+                         ({"kicad": 2, "klayout": 2, "same": 2}, []))
+
+        # When object interpretations conflict, an unrelated genuine KiCad-only open stays visible.
+        items2 = [item("u1", "A", uuid="u", at=(0, 0)), item("u2", "A", uuid="u", at=(0, 0)),
+                  item("b", "A", at=(10_000_000, 0)), item("c", "A", at=(20_000_000, 0)),
+                  item("d", "A", at=(30_000_000, 0))]
+        groups2 = [{1}, {2}, {1}, {2}, {2}]
+        counts2, diffs2 = self.compare(items2, groups2, unconnected("ub", "cd"))
+        self.assertEqual(counts2, {"kicad": 2, "klayout": 1, "same": 0})
+        self.assertEqual([d["only"] for d in diffs2], ["kicad", "ambiguous"])
+        self.assertEqual(diffs2[0]["between"], ["c", "d"])
+
+    def test_minimal_drc_entries_and_optional_or_plated_items(self):
+        # Entries without pos or description still resolve by UUID; plated hole distance works.
+        items = [item("a", "A", uuid="u", at=None, hole=(0, 0), layer="F.Cu"),
+                 item("b", "A", uuid="u", at=None, hole=(5_000_000, 0), layers="B.Cu"),
+                 item("c", "A", uuid="c"),
+                 item("h", "A", uuid="h", optional=True)]
+        drc_no_meta = {"unconnected_items": [{"items": [{"uuid": "u", "layer": "B.Cu"}, {"uuid": "c"}]}]}
+        self.assertEqual(self.compare(items, [{1}, {2}, {1}, set()], drc_no_meta),
+                         ({"kicad": 1, "klayout": 1, "same": 1}, []))
+        drc_by_hole = {"unconnected_items": [{"items": [
+            {"uuid": "u", "description": "Pad 1", "pos": {"x": 5.0, "y": 0.0}},
+            {"uuid": "c", "description": "Pad 2"},
+        ]}]}
+        self.assertEqual(self.compare(items, [{1}, {2}, {1}, set()], drc_by_hole),
+                         ({"kicad": 1, "klayout": 1, "same": 1}, []))
 
 
 class Shorts(unittest.TestCase):
@@ -272,12 +579,15 @@ class CommandLine(unittest.TestCase):
     def test_exit_codes(self):
         known = {"kind": "short", "only": "klayout", "nets": ["A", "B"], "cause": nc.CAUSE_ZERO_GAP}
         unknown = {"kind": "open", "only": "kicad", "net": "A", "cause": None}
+        ambig = {"kind": "open", "only": "ambiguous", "net": "C", "cause": None,
+                 "reason": "Endpoint evidence conflicts."}
         self.assertEqual(self.run_with(self.row(known))[0], 0)
-        code, out, _, _ = self.run_with(self.row(known), self.row(known, unknown))
+        code, out, _, _ = self.run_with(self.row(known), self.row(known, unknown, ambig))
         self.assertEqual(code, 1)
-        self.assertIn("| `b` | 2 | 3 | 1 / 1 / 1 | 1 / 1 / 1 | 1 | 1 |", out)
+        self.assertIn("| `b` | 2 | 3 | 1 / 1 / 1 | 1 / 1 / 1 | 1 | 2 |", out)
         self.assertIn("short, only in klayout: `A, B`. Copper without a net", out)
         self.assertIn("open, only in kicad: `A`. No cause is known.", out)
+        self.assertIn("open, ambiguous: `C`. Endpoint evidence conflicts.", out)
 
     def test_an_item_without_copper_is_a_failure(self):
         # A net with one pad cannot be open, so the comparison with KiCad does not show this.
