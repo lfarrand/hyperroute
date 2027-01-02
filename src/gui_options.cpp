@@ -1208,6 +1208,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("check_analog_schematic", "--check-analog-schematic", "Check Analog IC Schematic", C::AuditsSignoff, "Foundry PDK", T::FilePath)
             .filter("JSON (*.json)")
             .desc("Validate a hierarchical analog IC schematic against its bound local PDK and verify single-revision SPICE and LVS netlist export."));
+    add(SpecBuilder("check_analog_layout", "--check-analog-layout", "Check Analog IC Layout", C::AuditsSignoff, "Foundry PDK", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Validate a custom analog IC cell layout against its bound schematic and local PDK, checking grid alignment, layers, contacts/vias, matching symmetry, common-centroid balance, guard rings, well ties, and revision drift."));
     add(SpecBuilder("seed_routing_plan", "--seed-routing-plan", "Seed Routing Plan Draft", C::PlacementFloorplan, "Floorplan Approval", T::BoolFlag)
             .desc("Create a version 1 pending floorplan draft from --pcb-in without routing."));
     add(SpecBuilder("require_approved_plan", "--require-approved-plan", "Require Approved Plan", C::PlacementFloorplan, "Floorplan Approval", T::FilePath)

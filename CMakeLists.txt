@@ -129,6 +129,7 @@ add_library(kr_core STATIC
   src/package_codesign.cpp
   src/pdk_registry.cpp
   src/analog_ic_schematic.cpp
+  src/analog_ic_layout.cpp
   src/multiboard_eco_prop.cpp
   src/multi_layout_project.cpp
   src/schematic_lint.cpp
@@ -1641,6 +1642,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_analog_ic_schematic.cpp)
   if(MSVC)
     set_source_files_properties(tests/test_analog_ic_schematic.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_analog_ic_layout.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_analog_ic_layout.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
   endif()
   target_sources(kr_tests PRIVATE tests/test_ecxml_thermal_cfd.cpp)
   target_sources(kr_tests PRIVATE tests/test_harness_3d_router.cpp)
