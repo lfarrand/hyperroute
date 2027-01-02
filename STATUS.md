@@ -101,15 +101,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1108.
+- Items in the plan: 1113.
 
 - Done: 895.
 
-- Not done: 213.
+- Not done: 218.
 
 - In progress: 45.
 
-- Open: 167.
+- Open: 172.
 
 - Blocked: 1.
 
@@ -3246,6 +3246,18 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1107** Automatic board-level global-fiducial corner placement, unpulled-part outline containment, and fiducial clearance enforcement.
     <!-- 1108 -->
     - **1108** KouRoute v0.7.0+ router refresh and neutral multi-placer KiCad 10.0.9 referee benchmark (follows 547, 1107).
+
+95. **Wave 95.** Animated exploded 3D PCB layer stackup, autonomous schematic-to-production bundle, silkscreen optimizer, MCP agent benchmark, and mobile touch client.
+    <!-- 1109 -->
+    - **1109** Animated rotating exploded 3D PCB copper-layer stackup view (interactive + deterministic APNG/MP4 turntable export) (follows 728, 867, 871, 1048).
+    <!-- 1110 -->
+    - **1110** Autonomous multi-block schematic synthesis (boxed functional blocks + zero-ERC loop) and one-click verified Production File Bundle export (follows 428, 772, 1044).
+    <!-- 1111 -->
+    - **1111** Automatic readable silkscreen and reference-designator placement optimizer with legibility score gate (follows 649, 880).
+    <!-- 1112 -->
+    - **1112** End-to-end prompt-to-production MCP agent benchmark harness (time, tool steps, token cost, KiCad DRC/ERC, and silkscreen legibility) (follows 785, 1110, 1111).
+    <!-- 1113 -->
+    - **1113** Companion mobile and tablet touch client (iOS/iPadOS/Android PWA/shell) for schematic/PCB touch editing, 3D viewing, Git clone, and AI agent (follows 427, 782, 785, 1109).
 
 <!-- plan_graph: end order -->
 

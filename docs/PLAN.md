@@ -2951,6 +2951,11 @@ item's work can be done on a cloud machine.
 | 1106 | Pre-routed differential-pair escape-trap detection, guard-halo pair re-routing, and reload length invariance | CI, PC | diff_pair_router, diff_pair_tuner, tests | 57, 69, 851 | open |
 | 1107 | Automatic board-level global-fiducial corner placement, unpulled-part outline containment, and fiducial clearance enforcement | CI, PC | placer, placement_io, board_audit, tests | 46, 268, 332 | open |
 | 1108 | KouRoute v0.7.0+ router refresh and neutral multi-placer KiCad 10.0.9 referee benchmark | CI, PC | external routers, placement benchmark, tests | 238, 547, 1107 | open |
+| 1109 | Animated rotating exploded 3D PCB copper-layer stackup view (interactive + deterministic APNG/MP4 turntable export) | CI, VM, PC | 3D viewer, gui_app, studio_render, CLI, tests | 378, 728, 867, 871, 1048 | open |
+| 1110 | Autonomous multi-block schematic synthesis (boxed functional blocks + zero-ERC loop) and one-click verified Production File Bundle export | CI, VM, PC | schematic_copilot, production_bundle, CLI, gui_app, tests | 200, 428, 772, 1044 | open |
+| 1111 | Automatic readable silkscreen and reference-designator placement optimizer with legibility score gate | CI, VM, PC | silkscreen_place, board_audit, CLI, tests | 197, 649, 880 | open |
+| 1112 | End-to-end prompt-to-production MCP agent benchmark harness (time, tool steps, token cost, KiCad DRC/ERC, and silkscreen legibility) | CI, VM, PC | mcp_server, agent_bench, tools, tests | 785, 1110, 1111 | open |
+| 1113 | Companion mobile and tablet touch client (iOS/iPadOS/Android PWA/shell) for schematic/PCB touch editing, 3D viewing, Git clone, and AI agent | CI, VM, PC | mobile_client, mcp_server, studio_render_hub, tests | 427, 782, 785, 1109 | open |
 
 ### Order of work
 
@@ -3066,6 +3071,7 @@ stays in the item table.
 | 92 | Fabrication limits, quality checks and preview approval | 1098, 1099, 1100 | Verify each decision against its source and controls. |
 | 93 | 2-layer/THT via minimization and branch-current power-trunk sizing | 1101, 1102 | Measure via count, power trunk widths, and zero new KiCad 10.0.9 DRC violations on 2-layer/THT and benchmark boards. |
 | 94 | KouRoute v0.7.0+ clean-room synthesis: thermal spoke repair, pad via arrays, dual-side wide copper, pair escape guards, fiducials, and multi-placer referee | 1103, 1104, 1105, 1106, 1107, 1108 | Verify each pass with deterministic expansion/iteration budgets, IPC-2152 checks, and zero new KiCad 10.0.9 DRC violations. |
+| 95 | Animated exploded 3D PCB layer stackup, autonomous schematic-to-production bundle, silkscreen optimizer, MCP agent benchmark, and mobile touch client | 1109, 1110, 1111, 1112, 1113 | Inspired by the 2027-01-02 Ked screen-capture gap audit while keeping HyperRoute open-source, offline-first, and KiCad 10.0.9 verified. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4257,6 +4263,18 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1107** Automatic board-level global-fiducial corner placement, unpulled-part outline containment, and fiducial clearance enforcement.
     <!-- 1108 -->
     - **1108** KouRoute v0.7.0+ router refresh and neutral multi-placer KiCad 10.0.9 referee benchmark (follows 547, 1107).
+
+95. **Wave 95.** Animated exploded 3D PCB layer stackup, autonomous schematic-to-production bundle, silkscreen optimizer, MCP agent benchmark, and mobile touch client.
+    <!-- 1109 -->
+    - **1109** Animated rotating exploded 3D PCB copper-layer stackup view (interactive + deterministic APNG/MP4 turntable export) (follows 728, 867, 871, 1048).
+    <!-- 1110 -->
+    - **1110** Autonomous multi-block schematic synthesis (boxed functional blocks + zero-ERC loop) and one-click verified Production File Bundle export (follows 428, 772, 1044).
+    <!-- 1111 -->
+    - **1111** Automatic readable silkscreen and reference-designator placement optimizer with legibility score gate (follows 649, 880).
+    <!-- 1112 -->
+    - **1112** End-to-end prompt-to-production MCP agent benchmark harness (time, tool steps, token cost, KiCad DRC/ERC, and silkscreen legibility) (follows 785, 1110, 1111).
+    <!-- 1113 -->
+    - **1113** Companion mobile and tablet touch client (iOS/iPadOS/Android PWA/shell) for schematic/PCB touch editing, 3D viewing, Git clone, and AI agent (follows 427, 782, 785, 1109).
 
 <!-- plan_graph: end order -->
 
@@ -5743,6 +5761,16 @@ flowchart LR
     i1101["1101 2-layer/THT via minimization, via-in-SMD-pad elimination, and global layer-flip cleanup"]
     %% 1102
     i1102["1102 Branch-current power-trunk tapering, --auto-power-widths, and pour-spoke thermal protection"]
+    %% 1109
+    i1109["1109 Animated rotating exploded 3D PCB copper-layer stackup view (interactive + deterministic APNG/MP4 turntable export)"]
+    %% 1110
+    i1110["1110 Autonomous multi-block schematic synthesis (boxed functional blocks + zero-ERC loop) and one-click verified Production File Bundle export"]
+    %% 1111
+    i1111["1111 Automatic readable silkscreen and reference-designator placement optimizer with legibility score gate"]
+    %% 1112
+    i1112["1112 End-to-end prompt-to-production MCP agent benchmark harness (time, tool steps, token cost, KiCad DRC/ERC, and silkscreen legibility)"]
+    %% 1113
+    i1113["1113 Companion mobile and tablet touch client (iOS/iPadOS/Android PWA/shell) for schematic/PCB touch editing, 3D viewing, Git clone, and AI agent"]
   end
   %% 20 follows 7
   i7 --> i20
@@ -8505,6 +8533,25 @@ flowchart LR
   %% 1108 follows 547
   %% 1108 follows 1107
   i1107 --> i1108
+  %% 1109 follows 728
+  %% 1109 follows 867
+  %% 1109 follows 871
+  %% 1109 follows 1048
+  %% 1110 follows 428
+  %% 1110 follows 772
+  %% 1110 follows 1044
+  %% 1111 follows 649
+  %% 1111 follows 880
+  %% 1112 follows 785
+  %% 1112 follows 1110
+  i1110 --> i1112
+  %% 1112 follows 1111
+  i1111 --> i1112
+  %% 1113 follows 427
+  %% 1113 follows 782
+  %% 1113 follows 785
+  %% 1113 follows 1109
+  i1109 --> i1113
 ```
 
 <!-- plan_graph: end graph -->
@@ -38263,6 +38310,97 @@ Use an explicit command-line value for the requested check. Otherwise use the ap
 **Done when.** Both the KouRoute `v0.7.0`+ router refresh and the neutral multi-placer referee record are archived under `bench/sweeps/` with exact commits, input/output hashes, full KiCad `10.0.9` typed DRC counts, and `docs/OTHER_ROUTERS.md` updated accordingly.
 
 **Kill criterion.** Keep any external tool out of required CI workflows if it modifies locked parts/copper, drops fiducial clearances, or fails deterministic repeatability; reject any placement comparison that uses asymmetric routing referees or hides DRC errors.
+
+
+### 1109. Animated rotating exploded 3D PCB copper-layer stackup view (interactive + deterministic APNG/MP4 turntable export)
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2027-01-02, Ked screen-capture review & explicit feature request).
+
+**Depends on.** 378, 728, 867, 871, 1048.
+
+**Why.** Items `728` and `788` explode separate boards in a multi-board stack, and Items `378`/`782`/`867` render an assembled single PCB, but HyperRoute does not yet animate an exploded internal layer-by-layer 3D view of a single PCB's copper stackup (`Front Copper`, `Ground`, `Power`, `Back Copper`, solder mask/silkscreen) while smoothly rotating.
+
+**Scope.** Extend the native 3D PCB canvas (`gui_app` / `studio_render`) and local browser viewer with an **Animated Exploded PCB Layer Stackup View**: (a) continuous explode-separation factor (`0.0` assembled → `1.0` exploded along Z) splitting every copper layer (`F.Cu`, `In*.Cu`, `B.Cu`) into translucent, color-coded planes with crisp per-layer labels (`Front Copper`, `Ground`, `Power`, `Back Copper`), pads, tracks, copper zones, and spanning via barrels/drills visible across the gaps; (b) smooth interactive **rotating turntable animation** (play/pause, RPM/easing controls, explode/collapse cycle, orbit override, and reduced-motion static snap); and (c) deterministic offline turntable export (`--export-exploded-turntable`, APNG and frame sequence / MP4 manifest) reusing the deterministic render pipeline.
+
+**Tests.** Headless C++ / GUI tests verifying 2-, 4-, and 6-layer Z-stack ordering and monotonic layer separation across `t in [0, 1]`, via-barrel Z-span continuity between exploded layers, per-layer label visibility and camera projection, reduced-motion static-pose compliance, and byte-identical APNG/frame SHA-256 across repeated deterministic renders and `1t == 4t`.
+
+**Done when.** Any 2- to 12-layer KiCad `10.0.9` board smoothly explodes into labeled translucent copper layers with visible via barrels while rotating in the native 3D tab and browser viewer, collapses cleanly back to the assembled board, and exports byte-identical offline turntable animations.
+
+**Kill criterion.** Stop if layer ordering reverses, via barrels detach from pads during explosion, animation breaks deterministic offline frame exports, or interactive frame time drops below interactive budget on 4-layer demos.
+
+### 1110. Autonomous multi-block schematic synthesis (boxed functional blocks + zero-ERC loop) and one-click verified Production File Bundle export
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2027-01-02, Ked screen-capture gap audit).
+
+**Depends on.** 200, 428, 772, 1044.
+
+**Why.** Item `772` translates prompts into PCB specs and assists inside the schematic editor, and individual fabrication exporters exist, but HyperRoute lacks an autonomous multi-block schematic drawer that lays out clean, titled functional boxes with zero ERC errors and a single-click verified production bundle exporting all 6 manufacturing deliverables together.
+
+**Scope.** (a) Add a clean-room **Functional-Block Schematic Layout & ERC Repair Pipeline** that partitions a structured design brief into titled, boxed functional blocks (e.g. `USB-C Input`, `Charger & Power Path`, `Buck-Boost`, `MCU`, `Programming Header`, `Mounting Holes`) using HyperRoute's symbol library (`1044`), orthogonal non-overlapping routing, explicit power flags/net labels, and a closed-loop KiCad `10.0.9` `ERC == 0` check-and-repair cycle with live step telemetry. (b) Add a **One-Click Verified Production File Bundle** (`--export-production-bundle DIR` + GUI production checklist card) atomically generating and SHA-256-verifying all 6 deliverables (`Gerbers .zip`, `Drill .drl`, `Parts List BOM .csv`, `Pick & Place .csv`, `3D STEP .step`, `Schematic .pdf`) gated fail-closed on independent KiCad `10.0.9` `DRC == 0` and `ERC == 0`.
+
+**Tests.** End-to-end offline tests on a multi-block reference brief (USB-C + power + MCU + sensor/SD) verifying zero overlapping wires/boxes, KiCad `10.0.9` `ERC == 0`, atomic bundle creation with all 6 verified files and manifest SHA-256s, fail-closed refusal when DRC or ERC has any error, and deterministic output across repeats.
+
+**Done when.** A structured multi-block brief synthesizes a readable boxed schematic passing KiCad `10.0.9` `ERC == 0`, and one-click production export produces all 6 verified deliverables (`zip`, `drl`, `bom csv`, `cpl csv`, `step`, `pdf`) or refuses cleanly on any DRC/ERC failure.
+
+**Kill criterion.** Stop if generated schematics produce overlapping symbol pins/wires, bypass KiCad `10.0.9` ERC/DRC gating, or emit a partial production bundle when any deliverable fails.
+
+### 1111. Automatic readable silkscreen and reference-designator placement optimizer with legibility score gate
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2027-01-02, Ked screen-capture gap audit — Ked `337/344` vs KiCad MCP `38/341` readable part names).
+
+**Depends on.** 197, 649, 880.
+
+**Why.** HyperRoute audits silkscreen-over-pad (`880`) and pin-1 polarity (`197`, `1097`), but does not automatically place reference designators and functional silkscreen labels cleanly outside pads, vias, holes, and neighboring text. Unoptimized silkscreen leaves ~90% of part names clipped, overlapping, or hidden under footprints.
+
+**Scope.** Implement a deterministic **Silkscreen & RefDes Placement Optimizer** (`include/kr/silkscreen_place.hpp`, `src/silkscreen_place.cpp`, CLI `--place-silkscreen` + GUI action): (a) compute exact glyph/stroke bounding boxes on `F.SilkS`/`B.SilkS` against exposed solder-mask openings, pads, vias, mounting holes, board edges, component courtyards, and other silkscreen text; (b) search deterministic candidate anchors (cardinal/corner offsets, upright 0°/90° reading orientation, optional controlled font shrink within fab-tier minimum stroke/height limits) to maximize unambiguous part-to-label proximity with zero overlaps; and (c) report an objective **Readable Part Names** score (`readable / total`, clipped count, overlap count, max centroid distance) verified by KiCad `10.0.9` DRC (`silk_over_copper == 0`, `silk_overlap == 0`).
+
+**Tests.** Catch2 tests on dense SMD, mixed THT/SMD, and rotated-footprint fixtures plus live KiCad `10.0.9` DRC verification on the small demos confirming `>= 95%` readable part names, `0` new silkscreen DRC violations, preserved pin-1 polarity markings (`197`), `1t == 4t` determinism, and `0` copper mutations.
+
+**Done when.** `--place-silkscreen` achieves `>= 95%` readable, non-overlapping part names on demo boards with `0` new KiCad `10.0.9` silkscreen DRC violations, leaves all copper/vias byte-identical, and runs deterministically.
+
+**Kill criterion.** Stop if the optimizer moves any copper/pad/courtyard geometry, violates minimum fab silkscreen stroke/height limits, or introduces a single `silk_over_copper` or `silk_overlap` warning.
+
+### 1112. End-to-end prompt-to-production MCP agent benchmark harness (time, tool steps, token cost, KiCad DRC/ERC, and silkscreen legibility)
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2027-01-02, Ked screen-capture gap audit).
+
+**Depends on.** 785, 1110, 1111.
+
+**Why.** HyperRoute benchmarks routing, placement, and local-AI micro-tasks separately, but lacks an end-to-end prompt-to-production agent harness measuring whether HyperRoute's compact MCP server (`785`, `905`) beats baseline KiCad MCP in agent tool steps, token cost, wall time, KiCad `10.0.9` DRC/ERC pass rate, and readable silkscreen score on identical unseen briefs.
+
+**Scope.** Build an offline-reproducible **End-to-End Agentic MCP Benchmark Harness** (`tools/agent_mcp_bench.py`) with a versioned suite of multi-block hardware briefs (e.g. thermocouple logger, USB-C charger, CAN node, motor driver, sensor breakout, audio preamp), recording per-board: (a) total wall time, (b) agent tool call count, (c) prompt/completion token usage and normalized cost, (d) independent KiCad `10.0.9` DRC error/warning count and ERC error/warning count, (e) readable part-name ratio (`1111`), and (f) completeness of all 6 production deliverables (`1110`). Support deterministic offline replay against recorded MCP transcripts as well as live head-to-head runs under identical model & brief settings.
+
+**Tests.** Unit tests with recorded mock MCP transcripts verifying exact step/token/cost aggregation, fail-closed scoring when DRC/ERC or any deliverable is missing, deterministic report JSON/Markdown generation, and zero secret/API-key leakage in artifacts.
+
+**Done when.** The harness runs identically on HyperRoute MCP and baseline KiCad MCP for the same briefs, scores every board with independent KiCad `10.0.9` DRC/ERC and silkscreen legibility, and proves reproducible offline replay with full step/token/cost tables.
+
+**Kill criterion.** Stop if a board with any KiCad DRC/ERC error or missing production file is counted as a pass, or if HyperRoute MCP and baseline runs use different briefs, rules, or judges.
+
+### 1113. Companion mobile and tablet touch client (iOS/iPadOS/Android PWA/shell) for schematic/PCB touch editing, 3D viewing, Git clone, and AI agent
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2027-01-02, Ked screen-capture gap audit).
+
+**Depends on.** 427, 782, 785, 1109.
+
+**Why.** Item `874` streams studio renders to mobile browsers for viewing, but engineers increasingly want on-the-go phone and tablet access to inspect and touch-edit KiCad schematics and PCBs, view interactive 3D/exploded boards, clone Git repos, and drive the HyperRoute AI agent without sitting at a desktop.
+
+**Scope.** Build an open-source, touch-first **Mobile & Tablet Companion Client** (offline-capable PWA with optional native iOS/iPadOS/Android WebView wrapper connecting to a user's own HyperRoute LAN/self-hosted node or local WASM read/inspect core) providing: (a) mobile home workspace (`AI Agent` prompt box, `New / Open / Clone` Git projects, `My Parts`, saved conversations, recent designs); (b) responsive touch Schematic & PCB canvas (`Select / Wire / Part / Label / More` bottom bar, pinch-zoom/pan, `DRC` badge, `Nets Filter`, live `ΔX/ΔY/dist` measurement readout, undo/redo); and (c) mobile interactive 3D viewer (`Top / Bottom`, `THT`, `Perspective`, and animated exploded layer stackup `1109`). Enforce authenticated LAN/TLS transport and `View Only` safety defaults when remote editing is not explicitly unlocked.
+
+**Tests.** Automated headless mobile-viewport browser/Playwright and API tests covering iPhone/iPad/Android portrait & landscape layouts, touch select/wire/part/label/undo commands, `Nets Filter` and live measurement readout, 3D camera presets + exploded layer toggle, Git clone/open flow, `View Only` mutation refusal, and authenticated session revocation.
+
+**Done when.** Engineers can open/clone a KiCad `10.0.9` project on phone or tablet, inspect/filter nets and DRC, perform basic touch edits and AI agent requests backed by their HyperRoute node, view interactive 3D & exploded layers, and save DRC-clean KiCad files with zero cloud lock-in.
+
+**Kill criterion.** Stop if unauthenticated LAN access can mutate a board, if mobile edits corrupt KiCad `10.0.9` file formatting, or if touch interactions leave dangling undo/lock state on disconnect.
 
 ## 5. Findings for later stages, and left out on purpose
 
