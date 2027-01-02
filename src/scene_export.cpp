@@ -201,7 +201,27 @@ fs::path executable(const fs::path& command) {
     }
 }
 
-#ifndef _WIN32
+#ifdef _WIN32
+struct WinHandle {
+    HANDLE value = nullptr;
+    WinHandle() = default;
+    explicit WinHandle(HANDLE handle) : value(handle) {}
+    WinHandle(const WinHandle&) = delete;
+    WinHandle& operator=(const WinHandle&) = delete;
+    ~WinHandle() { reset(); }
+    bool valid() const { return value != nullptr && value != INVALID_HANDLE_VALUE; }
+    HANDLE get() const { return value; }
+    HANDLE release() {
+        HANDLE handle = value;
+        value = nullptr;
+        return handle;
+    }
+    void reset(HANDLE handle = nullptr) {
+        if (valid()) CloseHandle(value);
+        value = handle;
+    }
+};
+#else
 struct ViewerHangup {
     struct sigaction previous {};
     bool installed = false;
@@ -254,50 +274,162 @@ int export_glb(const fs::path& dir, const fs::path& project, const std::string& 
         line += L'"';
     }
     SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-    HANDLE file = CreateFileW(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security, CREATE_NEW, 0, nullptr);
-    if (file == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot create the KiCad log.");
-    STARTUPINFOW start{};
-    start.cb = sizeof(start);
-    start.dwFlags = STARTF_USESTDHANDLES;
-    start.hStdOutput = start.hStdError = file;
+    WinHandle file(CreateFileW(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security, CREATE_NEW, 0, nullptr));
+    if (!file.valid()) throw std::runtime_error("Cannot create the KiCad log.");
+    WinHandle nul(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &security, OPEN_EXISTING, 0,
+                              nullptr));
+    if (!nul.valid()) throw std::runtime_error(missing);
+
+    SIZE_T attr_bytes = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &attr_bytes);
+    if (attr_bytes == 0) throw std::runtime_error(missing);
+    std::vector<unsigned char> attr_storage(attr_bytes);
+    auto* attr_list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attr_storage.data());
+    if (!InitializeProcThreadAttributeList(attr_list, 1, 0, &attr_bytes)) throw std::runtime_error(missing);
+    struct AttrListGuard {
+        LPPROC_THREAD_ATTRIBUTE_LIST list;
+        ~AttrListGuard() { DeleteProcThreadAttributeList(list); }
+    } attr_guard{attr_list};
+    HANDLE inherited[] = {nul.get(), file.get()};
+    if (!UpdateProcThreadAttribute(attr_list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited),
+                                   nullptr, nullptr))
+        throw std::runtime_error(missing);
+
+    WinHandle job(CreateJobObjectW(nullptr, nullptr));
+    if (!job.valid()) throw std::runtime_error(missing);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
+        throw std::runtime_error(missing);
+
+    STARTUPINFOEXW start{};
+    start.StartupInfo.cb = sizeof(start);
+    start.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    start.StartupInfo.hStdInput = nul.get();
+    start.StartupInfo.hStdOutput = start.StartupInfo.hStdError = file.get();
+    start.lpAttributeList = attr_list;
     PROCESS_INFORMATION process{};
-    const BOOL started = CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
-                                        dir.c_str(), &start, &process);
-    CloseHandle(file);
+    const BOOL started = CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, TRUE,
+                                        CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+                                        dir.c_str(), &start.StartupInfo, &process);
+    file.reset();
+    nul.reset();
     if (!started) throw std::runtime_error(missing);
-    CloseHandle(process.hThread);
-    while (WaitForSingleObject(process.hProcess, 50) == WAIT_TIMEOUT && !abort()) {}
+
+    struct ExportJob {
+        WinHandle job;
+        WinHandle process;
+        void teardown() {
+            if (job.valid()) {
+                TerminateJobObject(job.get(), 1);
+                if (process.valid()) WaitForSingleObject(process.get(), INFINITE);
+                JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
+                const auto drain = std::chrono::steady_clock::now() + 5s;
+                while (QueryInformationJobObject(job.get(), JobObjectBasicAccountingInformation, &accounting,
+                                                 sizeof(accounting), nullptr) &&
+                       accounting.ActiveProcesses != 0 && std::chrono::steady_clock::now() < drain) {
+                    Sleep(10);
+                }
+                job.reset();
+            } else if (process.valid()) {
+                TerminateProcess(process.get(), 1);
+                WaitForSingleObject(process.get(), INFINITE);
+            }
+            process.reset();
+        }
+        ~ExportJob() { teardown(); }
+    } active;
+    active.process.reset(process.hProcess);
+    WinHandle thread(process.hThread);
+    if (!AssignProcessToJobObject(job.get(), active.process.get())) throw std::runtime_error(missing);
+    active.job.reset(job.release());
+    if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) throw std::runtime_error(missing);
+    thread.reset();
+
+    while (WaitForSingleObject(active.process.get(), 50) == WAIT_TIMEOUT && !abort()) {}
     DWORD code = 0;
-    if (GetExitCodeProcess(process.hProcess, &code) && code != STILL_ACTIVE) {
-        CloseHandle(process.hProcess);
-        return static_cast<int>(code);
-    }
-    TerminateProcess(process.hProcess, 1);
-    WaitForSingleObject(process.hProcess, INFINITE);
-    CloseHandle(process.hProcess);
+    const bool exited = GetExitCodeProcess(active.process.get(), &code) && code != STILL_ACTIVE;
+    // Terminate the entire job (wrapper and every descendant) and wait until all
+    // processes exit and release temp-file handles before Scratch removes dir.
+    // Unrelated processes outside this job are untouched.
+    active.teardown();
+    if (exited) return static_cast<int>(code);
 #else
     std::vector<char*> argv;
     for (const auto& arg : args) argv.push_back(const_cast<char*>(arg.c_str()));
     argv.push_back(nullptr);
     posix_spawn_file_actions_t io;
     if (posix_spawn_file_actions_init(&io) != 0) throw std::runtime_error(missing);
+    struct ActionsGuard {
+        posix_spawn_file_actions_t& actions;
+        ~ActionsGuard() { posix_spawn_file_actions_destroy(&actions); }
+    } io_guard{io};
+    posix_spawnattr_t attr;
+    if (posix_spawnattr_init(&attr) != 0) throw std::runtime_error(missing);
+    struct AttrGuard {
+        posix_spawnattr_t& attributes;
+        ~AttrGuard() { posix_spawnattr_destroy(&attributes); }
+    } attr_guard{attr};
+    short flags = POSIX_SPAWN_SETPGROUP;
+#ifdef __APPLE__
+    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+#endif
     pid_t pid{};
-    const bool started = posix_spawn_file_actions_addopen(&io, STDOUT_FILENO, log.c_str(),
+    const bool started = posix_spawnattr_setflags(&attr, flags) == 0 &&
+                         posix_spawnattr_setpgroup(&attr, 0) == 0 &&
+                         posix_spawn_file_actions_addopen(&io, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0 &&
+                         posix_spawn_file_actions_addopen(&io, STDOUT_FILENO, log.c_str(),
                                                           O_CREAT | O_EXCL | O_WRONLY, 0600) == 0 &&
                          posix_spawn_file_actions_adddup2(&io, STDOUT_FILENO, STDERR_FILENO) == 0 &&
-                         posix_spawn(&pid, program.c_str(), &io, nullptr, argv.data(), environ) == 0;
-    posix_spawn_file_actions_destroy(&io);
+                         posix_spawn(&pid, program.c_str(), &io, &attr, argv.data(), environ) == 0;
     if (!started) throw std::runtime_error(missing);
-    int status = 0;
+
+    struct ExportGroup {
+        pid_t pid = 0;
+        int terminate(bool graceful) {
+            int status = 0;
+            if (pid <= 0) return status;
+            if (graceful) {
+                // Signal the whole export process group (-pid) while keeping the group
+                // leader unreaped so the PGID stays pinned until the final SIGKILL.
+                ::kill(-pid, SIGTERM);
+                const auto grace = std::chrono::steady_clock::now() + 250ms;
+                while (std::chrono::steady_clock::now() < grace) {
+                    siginfo_t info{};
+                    if (::waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0 &&
+                        info.si_pid == pid)
+                        break;
+                    std::this_thread::sleep_for(10ms);
+                }
+            }
+            ::kill(-pid, SIGKILL);
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+            const pid_t pgid = pid;
+            pid = 0;
+            // Wait briefly for any SIGKILL'd descendants in the group to finish exiting
+            // and close temp-file descriptors before Scratch removes the directory.
+            const auto drain = std::chrono::steady_clock::now() + 2s;
+            while (std::chrono::steady_clock::now() < drain) {
+                if (::kill(-pgid, 0) < 0 && errno == ESRCH) break;
+                std::this_thread::sleep_for(10ms);
+            }
+            return status;
+        }
+        ~ExportGroup() { terminate(false); }
+    } group{pid};
+
     for (;;) {
-        const auto result = waitpid(pid, &status, WNOHANG);
-        if (result == pid) return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+        siginfo_t info{};
+        const int result = ::waitid(P_PID, static_cast<id_t>(group.pid), &info, WEXITED | WNOHANG | WNOWAIT);
+        if (result == 0 && info.si_pid == group.pid) {
+            const int status = group.terminate(false);
+            return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+        }
         if (result < 0 && errno != EINTR) throw std::runtime_error("Cannot wait for KiCad.");
         if (abort()) break;
         std::this_thread::sleep_for(50ms);
     }
-    ::kill(pid, SIGKILL);
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    group.terminate(true);
 #endif
     throw std::runtime_error("KiCad export stopped. Check the time and size limits.");
 }

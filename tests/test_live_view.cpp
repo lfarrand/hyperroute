@@ -34,10 +34,15 @@
 #include <windows.h>
 #else
 #include <arpa/inet.h>
+#include <cerrno>
+#include <csignal>
 #include <netinet/in.h>
+#include <spawn.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
+extern char** environ;
 #endif
 
 #include "fixtures.hpp"
@@ -2875,3 +2880,381 @@ TEST_CASE("live_view: board details, native MPN/DNP BOM metadata, and 3D-to-2D h
     CHECK(page.find(close_tag, first + close_tag.size()) == std::string::npos);
     server.stop();
 }
+
+namespace {
+
+std::string stop_post_request(const LiveViewServer& server) {
+    return "POST /api/stop HTTP/1.1\r\nHost: 127.0.0.1\r\nX-HyperRoute-Token: " + server.stop_token() +
+           "\r\nContent-Length: 2\r\n\r\n{}";
+}
+
+bool read_pid_file(const fs::path& file, unsigned long& out) {
+    std::error_code ec;
+    if (!fs::exists(file, ec) || fs::file_size(file, ec) == 0 || ec) return false;
+    std::ifstream in(file);
+    unsigned long value = 0;
+    if (!(in >> value) || value == 0) return false;
+    out = value;
+    return true;
+}
+
+bool read_line_file(const fs::path& file, std::string& out) {
+    std::error_code ec;
+    if (!fs::exists(file, ec) || fs::file_size(file, ec) == 0 || ec) return false;
+    std::ifstream in(file);
+    std::string line;
+    if (!std::getline(in, line) || line.empty()) return false;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    out = std::move(line);
+    return true;
+}
+
+bool process_is_alive(unsigned long pid) {
+    if (pid == 0) return false;
+#ifdef _WIN32
+    HANDLE handle = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(pid));
+    if (!handle) return false;
+    const bool alive = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+    CloseHandle(handle);
+    return alive;
+#else
+    return ::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
+#endif
+}
+
+struct UnrelatedSibling {
+    unsigned long pid = 0;
+#ifdef _WIN32
+    HANDLE process = nullptr;
+#endif
+    void start(const fs::path& exe, const fs::path& pid_file) {
+        TestVariable mode_var("KR_SCENE_TEST_MODE", fs::path("sibling").native());
+        TestVariable pid_var("KR_SCENE_TEST_SIBLING_PID_FILE", pid_file.native());
+#ifdef _WIN32
+        std::wstring line = L"\"" + exe.native() + L"\"";
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        PROCESS_INFORMATION pi{};
+        REQUIRE(CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr,
+                               &si, &pi));
+        CloseHandle(pi.hThread);
+        process = pi.hProcess;
+        pid = static_cast<unsigned long>(pi.dwProcessId);
+#else
+        posix_spawnattr_t attr;
+        REQUIRE(posix_spawnattr_init(&attr) == 0);
+        REQUIRE(posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP) == 0);
+        REQUIRE(posix_spawnattr_setpgroup(&attr, 0) == 0);
+        std::string arg0 = exe.string();
+        char* argv[] = {arg0.data(), nullptr};
+        pid_t child{};
+        const int rc = posix_spawn(&child, exe.c_str(), nullptr, &attr, argv, environ);
+        posix_spawnattr_destroy(&attr);
+        REQUIRE(rc == 0);
+        pid = static_cast<unsigned long>(child);
+#endif
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        unsigned long reported = 0;
+        while (std::chrono::steady_clock::now() < deadline && !read_pid_file(pid_file, reported)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        REQUIRE(reported == pid);
+        REQUIRE(alive());
+    }
+    bool alive() const {
+        if (pid == 0) return false;
+#ifdef _WIN32
+        return process != nullptr && WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+#else
+        int status = 0;
+        const pid_t w = waitpid(static_cast<pid_t>(pid), &status, WNOHANG);
+        return w == 0;
+#endif
+    }
+    ~UnrelatedSibling() {
+        if (pid == 0) return;
+#ifdef _WIN32
+        if (process != nullptr) {
+            TerminateProcess(process, 1);
+            WaitForSingleObject(process, INFINITE);
+            CloseHandle(process);
+            process = nullptr;
+        }
+#else
+        ::kill(-static_cast<pid_t>(pid), SIGKILL);
+        while (waitpid(static_cast<pid_t>(pid), nullptr, 0) < 0 && errno == EINTR) {}
+#endif
+        pid = 0;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("item1088: Stop kills wrapper and child export process while keeping unrelated sibling alive",
+          "[live_view][scene][item1088]") {
+    TempDir tmp;
+#ifdef _WIN32
+    const char* exe_name = "kicad-cli.exe";
+#else
+    const char* exe_name = "kicad-cli";
+#endif
+    const auto wrapper_dir = tmp.path / "wrapper-bin";
+    const auto child_dir = tmp.path / "child-bin";
+    const auto sibling_dir = tmp.path / "sibling-bin";
+    fs::create_directories(wrapper_dir);
+    fs::create_directories(child_dir);
+    fs::create_directories(sibling_dir);
+    const auto wrapper_exe = wrapper_dir / exe_name;
+    const auto child_exe = child_dir / exe_name;
+    const auto sibling_exe = sibling_dir / exe_name;
+    fs::copy_file(KR_SCENE_CLI, wrapper_exe);
+    fs::copy_file(KR_SCENE_CLI, child_exe);
+    fs::copy_file(KR_SCENE_CLI, sibling_exe);
+    std::ofstream(child_dir / "mesh", std::ios::binary) << triangle_glb();
+
+    UnrelatedSibling sibling;
+    sibling.start(sibling_exe, tmp.path / "sibling.pid");
+
+    // 1. Native wrapper spawning a separate child export process (with identical executable name):
+    //    Stop must terminate both wrapper and child, remove temp files, and leave sibling untouched.
+    for (const bool ignore_term : {false, true}) {
+#ifdef _WIN32
+        if (ignore_term) continue;
+#endif
+        CAPTURE(ignore_term);
+        const std::string tag = ignore_term ? "ignore" : "term";
+        const auto wrapper_pid_file = tmp.path / ("wrapper-" + tag + ".pid");
+        const auto child_pid_file = tmp.path / ("child-" + tag + ".pid");
+        const auto scene_dir_file = tmp.path / ("scene-" + tag + ".dir");
+        TestVariable mode_var("KR_SCENE_TEST_MODE", fs::path("wrapper_sleep").native());
+        TestVariable child_var("KR_SCENE_TEST_CHILD_EXE", child_exe.native());
+        TestVariable wpid_var("KR_SCENE_TEST_WRAPPER_PID_FILE", wrapper_pid_file.native());
+        TestVariable cpid_var("KR_SCENE_TEST_PID_FILE", child_pid_file.native());
+        TestVariable dir_var("KR_SCENE_TEST_DIR_FILE", scene_dir_file.native());
+        TestVariable ign_var("KR_SCENE_TEST_IGNORE_TERM", fs::path(ignore_term ? "1" : "0").native());
+
+        LiveViewServer server;
+        server.prepare_scene();
+        std::ostringstream log;
+        unsigned long wrapper_pid = 0;
+        unsigned long child_pid = 0;
+        std::string scene_dir_text;
+        bool stopped_via_http = false;
+        const auto start_time = std::chrono::steady_clock::now();
+
+        detail::hold_viewer(
+            server, R"((kicad_pcb (footprint "A" (property "Reference" "U2"))))", tmp.path, log,
+            [&] {
+                if (!stopped_via_http && read_pid_file(wrapper_pid_file, wrapper_pid) &&
+                    read_pid_file(child_pid_file, child_pid) && read_line_file(scene_dir_file, scene_dir_text)) {
+                    REQUIRE(process_is_alive(wrapper_pid));
+                    REQUIRE(process_is_alive(child_pid));
+                    REQUIRE(fs::exists(fs::path(std::u8string(scene_dir_text.begin(), scene_dir_text.end()))));
+                    REQUIRE(sibling.alive());
+                    const auto stop_resp = server.handle_http_request(stop_post_request(server));
+                    REQUIRE(stop_resp.starts_with("HTTP/1.1 200"));
+                    stopped_via_http = true;
+                }
+                return std::chrono::steady_clock::now() - start_time > std::chrono::seconds(10);
+            },
+            wrapper_exe.string());
+
+        REQUIRE(stopped_via_http);
+        REQUIRE(wrapper_pid != 0);
+        REQUIRE(child_pid != 0);
+        CHECK_FALSE(process_is_alive(wrapper_pid));
+        CHECK_FALSE(process_is_alive(child_pid));
+        CHECK_FALSE(fs::exists(fs::path(std::u8string(scene_dir_text.begin(), scene_dir_text.end()))));
+        CHECK(sibling.alive());
+        CHECK_THAT(log.str(), ContainsSubstring("export stopped"));
+        CHECK(server.handle_http_request(scene_request(server)).starts_with("HTTP/1.1 422"));
+    }
+
+    // 2. Direct launch (no wrapper) killed cleanly on Stop; sibling untouched.
+    {
+        const auto direct_pid_file = tmp.path / "direct.pid";
+        const auto scene_dir_file = tmp.path / "direct-scene.dir";
+        TestVariable mode_var("KR_SCENE_TEST_MODE", fs::path("sleep").native());
+        TestVariable pid_var("KR_SCENE_TEST_PID_FILE", direct_pid_file.native());
+        TestVariable dir_var("KR_SCENE_TEST_DIR_FILE", scene_dir_file.native());
+
+        LiveViewServer server;
+        server.prepare_scene();
+        std::ostringstream log;
+        unsigned long direct_pid = 0;
+        std::string scene_dir_text;
+        bool stopped_via_http = false;
+        const auto start_time = std::chrono::steady_clock::now();
+
+        detail::hold_viewer(
+            server, R"((kicad_pcb (footprint "A" (property "Reference" "U2"))))", tmp.path, log,
+            [&] {
+                if (!stopped_via_http && read_pid_file(direct_pid_file, direct_pid) &&
+                    read_line_file(scene_dir_file, scene_dir_text)) {
+                    REQUIRE(process_is_alive(direct_pid));
+                    REQUIRE(fs::exists(fs::path(std::u8string(scene_dir_text.begin(), scene_dir_text.end()))));
+                    const auto stop_resp = server.handle_http_request(stop_post_request(server));
+                    REQUIRE(stop_resp.starts_with("HTTP/1.1 200"));
+                    stopped_via_http = true;
+                }
+                return std::chrono::steady_clock::now() - start_time > std::chrono::seconds(10);
+            },
+            child_exe.string());
+
+        REQUIRE(stopped_via_http);
+        REQUIRE(direct_pid != 0);
+        CHECK_FALSE(process_is_alive(direct_pid));
+        CHECK_FALSE(fs::exists(fs::path(std::u8string(scene_dir_text.begin(), scene_dir_text.end()))));
+        CHECK(sibling.alive());
+        CHECK_THAT(log.str(), ContainsSubstring("export stopped"));
+        CHECK(server.handle_http_request(scene_request(server)).starts_with("HTTP/1.1 422"));
+    }
+
+    // 3. Normal completion under a wrapper returns the expected GLB scene and removes temp files.
+    {
+        const auto scene_dir_file = tmp.path / "complete-scene.dir";
+        TestVariable mode_var("KR_SCENE_TEST_MODE", fs::path("wrapper_complete").native());
+        TestVariable child_var("KR_SCENE_TEST_CHILD_EXE", child_exe.native());
+        TestVariable dir_var("KR_SCENE_TEST_DIR_FILE", scene_dir_file.native());
+
+        LiveViewServer server;
+        server.prepare_scene();
+        std::ostringstream log;
+        const auto request = scene_request(server);
+        detail::hold_viewer(
+            server, R"((kicad_pcb (footprint "A" (property "Reference" "U2"))))", tmp.path, log,
+            [&] { return !server.handle_http_request(request).starts_with("HTTP/1.1 202"); },
+            wrapper_exe.string());
+
+        const auto response = server.handle_http_request(request);
+        CHECK(response.starts_with("HTTP/1.1 200"));
+        CHECK_THAT(response, ContainsSubstring("model/gltf-binary"));
+        CHECK_THAT(response, ContainsSubstring("glTF"));
+        std::string scene_dir_text;
+        REQUIRE(read_line_file(scene_dir_file, scene_dir_text));
+        CHECK_FALSE(fs::exists(fs::path(std::u8string(scene_dir_text.begin(), scene_dir_text.end()))));
+        CHECK(sibling.alive());
+    }
+}
+
+#ifndef _WIN32
+TEST_CASE("item1088: POSIX shell wrapper spawning child without exec terminates cleanly on Stop and completion",
+          "[live_view][scene][item1088]") {
+    TempDir tmp;
+    const auto bin_dir = tmp.path / "bin";
+    const auto child_dir = tmp.path / "child-bin";
+    const auto sibling_dir = tmp.path / "sibling-bin";
+    fs::create_directories(bin_dir);
+    fs::create_directories(child_dir);
+    fs::create_directories(sibling_dir);
+    const auto child_exe = child_dir / "kicad-cli";
+    const auto sibling_exe = sibling_dir / "kicad-cli";
+    fs::copy_file(KR_SCENE_CLI, child_exe);
+    fs::copy_file(KR_SCENE_CLI, sibling_exe);
+    std::ofstream(child_dir / "mesh", std::ios::binary) << triangle_glb();
+
+    UnrelatedSibling sibling;
+    sibling.start(sibling_exe, tmp.path / "sibling.pid");
+
+    // A. Real #!/bin/sh wrapper on PATH that spawns child `kicad-cli` in the background
+    //    and waits for it (no `exec`), with child ignoring SIGTERM so SIGKILL group fallback runs.
+    {
+        const auto wrapper_pid_file = tmp.path / "sh-wrapper.pid";
+        const auto child_pid_file = tmp.path / "sh-child.pid";
+        const auto scene_dir_file = tmp.path / "sh-scene.dir";
+        const auto wrapper = bin_dir / "kicad-cli";
+        {
+            std::ofstream out(wrapper, std::ios::binary);
+            out << "#!/bin/sh\n"
+                   "out=''\n"
+                   "for a in \"$@\"; do\n"
+                   "  if [ \"$prev\" = '-o' ]; then out=\"$a\"; break; fi\n"
+                   "  prev=\"$a\"\n"
+                   "done\n"
+                   "printf '%s\\n' \"$$\" > '" << wrapper_pid_file.string() << "'\n"
+                   "dirname \"$out\" > '" << scene_dir_file.string() << "'\n"
+                   "KR_SCENE_TEST_MODE=sleep_ignore_term KR_SCENE_TEST_PID_FILE='"
+                << child_pid_file.string() << "' '" << child_exe.string() << "' \"$@\" &\n"
+                   "child=$!\n"
+                   "wait \"$child\"\n"
+                   "exit $?\n";
+        }
+        fs::permissions(wrapper, fs::perms::owner_exec, fs::perm_options::add);
+        TestVariable path_var("PATH", bin_dir.native() + ":" + std::string(std::getenv("PATH") ? std::getenv("PATH") : ""));
+
+        LiveViewServer server;
+        server.prepare_scene();
+        std::ostringstream log;
+        unsigned long wrapper_pid = 0;
+        unsigned long child_pid = 0;
+        std::string scene_dir_text;
+        bool stopped = false;
+        const auto start_time = std::chrono::steady_clock::now();
+
+        detail::hold_viewer(server, R"((kicad_pcb (footprint "A" (property "Reference" "U2"))))", tmp.path, log, [&] {
+            if (!stopped && read_pid_file(wrapper_pid_file, wrapper_pid) && read_pid_file(child_pid_file, child_pid) &&
+                read_line_file(scene_dir_file, scene_dir_text)) {
+                REQUIRE(process_is_alive(wrapper_pid));
+                REQUIRE(process_is_alive(child_pid));
+                REQUIRE(fs::exists(fs::path(scene_dir_text)));
+                REQUIRE(sibling.alive());
+                REQUIRE(server.handle_http_request(stop_post_request(server)).starts_with("HTTP/1.1 200"));
+                stopped = true;
+            }
+            return std::chrono::steady_clock::now() - start_time > std::chrono::seconds(10);
+        });
+
+        REQUIRE(stopped);
+        CHECK_FALSE(process_is_alive(wrapper_pid));
+        CHECK_FALSE(process_is_alive(child_pid));
+        CHECK_FALSE(fs::exists(fs::path(scene_dir_text)));
+        CHECK(sibling.alive());
+        CHECK_THAT(log.str(), ContainsSubstring("export stopped"));
+    }
+
+    // B. Real #!/bin/sh wrapper that completes normally AND leaves a stray background child:
+    //    the scene must still load (HTTP 200), the stray child must be terminated, temp dir removed,
+    //    and the unrelated sibling must survive untouched.
+    {
+        const auto stray_pid_file = tmp.path / "stray-child.pid";
+        const auto scene_dir_file = tmp.path / "complete-sh-scene.dir";
+        const auto wrapper = bin_dir / "kicad-cli-complete";
+        {
+            std::ofstream out(wrapper, std::ios::binary);
+            out << "#!/bin/sh\n"
+                   "out=''\n"
+                   "for a in \"$@\"; do\n"
+                   "  if [ \"$prev\" = '-o' ]; then out=\"$a\"; break; fi\n"
+                   "  prev=\"$a\"\n"
+                   "done\n"
+                   "dirname \"$out\" > '" << scene_dir_file.string() << "'\n"
+                   "KR_SCENE_TEST_MODE=sleep KR_SCENE_TEST_PID_FILE='" << stray_pid_file.string() << "' '"
+                << child_exe.string() << "' \"$@\" &\n"
+                   "while [ ! -s '" << stray_pid_file.string() << "' ]; do sleep 0.02; done\n"
+                   "KR_SCENE_TEST_MODE=complete '" << child_exe.string() << "' \"$@\"\n"
+                   "exit $?\n";
+        }
+        fs::permissions(wrapper, fs::perms::owner_exec, fs::perm_options::add);
+
+        LiveViewServer server;
+        server.prepare_scene();
+        std::ostringstream log;
+        const auto request = scene_request(server);
+        detail::hold_viewer(
+            server, R"((kicad_pcb (footprint "A" (property "Reference" "U2"))))", tmp.path, log,
+            [&] { return !server.handle_http_request(request).starts_with("HTTP/1.1 202"); },
+            wrapper.string());
+
+        const auto response = server.handle_http_request(request);
+        CHECK(response.starts_with("HTTP/1.1 200"));
+        CHECK_THAT(response, ContainsSubstring("glTF"));
+        unsigned long stray_pid = 0;
+        REQUIRE(read_pid_file(stray_pid_file, stray_pid));
+        CHECK_FALSE(process_is_alive(stray_pid));
+        std::string scene_dir_text;
+        REQUIRE(read_line_file(scene_dir_file, scene_dir_text));
+        CHECK_FALSE(fs::exists(fs::path(scene_dir_text)));
+        CHECK(sibling.alive());
+    }
+}
+#endif

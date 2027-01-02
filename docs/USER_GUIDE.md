@@ -1434,6 +1434,22 @@ The viewer estimates the solder profile from the position of each metal lead. Th
 Use the board data and the part model for dimensions.
 
 Use trusted boards and model files. Add the absolute path of the KiCad program folder to `PATH`.
+HyperRoute resolves `kicad-cli` (`kicad-cli.exe` on Windows) only from absolute `PATH` directories
+and launches it directly with an argument vector, never through a shell. Two launch paths are supported:
+
+- **Direct `kicad-cli`:** the KiCad `kicad-cli` executable itself on an absolute `PATH` directory.
+- **Executable wrappers:** a wrapper named `kicad-cli` on an absolute `PATH` directory that spawns
+  `kicad-cli` and waits for it (or replaces itself with `exec`) — on macOS and Linux, an executable
+  script (such as a `#!/bin/sh` or Python wrapper); on Windows, an executable `.exe` wrapper or shim
+  (`.bat` and `.cmd` batch wrappers are not invoked because HyperRoute does not run a shell).
+
+HyperRoute isolates each export in its own process group on macOS and Linux and in a Windows Job
+Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) on Windows. Clicking **Stop**, pressing Ctrl+C, or
+exceeding the time or size limits terminates the wrapper and every descendant export process and waits
+for them to release temporary files before cleaning up, while leaving unrelated `kicad-cli` processes
+untouched. Custom wrappers must not detach the child export process into a new session (`setsid`) or
+separate process group.
+
 The viewer gives KiCad a private copy of the board. It keeps embedded models and maps old library names to KiCad 10 STEP files.
 It removes network model paths, URLs and unknown variables from the copy. If you open a project on a share, use relative model paths below the project folder.
 The viewer removes the temporary files after export. On Windows, it tries again for up to two seconds if a file is in use.
