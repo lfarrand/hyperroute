@@ -2966,6 +2966,7 @@ item's work can be done on a cloud machine.
 | 1121 | Harden `.kicad_dru` parser, rule resolution, keepouts, mask ownership and fingerprint | CI | dru_rules, tests | 67, 326, 353, 374 | open |
 | 1122 | Harden Kelvin star-point routing audit and disclosed escalation ladder | CI | dru_rules, tests | 67, 374 | open |
 | 1123 | Opt-in remote AI model web API gateway, paid tier metering, and privacy-gated HyperRoute client | CI | ai_remote_client, tools/remote_ai_gateway.py, cli, gui_options, tests | 749, 1119 | open |
+| 1124 | Re-screen and qualify contested-exit guarded clean-trunk retention in negotiation | CI, PC | router_negotiate, router_endgame, cheap_screens, tests | 28, 64 | open |
 
 ### Order of work
 
@@ -3087,6 +3088,7 @@ stays in the item table.
 | 98 | Offline Ed25519 Local AI model licensing, `.hrpack` tier gating, and hybrid post-quantum signing | 1119, 1120 | Keep HyperRoute AGPL-3.0 core, unrestricted BYOM, and free prior-round Community Lite (1.7B/4B) unencumbered while enforcing offline Ed25519 `.hrlic` entitlements with JetBrains-style annual perpetual fallback (`1119`) and CNSA 2.0-ready Hybrid `Ed25519 + ML-DSA-65` (FIPS 204) signing (`1120`). |
 | 99 | `.kicad_dru` rule engine, Kelvin audit and escalation hardening | 1121, 1122 | Close all 27 remaining unfixed PR `#214` review defects in `src/dru_rules.cpp` without changing default routing. |
 | 100 | Opt-in remote AI model web API for users without local GPU VRAM | 1123 | Keep HyperRoute 100% local-only and air-gapped by default while providing an explicitly opt-in, zero-data-retention OpenAI-compatible HTTPS API gateway and privacy-gated client for paid Cloud Starter/Pro/Hybrid/Team plans on scale-to-zero or warm GPU pools. |
+| 101 | Contested-exit guarded trunk retention screen and prototype | 1124 | Re-screen Step R3 Screen 3 on current default routing as a kill gate before prototyping guarded clean-trunk retention. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4320,6 +4322,10 @@ Beside the waves: item 7 in a separate visible editor session.
 100. **Wave 100.** Opt-in remote AI model web API for users without local GPU VRAM.
     <!-- 1123 -->
     - **1123** Opt-in remote AI model web API gateway, paid tier metering, and privacy-gated HyperRoute client (follows 749, 1119).
+
+101. **Wave 101.** Contested-exit guarded trunk retention screen and prototype.
+    <!-- 1124 -->
+    - **1124** Re-screen and qualify contested-exit guarded clean-trunk retention in negotiation.
 
 <!-- plan_graph: end order -->
 
@@ -5757,6 +5763,11 @@ flowchart LR
   subgraph kelvin_star_audit_and_escalation_ladder ["Lane: Kelvin star audit and escalation ladder"]
     %% 1122
     i1122["1122 Harden Kelvin star-point routing audit and disclosed escalation ladder"]
+  end
+  %% Lane: Contested-exit trunk retention
+  subgraph contested_exit_trunk_retention ["Lane: Contested-exit trunk retention"]
+    %% 1124
+    i1124["1124 Re-screen and qualify contested-exit guarded clean-trunk retention in negotiation"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -9203,6 +9214,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | KouRoute v0.7.0 and multi-placer referee | `tools/kouroute_bench.py`, `tools/other_routers.py`, `tools/placement_eval.py`, `tests/python/test_kouroute_bench.py` | **1108** | Keep every external router and placer behind one symmetric KiCad 10.0.9 referee. |
 | DRU parser, resolution and mask ownership | `include/kr/dru_rules.hpp`, `src/dru_rules.cpp`, `tests/test_dru_rules.cpp` | **1121** | Keep default 29-board DSN/SES routing byte-identical and preserve Item 374 fail-closed `assertion`/`zone_connection` errors. |
 | Kelvin star audit and escalation ladder | `include/kr/dru_rules.hpp`, `src/dru_rules.cpp`, `tests/test_dru_rules.cpp` | **1122** | Enforce absolute board minimums and hard keep-away floors across every disclosed escalation step. |
+| Contested-exit trunk retention | `tools/cheap_screens.py`, `tests/python/test_cheap_screens.py`, `include/kr/router.hpp`, `src/router_endgame.cpp`, `src/router_negotiate.cpp`, `docs/NEXT_STEPS.md` | **1124** | Re-screen on current defaults first; keep default routing bit-identical unless promoted after exclusive StudyPC M2 qualification. |
 
 ### Scope and dependency record
 
@@ -38773,6 +38785,23 @@ Freeze the coefficients before testing additional public board families. Exclude
 **Tests.** Add one dedicated Catch2 regression test per thread (`T07`, `T14`, `T18`–`T23`, `T28`) in `tests/test_dru_rules.cpp`: two 1,000 µm vias at `x = ±500` vs a `±600 × ±862` star (`T07`), a roundrect corner join (`T14`), a moved or net-reassigned star (`T18`), a plated sense-pad `F.Cu`–`B.Cu` bridge (`T28`), a misspelled `NOISY_CLK` peer (`T19`), peer-omitted `SIG_A` vs `HV_RAIL` 500 µm class clearance (`T20`), a segment-only request with an 800 µm via area rule (`T21`), `annular_width (max 0.10mm)` (`T22`), and disclosed step-down against board minimums and hard keep-away floors (`T23`).
 
 **Done when.** All 9 defects above pass dedicated Catch2 regression tests, GCC 13/14 `-Werror`, Clang and MSVC `/W4 /WX` builds are clean, `src/dru_rules.cpp` line coverage stays at least 94% (`>= 90%` CI gate), and default routing stays unchanged with zero new KiCad `10.0.9` DRC violations.
+
+### 1124. Re-screen and qualify contested-exit guarded clean-trunk retention in negotiation
+
+**Status:** open
+
+**Depends on.** 28, 64.
+
+**Source.** [PR #178](https://github.com/lfarrand/hyperroute/pull/178) (`eec76349`, merged `14817dfb3`, Step R3) and [bench/sweeps/2026-12-14_r3-four-cheap-screens/README.md](../bench/sweeps/2026-12-14_r3-four-cheap-screens/README.md) evaluated four offline screens across 16 saved boards (`2.65B` routing expansions) and gave **Screen 3 (Contested-exit trunk check — CRoute-style clean-trunk retention guarded by a contested-exit release check)** the verdict `prototype` (`13.30%` of 8-demo routing expansions / `17.04%` of demo negotiation, `151.79M` on `video`, `20.20M` on `coldfire`, `7.69%` across 16 boards, `15.72%` on `splitflap_driver`, `5.95%` on `rp2350`), while [docs/NEXT_STEPS.md](NEXT_STEPS.md) still records `R3` as `Plan item: proposed`. Read-only verification by both the PR steward and the originating PR `#178` owner against `d7c6d405b` confirmed that `src/router_endgame.cpp` (`GridRouter::clean_seed`) and `src/router_negotiate.cpp` still implement only item 28's unguarded `--partial-negotiation` / `--converge` flags and item 87's opt-in `--prune-unroutable`, with zero contested-exit proximity or release guard and zero `docs/PLAN.md` item, while `passes >= 2` negotiation still accounts for `881.38M / 1,305.29M` (`67.5%`) of 8-demo expansions in [pc/0038](../bench/history/pc/0038_2026-12-26_item-296-repeatable-pc-results-for-kicad-demos_7684f17.json) (`video` `70.5%`, `coldfire` `58.7%`, `interf_u` `50.9%`, `StickHub` `45.6%`). Screens 1, 2 and 4 of PR `#178` are closed or absorbed by items `195`/`604`, `507`/`847` and `14`/`53`/`82`/`228`.
+
+**Do.**
+- **Stage 1 (kill-gate re-screen on current defaults):** Re-run `tools/cheap_screens.py` Screen 3 on saved default-settings runs produced by current `main` (`wide_batch=true`, `escape_planner=true`, `pass_rollback=true`, `max_iterations=20`, KiCad `10.0.9`) across all 8 KiCad demos and the 8 representative KRT boards (deterministic offline expansion counts only; no wall-clock claims) and file the updated report under `bench/sweeps/`. If the guarded removable expansion share drops below `5%` on the 8 demos and below `5%` on `video` + `coldfire`, close this item as a kill-gate no-go with the recorded evidence and reconcile `docs/NEXT_STEPS.md`.
+- **Stage 2 (opt-in guarded prototype and qualification, only if Stage 1 passes `>= 5%`):** Add an opt-in contested-exit proximity/release guard to `GridRouter::clean_seed()` in `src/router_endgame.cpp` and wire guarded clean-trunk retention into `src/router_negotiate.cpp` (`wide_batch` path, off by default so default routing stays byte-identical unless promoted), releasing any clean trunk within `R_exit` of a foreign contested pin exit so contested pads are never starved.
+- Verify `1t == 4t == 8t` (and `16t`) exact `.ses` SHA-256 determinism, preserve `StickHub` and `video` completion floors with zero net connection loss on all 29 boards, verify zero new KiCad `10.0.9` DRC violations on every board, and run an exclusive StudyPC Step M2 interleaved A/B timing comparison across all 29 boards before deciding keep/promote vs retire.
+
+**Tests.** Extend `tests/python/test_cheap_screens.py` for any Stage 1 `--wide-batch` trace-parsing updates. If Stage 2 runs, add Catch2 tests covering: (a) clean trunk retention when clearing all foreign contested exits, (b) release and clean reroute when a clean trunk enters `R_exit` of a foreign contested pad exit (checked with `copper_connected()` and the exact verifier), (c) unchanged default golden hashes with the option off, and (d) `1t == 4t` exact `.ses` determinism.
+
+**Done when.** Either Stage 1 records a verified `< 5%` kill-gate no-go on current defaults and reconciles `docs/NEXT_STEPS.md`, or Stage 2 passes all unit, determinism, 29-board completion-floor and zero-new-KiCad-`10.0.9`-DRC gates (`>= 90%` changed-line coverage, clean GCC 13/14 `-Werror`, Clang and MSVC `/W4 /WX` builds) and records an exclusive StudyPC M2 29-board A/B timing verdict.
 
 ## 6. What the plan rests on, and what was not checked
 

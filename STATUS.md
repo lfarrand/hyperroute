@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**2 January 2027. Item 1124 is open (Wave 101).** Re-auditing merged PR `#178` (`14817dfb3`, Step R3) with its originating owner confirmed that Screen 3 (contested-exit guarded clean-trunk retention, verdict `prototype`, `13.30%` of 8-demo expansions) was never tracked in `docs/PLAN.md` or implemented in `src/router_endgame.cpp` / `src/router_negotiate.cpp`, while `passes >= 2` negotiation still accounts for `67.5%` of 8-demo expansions in `pc/0038`. Added [item 1124](docs/PLAN.md#1124-re-screen-and-qualify-contested-exit-guarded-clean-trunk-retention-in-negotiation) with a Stage 1 re-screen kill gate on current defaults before prototyping and exclusive StudyPC M2 qualification.
+
 **2 January 2027 · Wave 100 (item 1123 open) — Opt-in remote AI model web API.** Added [item 1123](docs/PLAN.md#1123-opt-in-remote-ai-model-web-api-gateway-paid-tier-metering-and-privacy-gated-hyperroute-client) to provide an explicitly opt-in, zero-data-retention OpenAI-compatible HTTPS API gateway and privacy-gated HyperRoute client so users without sufficient local GPU VRAM can access HyperRoute's trained models on paid Cloud Starter/Pro/Hybrid/Team plans while keeping HyperRoute 100% local-only and air-gapped by default.
 
 **2 January 2027. Items 1121 and 1122 are open.** Re-auditing merged PR `#214` (`d42d1d19`, item 67 PR 1) with its originating owner confirmed 27 live unfixed review defects in `src/dru_rules.cpp` omitted from the 2026-12-28 audit. Added [item 1121](docs/PLAN.md#1121-harden-kicad_dru-parser-rule-resolution-keepouts-mask-ownership-and-fingerprint) for the 18 parser, rule-resolution, keepout, mask-ownership and fingerprint defects and [item 1122](docs/PLAN.md#1122-harden-kelvin-star-point-routing-audit-and-disclosed-escalation-ladder) for the 9 Kelvin star-point audit and disclosed escalation ladder defects.
@@ -111,15 +113,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1123.
+- Items in the plan: 1124.
 
 - Done: 895.
 
-- Not done: 228.
+- Not done: 229.
 
 - In progress: 45.
 
-- Open: 182.
+- Open: 183.
 
 - Blocked: 1.
 
@@ -3298,6 +3300,10 @@ Beside the waves: item 7 in a separate visible editor session.
 100. **Wave 100.** Opt-in remote AI model web API for users without local GPU VRAM.
     <!-- 1123 -->
     - **1123** Opt-in remote AI model web API gateway, paid tier metering, and privacy-gated HyperRoute client (follows 749, 1119).
+
+101. **Wave 101.** Contested-exit guarded trunk retention screen and prototype.
+    <!-- 1124 -->
+    - **1124** Re-screen and qualify contested-exit guarded clean-trunk retention in negotiation.
 
 <!-- plan_graph: end order -->
 
