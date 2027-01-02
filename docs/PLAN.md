@@ -2943,6 +2943,8 @@ item's work can be done on a cloud machine.
 | 1098 | Use confirmed fabrication limits for drill depth and inside corners | CI, PC | fabrication profiles, board audit, reports, tests | 115, 158, 170, 263, 330, 531 | open |
 | 1099 | Complete the hosted quality checks on main | CI | quality workflow, mutation tests, evidence | 146 | open |
 | 1100 | Restore candidate approval and native zone checks | CI | IPC preview, plugin tests | 63, 86 | open |
+| 1101 | 2-layer/THT via minimization, via-in-SMD-pad elimination, and global layer-flip cleanup | CI, VM, PC | router_grid, router_search, router_cleanup, verify, CLI, tests | 87, 138, 139, 395 | open |
+| 1102 | Branch-current power-trunk tapering, `--auto-power-widths`, and pour-spoke thermal protection | CI, VM, PC | current_sizing, current_infer, power_planes, widen_kept, router_grid, CLI, tests | 71, 118, 533, 534 | open |
 
 ### Order of work
 
@@ -3056,6 +3058,7 @@ stays in the item table.
 | 90 | Gerber copper area verification | 1094 | Check each copper layer against the plot. |
 | 91 | Benchmark reports and connector markings | 1095, 1096, 1097 | Check the evidence for each reported result. |
 | 92 | Fabrication limits, quality checks and preview approval | 1098, 1099, 1100 | Verify each decision against its source and controls. |
+| 93 | 2-layer/THT via minimization and branch-current power-trunk sizing | 1101, 1102 | Measure via count, power trunk widths, and zero new KiCad 10.0.9 DRC violations on 2-layer/THT and benchmark boards. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4227,6 +4230,12 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1099** Complete the hosted quality checks on main (follows 146).
     <!-- 1100 -->
     - **1100** Restore candidate approval and native zone checks.
+
+93. **Wave 93.** 2-layer/THT via minimization and branch-current power-trunk sizing.
+    <!-- 1101 -->
+    - **1101** 2-layer/THT via minimization, via-in-SMD-pad elimination, and global layer-flip cleanup (follows 395).
+    <!-- 1102 -->
+    - **1102** Branch-current power-trunk tapering, `--auto-power-widths`, and pour-spoke thermal protection (follows 533, 534).
 
 <!-- plan_graph: end order -->
 
@@ -5601,6 +5610,7 @@ flowchart LR
     i1100["1100 Restore candidate approval and native zone checks"]
   end
   %% Boards, editor, power, release and demos
+  subgraph later ["Boards, editor, power, release and demos"]
     %% 144
     %% 234
     %% 255
@@ -5678,6 +5688,11 @@ flowchart LR
     %% 774
     %% 775
     %% 776
+    %% 1101
+    i1101["1101 2-layer/THT via minimization, via-in-SMD-pad elimination, and global layer-flip cleanup"]
+    %% 1102
+    i1102["1102 Branch-current power-trunk tapering, --auto-power-widths, and pour-spoke thermal protection"]
+  end
   %% 20 follows 7
   i7 --> i20
   %% 92 follows 7
@@ -8424,6 +8439,9 @@ flowchart LR
   i263 --> i1098
   %% 1098 follows 531
   %% 1099 follows 146
+  %% 1101 follows 395
+  %% 1102 follows 533
+  %% 1102 follows 534
 ```
 
 <!-- plan_graph: end graph -->
@@ -38014,6 +38032,43 @@ Use an explicit command-line value for the requested check. Otherwise use the ap
 **Tests.** Restore the comparison and zone regressions from PR 336 with current DRC report fields. Edit a plan after the readiness check. Switch candidates after rejection. Fail the dialog and try a late Apply. Check unchanged, edited and cancelled previews. Change each zone rule separately. Include coincident zones, zero clearance, through-hole-only connections, missing fields and unknown or null styles. Compare copy and adapter decisions.
 
 **Done when.** An unchanged selection permits one write. Each rejected action leaves the board and undo history unchanged. No abandoned controller can apply. A unique matching zone is removed only when its rules match. Invalid input returns a verification error without an uncaught exception. Report mock and live evidence separately.
+
+
+### 1101. 2-layer/THT via minimization, via-in-SMD-pad elimination, and global layer-flip cleanup
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2027-01-02, Backplane `bloodroute` vs Kelvin/HyperRoute Redox Rev 1 comparison).
+
+**Depends on.** 87, 138, 139, 395.
+
+**Why.** On 2-layer through-hole-heavy boards such as Redox Rev 1 (`117` connections), HyperRoute routed `117/117` with zero new KiCad `10.0.9` DRC violations in `1.04 s` but placed `21` vias (including `6` `vias_in_smd_pads` adjacent to same-net through-hole pins), compared to `17` vias for `bloodroute` and `7` for the human layout. Default `via_cost_` is modest (~2 mm equivalent detour on a 90 µm grid) and `layer-change reroute` inspects only one net at a time sequentially.
+
+**Scope.** (a) Forbid or strongly penalize placing vias inside SMD pads unless `--allow-partial-vias` is set, and allow A\* to transition layers for free through existing same-net through-hole pads (`router_grid.cpp`, `router_search.cpp`). (b) Add a 2-layer / THT-aware zero-via-first attempt and adaptive cleanup via cost so unobstructed single-layer paths are preferred before paying for vias. (c) Extend `router_cleanup.cpp` with a deterministic connected-trunk layer-flip and paired-via elimination pass (flipping unobstructed multi-segment trunks between `F.Cu` and `B.Cu` to remove both endpoint vias at once, or nudging 1–2 crossing tracks when DRC-clean) while keeping default-off or strictly DRC-gated behavior on all 29 benchmark boards.
+
+**Tests.** Catch2 tests (using `copper_connected()` and verifier) covering SMD-pad via exclusion with nearby same-net THT pin reuse, zero-via single-layer routing on 2-layer THT fixtures, connected-trunk layer-flip removing paired vias, protected-intent preservation, and `1t == 4t` determinism; plus live KiCad `10.0.9` verification on Redox Rev 1 and the 29 benchmark boards (`0` new DRC violations, `0` lost connections).
+
+**Done when.** `vias_in_smd_pads == 0` when `--allow-partial-vias` is off on Redox Rev 1 and synthetic dual-pad fixtures, total vias drop to `<= 17` on Redox Rev 1 (with `117/117` routed and `0` new KiCad `10.0.9` DRC violations), total vias across the 29 benchmark boards decrease or stay equal with `0` lost connections and `0` new KiCad `10.0.9` DRC violations, and output remains `1t == 4t` deterministic.
+
+**Kill criterion.** Reject any pass or cost change that introduces a KiCad `10.0.9` DRC violation, loses a connection on any of the 29 benchmark boards, or increases expansion count past the regression gate without a net via reduction.
+
+### 1102. Branch-current power-trunk tapering, `--auto-power-widths`, and pour-spoke thermal protection
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2027-01-02, Backplane `bloodroute` vs Kelvin/HyperRoute Redox Rev 1 comparison).
+
+**Depends on.** 71, 118, 533, 534.
+
+**Why.** HyperRoute already computes IPC-2152 widths (`--net-current`, `--currents-file`, `--power-width-fallback`), but `--infer-currents` is not wired into default routing, uniform per-net widths can jam fine-pitch pads or fall back to signal width on the entire net, and a live Redox test with `--net-current VCC:1.0A` widened `VCC` to `473.2 µm` cleanly yet introduced `1` new `starved_thermal` error on an adjacent `GND` THT pad on `B.Cu` when KiCad refilled the copper pour.
+
+**Scope.** (a) Compute Kirchhoff / Steiner downstream load-current sums per routed branch so the source trunk carries the full IPC-2152 `I_max` width while downstream branches taper to their actual branch currents (composing cleanly with pad-escape neck-down / Item `860` when present). (b) Add opt-in `--auto-power-widths` wiring verified `--infer-currents` results into `GridRouter`, with an optional explicitly-labelled default rail ampacity floor (`USB`/`VBUS`/`5V`/`VCC`/`VIN`) kept strictly distinct from verified part ratings in JSON reports and guarded by `--power-width-fallback`. (c) Add a post-route opportunistic power-trunk widening pass paired with a pour-spoke thermal-keepout check around pour-connected THT pads on pour layers so widened traces never block thermal relief spokes below the KiCad minimum (`starved_thermal == 0`).
+
+**Tests.** Catch2 tests (using `copper_connected()` and verifier) covering Steiner branch-current tapering (heavy trunk + narrower leaves), `--auto-power-widths` verified vs default-rail labelling (never fabricating verified ratings), `--power-width-fallback` recovery, pour-spoke thermal-keepout prevention of `starved_thermal`, `tools/check_options.py` parity, and `1t == 4t` determinism; plus live KiCad `10.0.9` DRC verification on Redox Rev 1 (`VCC` widened with `0` new DRC / `0` `starved_thermal`) and the 29 benchmark boards.
+
+**Done when.** Main power trunks widen to their IPC-2152 target while leaf branches taper cleanly without losing connections, `--auto-power-widths` keeps verified vs default rail currents strictly separated in reports, Redox Rev 1 routes `117/117` with widened `VCC` and `0` new KiCad `10.0.9` DRC violations (`0` `starved_thermal`), and default-off runs remain byte-identical across all 29 benchmark boards.
+
+**Kill criterion.** Stop if an assumed default rail current is ever reported as a verified part rating, if widening introduces any `starved_thermal` or clearance DRC violation, or if default-off sessions change by a single byte.
 
 ## 5. Findings for later stages, and left out on purpose
 

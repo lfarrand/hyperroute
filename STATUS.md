@@ -99,15 +99,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1100.
+- Items in the plan: 1102.
 
 - Done: 895.
 
-- Not done: 205.
+- Not done: 207.
 
 - In progress: 45.
 
-- Open: 159.
+- Open: 161.
 
 - Blocked: 1.
 
@@ -3224,6 +3224,12 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1099** Complete the hosted quality checks on main (follows 146).
     <!-- 1100 -->
     - **1100** Restore candidate approval and native zone checks.
+
+93. **Wave 93.** 2-layer/THT via minimization and branch-current power-trunk sizing.
+    <!-- 1101 -->
+    - **1101** 2-layer/THT via minimization, via-in-SMD-pad elimination, and global layer-flip cleanup (follows 395).
+    <!-- 1102 -->
+    - **1102** Branch-current power-trunk tapering, `--auto-power-widths`, and pour-spoke thermal protection (follows 533, 534).
 
 <!-- plan_graph: end order -->
 
