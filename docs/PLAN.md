@@ -2962,6 +2962,7 @@ item's work can be done on a cloud machine.
 | 1117 | Profile thermal and DC solver phases and small-grid threading on StudyPC | PC | thermal_dc, thermal_placement, benchmarks, tests | 96, 1093 | open |
 | 1118 | Close production motor-driver region and net-role classification | CI | region_infer, region labels, tests | 96, 301 | open |
 | 1119 | Offline Ed25519 Local AI model licensing (`kr::ai_license`), `.hrpack` tier gating, Community Lite / BYOM freedom, and perpetual fallback | CI | ai_license, ai_hrpack_bundle, ai_pack_lifecycle_guard, cli, gui_options, tests | 749, 759 | open |
+| 1120 | Hybrid post-quantum signing (`Ed25519 + ML-DSA-65` FIPS 204) for `.hrpack` bundles and `.hrlic` licenses | CI | pqc_mldsa65, ai_license, ai_hrpack_bundle, tools/hrpack_registry.py, tests | 749, 1119 | open |
 
 ### Order of work
 
@@ -3080,7 +3081,7 @@ stays in the item table.
 | 95 | Animated exploded 3D PCB layer stackup, autonomous schematic-to-production bundle, silkscreen optimizer, MCP agent benchmark, and mobile touch client | 1109, 1110, 1111, 1112, 1113 | Inspired by the 2027-01-02 Ked screen-capture gap audit while keeping HyperRoute open-source, offline-first, and KiCad 10.0.9 verified. |
 | 96 | Estimator qualification and Copperhead replay | 1114, 1115 | Verify the command and investigate the archived warning separately. |
 | 97 | GPU escape macro qualification, thermal phase profiling, and motor classification | 1116, 1117, 1118 | Qualify the shipped BGA escape flag, measure solver phases and small-grid threading, and close motor-driver inference separately. |
-| 98 | Offline Ed25519 Local AI model licensing and `.hrpack` tier gating | 1119 | Keep HyperRoute AGPL-3.0 core, unrestricted BYOM, and free prior-round Community Lite (1.7B/4B) unencumbered while enforcing offline Ed25519 `.hrlic` entitlements with JetBrains-style annual perpetual fallback for commercial model packs. |
+| 98 | Offline Ed25519 Local AI model licensing, `.hrpack` tier gating, and hybrid post-quantum signing | 1119, 1120 | Keep HyperRoute AGPL-3.0 core, unrestricted BYOM, and free prior-round Community Lite (1.7B/4B) unencumbered while enforcing offline Ed25519 `.hrlic` entitlements with JetBrains-style annual perpetual fallback (`1119`) and CNSA 2.0-ready Hybrid `Ed25519 + ML-DSA-65` (FIPS 204) signing (`1120`). |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4299,9 +4300,11 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 1118 -->
     - **1118** Close production motor-driver region and net-role classification (follows 96).
 
-98. **Wave 98.** Offline Ed25519 Local AI model licensing and `.hrpack` tier gating.
+98. **Wave 98.** Offline Ed25519 Local AI model licensing, `.hrpack` tier gating, and hybrid post-quantum signing.
     <!-- 1119 -->
     - **1119** Offline Ed25519 Local AI model licensing (`kr::ai_license`), `.hrpack` tier gating, Community Lite / BYOM freedom, and perpetual fallback (follows 749, 759).
+    <!-- 1120 -->
+    - **1120** Hybrid post-quantum signing (`Ed25519 + ML-DSA-65` FIPS 204) for `.hrpack` bundles and `.hrlic` licenses (follows 749, 1119).
 
 <!-- plan_graph: end order -->
 
@@ -5825,6 +5828,8 @@ flowchart LR
     i1113["1113 Companion mobile and tablet touch client (iOS/iPadOS/Android PWA/shell) for schematic/PCB touch editing, 3D viewing, Git clone, and AI agent"]
     %% 1119
     i1119["1119 Offline Ed25519 Local AI model licensing (kr::ai_license), .hrpack tier gating, Community Lite / BYOM freedom, and perpetual fallback"]
+    %% 1120
+    i1120["1120 Hybrid post-quantum signing (Ed25519 + ML-DSA-65 FIPS 204) for .hrpack bundles and .hrlic licenses"]
   end
   %% 20 follows 7
   i7 --> i20
@@ -8618,6 +8623,9 @@ flowchart LR
   %% 1118 follows 96
   %% 1119 follows 749
   %% 1119 follows 759
+  %% 1120 follows 749
+  %% 1120 follows 1119
+  i1119 --> i1120
 ```
 
 <!-- plan_graph: end graph -->
@@ -38585,6 +38593,38 @@ Freeze the coefficients before testing additional public board families. Exclude
 **Done when.** Commercial `.hrpack` models require a valid offline Ed25519 `.hrlic` covering their tier and release date (with JetBrains-style perpetual fallback and optional monthly grace), `community_free` and BYOM models always load with zero license checks and zero network calls, CLI/GUI license commands pass all options and brief checks, and line coverage on new code is `>= 90%`.
 
 **Kill criterion.** Reject any runtime network call, any gate that blocks FOSS routing/DRC/simulation/export or BYOM weights, or any perpetual-fallback check that depends on wall-clock system time.
+
+### 1120. Hybrid post-quantum signing (`Ed25519 + ML-DSA-65` FIPS 204) for `.hrpack` bundles and `.hrlic` licenses
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2027-01-02 — post-quantum assurance follow-up to Item `1119` for long-lived perpetual-fallback `.hrlic` certificates and CNSA 2.0 air-gapped aerospace/defence Enterprise `.hrpack` bundles).
+
+**Depends on.** 749, 1119.
+
+**Why.** Ed25519 is fully secure against classical and AI cryptanalysis, but Shor's algorithm on a future cryptographically relevant quantum computer would break elliptic-curve signatures. Perpetual-fallback `.hrlic` certificates and air-gapped Enterprise `.hrpack` bundles are designed to remain trusted for 10+ years, and NIST CNSA 2.0 targets post-quantum software signing transitions during 2025–2030. Requiring **both** classical `Ed25519` and standardized NIST **FIPS 204 `ML-DSA-65`** (~192-bit quantum security, ~3.3 KB signature) in a hybrid verifier guarantees security as long as *either* Curve25519 *or* module-lattice ML-DSA holds, with zero downgrade risk.
+
+**Scope.**
+- **Deterministic FIPS 204 `ML-DSA-65` verifier (`include/kr/pqc_mldsa65.hpp`, `src/pqc_mldsa65.cpp`):**
+  - Implement or integrate an auditable, zero-network, permissive-licensed (`MIT`/`Apache-2.0`/`CC0`) pure-C/C++ NIST FIPS 204 `ML-DSA-65` (`Dilithium3` final FIPS 204 parameter set, domain-separated pure ML-DSA context) keygen/sign/verify module with official NIST Known Answer Test (KAT) vectors, clean `-Wall -Wextra -Wpedantic -Werror` compilation across MSVC, GCC 13/14, and AppleClang, and zero undefined behavior under ASan/UBSan.
+- **Hybrid `.hrlic` schema v2 (`include/kr/ai_license.hpp`, `src/ai_license.cpp`):**
+  - Extend `kr::ai_license` to support `schema_version = 2` (while remaining strictly backwards-compatible with `schema_version = 1` Ed25519-only licenses unless a pinned policy explicitly requires hybrid PQC).
+  - Add `signature_mldsa65_hex` + separate pinned `mldsa65_key_id` in the license keyring; bind the algorithm suite (`"sig_alg": "ed25519+ml-dsa-65"`) inside the signed canonical JSON payload to prevent signature-stripping or algorithm-downgrade attacks.
+  - Require **both** Ed25519 AND ML-DSA-65 verification to succeed for any hybrid license (`AND` semantics — if either signature fails, fail closed!). Report `signature_scheme` (`"ed25519"` vs `"ed25519+ml-dsa-65"`) and `pqc_verified: true|false` in `--license-status` JSON.
+- **Hybrid `.hrpack` (`HRPK0001` / `HRPK0002` backwards-compatible extension, `include/kr/ai_hrpack_bundle.hpp`, `src/ai_hrpack_bundle.cpp`, `tools/hrpack_registry.py`):**
+  - Support optional hybrid `Ed25519 + ML-DSA-65` signatures on `.hrpack` manifests using a dedicated model-signing `ML-DSA-65` keyring strictly separate from the license-signing keyring, with strict `AND` verification and an optional `--require-pqc-signatures` strict enterprise policy flag.
+- **Documentation sync:** Update [docs/AI_MODEL_LICENSING.md](AI_MODEL_LICENSING.md), `docs/ARCHITECTURE.md`, `README.md`, and `docs/USER_GUIDE.md`.
+
+**Tests.** Catch2 tests (`tests/test_pqc_mldsa65.cpp` + extensions to `tests/test_ai_license.cpp` and `tests/test_ai_hrpack_bundle.cpp`) plus fuzz regression coverage verifying:
+- Official NIST FIPS 204 `ML-DSA-65` KAT pass/fail vectors.
+- Hybrid `Ed25519 + ML-DSA-65` `.hrlic` and `.hrpack` sign/verify round-trips.
+- Strict `AND` fail-closed behavior: valid Ed25519 + tampered ML-DSA-65 MUST fail; tampered Ed25519 + valid ML-DSA-65 MUST fail; algorithm-downgrade / signature-stripping attempts MUST fail; cross-keyring (model key used for license or vice versa) MUST fail.
+- Backwards compatibility with `v1` Ed25519-only `.hrlic` and `.hrpack` when `--require-pqc-signatures` is off, and fail-closed refusal of `v1` non-PQC artifacts when `--require-pqc-signatures` is enabled.
+- ASan/UBSan clean, `1t == 4t` determinism, `network_calls == 0`, and `>= 90%` line coverage on all new code.
+
+**Done when.** Both `.hrpack` and `.hrlic` verify Hybrid `Ed25519 + ML-DSA-65` (FIPS 204) offline with strict `AND` semantics, NIST KATs pass across Windows/Linux/macOS, v1 backwards compatibility and enterprise `--require-pqc-signatures` strict mode both pass all tests, and zero FOSS/BYOM/Community Lite paths are ever gated.
+
+**Kill criterion.** Reject any `OR` fallback that accepts a single valid signature when hybrid is declared, any non-FIPS-204 draft Dilithium encoding, any runtime network call, or any third-party crypto dependency with a non-permissive or GPL-incompatible license.
 
 ## 5. Findings for later stages, and left out on purpose
 

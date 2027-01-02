@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**2 January 2027 · Wave 98 (item 1119 open) — Local AI commercial model licensing.** Lee approved keeping HyperRoute's engine, GUI, and KiCad plugin 100% FOSS (`AGPL-3.0-or-later`) with unrestricted BYOM, shipping one free prior-round Community Lite (`1.7B`/`4B`) model, and licensing commercial HyperRoute Local AI model packs (`.hrpack` GGUF/MLX/ONNX) with JetBrains-style annual perpetual fallback plus an optional monthly tier. Added [item 1119](docs/PLAN.md#1119-offline-ed25519-local-ai-model-licensing-krai_license-hrpack-tier-gating-community-lite--byom-freedom-and-perpetual-fallback) for `kr::ai_license` offline Ed25519 `.hrlic` validation and `.hrpack` tier gating.
+**2 January 2027 · Wave 98 (items 1119 and 1120 open) — Local AI commercial model licensing & hybrid post-quantum signing.** Lee approved keeping HyperRoute's engine, GUI, and KiCad plugin 100% FOSS (`AGPL-3.0-or-later`) with unrestricted BYOM, shipping one free prior-round Community Lite (`1.7B`/`4B`) model, and licensing commercial HyperRoute Local AI model packs (`.hrpack` GGUF/MLX/ONNX) with JetBrains-style annual perpetual fallback plus an optional monthly tier. Added [item 1119](docs/PLAN.md#1119-offline-ed25519-local-ai-model-licensing-krai_license-hrpack-tier-gating-community-lite--byom-freedom-and-perpetual-fallback) for `kr::ai_license` offline Ed25519 `.hrlic` validation and `.hrpack` tier gating, and [item 1120](docs/PLAN.md#1120-hybrid-post-quantum-signing-ed25519--ml-dsa-65-fips-204-for-hrpack-bundles-and-hrlic-licenses) for Hybrid `Ed25519 + ML-DSA-65` (NIST FIPS 204) post-quantum signing on `.hrpack` and `.hrlic`.
 
 **2 January 2027. Items 1116, 1117 and 1118 are open.** The [GPU escape macro check](docs/PLAN.md#1116-qualify-gpu-escape-macros-on-29-boards-and-large-multi-bga-carriers) qualifies or retires `--gpu-escape-macros` across all 29 boards and the ColdFire planner gate and measures end-to-end `KR_GPU_ESCAPE_MACROS=ON` at `>= 1M+` candidates on StudyPC. The [thermal phase profile](docs/PLAN.md#1117-profile-thermal-and-dc-solver-phases-and-small-grid-threading-on-studypc) adds separate assembly, solve and report timings plus small-grid serial-vs-parallel crossover measurements on StudyPC. The [motor-driver classifier](docs/PLAN.md#1118-close-production-motor-driver-region-and-net-role-classification) closes production region grouping and net roles on `splitflap_driver`, `motor_hbridge` and `Buildbotics`.
 
@@ -107,15 +107,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1119.
+- Items in the plan: 1120.
 
 - Done: 895.
 
-- Not done: 224.
+- Not done: 225.
 
 - In progress: 45.
 
-- Open: 178.
+- Open: 179.
 
 - Blocked: 1.
 
@@ -3279,9 +3279,11 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 1118 -->
     - **1118** Close production motor-driver region and net-role classification (follows 96).
 
-98. **Wave 98.** Offline Ed25519 Local AI model licensing and `.hrpack` tier gating.
+98. **Wave 98.** Offline Ed25519 Local AI model licensing, `.hrpack` tier gating, and hybrid post-quantum signing.
     <!-- 1119 -->
     - **1119** Offline Ed25519 Local AI model licensing (`kr::ai_license`), `.hrpack` tier gating, Community Lite / BYOM freedom, and perpetual fallback (follows 749, 759).
+    <!-- 1120 -->
+    - **1120** Hybrid post-quantum signing (`Ed25519 + ML-DSA-65` FIPS 204) for `.hrpack` bundles and `.hrlic` licenses (follows 749, 1119).
 
 <!-- plan_graph: end order -->
 
