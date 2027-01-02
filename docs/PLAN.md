@@ -2961,6 +2961,7 @@ item's work can be done on a cloud machine.
 | 1116 | Qualify GPU escape macros on 29 boards and large multi-BGA carriers | CI, PC | escape planner, CLI, GUI, HIP, tests | 84, 1046 | open |
 | 1117 | Profile thermal and DC solver phases and small-grid threading on StudyPC | PC | thermal_dc, thermal_placement, benchmarks, tests | 96, 1093 | open |
 | 1118 | Close production motor-driver region and net-role classification | CI | region_infer, region labels, tests | 96, 301 | open |
+| 1119 | Offline Ed25519 Local AI model licensing (`kr::ai_license`), `.hrpack` tier gating, Community Lite / BYOM freedom, and perpetual fallback | CI | ai_license, ai_hrpack_bundle, ai_pack_lifecycle_guard, cli, gui_options, tests | 749, 759 | open |
 
 ### Order of work
 
@@ -3079,6 +3080,7 @@ stays in the item table.
 | 95 | Animated exploded 3D PCB layer stackup, autonomous schematic-to-production bundle, silkscreen optimizer, MCP agent benchmark, and mobile touch client | 1109, 1110, 1111, 1112, 1113 | Inspired by the 2027-01-02 Ked screen-capture gap audit while keeping HyperRoute open-source, offline-first, and KiCad 10.0.9 verified. |
 | 96 | Estimator qualification and Copperhead replay | 1114, 1115 | Verify the command and investigate the archived warning separately. |
 | 97 | GPU escape macro qualification, thermal phase profiling, and motor classification | 1116, 1117, 1118 | Qualify the shipped BGA escape flag, measure solver phases and small-grid threading, and close motor-driver inference separately. |
+| 98 | Offline Ed25519 Local AI model licensing and `.hrpack` tier gating | 1119 | Keep HyperRoute AGPL-3.0 core, unrestricted BYOM, and free prior-round Community Lite (1.7B/4B) unencumbered while enforcing offline Ed25519 `.hrlic` entitlements with JetBrains-style annual perpetual fallback for commercial model packs. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4296,6 +4298,10 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1117** Profile thermal and DC solver phases and small-grid threading on StudyPC (follows 96, 1093).
     <!-- 1118 -->
     - **1118** Close production motor-driver region and net-role classification (follows 96).
+
+98. **Wave 98.** Offline Ed25519 Local AI model licensing and `.hrpack` tier gating.
+    <!-- 1119 -->
+    - **1119** Offline Ed25519 Local AI model licensing (`kr::ai_license`), `.hrpack` tier gating, Community Lite / BYOM freedom, and perpetual fallback (follows 749, 759).
 
 <!-- plan_graph: end order -->
 
@@ -5817,6 +5823,8 @@ flowchart LR
     i1112["1112 End-to-end prompt-to-production MCP agent benchmark harness (time, tool steps, token cost, KiCad DRC/ERC, and silkscreen legibility)"]
     %% 1113
     i1113["1113 Companion mobile and tablet touch client (iOS/iPadOS/Android PWA/shell) for schematic/PCB touch editing, 3D viewing, Git clone, and AI agent"]
+    %% 1119
+    i1119["1119 Offline Ed25519 Local AI model licensing (kr::ai_license), .hrpack tier gating, Community Lite / BYOM freedom, and perpetual fallback"]
   end
   %% 20 follows 7
   i7 --> i20
@@ -8608,6 +8616,8 @@ flowchart LR
   %% 1117 follows 1093
   i1093 --> i1117
   %% 1118 follows 96
+  %% 1119 follows 749
+  %% 1119 follows 759
 ```
 
 <!-- plan_graph: end graph -->
@@ -38544,6 +38554,37 @@ Freeze the coefficients before testing additional public board families. Exclude
 **Tests.** Update `tests/python/test_region_agreement.py` and add C++ regression tests covering `splitflap_driver`, `motor_hbridge`, `Buildbotics`, duplicate-refdes negative controls and non-motor digital/analog controls; verify frozen Item 175 / Item 301 29-board corpus scores do not regress (`>= 65/66` verification parts, `>= 28/35` verification regions, `>= 54/58` calibration parts) and confirm `1t == 4t` and input-order determinism.
 
 **Done when.** Production `src/region_infer.cpp` closes the motor-driver region and net-role gaps on `splitflap_driver`, `motor_hbridge` and `Buildbotics` with zero regression on the frozen 29-board corpus, deterministic `1t == 4t` and input-order outputs, and filed evidence under `bench/sweeps/`.
+
+### 1119. Offline Ed25519 Local AI model licensing (`kr::ai_license`), `.hrpack` tier gating, Community Lite / BYOM freedom, and perpetual fallback
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2027-01-02 — Local AI model commercial licensing decisions: keep HyperRoute's core engine, GUI, and KiCad plugin 100% FOSS `AGPL-3.0-or-later` with unrestricted BYOM; ship one free prior-round Community Lite `1.7B`/`4B` model; adopt JetBrains-style annual perpetual fallback for commercial model packs plus an optional monthly tier).
+
+**Depends on.** 749, 759.
+
+**Why.** HyperRoute's `HRPK0001` bundle container (`include/kr/ai_hrpack_bundle.hpp`, `src/ai_hrpack_bundle.cpp`) already provides canonical JSON manifests, pinned local Ed25519 keyrings, and streaming SHA-256 verification. Commercializing domain-trained HyperRoute Local AI model packs (`GGUF`, Apple Silicon `MLX`, `ONNX`) while preserving 100% offline/air-gapped PCB engineering requires a zero-network, deterministic license-validation layer that enforces commercial `.hrpack` entitlements without ever gating core routing, DRC, simulation, export, BYOM open weights, or the free Community Lite tier.
+
+**Scope.**
+- **Offline Ed25519 license module (`include/kr/ai_license.hpp`, `src/ai_license.cpp`):**
+  - Parse canonical `.hrlic` JSON files and compact `HRLIC1-...` license tokens strictly via `StrictJsonParser` (fail-closed on duplicate keys, trailing data, invalid hex, or unknown `schema_version`).
+  - Verify 64-byte raw Ed25519 signatures against a pinned license-signing keyring kept strictly separate from the `.hrpack` model-signing keyring, plus an optional offline bundled Certificate Revocation List (`revoked_license_ids`).
+  - Implement deterministic entitlement evaluation (`authorize_model_pack`):
+    - Always allow `community_free` packs and unrestricted BYOM weights with zero license checks and zero network calls.
+    - Enforce tier coverage (`indie`, `pro`, `team`, `enterprise`) and allowed formats (`GGUF`, `MLX`, `ONNX`).
+    - Enforce **JetBrains-style annual perpetual fallback** (`perpetual_fallback == true`, `expires_utc == null`): compare `pack.release_utc <= license.updates_until_utc` deterministically without depending on wall-clock system time, so downloaded rounds stay licensed offline forever while newer rounds require renewal.
+    - Enforce optional monthly subscription terms (`expires_utc != null`) with a bounded offline grace window (default 14 days, non-blocking warning banner before locking commercial packs).
+- **Backwards-compatible `HRPK0001` metadata extension (`include/kr/ai_hrpack_bundle.hpp`, `src/ai_hrpack_bundle.cpp`, `tools/hrpack_registry.py`):**
+  - Add optional metadata fields (`license_tier` defaulting to `"community_free"`, `release_utc`, `base_model_spdx`) and require Apache-2.0 flow-through attribution (`LICENSE.Apache-2.0` + `NOTICE` modification notice) in commercial `.hrpack` builds.
+- **Lifecycle registry, CLI, and GUI integration (`src/ai_pack_lifecycle_guard.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `README.md`, `docs/USER_GUIDE.md`, `docs/CLI_USER_GUIDE.md`, `docs/GUI_USER_GUIDE.md`, `docs/ARCHITECTURE.md`):**
+  - Gate commercial `.hrpack` activation in `kr::ai_lifecycle::Registry` before loading in the local AI runtime, returning actionable errors and offering free Community Lite / BYOM fallback on missing, expired, tier-mismatched, or revoked licenses.
+  - Add `--license-file PATH`, `--license-status` (deterministic JSON provenance/entitlement output with `network_calls: 0`), and `--install-license FILE|TOKEN` (verifies Ed25519 signature before atomic `0600` write), plus GUI `Settings -> Local AI & License` offline import/paste and status badge.
+
+**Tests.** Catch2 tests (`tests/test_ai_license.cpp`) and fuzz regression coverage exercising valid/tampered/wrong-key/revoked `.hrlic` and `HRLIC1-...` tokens, strict JSON rejection, perpetual fallback (`release_utc <= updates_until_utc` allowed regardless of system clock, `release_utc > updates_until_utc` refused), monthly expiry + 14-day grace boundary, tier mismatch (`indie` vs `pro`/`team`), unrestricted `community_free` and BYOM loading with no license present, atomic `--install-license` failure rollback, `1t == 4t` determinism, and `tools/check_options.py` / `tests/python/test_briefs.py` sync.
+
+**Done when.** Commercial `.hrpack` models require a valid offline Ed25519 `.hrlic` covering their tier and release date (with JetBrains-style perpetual fallback and optional monthly grace), `community_free` and BYOM models always load with zero license checks and zero network calls, CLI/GUI license commands pass all options and brief checks, and line coverage on new code is `>= 90%`.
+
+**Kill criterion.** Reject any runtime network call, any gate that blocks FOSS routing/DRC/simulation/export or BYOM weights, or any perpetual-fallback check that depends on wall-clock system time.
 
 ## 5. Findings for later stages, and left out on purpose
 
