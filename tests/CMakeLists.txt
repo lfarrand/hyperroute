@@ -170,6 +170,7 @@ add_executable(kr_tests
   test_fuzz.cpp
   test_reverse_bar.cpp
   test_golden.cpp
+  test_ray_query_router.cpp
   test_spatial_redundancy.cpp
   test_table_bounds.cpp
   test_estimate.cpp
@@ -622,6 +623,7 @@ if(MSVC)
   set_property(SOURCE test_adaptive_rdl_lithography.cpp APPEND PROPERTY COMPILE_OPTIONS /W4)
   set_source_files_properties(test_idx_exchange.cpp PROPERTIES COMPILE_OPTIONS /W4)
   set_source_files_properties(test_ai_repair_ranker.cpp PROPERTIES COMPILE_OPTIONS /W4)
+  set_source_files_properties(test_ray_query_router.cpp PROPERTIES COMPILE_OPTIONS /W4)
   if(KR_WERROR)
     target_compile_options(kr_tests PRIVATE /WX)
   endif()
@@ -639,6 +641,12 @@ target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURR
 file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}" KR_SOURCE_DIR_CMAKE)
 target_compile_definitions(kr_tests PRIVATE "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMAKE}\"")
 target_compile_definitions(kr_tests PRIVATE KR_REJECTED_SEED_DSN="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/rejected-seed.dsn")
+if(KR_PERSISTENT_RT)
+  file(TO_CMAKE_PATH "${CMAKE_BINARY_DIR}/persistent.spv" KR_PERSISTENT_RT_SHADER_CMAKE)
+  set_property(SOURCE test_ray_query_router.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "KR_PERSISTENT_RT_SHADER=\"${KR_PERSISTENT_RT_SHADER_CMAKE}\"")
+  target_include_directories(kr_tests PRIVATE "${CMAKE_SOURCE_DIR}/bench/gridless_rt")
+endif()
 include(Catch)
 catch_discover_tests(kr_tests)
 add_test(NAME spice_regime_ci COMMAND spice_regime_bench --ticer --diagnostics)

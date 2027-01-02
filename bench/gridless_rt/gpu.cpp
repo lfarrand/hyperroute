@@ -424,6 +424,9 @@ struct PersistentRayIndex::Impl {
 PersistentRayIndex::PersistentRayIndex(const std::vector<Box>& boxes, const std::string& shader)
     : impl_(std::make_unique<Impl>(boxes, shader)) {}
 PersistentRayIndex::~PersistentRayIndex() = default;
+std::string PersistentRayIndex::device_name() const {
+    return impl_->choice.physical.getProperties().deviceName.data();
+}
 void PersistentRayIndex::query(const Ray* rays, uint32_t n, uint32_t* possible) {
     if (!n) return;
     if (n > capacity) throw std::length_error("Persistent ray batch exceeds capacity");
@@ -438,4 +441,25 @@ void PersistentRayIndex::query(const Ray* rays, uint32_t n, uint32_t* possible) 
     barrier(cmd, Stage::eComputeShader, Access::eShaderWrite, Stage::eHost, Access::eHostRead);
     p.gpu.submit(cmd);
     std::memcpy(possible, p.output_ptr, n * sizeof(uint32_t));
+}
+
+PersistentRayDeviceInfo probe_persistent_rt_device() {
+    PersistentRayDeviceInfo info;
+    try {
+        r::Context context;
+        const v::ApplicationInfo app("hyperroute-persistent-probe", 1, nullptr, 0, VK_API_VERSION_1_2);
+        const r::Instance instance(context, v::InstanceCreateInfo({}, &app));
+        const auto choice = select_device(instance, true);
+        const auto props = choice.physical.getProperties();
+        info.available = true;
+        info.device_name = props.deviceName.data();
+        info.api_version = std::to_string(VK_API_VERSION_MAJOR(props.apiVersion)) + "." +
+                           std::to_string(VK_API_VERSION_MINOR(props.apiVersion)) + "." +
+                           std::to_string(VK_API_VERSION_PATCH(props.apiVersion));
+    } catch (const vk::SystemError& error) {
+        info.reason = std::string(error.what()) + " (VkResult " + std::to_string(error.code().value()) + ")";
+    } catch (const std::exception& error) {
+        info.reason = error.what();
+    }
+    return info;
 }

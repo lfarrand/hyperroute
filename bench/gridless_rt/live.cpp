@@ -9,6 +9,21 @@
 #include <thread>
 
 namespace kr::grid_router {
+namespace {
+std::mutex g_persistent_rt_summary_mutex;
+PersistentRaySummary g_persistent_rt_summary;
+} // namespace
+
+void reset_persistent_rt_summary() {
+    std::lock_guard lock(g_persistent_rt_summary_mutex);
+    g_persistent_rt_summary = {};
+}
+
+PersistentRaySummary persistent_rt_summary() {
+    std::lock_guard lock(g_persistent_rt_summary_mutex);
+    return g_persistent_rt_summary;
+}
+
 constexpr int tile_width = 16;
 static_assert(tile_width * tile_width * 8 <= PersistentRayIndex::capacity);
 
@@ -29,8 +44,26 @@ struct LiveRayTiles {
     bool stopping{};
     uint64_t queued{}, dropped{}, late{}, conflicts{};
     bool failed{};
+    std::string device_name;
 
     ~LiveRayTiles() {
+        {
+            std::lock_guard lock(g_persistent_rt_summary_mutex);
+            ++g_persistent_rt_summary.rt_reports;
+            g_persistent_rt_summary.builds += static_cast<std::uint64_t>(bool(index));
+            g_persistent_rt_summary.batches += batches;
+            g_persistent_rt_summary.probes += probes;
+            g_persistent_rt_summary.free_edges += free_edges;
+            if (!device_name.empty()) g_persistent_rt_summary.device_name = device_name;
+            if (asynchronous) {
+                ++g_persistent_rt_summary.async_reports;
+                g_persistent_rt_summary.queued += queued;
+                g_persistent_rt_summary.dropped += dropped;
+                g_persistent_rt_summary.late += late;
+                g_persistent_rt_summary.conflicts += conflicts;
+                g_persistent_rt_summary.failed += static_cast<std::uint64_t>(failed);
+            }
+        }
         if (asynchronous)
             std::fprintf(stderr, "rt_async queued=%llu dropped=%llu late=%llu conflicts=%llu failed=%d\n",
                 static_cast<unsigned long long>(queued), static_cast<unsigned long long>(dropped),
@@ -62,6 +95,7 @@ void GridRouter::init_ray_tiles() {
     }
     if (boxes.empty()) return;
     tiles->index = std::make_unique<PersistentRayIndex>(boxes, shader);
+    tiles->device_name = tiles->index->device_name();
     const size_t ntiles = size_t((nx_+15)/16) * ((ny_+15)/16) * nl_;
     tiles->visited = std::make_unique<std::atomic_bool[]>(ntiles);
     for (size_t i = 0; i < ntiles; ++i) tiles->visited[i].store(false, std::memory_order_relaxed);
