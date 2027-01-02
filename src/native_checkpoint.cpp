@@ -1402,6 +1402,7 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"max_expansions\": " << opt.max_expansions;
     os << ", \"max_iterations\": " << opt.max_iterations;
     os << ", \"min_clearance_um\": " << json_double(opt.min_clearance_um);
+    os << ", \"minimize_vias\": " << (opt.minimize_vias ? "true" : "false");
     os << ", \"native_plan\": " << (ctx.native_plan ? "true" : "false");
     os << ", \"neckdown_um\": " << json_double(opt.neckdown_um);
     {

@@ -654,6 +654,9 @@ Options:
   --detour-ratio N       flag a routed length / airline length above N (default 3)
   --detour-vias N        flag a path with more than N vias (default 2)
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
+  --minimize-vias        aggressive 2-layer/THT via minimization: forbid via-in-SMD-pad unless
+                         --allow-partial-vias is set, prefer free same-net THT layer transitions
+                         and single-layer paths, and run connected-trunk layer-flip cleanup
   --route-tidy           straighten pad entries after routing and check clearance and connectivity
                          with a protected-intent guard (default off)
   --taut-corridor        shorten single-ended routes with a taut path in a rule-aware corridor
@@ -5972,6 +5975,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
         if (a == "--no-cleanup") {
             opt.cleanup = false;
+            continue;
+        }
+        if (a == "--minimize-vias") {
+            opt.minimize_vias = true;
             continue;
         }
         if (a == "--route-tidy") {

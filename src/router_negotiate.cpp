@@ -215,7 +215,7 @@ void GridRouter::allocate_exact_index() {
     partial_exact_via_reset();
 }
 
-void GridRouter::build_exact_items_state(int, const NetState& st, std::vector<ExactItem>& out) const {
+void GridRouter::build_exact_items_state(int net, const NetState& st, std::vector<ExactItem>& out) const {
     // Per-net exact copper list for RepairOverlay::OvNet: a vertex followed by a change of layer
     // is a via; otherwise it runs to the next vertex, narrow when either end is in a neck-down zone.
     out.clear();
@@ -226,8 +226,9 @@ void GridRouter::build_exact_items_state(int, const NetState& st, std::vector<Ex
             int ul, ux, uy;
             decode(c.nodes[j], ul, ux, uy);
             ExactItem it{(uy >> sh) * exact_bx_ + (ux >> sh), ux, uy, ux, uy, static_cast<uint8_t>(ul), 0};
-            const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
-            const bool has_seg = !o_via && j + 1 < sz;
+            const bool layer_chg = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
+            const bool o_via = layer_chg && !is_pad_layer_bridge(net, c.nodes[j], c.nodes[j + 1]);
+            const bool has_seg = !layer_chg && j + 1 < sz;
             if (o_via) it.flags |= kExactVia;
             if (has_seg) {
                 int vl;
@@ -418,8 +419,9 @@ void GridRouter::exact_index_add(int net) {
         for (std::size_t j = 0; j < sz; ++j) {
             int ul, ux, uy;
             decode(c.nodes[j], ul, ux, uy);
-            const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
-            const bool has_seg = !o_via && j + 1 < sz;
+            const bool layer_chg = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
+            const bool o_via = layer_chg && !is_pad_layer_bridge(net, c.nodes[j], c.nodes[j + 1]);
+            const bool has_seg = !layer_chg && j + 1 < sz;
             const bool nar = c.narrow[j] != 0 || (has_seg && c.narrow[j + 1] != 0);
             const double qhw = net_layer_width(net, ul, nar) * 0.5;
             if (o_via) {
@@ -1239,7 +1241,7 @@ bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k, const Ct
     const NetPlan& p = plans_[net];
     const int n = c.nodes[k];
     const int l = node_l(n), x = node_x(n), y = node_y(n);
-    const bool is_via = k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l;
+    const bool is_via = k + 1 < c.nodes.size() && is_real_via_step(net, n, c.nodes[k + 1]);
     if (partial_vias_active_ && is_via) return partial_vertex_conflict(net, c, k, cx);
     const bool narrow = c.narrow[k];
     const bool track_padded = narrow ? !p.neck_exact_edges : !p.exact_edges;

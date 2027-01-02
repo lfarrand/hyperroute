@@ -341,6 +341,7 @@ struct RouterOptions {
     double detour_ratio = 3.0;
     int detour_vias = 2;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
+    bool minimize_vias = false;       // plan item 1101: aggressive 2-layer/THT via minimization, no via-in-SMD-pad, trunk layer-flip cleanup
     bool taut_corridor = false;       // plan item 242: opt-in rule-aware taut-path corridor shortening
     bool tangent_paths = false;       // item 496: compare whole spans with the taut path and its fillets
     bool arc_fillets = false;         // plan item 243: opt-in checked tangent arc fillets on corners

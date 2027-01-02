@@ -331,6 +331,16 @@ struct NetPlan {
     int on_board = 0;          // pads on the board
     int off_board_conns = 0;   // connections left out of the count because of off-board pads
     bool off(std::size_t k) const { return k < off_board.size() && off_board[k] != 0; }
+    // Plan item 1101: SMD/PTH classification and free same-net THT pad-barrel layer bridges.
+    bool has_smd_pad = false;
+    bool has_tht_pad = false;
+    bool is_mixed_smd_pth = false;
+    RouteMap<std::size_t, uint32_t> tht_bridges;
+    uint32_t tht_bridge_mask(std::size_t cell2d) const {
+        if (tht_bridges.empty()) return 0u;
+        auto it = tht_bridges.find(cell2d);
+        return it != tht_bridges.end() ? it->second : 0u;
+    }
     // Plan item 66 (PR 2): legal via padstacks and atomic transitions (single vias + legal
     // stacked micro-via chains) for this net when RouterOptions::allow_partial_vias is on.
     // `partial_pair_cands[l0 * nl + l1]` (with l0 < l1) lists indices into `partial_transitions`
@@ -1025,6 +1035,8 @@ private:
     bool segment_exact_conflict_core(int net, int l, int x0, int y0, int x1, int y1, double width, int only_other,
                                      const RepairOverlay* ov) const;
     std::vector<int> net_conflicts_;
+    bool board_has_hybrid_pad_cluster_ = false;
+    bool board_2l_via_min_ = false;
     double via_cost_ = 10;
     float pres_ = 0;
     // The open lists pop the smallest f first, ties broken by the smaller node, so the pop
@@ -1663,6 +1675,7 @@ private:
     class AiRouteTrace* ai_trace_ = nullptr;
     friend struct ConflictReplayTest;
     friend struct PhaseProfileTest;
+    friend struct ViaMinimizationTest;
     friend struct TableBoundsTest;
 
     // Shared read-only from pool dispatch through join. Single-cell classes already
@@ -1915,6 +1928,35 @@ private:
     void plan_existing(RouteResult& res);
     // Give each group of existing copper its terminals (on its first pad), and count the
     // connections it makes. After a net's own pad terms are built.
+    // Plan item 1101: forbid drilling a through-via inside an SMD pad when --allow-partial-vias
+    // and explicit via-in-pad policies are off, either globally under --minimize-vias or by default
+    // on boards with hybrid SMD+PTH footprints (or nets with overlapping SMD+PTH pad clusters).
+    bool pad_forbids_via(const StaticItem& it) const {
+        if (it.kind != StaticItem::Kind::Pad || it.multilayer) return false;
+        if (opt_.allow_partial_vias || b_.via_span_rules.via_in_pad.active()) return false;
+        if (opt_.minimize_vias) return true;
+        if (board_has_hybrid_pad_cluster_ && it.net >= 0 &&
+            static_cast<std::size_t>(it.net) < plans_.size() &&
+            plans_[static_cast<std::size_t>(it.net)].is_mixed_smd_pth)
+            return true;
+        return false;
+    }
+    bool is_pad_layer_bridge(int net, int n1, int n2) const {
+        const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+        if (p.tht_bridges.empty()) return false;
+        int l1, x1, y1, l2, x2, y2;
+        decode(n1, l1, x1, y1);
+        decode(n2, l2, x2, y2);
+        if (l1 == l2 || x1 != x2 || y1 != y2) return false;
+        if (l1 < 0 || l2 < 0 || l1 >= 32 || l2 >= 32) return false;
+        const uint32_t m = p.tht_bridge_mask(static_cast<std::size_t>(y1) * static_cast<std::size_t>(nx_) +
+                                             static_cast<std::size_t>(x1));
+        return (m & (1u << l1)) != 0u && (m & (1u << l2)) != 0u;
+    }
+    bool is_real_via_step(int net, int a, int b) const {
+        return node_l(a) != node_l(b) && !is_pad_layer_bridge(net, a, b);
+    }
+    void add_pad_overlap_groups(int net);
     void add_existing_terms(Ctx& cx, int net);
     // A net's routed connections when `connected` pads (per net pad) are in the tree: pads less
     // the parts they form, a group of existing copper being one part. Empty = none connected.
@@ -2011,17 +2053,19 @@ private:
                 int l2 = l, x2 = x, y2 = y;
                 if (nn != n) decode(nn, l2, x2, y2);
                 if (l2 != l) {
-                    if (partial_vias_active_) {
-                        int lo = 0, hi = nl_ - 1;
-                        const ViaStampClass* pvc = partial_via_stamp_for_conn(net, c, k, l, l2, lo, hi);
-                        if (pvc) {
-                            const bool interior = x >= pvc->reach && x < nx_ - pvc->reach && y >= pvc->reach && y < ny_ - pvc->reach;
-                            apply_via_span(pvc->rows, x, y, lo, hi, interior);
+                    if (!is_pad_layer_bridge(net, n, nn)) {
+                        if (partial_vias_active_) {
+                            int lo = 0, hi = nl_ - 1;
+                            const ViaStampClass* pvc = partial_via_stamp_for_conn(net, c, k, l, l2, lo, hi);
+                            if (pvc) {
+                                const bool interior = x >= pvc->reach && x < nx_ - pvc->reach && y >= pvc->reach && y < ny_ - pvc->reach;
+                                apply_via_span(pvc->rows, x, y, lo, hi, interior);
+                            }
+                            if (is_stack_mid(c, k)) continue;  // intermediate micro-via stack landing has no planar track
+                        } else if (vc) {
+                            const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
+                            apply_via_span(vc->rows, x, y, 0, nl_ - 1, interior);
                         }
-                        if (is_stack_mid(c, k)) continue;  // intermediate micro-via stack landing has no planar track
-                    } else if (vc) {
-                        const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
-                        apply_via_span(vc->rows, x, y, 0, nl_ - 1, interior);
                     }
                     nn = n;
                     x2 = x;
@@ -3518,6 +3562,8 @@ private:
     // the result is deterministic. Via-pair removal and the elevated reroute are
     // reduce_layer_changes, after clean-up's second chance.
     void cleanup(RouteResult& res, const std::vector<int>& order);
+    // Plan item 1101: deterministic connected-trunk F.Cu/B.Cu layer-flip & paired-via elimination pass.
+    int flip_connected_trunks(RouteResult& res, const std::vector<int>& order, long long limit_exp);
     // Number of vias removed by pair removal and the elevated via-cost reroute.
     int reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
     // RAII guard that temporarily saves and clears all non-zero negotiation history entries

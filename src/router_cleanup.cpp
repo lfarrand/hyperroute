@@ -62,8 +62,11 @@ std::pair<int, double> GridRouter::via_len(int net, const Ctx* cx) const {
     for (const auto& c : state_of(cx, net).conns)
         for (std::size_t k = 0; k + 1 < c.nodes.size(); ++k) {
             int a = c.nodes[k], b = c.nodes[k + 1];
-            if (node_l(a) != node_l(b)) ++vias;
-            else len += len2(node_x(a) - node_x(b), node_y(a) - node_y(b));
+            if (node_l(a) != node_l(b)) {
+                if (!is_pad_layer_bridge(net, a, b)) ++vias;
+            } else {
+                len += len2(node_x(a) - node_x(b), node_y(a) - node_y(b));
+            }
         }
     return {vias, len};
 }
@@ -108,13 +111,15 @@ bool GridRouter::next_return_pair(int net, const std::vector<std::array<int, 3>>
     for (int cix = 0; cix < static_cast<int>(conns.size()); ++cix) {
         const auto& nodes = conns[static_cast<std::size_t>(cix)].nodes;
         for (std::size_t ii = 0; ii + 1 < nodes.size(); ++ii) {
-            if (node_l(nodes[ii]) == node_l(nodes[ii + 1])) continue;
+            if (!is_real_via_step(net, nodes[ii], nodes[ii + 1])) continue;
             const int layer_a = node_l(nodes[ii]);
             const int layer_b = node_l(nodes[ii + 1]);
             std::size_t jj = ii + 1;
             while (jj + 1 < nodes.size() && node_l(nodes[jj]) == layer_b && node_l(nodes[jj + 1]) == layer_b) ++jj;
             if (jj + 1 >= nodes.size()) continue;
-            if (node_l(nodes[jj]) != layer_b || node_l(nodes[jj + 1]) != layer_a) continue;
+            if (node_l(nodes[jj]) != layer_b || node_l(nodes[jj + 1]) != layer_a ||
+                !is_real_via_step(net, nodes[jj], nodes[jj + 1]))
+                continue;
             const int entry = nodes[ii];
             const int exit_n = nodes[jj + 1];
             bool skipped = false;
@@ -144,12 +149,14 @@ bool GridRouter::has_return_pair(int net) const {
     for (const auto& c : conns) {
         const auto& nodes = c.nodes;
         for (std::size_t ii = 0; ii + 1 < nodes.size(); ++ii) {
-            if (node_l(nodes[ii]) == node_l(nodes[ii + 1])) continue;
+            if (!is_real_via_step(net, nodes[ii], nodes[ii + 1])) continue;
             const int layer_a = node_l(nodes[ii]);
             const int layer_b = node_l(nodes[ii + 1]);
             std::size_t jj = ii + 1;
             while (jj + 1 < nodes.size() && node_l(nodes[jj]) == layer_b && node_l(nodes[jj + 1]) == layer_b) ++jj;
-            if (jj + 1 < nodes.size() && node_l(nodes[jj]) == layer_b && node_l(nodes[jj + 1]) == layer_a) return true;
+            if (jj + 1 < nodes.size() && node_l(nodes[jj]) == layer_b && node_l(nodes[jj + 1]) == layer_a &&
+                is_real_via_step(net, nodes[jj], nodes[jj + 1]))
+                return true;
         }
     }
     return false;
@@ -204,12 +211,14 @@ int GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& or
             const int entry = src.nodes[i];
             const int exit_n = src.nodes[j + 1];
             const int layer_a = node_l(entry);
-            bool on_foreign_pour = false;
+            uint32_t pour_mask = 0;
             for (const auto& pl : b_.planes)
-                if (pl.net != n && pl.layer == layer_a) {
-                    on_foreign_pour = true;
-                    break;
-                }
+                if (pl.net != n && pl.layer >= 0 && pl.layer < 32) pour_mask |= 1u << pl.layer;
+            const uint32_t all_layers_mask = nl_ >= 32 ? ~0u : ((1u << nl_) - 1u);
+            if ((board_2l_via_min_ || board_has_hybrid_pad_cluster_) &&
+                (pour_mask & all_layers_mask) == all_layers_mask)
+                pour_mask = 0u;
+            const bool on_foreign_pour = layer_a >= 0 && layer_a < 32 && (pour_mask & (1u << layer_a)) != 0u;
             if (on_foreign_pour) {
                 failed.push_back({ci, entry, exit_n});
                 continue;
@@ -423,6 +432,12 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
         uint32_t m = 0;
         for (const auto& pl : b_.planes)
             if (pl.net != net && pl.layer >= 0 && pl.layer < 32) m |= 1u << pl.layer;
+        const uint32_t all_layers_mask = nl_ >= 32 ? ~0u : ((1u << nl_) - 1u);
+        // When every copper layer carries a foreign pour on a 2-layer THT/hybrid or --minimize-vias
+        // board (e.g. Redox Rev 1 with GND pours on both F.Cu and B.Cu), signals already route on
+        // poured layers; masking all layers would paralyze via reduction.
+        if ((board_2l_via_min_ || board_has_hybrid_pad_cluster_) && (m & all_layers_mask) == all_layers_mask)
+            return 0u;
         return m;
     };
     std::vector<uint8_t> net_seen(states_.size(), 0);
@@ -2155,6 +2170,12 @@ int GridRouter::reroute_layer_changes_parallel(RouteResult& res, const std::vect
         uint32_t m = 0;
         for (const auto& pl : b_.planes)
             if (pl.net != net && pl.layer >= 0 && pl.layer < 32) m |= 1u << pl.layer;
+        const uint32_t all_layers_mask = nl_ >= 32 ? ~0u : ((1u << nl_) - 1u);
+        // When every copper layer carries a foreign pour on a 2-layer THT/hybrid or --minimize-vias
+        // board (e.g. Redox Rev 1 with GND pours on both F.Cu and B.Cu), signals already route on
+        // poured layers; masking all layers would paralyze via reduction.
+        if ((board_2l_via_min_ || board_has_hybrid_pad_cluster_) && (m & all_layers_mask) == all_layers_mask)
+            return 0u;
         return m;
     };
     std::vector<uint8_t> net_seen(states_.size(), 0);
@@ -4484,6 +4505,442 @@ GridRouter::ScopedHistoryClear::~ScopedHistoryClear() {
     for (auto& c : self->ctx_) c.hcache_valid = false;
 }
 
+int GridRouter::flip_connected_trunks(RouteResult& res, const std::vector<int>& order, long long limit_exp) {
+    // Plan item 1101: deterministic connected-trunk F.Cu <-> B.Cu layer-flip and paired-via
+    // elimination pass on 2-layer boards. Flips unobstructed multi-segment trunks to remove
+    // both endpoint vias (or a PTH-anchored via) at once, and optionally swaps/reroutes 1-2
+    // crossing non-protected tracks when DRC-clean and strictly via-reducing.
+    if (nl_ != 2 || partial_vias_active_ || out_of_time()) return 0;
+    Ctx& cx = ctx_[0];
+    const double saved_via_cost = via_cost_;
+
+    auto is_protected = [&](int n, bool check_cur_conflicts) -> bool {
+        const NetPlan& p = plans_[static_cast<std::size_t>(n)];
+        if (!p.routable || p.fanout || p.via < 0) return true;
+        if (states_[static_cast<std::size_t>(n)].conns.empty()) return true;
+        if (check_cur_conflicts ? (conflicts(n) > 0) : (net_conflicts_[static_cast<std::size_t>(n)] > 0)) return true;
+        const std::string& nm = b_.nets[static_cast<std::size_t>(n)].name;
+        if (std::find(opt_.protected_nets.begin(), opt_.protected_nets.end(), nm) != opt_.protected_nets.end())
+            return true;
+        if (policy_.is_kelvin_net(n) || policy_.is_sense_tap_net(n) || policy_.net_has_soft_keep_away(n) ||
+            policy_.net_has_quiet_rules(n))
+            return true;
+        if (opt_.dru_engine && opt_.dru_engine->is_diff_pair_net(n)) return true;
+        if (static_cast<std::size_t>(n) < opt_.pin_trees.size() &&
+            !opt_.pin_trees[static_cast<std::size_t>(n)].order.empty())
+            return true;
+        if (static_cast<std::size_t>(n) < net_guide_.size() && net_guide_[static_cast<std::size_t>(n)] != nullptr)
+            return true;
+        if (inc_) {
+            for (const auto& fw : work_.fixed_wires)
+                if (fw.net == n) return true;
+            for (const auto& fv : work_.fixed_vias)
+                if (fv.net == n) return true;
+        }
+        return false;
+    };
+
+    auto foreign_pour_mask = [&](int net) -> uint32_t {
+        uint32_t m = 0;
+        for (const auto& pl : b_.planes)
+            if (pl.net != net && pl.layer >= 0 && pl.layer < 2) m |= 1u << pl.layer;
+        if ((m & 3u) == 3u) return 0u;
+        return m;
+    };
+
+    auto rebuild_junctions = [](NetState& st) {
+        st.junctions.clear();
+        for (const auto& c : st.conns) {
+            if (c.nodes.empty()) continue;
+            st.junctions.push_back(c.nodes.front());
+            st.junctions.push_back(c.nodes.back());
+        }
+    };
+
+    struct TrunkCand {
+        int layer = 0;
+        int v_touch = 0;
+        int node_count = 0;
+        int min_node = 0;
+        std::vector<std::vector<uint8_t>> mask;  // [ci][k] == 1 iff vertex is in this trunk
+    };
+
+    // Extract all statically legal flippable trunks of `n` (sorted: most vias touched first).
+    auto extract_trunks = [&](int n, bool require_via_touch, int only_layer,
+                              std::vector<TrunkCand>& out) {
+        out.clear();
+        const NetPlan& p = plans_[static_cast<std::size_t>(n)];
+        const NetState& st = states_[static_cast<std::size_t>(n)];
+        const uint32_t fpm = foreign_pour_mask(n);
+        std::vector<std::size_t> base(st.conns.size() + 1, 0);
+        for (std::size_t ci = 0; ci < st.conns.size(); ++ci) base[ci + 1] = base[ci] + st.conns[ci].nodes.size();
+        const std::size_t total_v = base.back();
+        if (total_v < 2) return;
+
+        std::vector<int> uf(total_v);
+        std::iota(uf.begin(), uf.end(), 0);
+        auto find = [&](int a) {
+            while (uf[static_cast<std::size_t>(a)] != a)
+                a = uf[static_cast<std::size_t>(a)] = uf[static_cast<std::size_t>(uf[static_cast<std::size_t>(a)])];
+            return a;
+        };
+        auto unite = [&](int a, int b) {
+            a = find(a);
+            b = find(b);
+            if (a != b) uf[static_cast<std::size_t>(std::max(a, b))] = std::min(a, b);
+        };
+
+        RouteMap<int, int> first_vid;
+        for (std::size_t ci = 0; ci < st.conns.size(); ++ci) {
+            const auto& nds = st.conns[ci].nodes;
+            for (std::size_t k = 0; k < nds.size(); ++k) {
+                const int vid = static_cast<int>(base[ci] + k);
+                auto [it, fresh] = first_vid.emplace(nds[k], vid);
+                if (!fresh) unite(it->second, vid);
+                if (k + 1 < nds.size() && node_l(nds[k]) == node_l(nds[k + 1])) unite(vid, vid + 1);
+            }
+        }
+
+        // Terminal lookup for pad-layer preservation checks.
+        RouteMap<int, uint8_t> term_set;
+        for (const auto& tv : p.terms)
+            for (int nd : tv) term_set[nd] = 1;
+
+        // Group vertices by component root.
+        RouteMap<int, int> root_slot;
+        struct CompInfo {
+            int layer = 0;
+            int v_touch = 0;
+            int node_count = 0;
+            int min_node = std::numeric_limits<int>::max();
+            bool legal = true;
+            std::vector<std::pair<std::size_t, std::size_t>> verts;
+        };
+        std::vector<CompInfo> comps;
+        for (std::size_t ci = 0; ci < st.conns.size(); ++ci) {
+            const auto& nds = st.conns[ci].nodes;
+            for (std::size_t k = 0; k < nds.size(); ++k) {
+                const int r = find(static_cast<int>(base[ci] + k));
+                auto [it, fresh] = root_slot.emplace(r, static_cast<int>(comps.size()));
+                if (fresh) {
+                    CompInfo ci_info;
+                    ci_info.layer = node_l(nds[k]);
+                    comps.push_back(std::move(ci_info));
+                }
+                CompInfo& info = comps[static_cast<std::size_t>(it->second)];
+                info.verts.emplace_back(ci, k);
+                ++info.node_count;
+                if (nds[k] < info.min_node) info.min_node = nds[k];
+            }
+        }
+        // Count real vias touching each component.
+        for (std::size_t ci = 0; ci < st.conns.size(); ++ci) {
+            const auto& nds = st.conns[ci].nodes;
+            for (std::size_t k = 0; k + 1 < nds.size(); ++k) {
+                if (!is_real_via_step(n, nds[k], nds[k + 1])) continue;
+                const int ra = find(static_cast<int>(base[ci] + k));
+                const int rb = find(static_cast<int>(base[ci] + k + 1));
+                ++comps[static_cast<std::size_t>(root_slot[ra])].v_touch;
+                ++comps[static_cast<std::size_t>(root_slot[rb])].v_touch;
+            }
+        }
+
+        for (auto& info : comps) {
+            if (require_via_touch && info.v_touch == 0) continue;
+            if (only_layer >= 0 && info.layer != only_layer) continue;
+            const int target_l = 1 - info.layer;
+            if (fpm & (1u << target_l)) continue;
+            if (policy_.net_layers_active && !policy_.is_layer_allowed(n, target_l)) continue;
+            // Verify every pad terminal touched by this trunk also has a legal terminal on target_l,
+            // and every node/segment of this trunk is statically legal on target_l.
+            std::vector<std::vector<uint8_t>> mask(st.conns.size());
+            for (std::size_t ci = 0; ci < st.conns.size(); ++ci) mask[ci].assign(st.conns[ci].nodes.size(), 0);
+            for (const auto& [ci, k] : info.verts) mask[ci][k] = 1;
+
+            bool ok = true;
+            for (const auto& [ci, k] : info.verts) {
+                const int nd = st.conns[ci].nodes[k];
+                const int x = node_x(nd), y = node_y(nd);
+                const int flipped = static_cast<int>(idx(target_l, x, y));
+                if (term_set.count(nd) > 0 && term_set.count(flipped) == 0) {
+                    ok = false;
+                    break;
+                }
+                const bool nar = k < st.conns[ci].narrow.size() && st.conns[ci].narrow[k] != 0;
+                const double w = net_layer_width(n, target_l, nar);
+                const Vec2 pt = center(x, y);
+                if (!exact_ok(cx, n, target_l, pt, pt, w)) {
+                    ok = false;
+                    break;
+                }
+                if (k + 1 < st.conns[ci].nodes.size() && mask[ci][k + 1]) {
+                    const int nd2 = st.conns[ci].nodes[k + 1];
+                    const bool nar2 = (k + 1 < st.conns[ci].narrow.size() && st.conns[ci].narrow[k + 1] != 0) || nar;
+                    const double sw = net_layer_width(n, target_l, nar2);
+                    if (!exact_ok(cx, n, target_l, pt, center(node_x(nd2), node_y(nd2)), sw)) {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            if (!ok) continue;
+            out.push_back({info.layer, info.v_touch, info.node_count, info.min_node, std::move(mask)});
+        }
+        std::stable_sort(out.begin(), out.end(), [](const TrunkCand& a, const TrunkCand& b) {
+            if (a.v_touch != b.v_touch) return a.v_touch > b.v_touch;
+            if (a.node_count != b.node_count) return a.node_count < b.node_count;
+            return a.min_node < b.min_node;
+        });
+    };
+
+    auto build_flipped_state = [&](int n, const TrunkCand& tc, NetState& out_st) -> bool {
+        const NetState& orig = states_[static_cast<std::size_t>(n)];
+        const int target_l = 1 - tc.layer;
+        out_st = orig;
+        std::vector<Conn> new_conns;
+        new_conns.reserve(orig.conns.size());
+        for (std::size_t ci = 0; ci < orig.conns.size(); ++ci) {
+            const Conn& src = orig.conns[ci];
+            Conn dst;
+            dst.nodes.reserve(src.nodes.size());
+            dst.narrow.reserve(src.narrow.size());
+            for (std::size_t k = 0; k < src.nodes.size(); ++k) {
+                int nd = src.nodes[k];
+                if (tc.mask[ci][k]) nd = static_cast<int>(idx(target_l, node_x(nd), node_y(nd)));
+                const uint8_t nar = k < src.narrow.size() ? src.narrow[k] : 0;
+                if (!dst.nodes.empty() && dst.nodes.back() == nd) {
+                    dst.narrow.back() |= nar;
+                    continue;
+                }
+                dst.nodes.push_back(nd);
+                dst.narrow.push_back(nar);
+            }
+            if (dst.nodes.size() >= 2) {
+                if (bad_via_in_path(n, dst.nodes) >= 0) return false;
+                new_conns.push_back(std::move(dst));
+            }
+        }
+        if (new_conns.empty()) return false;
+        out_st.conns = std::move(new_conns);
+        rebuild_junctions(out_st);
+        return true;
+    };
+
+    int total_removed = 0;
+    int flips_committed = 0;
+    for (int pass = 0; pass < 4 && !out_of_time(); ++pass) {
+        int pass_removed = 0;
+        for (int n : order) {
+            if (out_of_time()) break;
+            if (is_protected(n, true)) continue;
+            if (via_len(n).first == 0) continue;
+
+            for (int iter = 0; iter < 8 && !out_of_time(); ++iter) {
+                const int vn0 = via_len(n).first;
+                if (vn0 == 0 || conflicts(n) > 0) break;
+                std::vector<TrunkCand> trunks;
+                extract_trunks(n, /*require_via_touch=*/true, /*only_layer=*/-1, trunks);
+                if (trunks.empty()) break;
+
+                bool committed_one = false;
+                const auto joined_n = joined_pads(n);
+                const int routed_n0 = states_[static_cast<std::size_t>(n)].routed;
+
+                for (const TrunkCand& tc : trunks) {
+                    if (out_of_time()) break;
+                    NetState cand;
+                    if (!build_flipped_state(n, tc, cand)) continue;
+                    const std::size_t mark = undo_.size();
+                    change_begin(cx, n);
+                    states_[static_cast<std::size_t>(n)] = std::move(cand);
+                    stamp_net(n, +1);
+
+                    const int vn1 = via_len(n).first;
+                    if (vn1 >= vn0 || states_[static_cast<std::size_t>(n)].routed < routed_n0) {
+                        undo_to(cx, mark);
+                        continue;
+                    }
+
+                    // Case 1: unobstructed flip (zero crossing tracks, zero A* expansions).
+                    if (clean_since(cx, mark)) {
+                        if (keeps_joined_pads(joined_n, joined_pads(n))) {
+                            undo_.resize(mark);
+                            net_conflicts_[static_cast<std::size_t>(n)] = 0;
+                            total_removed += vn0 - vn1;
+                            pass_removed += vn0 - vn1;
+                            ++flips_committed;
+                            committed_one = true;
+                            break;
+                        }
+                        undo_to(cx, mark);
+                        continue;
+                    }
+
+                    // Case 2: 1-2 crossing non-protected tracks -> try in-place opposite-layer
+                    // flip (zero A* expansions) or bounded zero/low-via reroute (within limit_exp).
+                    int bx[4];
+                    change_box(cx, mark, bx);
+                    std::vector<int> blockers;
+                    for (std::size_t o = 0; o < states_.size(); ++o) {
+                        const int oi = static_cast<int>(o);
+                        if (oi == n || states_[o].conns.empty()) continue;
+                        if (touches(cx, oi, bx) && conflicts_in(oi, bx) > 0) blockers.push_back(oi);
+                    }
+                    if (blockers.empty() || blockers.size() > 2) {
+                        undo_to(cx, mark);
+                        continue;
+                    }
+                    bool blk_eligible = true;
+                    for (int b : blockers) {
+                        if (is_protected(b, false)) {
+                            blk_eligible = false;
+                            break;
+                        }
+                    }
+                    if (!blk_eligible) {
+                        undo_to(cx, mark);
+                        continue;
+                    }
+
+                    // Capture pre-conflict pad connectivity for every blocker (with `n` unstamped).
+                    stamp_net(n, -1);
+                    struct BlkInfo {
+                        int net = -1;
+                        int vb0 = 0;
+                        int routed0 = 0;
+                        std::vector<uint8_t> joined;
+                    };
+                    std::vector<BlkInfo> binfos;
+                    int vias_before_total = vn0;
+                    for (int b : blockers) {
+                        BlkInfo bi;
+                        bi.net = b;
+                        bi.vb0 = via_len(b).first;
+                        bi.routed0 = states_[static_cast<std::size_t>(b)].routed;
+                        bi.joined = joined_pads(b);
+                        vias_before_total += bi.vb0;
+                        binfos.push_back(std::move(bi));
+                    }
+                    stamp_net(n, +1);
+
+                    const int target_l = 1 - tc.layer;
+                    int vias_after_total = vn1;
+                    int rem_via_budget = (vias_before_total - 1) - vn1;
+                    bool all_resolved = (rem_via_budget >= 0);
+
+                    for (const BlkInfo& bi : binfos) {
+                        if (!all_resolved || out_of_time()) {
+                            all_resolved = false;
+                            break;
+                        }
+                        const int b = bi.net;
+                        bool placed = false;
+
+                        // Attempt 2a: direct in-place opposite-layer flip of blocker's trunk(s) on target_l!
+                        std::vector<TrunkCand> btrunks;
+                        extract_trunks(b, /*require_via_touch=*/false, /*only_layer=*/target_l, btrunks);
+                        for (const TrunkCand& btc : btrunks) {
+                            NetState bcand;
+                            if (!build_flipped_state(b, btc, bcand)) continue;
+                            const std::size_t bmark = undo_.size();
+                            change_begin(cx, b);
+                            states_[static_cast<std::size_t>(b)] = std::move(bcand);
+                            stamp_net(b, +1);
+                            const int vb1 = via_len(b).first;
+                            if (vb1 <= rem_via_budget && conflicts(b) == 0 &&
+                                keeps_joined_pads(bi.joined, joined_pads(b))) {
+                                placed = true;
+                                rem_via_budget -= vb1;
+                                vias_after_total += vb1;
+                                break;
+                            }
+                            undo_to(cx, bmark);
+                        }
+
+                        // Attempt 2b: bounded reroute of blocker net (<= 6 connections) within strict via budget.
+                        if (!placed && states_[static_cast<std::size_t>(b)].conns.size() <= 6 &&
+                            total_expansions() < limit_exp) {
+                            const std::size_t bmark = undo_.size();
+                            change_begin(cx, b);
+                            states_[static_cast<std::size_t>(b)].conns.clear();
+                            const int max_b_vias = std::min(bi.vb0, rem_via_budget);
+                            via_cost_ = saved_via_cost * 4.0;
+                            hard_ = true;
+                            pres_ = 0.0f;
+                            penalised_ = false;
+                            cx.forbid_vias = (max_b_vias == 0);
+                            cx.wide_route = true;
+                            cx.no_heur = false;
+                            cx.no_track_layers = (max_b_vias == 0) ? foreign_pour_mask(b) : 0u;
+                            cx.search_weight = kViaReduceWeight;
+                            cx.exp_limit = kViaSwapBlockerExpLimit;
+                            cx.via_budget = max_b_vias;
+                            cx.must_join = &bi.joined;
+                            cx.hcache_valid = false;
+                            route_net(cx, b);
+                            via_cost_ = saved_via_cost;
+                            cx.forbid_vias = false;
+                            cx.wide_route = false;
+                            cx.no_track_layers = 0;
+                            cx.search_weight = 0.0;
+                            cx.exp_limit = 0;
+                            cx.via_budget = -1;
+                            cx.must_join = nullptr;
+                            cx.hcache_valid = false;
+                            stamp_net(b, +1);
+                            const int vb1 = via_len(b).first;
+                            if (states_[static_cast<std::size_t>(b)].routed >= bi.routed0 && vb1 <= rem_via_budget &&
+                                conflicts(b) == 0 && keeps_joined_pads(bi.joined, joined_pads(b))) {
+                                placed = true;
+                                rem_via_budget -= vb1;
+                                vias_after_total += vb1;
+                            } else {
+                                undo_to(cx, bmark);
+                            }
+                        }
+
+                        if (!placed) {
+                            all_resolved = false;
+                            break;
+                        }
+                    }
+
+                    if (all_resolved && vias_after_total < vias_before_total && clean_since(cx, mark) &&
+                        keeps_joined_pads(joined_n, joined_pads(n))) {
+                        bool all_joined = true;
+                        for (const BlkInfo& bi : binfos) {
+                            if (!keeps_joined_pads(bi.joined, joined_pads(bi.net))) {
+                                all_joined = false;
+                                break;
+                            }
+                        }
+                        if (all_joined) {
+                            undo_.resize(mark);
+                            net_conflicts_[static_cast<std::size_t>(n)] = 0;
+                            for (const BlkInfo& bi : binfos) net_conflicts_[static_cast<std::size_t>(bi.net)] = 0;
+                            total_removed += vias_before_total - vias_after_total;
+                            pass_removed += vias_before_total - vias_after_total;
+                            ++flips_committed;
+                            committed_one = true;
+                            break;
+                        }
+                    }
+                    undo_to(cx, mark);
+                }
+                if (!committed_one) break;
+            }
+        }
+        if (pass_removed == 0) break;
+    }
+
+    via_cost_ = saved_via_cost;
+    if (total_removed > 0) {
+        note(res, "trunk layer-flip committed " + std::to_string(flips_committed) + " flips, removing " +
+                      std::to_string(total_removed) + " vias");
+    }
+    return total_removed;
+}
+
 int GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
     // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
     // Plan item 66: skip through-via-only return-pair / layer-change rewrites when partial vias are
@@ -4512,6 +4969,9 @@ int GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& o
     bool hit_budget = total_expansions() >= limit_exp;
     phase("layer-change reroute");
     if (!hit_budget) removed += reroute_layer_changes(res, order, limit_exp, hit_budget);
+    if (nl_ == 2 && (board_2l_via_min_ || board_has_hybrid_pad_cluster_) && !out_of_time()) {
+        removed += flip_connected_trunks(res, order, limit_exp);
+    }
     if (hit_budget) note(res, "via reduction stopped at its work budget");
     return removed;
 }
@@ -4637,9 +5097,10 @@ bool retry_detour(const Board& board, RouteResult& result, int net, const Router
 }
 
 void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
+    const double cleanup_via_mult = (nl_ == 2 && board_2l_via_min_) ? 6.0 : 3.0;
     if (opt_.wide_batch) {
         const double saved_via_cost = via_cost_;
-        via_cost_ = saved_via_cost * 3;
+        via_cost_ = saved_via_cost * cleanup_via_mult;
         int improved = 0, vias_removed = 0;
         std::vector<int> all_cand;
         std::vector<std::pair<int, double>> old_vl(states_.size());  // by net
@@ -4735,7 +5196,7 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
 
     Ctx& cx = ctx_[0];
     const double saved_via_cost = via_cost_;
-    via_cost_ = saved_via_cost * 3;
+    via_cost_ = saved_via_cost * cleanup_via_mult;
     int improved = 0, vias_removed = 0;
     if (opt_.profile_residual) phase_open_.cleanup_choices.emplace();
     for (int n : order) {

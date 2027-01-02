@@ -1993,7 +1993,7 @@ bool GridRouter::trim_free_ends(int net, const std::vector<Conn>& conns, std::ve
         }))
         return false;
 
-    auto is_via = [&](const Conn& c, std::size_t k) { return node_l(c.nodes[k]) != node_l(c.nodes[k + 1]); };
+    auto is_via = [&](const Conn& c, std::size_t k) { return is_real_via_step(net, c.nodes[k], c.nodes[k + 1]); };
     auto via_of = [&](const Conn& c, std::size_t k) -> const ViaPadstack* {
         const int ps = resolve_conn_via_padstack(net, c, k, node_l(c.nodes[k]), node_l(c.nodes[k + 1]));
         return ps >= 0 && static_cast<std::size_t>(ps) < b_.vias.size() ? &b_.vias[static_cast<std::size_t>(ps)] : nullptr;
@@ -2109,12 +2109,15 @@ void GridRouter::export_copper(std::size_t ni, const NetState& st, NetRoute& out
         for (std::size_t k = 0; k < c.nodes.size(); ++k) {
             int n = c.nodes[k];
             if (!run.empty() && node_l(run.back()) != node_l(n)) {
-                const int l_from = node_l(run.back());
+                const int prev_n = run.back();
+                const int l_from = node_l(prev_n);
                 flush();
-                const int via_ps =
-                    partial_vias_active_ ? resolve_conn_via_padstack(static_cast<int>(ni), c, k - 1, l_from, node_l(n))
-                                         : p.via;
-                out.vias.push_back({via_ps, center(node_x(n), node_y(n))});
+                if (!is_pad_layer_bridge(static_cast<int>(ni), prev_n, n)) {
+                    const int via_ps =
+                        partial_vias_active_ ? resolve_conn_via_padstack(static_cast<int>(ni), c, k - 1, l_from, node_l(n))
+                                             : p.via;
+                    out.vias.push_back({via_ps, center(node_x(n), node_y(n))});
+                }
             }
             run.push_back(n);
             nar.push_back(c.narrow[k]);
@@ -2160,8 +2163,8 @@ void GridRouter::add_via_contacts(int net, const Conn& c, std::vector<uint8_t>& 
     const auto& pads = b_.nets[net].pads;
     for (std::size_t i = 1; i < c.nodes.size(); ++i) {
         const int n = c.nodes[i];
+        if (!is_real_via_step(net, c.nodes[i - 1], n)) continue;
         const int from = node_l(c.nodes[i - 1]), to = node_l(n);
-        if (from == to) continue;
         const int ps = resolve_conn_via_padstack(net, c, i - 1, from, to);
         if (ps < 0 || static_cast<std::size_t>(ps) >= b_.vias.size()) continue;
         const auto& via = b_.vias[ps];
@@ -2459,8 +2462,11 @@ void GridRouter::explain_path(const Ctx& cx, int net, const std::vector<int>& pa
         const int n = path[k];
         if (k > 0) {
             const int a = path[k - 1];
-            if (node_l(a) != node_l(n)) ++e.path_vias;
-            else e.path_mm += len2(node_x(n) - node_x(a), node_y(n) - node_y(a)) * g_ / 1000.0;
+            if (node_l(a) != node_l(n)) {
+                if (!is_pad_layer_bridge(net, a, n)) ++e.path_vias;
+            } else {
+                e.path_mm += len2(node_x(n) - node_x(a), node_y(n) - node_y(a)) * g_ / 1000.0;
+            }
         }
         e.max_history = std::max(e.max_history, static_cast<double>(hist_[n]));
         if (occ_at(k) > 0) bad.push_back(static_cast<int>(k));

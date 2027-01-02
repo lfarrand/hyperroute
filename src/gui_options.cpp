@@ -448,6 +448,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("no_cleanup", "--no-cleanup", "Skip Cleanup & Pull-Tight", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .adv()
             .desc("Skip post-route via reduction and octilinear pull-tight straightening."));
+    add(SpecBuilder("minimize_vias", "--minimize-vias", "Minimize Vias (2-Layer/THT)", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .desc("Aggressive 2-layer/THT via minimization: forbid via-in-SMD-pad (unless partial vias are enabled), allow free same-net THT pad layer transitions, try zero-via paths first, and run connected-trunk layer-flip cleanup."));
     add(SpecBuilder("route_tidy", "--route-tidy", "Tidy Pad Entries", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Straighten pad entries after routing with exact clearance and protected-copper guards."));
     add(SpecBuilder("c10_pad_recovery", "--c10-pad-recovery", "Off-Grid Pad Recovery", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)

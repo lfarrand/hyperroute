@@ -175,6 +175,7 @@ add_executable(kr_tests
   test_off_board.cpp
   test_convergence.cpp
   test_via_reduce.cpp
+  test_via_minimization.cpp
   test_region_fixtures.cpp
   test_witnessed_repair.cpp
   test_clearance_memory.cpp

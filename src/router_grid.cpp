@@ -1607,11 +1607,81 @@ void GridRouter::plan_nets() {
         // (plan_fanout, above) their fan-out stubs. Only for a net that is routed at all.
         if (!p.fanout && !p.not_selected && !named(opt_.skip_nets, n.name) && !p.planned_plane && n.pads.size() >= 2)
             p.off_board_conns = static_cast<int>(n.pads.size()) - 1 - std::max(0, p.on_board - 1);
+        // Classify SMD vs multi-layer (PTH) pads on this net (plan item 1101).
+        for (std::size_t k = 0; k < n.pads.size(); ++k) {
+            if (p.off(k)) continue;
+            const Pad& pad = b_.pads[static_cast<std::size_t>(n.pads[k])];
+            int lcnt = 0;
+            uint32_t lmask = 0;
+            for (const auto& cs : pad.copper) {
+                if (cs.layer < 0) {
+                    lcnt = nl_;
+                    break;
+                }
+                if (cs.layer < 32 && !(lmask & (1u << cs.layer))) {
+                    lmask |= 1u << cs.layer;
+                    ++lcnt;
+                }
+            }
+            if (lcnt >= 2) p.has_tht_pad = true;
+            else if (lcnt == 1) p.has_smd_pad = true;
+        }
+        p.is_mixed_smd_pth = (nl_ >= 2 && p.has_smd_pad && p.has_tht_pad);
+        if (p.routable && !p.fanout && p.is_mixed_smd_pth && !board_has_hybrid_pad_cluster_) {
+            // Detect whether this net contains a hybrid footprint pin (SMD pad physically
+            // overlapping a multi-layer PTH pad or bridged to one by overlapping SMD copper).
+            const std::size_t np = n.pads.size();
+            for (std::size_t a = 0; a < np && !board_has_hybrid_pad_cluster_; ++a) {
+                if (p.off(a)) continue;
+                const Pad& pa = b_.pads[static_cast<std::size_t>(n.pads[a])];
+                bool a_multi = false;
+                for (const auto& cs : pa.copper)
+                    if (cs.layer < 0) a_multi = true;
+                if (!a_multi) {
+                    uint32_t lm = 0;
+                    for (const auto& cs : pa.copper)
+                        if (cs.layer >= 0 && cs.layer < 32) lm |= 1u << cs.layer;
+                    a_multi = std::popcount(lm) >= 2;
+                }
+                if (!a_multi) continue;
+                Box bba;
+                for (const auto& cs : pa.copper) bba.add(cs.shape.bbox());
+                for (std::size_t b = 0; b < np; ++b) {
+                    if (b == a || p.off(b)) continue;
+                    const Pad& pb = b_.pads[static_cast<std::size_t>(n.pads[b])];
+                    bool b_single = false;
+                    {
+                        uint32_t lm = 0;
+                        bool any_all = false;
+                        for (const auto& cs : pb.copper) {
+                            if (cs.layer < 0) any_all = true;
+                            else if (cs.layer < 32) lm |= 1u << cs.layer;
+                        }
+                        b_single = !any_all && std::popcount(lm) == 1;
+                    }
+                    if (!b_single) continue;
+                    Box bbb;
+                    for (const auto& cs : pb.copper) bbb.add(cs.shape.bbox());
+                    if (bba.x1 + kZeroGap < bbb.x0 || bbb.x1 + kZeroGap < bba.x0 ||
+                        bba.y1 + kZeroGap < bbb.y0 || bbb.y1 + kZeroGap < bba.y0)
+                        continue;
+                    for (const auto& ca : pa.copper)
+                        for (const auto& cb : pb.copper)
+                            if ((ca.layer < 0 || cb.layer < 0 || ca.layer == cb.layer) &&
+                                shapes_connect(ca.shape, cb.shape)) {
+                                board_has_hybrid_pad_cluster_ = true;
+                                break;
+                            }
+                    if (board_has_hybrid_pad_cluster_) break;
+                }
+            }
+        }
         if (p.routable) {
             w_def_ = std::min(w_def_, p.w);
             c_def_ = std::min(c_def_, p.c);
         }
     }
+    board_2l_via_min_ = opt_.minimize_vias;
     const bool sizing_active = !raw_opt_.net_currents.empty() || planes_requested_ || raw_opt_.stitch_spacing_mm > 0.0 || raw_opt_.auto_stitch_pitch;
     if (sizing_active) {
         plane_plan_.enabled = true;
@@ -3209,10 +3279,10 @@ void GridRouter::build_static() {
             case StaticItem::Kind::FixedCopper:
                 r = std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
                 stamp_static_shape(it.shape, it.layer, r, it.net);
-                // Never drill a via through a multi-layer pad or existing via.
+                // Never drill a via through a multi-layer pad, existing via, or forbidden SMD pad.
                 if (it.pad_hole) {
                     stamp_no_via(it.shape, std::max(max_dv / 2, max_drill / 2 + opt_.hole_to_hole_um) + m_);
-                } else if (it.multilayer) {
+                } else if (it.multilayer || pad_forbids_via(it)) {
                     stamp_no_via(it.shape, max_dv / 2 + m_);
                 }
                 break;
@@ -3808,12 +3878,18 @@ void GridRouter::build_terminals(RouteResult& res) {
         if (!p.routable) continue;
         p.terms.assign(net.pads.size(), {});
         p.neck_pad.assign(net.pads.size(), 0);
+        p.tht_bridges.clear();
+        const bool want_tht_bridges =
+            nl_ >= 2 && nl_ <= 32 && !partial_vias_active_ && !p.fanout &&
+            (opt_.minimize_vias || (board_has_hybrid_pad_cluster_ && p.is_mixed_smd_pth));
         for (std::size_t k = 0; k < net.pads.size(); ++k) {
             if (p.off(k)) continue;  // no terminal: nothing is routed to it
             const Pad& pad = b_.pads[net.pads[k]];
             std::vector<int>& out = p.terms[k];
+            RouteMap<std::size_t, uint32_t> pad_layer_cells;
             auto collect = [&](double width) {
                 out.clear();
+                pad_layer_cells.clear();
                 for (int l = 0; l < nl_; ++l) {
                     if (policy_.net_layers_active && !policy_.is_layer_allowed(static_cast<int>(ni), l)) continue;
                     const double lw = width > 0.0 ? width : net_layer_width(static_cast<int>(ni), l, false);
@@ -3827,19 +3903,28 @@ void GridRouter::build_terminals(RouteResult& res) {
                         for (int x = x0; x <= x1; ++x) {
                             Vec2 c = center(x, y);
                             bool inside = false;
+                            bool strict_inside = false;
                             for (const auto& cs : pad.copper) {
                                 if (cs.layer != -1 && cs.layer != l) continue;
                                 // A cap can reach a notch wall even when its center misses
                                 // copper. Tangency alone does not connect a KiCad track.
                                 const double gap = dist_point_shape(c, cs.shape);
-                                if (gap == 0 || (gap < lw * 0.5 - kZeroGap && in_pad_notch(c, cs.shape))) {
+                                if (gap == 0.0) {
                                     inside = true;
+                                    strict_inside = true;
                                     break;
+                                }
+                                if (gap < lw * 0.5 - kZeroGap && in_pad_notch(c, cs.shape)) {
+                                    inside = true;
                                 }
                             }
                             if (!inside) continue;
                             if (!exact_ok(cx, static_cast<int>(ni), l, c, c, lw)) continue;
                             out.push_back(static_cast<int>(idx(l, x, y)));
+                            if (want_tht_bridges && strict_inside && l < 32) {
+                                pad_layer_cells[static_cast<std::size_t>(y) * static_cast<std::size_t>(nx_) +
+                                                static_cast<std::size_t>(x)] |= (1u << l);
+                            }
                         }
                 }
             };
@@ -3851,6 +3936,11 @@ void GridRouter::build_terminals(RouteResult& res) {
                 if (!out.empty()) {
                     p.neck_pad[k] = 1;
                     p.has_neck = true;
+                }
+            }
+            if (want_tht_bridges) {
+                for (const auto& [cell2d, lmask] : pad_layer_cells) {
+                    if (std::popcount(lmask) >= 2) p.tht_bridges[cell2d] |= lmask;
                 }
             }
             for (auto& e : escapes_)
@@ -3892,7 +3982,142 @@ void GridRouter::build_terminals(RouteResult& res) {
             }
         }
         add_existing_terms(cx, static_cast<int>(ni));
+        add_pad_overlap_groups(static_cast<int>(ni));
     }
+}
+
+void GridRouter::add_pad_overlap_groups(int net) {
+    NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    if (!p.routable || p.fanout || policy_.is_kelvin_net(net) || policy_.is_sense_tap_net(net)) return;
+    const Net& bn = b_.nets[static_cast<std::size_t>(net)];
+    const std::size_t np = bn.pads.size();
+    if (np < 2 || p.terms.size() != np) return;
+    // Fast pre-check: unless --minimize-vias is active, only merge hybrid SMD+PTH pad clusters
+    // (such as reversible dual SMD+THT footprints) so pure-SMD/pure-THT default routes stay identical.
+    if (!opt_.minimize_vias && !p.is_mixed_smd_pth) return;
+
+    std::vector<Box> pad_bb(np);
+    std::vector<uint8_t> pad_multi(np, 0);
+    std::vector<uint8_t> pad_single(np, 0);
+    for (std::size_t k = 0; k < np; ++k) {
+        if (p.off(k)) continue;
+        const Pad& pad = b_.pads[static_cast<std::size_t>(bn.pads[k])];
+        int lcnt = 0;
+        uint32_t lmask = 0;
+        for (const auto& cs : pad.copper) {
+            pad_bb[k].add(cs.shape.bbox());
+            if (cs.layer < 0) lcnt = nl_;
+            else if (cs.layer < 32 && !(lmask & (1u << cs.layer))) {
+                lmask |= 1u << cs.layer;
+                ++lcnt;
+            }
+        }
+        if (lcnt >= 2) pad_multi[k] = 1;
+        else if (lcnt == 1) pad_single[k] = 1;
+    }
+
+    std::vector<int> parent(np);
+    std::iota(parent.begin(), parent.end(), 0);
+    auto find = [&](int a) {
+        while (parent[static_cast<std::size_t>(a)] != a)
+            a = parent[static_cast<std::size_t>(a)] = parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(a)])];
+        return a;
+    };
+    auto unite = [&](int a, int b) {
+        a = find(a);
+        b = find(b);
+        if (a != b) parent[static_cast<std::size_t>(std::max(a, b))] = std::min(a, b);
+    };
+    const bool had_groups = p.group.size() == np;
+    if (had_groups) {
+        for (std::size_t k = 0; k < np; ++k)
+            if (!p.off(k) && p.group[k] >= 0) unite(static_cast<int>(k), p.rep[k]);
+    }
+
+    bool any_pad_touch = false;
+    for (std::size_t a = 0; a < np; ++a) {
+        if (p.off(a) || pad_bb[a].empty()) continue;
+        const Pad& pa = b_.pads[static_cast<std::size_t>(bn.pads[a])];
+        for (std::size_t b = a + 1; b < np; ++b) {
+            if (p.off(b) || pad_bb[b].empty()) continue;
+            if (find(static_cast<int>(a)) == find(static_cast<int>(b))) continue;
+            if (pad_bb[a].x1 + kZeroGap < pad_bb[b].x0 || pad_bb[b].x1 + kZeroGap < pad_bb[a].x0 ||
+                pad_bb[a].y1 + kZeroGap < pad_bb[b].y0 || pad_bb[b].y1 + kZeroGap < pad_bb[a].y0)
+                continue;
+            const Pad& pb = b_.pads[static_cast<std::size_t>(bn.pads[b])];
+            bool touches = false;
+            for (const auto& ca : pa.copper) {
+                for (const auto& cb : pb.copper) {
+                    if (ca.layer >= 0 && cb.layer >= 0 && ca.layer != cb.layer) continue;
+                    if (shapes_connect(ca.shape, cb.shape)) {
+                        touches = true;
+                        break;
+                    }
+                }
+                if (touches) break;
+            }
+            if (touches) {
+                unite(static_cast<int>(a), static_cast<int>(b));
+                any_pad_touch = true;
+            }
+        }
+    }
+    if (!any_pad_touch) return;
+
+    std::vector<std::vector<std::size_t>> comps(np);
+    for (std::size_t k = 0; k < np; ++k) {
+        if (!p.off(k)) comps[static_cast<std::size_t>(find(static_cast<int>(k)))].push_back(k);
+    }
+
+    bool any_merge = false;
+    for (const auto& comp : comps) {
+        if (comp.size() < 2) continue;
+        bool has_m = false, has_s = false;
+        bool already_one_group = had_groups && p.group[comp[0]] >= 0;
+        for (std::size_t k : comp) {
+            if (pad_multi[k]) has_m = true;
+            if (pad_single[k]) has_s = true;
+            if (!had_groups || p.group[k] != p.group[comp[0]]) already_one_group = false;
+        }
+        if (already_one_group) continue;
+        if (!opt_.minimize_vias && !(has_m && has_s)) continue;
+        any_merge = true;
+    }
+    if (!any_merge) return;
+
+    if (!had_groups) {
+        p.group.assign(np, -1);
+        p.rep.resize(np);
+        for (std::size_t k = 0; k < np; ++k) p.rep[k] = static_cast<int>(k);
+    }
+    int next_g = 0;
+    for (int g : p.group) next_g = std::max(next_g, g + 1);
+
+    for (const auto& comp : comps) {
+        if (comp.size() < 2) continue;
+        bool has_m = false, has_s = false;
+        bool already_one_group = had_groups && p.group[comp[0]] >= 0;
+        for (std::size_t k : comp) {
+            if (pad_multi[k]) has_m = true;
+            if (pad_single[k]) has_s = true;
+            if (!had_groups || p.group[k] != p.group[comp[0]]) already_one_group = false;
+        }
+        if (already_one_group) continue;
+        if (!opt_.minimize_vias && !(has_m && has_s)) continue;
+        const int rep_k = static_cast<int>(comp.front());
+        const int gid = next_g++;
+        std::vector<int>& out = p.terms[static_cast<std::size_t>(rep_k)];
+        std::set<int> have(out.begin(), out.end());
+        for (std::size_t k : comp) {
+            p.group[k] = gid;
+            p.rep[k] = rep_k;
+            if (static_cast<int>(k) == rep_k) continue;
+            for (int nd : p.terms[k]) {
+                if (have.insert(nd).second) out.push_back(nd);
+            }
+        }
+    }
+    states_[static_cast<std::size_t>(net)].routed = routed_count(net, {});
 }
 
 std::string GridRouter::terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const {
