@@ -2940,6 +2940,9 @@ item's work can be done on a cloud machine.
 | 1095 | Check the reported DRC counts before accepting a layout | CI | layout benchmark, tests | 184 | open |
 | 1096 | Verify the backend and library used by gpuroute | CI, PC | external routers, benchmark, tests | 185 | open |
 | 1097 | Review polarity labels on fine-pitch connectors | CI, PC | silkscreen audit, tests | 197 | open |
+| 1098 | Use confirmed fabrication limits for drill depth and inside corners | CI, PC | fabrication profiles, board audit, reports, tests | 115, 158, 170, 263, 330, 531 | open |
+| 1099 | Complete the hosted quality checks on main | CI | quality workflow, mutation tests, evidence | 146 | open |
+| 1100 | Restore candidate approval and native zone checks | CI | IPC preview, plugin tests | 63, 86 | open |
 
 ### Order of work
 
@@ -3052,6 +3055,7 @@ stays in the item table.
 | 89 | Public board and thermal solver checks | 1092, 1093 | Run the thermal comparison in an exclusive slot. |
 | 90 | Gerber copper area verification | 1094 | Check each copper layer against the plot. |
 | 91 | Benchmark reports and connector markings | 1095, 1096, 1097 | Check the evidence for each reported result. |
+| 92 | Fabrication limits, quality checks and preview approval | 1098, 1099, 1100 | Verify each decision against its source and controls. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4215,6 +4219,14 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1096** Verify the backend and library used by gpuroute.
     <!-- 1097 -->
     - **1097** Review polarity labels on fine-pitch connectors.
+
+92. **Wave 92.** Fabrication limits, quality checks and preview approval.
+    <!-- 1098 -->
+    - **1098** Use confirmed fabrication limits for drill depth and inside corners (follows 263, 531).
+    <!-- 1099 -->
+    - **1099** Complete the hosted quality checks on main (follows 146).
+    <!-- 1100 -->
+    - **1100** Restore candidate approval and native zone checks.
 
 <!-- plan_graph: end order -->
 
@@ -5572,6 +5584,21 @@ flowchart LR
   subgraph fine_pitch_connector_labels ["Lane: Fine-pitch connector labels"]
     %% 1097
     i1097["1097 Review polarity labels on fine-pitch connectors"]
+  end
+  %% Lane: Fabrication limits and reports
+  subgraph fabrication_limits_and_reports ["Lane: Fabrication limits and reports"]
+    %% 1098
+    i1098["1098 Use confirmed fabrication limits for drill depth and inside corners"]
+  end
+  %% Lane: Hosted quality checks
+  subgraph hosted_quality_checks ["Lane: Hosted quality checks"]
+    %% 1099
+    i1099["1099 Complete the hosted quality checks on main"]
+  end
+  %% Lane: Candidate and native zone checks
+  subgraph candidate_and_native_zone_checks ["Lane: Candidate and native zone checks"]
+    %% 1100
+    i1100["1100 Restore candidate approval and native zone checks"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -8393,6 +8420,10 @@ flowchart LR
   %% 1092 follows 237
   %% 1093 follows 96
   %% 1094 follows 525
+  %% 1098 follows 263
+  i263 --> i1098
+  %% 1098 follows 531
+  %% 1099 follows 146
 ```
 
 <!-- plan_graph: end graph -->
@@ -8924,6 +8955,9 @@ file before the next writer starts. File order does not add a technical prerequi
 | External layout judge | `tools/ai_layout_bench.py`, `tests/python/test_ai_layout_bench.py` | **1095** | Check both counts before reporting a pass. |
 | External router backend | `tools/other_routers.py`, `tools/kicad_roundtrip.py`, `tools/bench.py`, `tests/python/test_gpuroute_harness.py` | **1096** | Verify the backend through the final row. |
 | Fine-pitch connector labels | `src/semantic_silkscreen.cpp`, `tests/test_semantic_silkscreen.cpp` | **1097** | Keep the 0.5 mm limit during review. |
+| Fabrication limits and reports | `include/kr/fab_profile_audit.hpp`, `src/fab_profile_audit.cpp`, `src/process_profile_provenance.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/teardrops.cpp`, `src/audit_report.cpp`, `tests/test_fab_profile_audit.cpp`, `tests/test_audit_report.cpp` | **1098** | Keep a confirmed failure visible if the command line gives a weaker limit. |
+| Hosted quality checks | `.github/workflows/quality.yml`, `tests/mutation.py`, `tests/python/test_mutation.py` | **1099** | Record hosted results separately from local tests. |
+| Candidate and native zone checks | `kicad_plugin/hyperroute_ipc/hr_core.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_plugin.py`, `tests/python/test_route_preview.py` | **1100** | Keep the visible editor checks in items 92 and 171. |
 
 ### Scope and dependency record
 
@@ -37930,6 +37964,56 @@ Read the sparse cells with X as the fastest index. Use the first cell centre, pi
 **Tests.** Compare correct, swapped and ambiguous labels. Include adjacent pads on the same net and on different nets. Check rotated parts and mirrored back-side markings. Test differences below, at and above 0.5 mm. Keep the 2.54 mm control.
 
 **Done when.** File each label, pitch, reference decision, two distances and audit result. Report false alarms and missed contradictions by pitch. Swapped labels must fail. Ambiguous evidence must never give a pass. Document any disagreement without changing the limit.
+
+### 1098. Use confirmed fabrication limits for drill depth and inside corners
+
+**Status:** open
+
+**Depends on.** 115, 158, 170, 263, 330, 531.
+
+**Source.** [PR 329](https://github.com/lfarrand/hyperroute/pull/329) left the connection to fabrication profiles open. [PR 324](https://github.com/lfarrand/hyperroute/pull/324) identified a 0.20 mm surface pad without a dated supplier limit. Item 531 added the width check. Item 142 remains complete.
+
+**Evidence (2 January 2027).** Both audit paths still take the drill aspect ratio and inside radius from the command line or defaults. The width test checks the finding and the profile limit. The unified report test does not check this finding in JSON and HTML.
+
+**Do.** Accept separate limits for the maximum drill depth-to-diameter ratio and the minimum inside radius. Use dated supplier data or a validated user file. Record the source, conditions, units and confirmation for each limit. Do not derive either limit from slot width. Apply items 373 and 414 to confirmed failures and unchecked limits.
+
+Use an explicit command-line value for the requested check. Otherwise use the applicable confirmed profile value. If neither exists, keep the advisory defaults of 8 and 0.25 mm. Enforce confirmed profile limits independently. Use the applicable radius in isolation slot checks. Report missing or inapplicable evidence.
+
+**Tests.** Check both sides of each limit and equality. Include competing limits, invalid units and values, partial drill spans, missing stackups and mismatched profiles. Compare standalone and post-route reports. Check the code, location, value, limit and source in JSON and HTML. Include straight and rotated pads, a narrow pad, an exact-width control and a missing supplier limit. Assert `below_min_surface_pad_width` in both reports.
+
+**Done when.** Both paths agree. A weaker option cannot hide a confirmed failure. A missing measurement or source cannot establish supplier acceptance. Record the dated evidence and disposition for the original 0.20 mm pad. Keep acceptance open until that evidence exists.
+
+### 1099. Complete the hosted quality checks on main
+
+**Status:** open
+
+**Depends on.** 146.
+
+**Source.** [PR 326](https://github.com/lfarrand/hyperroute/pull/326) requires a hosted mutation result and review of both CodeQL reports. Item 146 records the local results.
+
+**Evidence (2 January 2027).** The first 21 pushes skipped mutation. The [scheduled job on 28 December](https://github.com/lfarrand/hyperroute/actions/runs/52301002837/job/161747589962) stopped before it tested a mutation. The build copy lacked `cmake/build_commit.cmake`. The runner now copies the directory. The owner found no later hosted pass through `cc7cdce8f`. Artifact IDs alone do not show a review.
+
+**Do.** Check for a complete run on `main` before requesting another. Record the revision, run and job links, duration and results for CodeQL, clang-tidy, hardened tests and mutation. Review the C++ and Python SARIF reports. Record the disposition of each finding and the cause and correction of the clang-tidy failures on [25](https://github.com/lfarrand/hyperroute/actions/runs/51768074906/job/160038664762), [27](https://github.com/lfarrand/hyperroute/actions/runs/52102620938/job/161106872239) and [28 December](https://github.com/lfarrand/hyperroute/actions/runs/52206238291/job/161439299645). Keep the checks optional.
+
+**Tests.** Check the build copy and run the reporter tests. Confirm the unchanged controls pass before mutation. Record the faults tested, detected and missed, and each unavailable processor path. A skipped job or a setup failure cannot count as a detection.
+
+**Done when.** Link a successful hosted mutation run on `main` and account for all four checks. Add a regression for each corrected finding. Record any remaining work or justified exclusions. Reconcile the outstanding evidence note in item 146.
+
+### 1100. Restore candidate approval and native zone checks
+
+**Status:** open
+
+**Depends on.** 63, 86.
+
+**Source.** [PR 336](https://github.com/lfarrand/hyperroute/pull/336) at `01145b58d` had checks missing after [Train 19](https://github.com/lfarrand/hyperroute/pull/470). Items 92 and 171 retain the visible Windows editor checks.
+
+**Evidence (2 January 2027).** In a mock comparison on `main` at `cc7cdce8f`, an edited plan still allowed one write. A dialog failure left both candidates open. A late Apply wrote once. The original revision refused both writes. A copy of a zone could be removed after any one of four rules changed. An unknown or null pad connection raised `KeyError`.
+
+**Do.** Capture the board state and each candidate plan digest before routing. Check them again before Apply. Close all candidates and release their input readers on failure, cancellation or discard. A late result must not change a newer preview. On a board copy, compare priority, clearance, minimum thickness and pad connection as well as net, layers and outline. Reject ambiguous matches and exclude rule areas. Report invalid pad connections as verification errors. Keep the original copy on failure.
+
+**Tests.** Restore the comparison and zone regressions from PR 336 with current DRC report fields. Edit a plan after the readiness check. Switch candidates after rejection. Fail the dialog and try a late Apply. Check unchanged, edited and cancelled previews. Change each zone rule separately. Include coincident zones, zero clearance, through-hole-only connections, missing fields and unknown or null styles. Compare copy and adapter decisions.
+
+**Done when.** An unchanged selection permits one write. Each rejected action leaves the board and undo history unchanged. No abandoned controller can apply. A unique matching zone is removed only when its rules match. Invalid input returns a verification error without an uncaught exception. Report mock and live evidence separately.
 
 ## 5. Findings for later stages, and left out on purpose
 

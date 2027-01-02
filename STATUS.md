@@ -99,15 +99,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1097.
+- Items in the plan: 1100.
 
 - Done: 895.
 
-- Not done: 202.
+- Not done: 205.
 
 - In progress: 45.
 
-- Open: 156.
+- Open: 159.
 
 - Blocked: 1.
 
@@ -3216,6 +3216,14 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1096** Verify the backend and library used by gpuroute.
     <!-- 1097 -->
     - **1097** Review polarity labels on fine-pitch connectors.
+
+92. **Wave 92.** Fabrication limits, quality checks and preview approval.
+    <!-- 1098 -->
+    - **1098** Use confirmed fabrication limits for drill depth and inside corners (follows 263, 531).
+    <!-- 1099 -->
+    - **1099** Complete the hosted quality checks on main (follows 146).
+    <!-- 1100 -->
+    - **1100** Restore candidate approval and native zone checks.
 
 <!-- plan_graph: end order -->
 
