@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Unit tests for gpuroute integration and external-router backend provenance (Plan item 185)."""
+"""Unit tests for gpuroute integration and external-router backend provenance (Plan items 185, 1096).
+
+Note: These tests run offline with simulated gpuroute.route stubs and fake library bytes.
+They verify adapter, round-trip, and benchmark provenance logic only and do NOT qualify
+real ROCm HIP hardware execution.
+"""
 import contextlib
 import hashlib
 import io
@@ -483,8 +488,25 @@ class ExternalProvenanceSerializationTests(unittest.TestCase):
 
         self.assertEqual(kr._infer_external_backend("freerouting", ["java", "-jar", "fr.jar"]), "jvm")
         self.assertEqual(kr._infer_external_backend("template", ["python3", "tools/tscircuit_bridge.py"]), "node")
-        self.assertEqual(kr._infer_external_backend("template-pcb", ["python3", "other_routers.py", "--backend", "hip"]), "hip")
+        self.assertEqual(kr._infer_external_backend("template-pcb", ["python3", "other_routers.py", "--backend", "hip"]), "unknown")
+        self.assertEqual(kr._infer_external_backend("template-pcb", ["python3", "other_routers.py", "run-gpuroute", "--backend", "cpu"]), "unknown")
         self.assertEqual(kr._infer_external_backend("template", ["/bin/fastroute"]), "cpu")
+        self.assertEqual(kr._extract_requested_backend(["python3", "other_routers.py", "--backend", "HIP"]), "hip")
+        self.assertEqual(kr._extract_requested_backend(["python3", "other_routers.py", "--backend=cpu"]), "cpu")
+        self.assertIsNone(kr._extract_requested_backend(["python3", "other_routers.py", "--backend="]))
+        self.assertIsNone(kr._extract_requested_backend(["python3", "other_routers.py", "--backend"]))
+        self.assertIsNone(kr._extract_requested_backend([]))
+        self.assertFalse(kr._is_gpuroute_command([]))
+        self.assertTrue(kr._is_gpuroute_command(["python3", "other_routers.py", "run-gpuroute"]))
+        self.assertTrue(kr._is_gpuroute_command(["python3", "-m", "gpuroute.route"]))
+        self.assertFalse(kr._is_gpuroute_command(["/bin/fastroute"]))
+        self.assertTrue(kr._gpuroute_library_matches_backend("/b/libgpuroute_cpu.so", "cpu"))
+        self.assertFalse(kr._gpuroute_library_matches_backend("/b/libgpuroute_hip.so", "cpu"))
+        self.assertFalse(kr._gpuroute_library_matches_backend("/b/libgpuroute_cuda.so", "cpu"))
+        self.assertTrue(kr._gpuroute_library_matches_backend("/b/libgpuroute_hip.so", "hip"))
+        self.assertFalse(kr._gpuroute_library_matches_backend("/b/libgpuroute_cpu.so", "hip"))
+        self.assertFalse(kr._gpuroute_library_matches_backend("", "cpu"))
+        self.assertFalse(kr._gpuroute_library_matches_backend("/b/lib.so", "unknown"))
         self.assertEqual(kr._infer_external_shims(["python3", "tools/tscircuit_bridge.py"]), ["tscircuit_srj_bridge"])
         self.assertEqual(kr._external_binary_path("freerouting", ["java", "-jar", "/opt/fr.jar"]), "/opt/fr.jar")
         self.assertEqual(kr._external_binary_path("template", ["java", "-jar", "/opt/custom.jar"]), "/opt/custom.jar")
@@ -646,6 +668,646 @@ class ExternalProvenanceSerializationTests(unittest.TestCase):
             self.assertIsNone(prov["failed_stage"])
             self.assertEqual(prov["licence"], "MIT")
             self.assertEqual(prov["router_version"], "tip v0.4.3 (968c532)")
+
+
+class GpurouteBackendVerificationTests(unittest.TestCase):
+    """Offline simulated verification of gpuroute backend & library identity (Plan item 1096).
+
+    These tests use simulated stage runners and distinct fake CPU/HIP library bytes.
+    They do not qualify real ROCm HIP hardware.
+    """
+
+    CPU_BYTES = b"gpuroute-cpu-library-distinct-v1"
+    HIP_BYTES = b"gpuroute-hip-library-distinct-v2"
+
+    def _make_gpuroute_dir(self, root, *, with_cpu=True, with_hip=True):
+        gdir = os.path.join(root, "gpuroute")
+        bdir = os.path.join(gdir, "build")
+        os.makedirs(bdir, exist_ok=True)
+        cpu_path = os.path.join(bdir, orr._gpuroute_lib_name("cpu"))
+        hip_path = os.path.join(bdir, orr._gpuroute_lib_name("hip"))
+        if with_cpu:
+            with open(cpu_path, "wb") as f:
+                f.write(self.CPU_BYTES)
+        if with_hip:
+            with open(hip_path, "wb") as f:
+                f.write(self.HIP_BYTES)
+        cpu_sha = hashlib.sha256(self.CPU_BYTES).hexdigest()
+        hip_sha = hashlib.sha256(self.HIP_BYTES).hexdigest()
+        self.assertNotEqual(cpu_sha, hip_sha)
+        return gdir, cpu_path, hip_path, cpu_sha, hip_sha
+
+    def _hip_manifest_meta(self, hip_path, hip_sha):
+        return {
+            "label": "gpuroute-hip",
+            "backend": "hip",
+            "requested_backend": "hip",
+            "binary_path": hip_path,
+            "binary_sha256": hip_sha,
+            "source": "https://github.com/mikehoyer/gpuroute",
+            "licence": "MIT",
+            "commit": "968c532",
+        }
+
+    def _cpu_manifest_meta(self, cpu_path, cpu_sha):
+        return {
+            "label": "gpuroute",
+            "backend": "cpu",
+            "requested_backend": "cpu",
+            "binary_path": cpu_path,
+            "binary_sha256": cpu_sha,
+            "source": "https://github.com/mikehoyer/gpuroute",
+            "licence": "MIT",
+            "commit": "968c532",
+        }
+
+    def _make_stage_runner(self, solution_payload, *, raw_solution_text=None, write_solution=True,
+                           fail_export=False, route_exit=0):
+        def fake_runner(cmd, timeout, env=None, cwd=None):
+            if "export" in cmd:
+                if fail_export:
+                    return 2, "", "export failed"
+                with open(cmd[-1], "w", encoding="utf-8") as f:
+                    json.dump({"format": "gpuroute-problem"}, f)
+                return 0, "exported", ""
+            if "-m" in cmd and "gpuroute.route" in cmd:
+                sol_path = cmd[cmd.index("gpuroute.route") + 2]
+                if write_solution:
+                    with open(sol_path, "w", encoding="utf-8") as f:
+                        if raw_solution_text is not None:
+                            f.write(raw_solution_text)
+                        else:
+                            json.dump(solution_payload, f)
+                return route_exit, "routed", ""
+            if "import" in cmd:
+                imp_dir = cmd[cmd.index("--") + 3]
+                os.makedirs(imp_dir, exist_ok=True)
+                with open(os.path.join(imp_dir, "demo.kicad_pcb"), "w", encoding="utf-8") as f:
+                    f.write("(kicad_pcb (segment))")
+                return 0, "imported", ""
+            raise AssertionError(cmd)
+
+        return fake_runner
+
+    def _run_all_three_stages(self, d, gdir, requested_backend, stage_runner, manifest_meta):
+        pcb = os.path.join(d, "demo.kicad_pcb")
+        pcb_out = os.path.join(d, "out", "demo.routed.kicad_pcb")
+        prov_path = os.path.join(d, "out", "demo.route.json")
+        with open(pcb, "w", encoding="utf-8") as f:
+            f.write("(kicad_pcb)")
+
+        rc = orr.run_gpuroute(
+            gdir, pcb, pcb_out, backend=requested_backend, time_limit=60,
+            provenance_path=prov_path, stage_runner=stage_runner,
+        )
+        with open(prov_path, encoding="utf-8") as f:
+            stage_prov = json.load(f)
+
+        router_cmd = [
+            sys.executable, os.path.join(TOOLS, "other_routers.py"), "run-gpuroute",
+            "--gpuroute-dir", gdir, "--backend", requested_backend,
+            "--time-limit", "60", "--provenance", prov_path, pcb, pcb_out,
+        ]
+        router_template = " ".join(kr.quote_arg(tok) for tok in router_cmd[:-2]) + " {pcb} {pcb_out}"
+        roundtrip_prov = kr.build_external_provenance(
+            "template-pcb", router_cmd, code=rc, timed_out=(rc == 124), elapsed=0.5,
+            refill_routed=True, output_usable=os.path.isfile(pcb_out), report_path=prov_path,
+        )
+        bench_row = {
+            "board": "demo",
+            "label": manifest_meta["label"],
+            "router_kind": "template-pcb",
+            "router_exit": rc,
+            "route_seconds": 0.5,
+            "timed_out": rc == 124,
+            "refill_routed": True,
+            "router_version": "tip v0.4.3 (968c532)",
+            "provenance": roundtrip_prov,
+        }
+        if not os.path.isfile(pcb_out):
+            bench_row["error"] = f"router exited with {rc}"
+        bench.attach_external_provenance(bench_row, router_template, manifest_meta)
+        return rc, stage_prov, roundtrip_prov, bench_row["provenance"]
+
+    def test_confirmed_cpu_execution_end_to_end(self):
+        with tempfile.TemporaryDirectory() as d:
+            gdir, cpu_path, _, cpu_sha, hip_sha = self._make_gpuroute_dir(d, with_cpu=True, with_hip=True)
+            runner = self._make_stage_runner(
+                {"format": "gpuroute-solution", "tracks": [], "vias": [],
+                 "stats": {"backend": "cpu"}, "digest": "cpu-ok"},
+            )
+            rc, stage_p, rt_p, bench_p = self._run_all_three_stages(
+                d, gdir, "cpu", runner, self._cpu_manifest_meta(cpu_path, cpu_sha),
+            )
+            self.assertEqual(rc, 0)
+            for prov in (stage_p, rt_p, bench_p):
+                self.assertEqual(prov["requested_backend"], "cpu")
+                self.assertEqual(prov["backend"], "cpu")
+                self.assertEqual(prov["resolved_backend"], "cpu")
+                self.assertTrue(prov["backend_verified"])
+                self.assertFalse(prov["backend_fallback"])
+                self.assertIsNone(prov["fallback_reason"])
+                self.assertIsNone(prov["backend_verification_reason"])
+                self.assertTrue(prov["binary_path"].endswith(orr._gpuroute_lib_name("cpu")))
+                self.assertEqual(prov["binary_sha256"], cpu_sha)
+                self.assertNotEqual(prov["binary_sha256"], hip_sha)
+                self.assertTrue(prov["library_verified"])
+                self.assertEqual(prov["stage_report_status"], "ok")
+
+    def test_confirmed_hip_execution_simulated_end_to_end(self):
+        # Simulated offline HIP runtime report only (does not qualify real ROCm hardware).
+        with tempfile.TemporaryDirectory() as d:
+            gdir, _, hip_path, cpu_sha, hip_sha = self._make_gpuroute_dir(d, with_cpu=True, with_hip=True)
+            runner = self._make_stage_runner(
+                {"format": "gpuroute-solution", "tracks": [], "vias": [],
+                 "stats": {"backend": "HIP"}, "digest": "sim-hip-ok"},
+            )
+            rc, stage_p, rt_p, bench_p = self._run_all_three_stages(
+                d, gdir, "hip", runner, self._hip_manifest_meta(hip_path, hip_sha),
+            )
+            self.assertEqual(rc, 0)
+            for prov in (stage_p, rt_p, bench_p):
+                self.assertEqual(prov["requested_backend"], "hip")
+                self.assertEqual(prov["backend"], "hip")
+                self.assertEqual(prov["resolved_backend"], "hip")
+                self.assertTrue(prov["backend_verified"])
+                self.assertFalse(prov["backend_fallback"])
+                self.assertIsNone(prov["fallback_reason"])
+                self.assertTrue(prov["binary_path"].endswith("libgpuroute_hip.so"))
+                self.assertEqual(prov["binary_sha256"], hip_sha)
+                self.assertNotEqual(prov["binary_sha256"], cpu_sha)
+                self.assertTrue(prov["library_verified"])
+
+        # Confirmed HIP when HIP library is missing on disk leaves library unset and manifest does not backfill.
+        with tempfile.TemporaryDirectory() as d:
+            gdir, _, hip_path, _, hip_sha = self._make_gpuroute_dir(d, with_cpu=True, with_hip=False)
+            runner = self._make_stage_runner(
+                {"format": "gpuroute-solution", "tracks": [], "vias": [], "stats": {"backend": "hip"}},
+            )
+            rc, stage_p, rt_p, bench_p = self._run_all_three_stages(
+                d, gdir, "hip", runner, self._hip_manifest_meta(hip_path, hip_sha),
+            )
+            self.assertEqual(rc, 0)
+            for prov in (stage_p, rt_p, bench_p):
+                self.assertEqual(prov["backend"], "hip")
+                self.assertTrue(prov["backend_verified"])
+                self.assertIsNone(prov["binary_path"])
+                self.assertIsNone(prov["binary_sha256"])
+                self.assertFalse(prov["library_verified"])
+
+    def test_hip_requested_cpu_fallback_with_known_cpu_library_end_to_end(self):
+        with tempfile.TemporaryDirectory() as d:
+            gdir, _, hip_path, cpu_sha, hip_sha = self._make_gpuroute_dir(d, with_cpu=True, with_hip=True)
+            runner = self._make_stage_runner(
+                {"format": "gpuroute-solution", "tracks": [], "vias": [],
+                 "stats": {"backend": "cpu", "fallback_reason": "ROCm device unavailable"}},
+            )
+            rc, stage_p, rt_p, bench_p = self._run_all_three_stages(
+                d, gdir, "hip", runner, self._hip_manifest_meta(hip_path, hip_sha),
+            )
+            self.assertEqual(rc, 0)
+            for prov in (stage_p, rt_p, bench_p):
+                self.assertEqual(prov["requested_backend"], "hip")
+                self.assertEqual(prov["backend"], "cpu")
+                self.assertEqual(prov["resolved_backend"], "cpu")
+                self.assertTrue(prov["backend_verified"])
+                self.assertTrue(prov["backend_fallback"])
+                self.assertEqual(prov["fallback_reason"], "ROCm device unavailable")
+                self.assertTrue(prov["binary_path"].endswith(orr._gpuroute_lib_name("cpu")))
+                self.assertNotIn("hip", os.path.basename(prov["binary_path"]).lower())
+                self.assertEqual(prov["binary_sha256"], cpu_sha)
+                self.assertNotEqual(prov["binary_sha256"], hip_sha)
+                self.assertTrue(prov["library_verified"])
+
+        # Explicit relative CPU library path reported by stats is resolved and hashed.
+        with tempfile.TemporaryDirectory() as d:
+            gdir, _, hip_path, _, hip_sha = self._make_gpuroute_dir(d, with_cpu=False, with_hip=True)
+            custom_rel = os.path.join("alt_build", "libgpuroute_cpu_alt.so")
+            custom_abs = os.path.join(gdir, custom_rel)
+            os.makedirs(os.path.dirname(custom_abs), exist_ok=True)
+            custom_bytes = b"custom-cpu-fallback-lib"
+            with open(custom_abs, "wb") as f:
+                f.write(custom_bytes)
+            custom_sha = hashlib.sha256(custom_bytes).hexdigest()
+            runner = self._make_stage_runner(
+                {"format": "gpuroute-solution", "tracks": [], "vias": [],
+                 "stats": {"backend": "cpu", "library_path": custom_rel}},
+            )
+            rc, stage_p, rt_p, bench_p = self._run_all_three_stages(
+                d, gdir, "hip", runner, self._hip_manifest_meta(hip_path, hip_sha),
+            )
+            self.assertEqual(rc, 0)
+            for prov in (stage_p, rt_p, bench_p):
+                self.assertEqual(prov["backend"], "cpu")
+                self.assertTrue(prov["backend_fallback"])
+                self.assertTrue(prov["binary_path"].endswith("libgpuroute_cpu_alt.so"))
+                self.assertEqual(prov["binary_sha256"], custom_sha)
+                self.assertNotEqual(prov["binary_sha256"], hip_sha)
+                self.assertTrue(prov["library_verified"])
+
+    def test_hip_requested_cpu_fallback_with_unknown_or_omitted_cpu_library_end_to_end(self):
+        cases = (
+            ("missing_cpu_lib_on_disk", False, {"backend": "cpu"}),
+            ("explicit_null_library_path", True, {"backend": "cpu", "library_path": None}),
+            ("contradictory_hip_library_path", True, {"backend": "cpu", "library_path": "__HIP__"}),
+            ("nonexistent_cpu_library_path", True, {"backend": "cpu", "library_path": "/no/such/libgpuroute_cpu.so"}),
+        )
+        for case_name, with_cpu, raw_stats in cases:
+            with self.subTest(case=case_name), tempfile.TemporaryDirectory() as d:
+                gdir, _, hip_path, _, hip_sha = self._make_gpuroute_dir(d, with_cpu=with_cpu, with_hip=True)
+                stats = dict(raw_stats)
+                if stats.get("library_path") == "__HIP__":
+                    stats["library_path"] = hip_path
+                runner = self._make_stage_runner(
+                    {"format": "gpuroute-solution", "tracks": [], "vias": [], "stats": stats},
+                )
+                rc, stage_p, rt_p, bench_p = self._run_all_three_stages(
+                    d, gdir, "hip", runner, self._hip_manifest_meta(hip_path, hip_sha),
+                )
+                self.assertEqual(rc, 0)
+                for prov in (stage_p, rt_p, bench_p):
+                    self.assertEqual(prov["requested_backend"], "hip")
+                    self.assertEqual(prov["backend"], "cpu")
+                    self.assertEqual(prov["resolved_backend"], "cpu")
+                    self.assertTrue(prov["backend_verified"])
+                    self.assertTrue(prov["backend_fallback"])
+                    self.assertIn("requested hip", prov["fallback_reason"])
+                    self.assertIsNone(prov["binary_path"])
+                    self.assertIsNone(prov["binary_sha256"])
+                    self.assertFalse(prov["library_verified"])
+                    self.assertNotIn(hip_sha, json.dumps(prov))
+
+    def test_absent_or_unknown_backend_fails_closed_end_to_end(self):
+        cases = (
+            ("missing_stats", {"format": "gpuroute-solution", "tracks": [], "vias": []}, None, True, False, 0),
+            ("malformed_stats", {"format": "gpuroute-solution", "stats": ["bad"]}, None, True, False, 0),
+            ("omitted_backend", {"format": "gpuroute-solution", "stats": {}}, None, True, False, 0),
+            ("empty_backend", {"format": "gpuroute-solution", "stats": {"backend": "   "}}, None, True, False, 0),
+            ("unknown_backend", {"format": "gpuroute-solution", "stats": {"backend": "unknown"}}, None, True, False, 0),
+            ("unrecognized_backend", {"format": "gpuroute-solution", "stats": {"backend": "cuda"}}, None, True, False, 0),
+            ("wrong_format", {"format": "other-solution", "stats": {"backend": "hip"}}, None, True, False, 0),
+            ("malformed_solution_json", None, "{not-valid-json", True, False, 0),
+            ("missing_solution_file", None, None, False, False, 1),
+            ("export_stage_failed", None, None, False, True, 0),
+        )
+        for name, sol, raw_text, write_sol, fail_exp, r_exit in cases:
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as d:
+                gdir, _, hip_path, _, hip_sha = self._make_gpuroute_dir(d, with_cpu=True, with_hip=True)
+                runner = self._make_stage_runner(
+                    sol, raw_solution_text=raw_text, write_solution=write_sol,
+                    fail_export=fail_exp, route_exit=r_exit,
+                )
+                _, stage_p, rt_p, bench_p = self._run_all_three_stages(
+                    d, gdir, "hip", runner, self._hip_manifest_meta(hip_path, hip_sha),
+                )
+                for prov in (stage_p, rt_p, bench_p):
+                    self.assertEqual(prov["requested_backend"], "hip")
+                    self.assertEqual(prov["backend"], "unknown")
+                    self.assertIsNone(prov["resolved_backend"])
+                    self.assertFalse(prov["backend_verified"])
+                    self.assertFalse(prov["backend_fallback"])
+                    self.assertIsNone(prov["fallback_reason"])
+                    self.assertTrue(prov["backend_verification_reason"])
+                    self.assertIsNone(prov["binary_path"])
+                    self.assertIsNone(prov["binary_sha256"])
+                    self.assertFalse(prov["library_verified"])
+                    self.assertNotIn(hip_sha, json.dumps(prov))
+
+    def test_missing_or_malformed_stage_report_and_tampered_claims_fail_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            gdir, _, hip_path, _, hip_sha = self._make_gpuroute_dir(d, with_cpu=True, with_hip=True)
+            meta = self._hip_manifest_meta(hip_path, hip_sha)
+            cmd = [
+                sys.executable, os.path.join(TOOLS, "other_routers.py"), "run-gpuroute",
+                "--gpuroute-dir", gdir, "--backend", "hip",
+                "--time-limit", "60", "--provenance", os.path.join(d, "stage.json"),
+                os.path.join(d, "demo.kicad_pcb"), os.path.join(d, "demo.routed.kicad_pcb"),
+            ]
+            template = " ".join(kr.quote_arg(tok) for tok in cmd[:-2]) + " {pcb} {pcb_out}"
+
+            # 1. Missing stage report
+            missing_report = os.path.join(d, "missing.route.json")
+            rt_missing = kr.build_external_provenance(
+                "template-pcb", cmd, code=0, timed_out=False, elapsed=1.0,
+                refill_routed=True, output_usable=True, report_path=missing_report,
+            )
+            row_missing = {"board": "demo", "label": "gpuroute-hip", "provenance": rt_missing}
+            bench.attach_external_provenance(row_missing, template, meta)
+            for prov in (rt_missing, row_missing["provenance"]):
+                self.assertEqual(prov["requested_backend"], "hip")
+                self.assertEqual(prov["backend"], "unknown")
+                self.assertIsNone(prov["resolved_backend"])
+                self.assertFalse(prov["backend_verified"])
+                self.assertEqual(prov["stage_report_status"], "missing")
+                self.assertIsNone(prov["binary_path"])
+                self.assertIsNone(prov["binary_sha256"])
+                self.assertFalse(prov["library_verified"])
+
+            # 2. Malformed JSON, missing backend key, non-dict stage entry
+            malformed_payloads = (
+                ("bad_json", "{broken"),
+                ("missing_backend_key", json.dumps({"router": "gpuroute", "requested_backend": "hip", "stages": []})),
+                ("bad_stage_entry", json.dumps({"router": "gpuroute", "backend": "hip", "stages": ["not-a-dict"]})),
+            )
+            for label, body in malformed_payloads:
+                with self.subTest(malformed=label):
+                    rp = os.path.join(d, f"{label}.json")
+                    with open(rp, "w", encoding="utf-8") as f:
+                        f.write(body)
+                    rt_mal = kr.build_external_provenance(
+                        "template-pcb", cmd, code=0, timed_out=False, elapsed=1.0,
+                        refill_routed=True, output_usable=True, report_path=rp,
+                    )
+                    row_mal = {"board": "demo", "label": "gpuroute-hip", "provenance": rt_mal}
+                    bench.attach_external_provenance(row_mal, template, meta)
+                    for prov in (rt_mal, row_mal["provenance"]):
+                        self.assertEqual(prov["backend"], "unknown")
+                        self.assertEqual(prov["requested_backend"], "hip")
+                        self.assertFalse(prov["backend_verified"])
+                        self.assertEqual(prov["stage_report_status"], "malformed")
+                        self.assertIsNone(prov["binary_path"])
+                        self.assertIsNone(prov["binary_sha256"])
+
+            # 3. Unverified HIP claim (resolved_backend=None, omitted resolved_backend, contradictory backend)
+            unverified_hip_reports = (
+                ("resolved_none", {"router": "gpuroute", "backend": "hip", "requested_backend": "hip",
+                                   "resolved_backend": None, "binary_path": hip_path, "binary_sha256": hip_sha,
+                                   "stages": [{"stage": "route", "exit_code": 0}]}),
+                ("no_resolved_key", {"router": "gpuroute", "backend": "hip", "requested_backend": "hip",
+                                     "binary_path": hip_path, "binary_sha256": hip_sha,
+                                     "stages": [{"stage": "route", "exit_code": 0}]}),
+                ("contradictory", {"router": "gpuroute", "backend": "cpu", "requested_backend": "hip",
+                                   "resolved_backend": "hip", "binary_path": hip_path, "binary_sha256": hip_sha,
+                                   "stages": [{"stage": "route", "exit_code": 0}]}),
+                ("verified_false", {"router": "gpuroute", "backend": "hip", "requested_backend": "hip",
+                                    "resolved_backend": "hip", "backend_verified": False,
+                                    "binary_path": hip_path, "binary_sha256": hip_sha,
+                                    "stages": [{"stage": "route", "exit_code": 0}]}),
+                ("unknown_resolved", {"router": "gpuroute", "backend": "cuda", "requested_backend": "hip",
+                                      "resolved_backend": "cuda", "binary_path": hip_path, "binary_sha256": hip_sha,
+                                      "stages": [{"stage": "route", "exit_code": 0}]}),
+            )
+            for label, payload in unverified_hip_reports:
+                with self.subTest(unverified=label):
+                    rp = os.path.join(d, f"{label}.json")
+                    with open(rp, "w", encoding="utf-8") as f:
+                        json.dump(payload, f)
+                    rt_unv = kr.build_external_provenance(
+                        "template-pcb", cmd, code=0, timed_out=False, elapsed=1.0,
+                        refill_routed=True, output_usable=True, report_path=rp,
+                    )
+                    row_unv = {"board": "demo", "label": "gpuroute-hip", "provenance": rt_unv}
+                    bench.attach_external_provenance(row_unv, template, meta)
+                    for prov in (rt_unv, row_unv["provenance"]):
+                        self.assertEqual(prov["backend"], "unknown")
+                        self.assertIsNone(prov["resolved_backend"])
+                        self.assertFalse(prov["backend_verified"])
+                        self.assertIsNone(prov["binary_path"])
+                        self.assertIsNone(prov["binary_sha256"])
+                        self.assertFalse(prov["library_verified"])
+
+            # 4. Stale HIP library path/hash attached to a CPU fallback stage report is scrubbed at both layers
+            stale_cases = (
+                ("stale_hip_path", {"router": "gpuroute", "backend": "cpu", "requested_backend": "hip",
+                                    "resolved_backend": "cpu", "binary_path": hip_path, "binary_sha256": hip_sha,
+                                    "stages": [{"stage": "route", "exit_code": 0}]}),
+                ("stale_hip_hash_only", {"router": "gpuroute", "backend": "cpu", "requested_backend": "hip",
+                                         "resolved_backend": "cpu", "binary_path": None, "binary_sha256": hip_sha,
+                                         "stages": [{"stage": "route", "exit_code": 0}]}),
+            )
+            for label, payload in stale_cases:
+                with self.subTest(stale=label):
+                    rp = os.path.join(d, f"{label}.json")
+                    with open(rp, "w", encoding="utf-8") as f:
+                        json.dump(payload, f)
+                    rt_st = kr.build_external_provenance(
+                        "template-pcb", cmd, code=0, timed_out=False, elapsed=1.0,
+                        refill_routed=True, output_usable=True, report_path=rp,
+                    )
+                    row_st = {"board": "demo", "label": "gpuroute-hip", "provenance": rt_st}
+                    bench.attach_external_provenance(row_st, template, meta)
+                    for prov in (rt_st, row_st["provenance"]):
+                        self.assertEqual(prov["backend"], "cpu")
+                        self.assertTrue(prov["backend_fallback"])
+                        self.assertIsNone(prov["binary_path"])
+                        self.assertIsNone(prov["binary_sha256"])
+                        self.assertFalse(prov["library_verified"])
+
+            # 5. Opaque manifest path matching HIP meta is scrubbed on CPU fallback by bench.attach_external_provenance
+            opaque_hip = os.path.join(d, "opaque_accel.so")
+            with open(opaque_hip, "wb") as f:
+                f.write(self.HIP_BYTES)
+            opaque_meta = self._hip_manifest_meta(opaque_hip, hip_sha)
+            row_opaque = {
+                "board": "demo",
+                "label": "gpuroute-hip",
+                "provenance": {
+                    "router": "gpuroute",
+                    "requested_backend": "hip",
+                    "backend": "cpu",
+                    "resolved_backend": "cpu",
+                    "backend_verified": True,
+                    "binary_path": kr.sanitize_provenance_path(opaque_hip),
+                    "binary_sha256": hip_sha,
+                    "stages": [{"stage": "route", "exit_code": 0}],
+                },
+            }
+            bench.attach_external_provenance(row_opaque, template, opaque_meta)
+            self.assertEqual(row_opaque["provenance"]["backend"], "cpu")
+            self.assertTrue(row_opaque["provenance"]["backend_fallback"])
+            self.assertIsNone(row_opaque["provenance"]["binary_path"])
+            self.assertIsNone(row_opaque["provenance"]["binary_sha256"])
+            self.assertFalse(row_opaque["provenance"]["library_verified"])
+
+            # 6. Outer bench timeout with no provenance on row fails closed and never backfills HIP manifest
+            timeout_row = {"board": "demo", "label": "gpuroute-hip", "error": "timeout", "route_seconds": 120}
+            bench.attach_external_provenance(timeout_row, template, meta)
+            tp = timeout_row["provenance"]
+            self.assertEqual(tp["requested_backend"], "hip")
+            self.assertEqual(tp["backend"], "unknown")
+            self.assertIsNone(tp["resolved_backend"])
+            self.assertFalse(tp["backend_verified"])
+            self.assertEqual(tp["stage_report_status"], "missing")
+            self.assertEqual(tp["failed_stage"], "route")
+            self.assertIsNone(tp["binary_path"])
+            self.assertIsNone(tp["binary_sha256"])
+            self.assertFalse(tp["library_verified"])
+            self.assertEqual(tp["licence"], "MIT")
+
+    def test_bench_main_e2e_prevents_hip_manifest_backfill_on_cpu_fallback(self):
+        with tempfile.TemporaryDirectory() as d:
+            gdir, _, hip_path, _, hip_sha = self._make_gpuroute_dir(d, with_cpu=False, with_hip=True)
+            board = os.path.join(d, "demo.kicad_pcb")
+            with open(board, "w", encoding="utf-8") as f:
+                f.write("(kicad_pcb)")
+            prov_path = os.path.join(d, "demo.route.json")
+            pcb_out = os.path.join(d, "demo.routed.kicad_pcb")
+
+            # Stage 1: run_gpuroute requests HIP, runtime falls back to CPU with unknown CPU library.
+            runner = self._make_stage_runner(
+                {"format": "gpuroute-solution", "tracks": [], "vias": [], "stats": {"backend": "cpu"}},
+            )
+            rc = orr.run_gpuroute(
+                gdir, board, pcb_out, backend="hip", time_limit=60,
+                provenance_path=prov_path, stage_runner=runner,
+            )
+            self.assertEqual(rc, 0)
+
+            # Stage 2: kicad_roundtrip builds round-trip provenance from the stage report.
+            template = (
+                f"{kr.quote_arg(sys.executable)} {kr.quote_arg(os.path.join(TOOLS, 'other_routers.py'))} "
+                f"run-gpuroute --gpuroute-dir {kr.quote_arg(gdir)} --backend hip "
+                "--time-limit {time_limit} --provenance {report} {pcb} {pcb_out}"
+            )
+            rt_cmd = kr.split_command(
+                template.replace("{time_limit}", "60")
+                .replace("{report}", kr.quote_arg(prov_path))
+                .replace("{pcb}", kr.quote_arg(board))
+                .replace("{pcb_out}", kr.quote_arg(pcb_out))
+            )
+            rt_prov = kr.build_external_provenance(
+                "template-pcb", rt_cmd, code=0, timed_out=False, elapsed=0.4,
+                refill_routed=True, output_usable=True, report_path=prov_path,
+            )
+
+            # Stage 3: bench.main runs with a gpuroute-hip manifest carrying HIP binary_path and HIP sha256.
+            manifest_path = os.path.join(d, "routers.json")
+            with open(manifest_path, "w", encoding="utf-8") as f:
+                json.dump({
+                    "routers": [{
+                        "label": "gpuroute-hip",
+                        "source": "https://github.com/mikehoyer/gpuroute",
+                        "licence": "MIT",
+                        "version": "tip v0.4.3",
+                        "commit": "968c532",
+                        "backend": "hip",
+                        "requested_backend": "hip",
+                        "binary_path": hip_path,
+                        "binary_sha256": hip_sha,
+                        "template": template,
+                    }],
+                    "failed": {},
+                }, f)
+
+            out_json = os.path.join(d, "results.json")
+
+            def fake_bench_run_tree(cmd, timeout):
+                row = {
+                    "board": "demo",
+                    "router_kind": "template-pcb",
+                    "router_exit": 0,
+                    "route_seconds": 0.4,
+                    "timed_out": False,
+                    "refill_routed": True,
+                    "score": {"connections": 2, "routed": 2, "unconnected": 0, "percent": 100.0},
+                    "copper": {"tracks": 3, "track_mm": 6.0, "vias": 0},
+                    "new_violations": [],
+                    "stages": {"export": 0.1, "route": 0.4, "import": 0.1, "drc": 0.1},
+                    "provenance": rt_prov,
+                }
+                return 0, json.dumps(row) + "\n", ""
+
+            with mock.patch.object(bench, "run_tree", side_effect=fake_bench_run_tree), \
+                 mock.patch.object(sys, "argv", ["bench.py", "--out", os.path.join(d, "o"),
+                                                 "--json", out_json, "--others", manifest_path, board]), \
+                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                bench_rc = bench.main()
+            self.assertEqual(bench_rc, 0)
+
+            with open(out_json, encoding="utf-8") as f:
+                rows = json.load(f)
+            self.assertEqual(len(rows), 1)
+            final_prov = rows[0]["provenance"]
+            self.assertEqual(final_prov["requested_backend"], "hip")
+            self.assertEqual(final_prov["backend"], "cpu")
+            self.assertEqual(final_prov["resolved_backend"], "cpu")
+            self.assertTrue(final_prov["backend_verified"])
+            self.assertTrue(final_prov["backend_fallback"])
+            self.assertIsNone(final_prov["binary_path"])
+            self.assertIsNone(final_prov["binary_sha256"])
+            self.assertFalse(final_prov["library_verified"])
+            self.assertNotIn(hip_sha, json.dumps(rows[0]))
+
+    def test_normalization_edge_cases_and_non_gpuroute_hip_guard(self):
+        # Non-dict input and edge backend tokens in normalize_gpuroute_provenance
+        norm_empty = kr.normalize_gpuroute_provenance(None, requested_backend="hip")
+        self.assertEqual(norm_empty["backend"], "unknown")
+        self.assertEqual(norm_empty["requested_backend"], "hip")
+        self.assertFalse(norm_empty["backend_verified"])
+
+        norm_verified_only = kr.normalize_gpuroute_provenance(
+            {"backend": "hip", "backend_verified": True, "requested_backend": "hip"},
+        )
+        self.assertEqual(norm_verified_only["backend"], "hip")
+        self.assertEqual(norm_verified_only["resolved_backend"], "hip")
+        self.assertTrue(norm_verified_only["backend_verified"])
+
+        norm_unrec = kr.normalize_gpuroute_provenance({"backend": "opencl", "stage_report_status": "ok"})
+        self.assertEqual(norm_unrec["backend"], "unknown")
+        self.assertEqual(norm_unrec["stage_report_status"], "ok")
+        self.assertIn("opencl", norm_unrec["backend_verification_reason"])
+
+        # _resolve_gpuroute_library returns (None, None) for non-supported backend
+        self.assertEqual(orr._resolve_gpuroute_library({}, "/tmp", "unknown"), (None, None))
+
+        # Non-gpuroute external router with --backend hip never infers 'hip' or backfills HIP from manifest
+        with tempfile.TemporaryDirectory() as d:
+            rp = os.path.join(d, "other.route.json")
+            with open(rp, "w", encoding="utf-8") as f:
+                json.dump({"backend": "cpu", "stages": [{"stage": "route", "exit_code": 0}]}, f)
+            p_loaded = kr.build_external_provenance(
+                "template", ["/opt/custom_router", "--backend", "hip", "{dsn}", "{ses}"],
+                code=0, timed_out=False, elapsed=1.0, refill_routed=False, output_usable=True, report_path=rp,
+            )
+            self.assertEqual(p_loaded["backend"], "cpu")
+            self.assertEqual(p_loaded["requested_backend"], "hip")
+
+            p_missing = kr.build_external_provenance(
+                "template", ["/opt/custom_router", "--backend", "hip", "{dsn}", "{ses}"],
+                code=0, timed_out=False, elapsed=1.0, refill_routed=False, output_usable=True, report_path=None,
+            )
+            self.assertEqual(p_missing["backend"], "unknown")
+            self.assertEqual(p_missing["requested_backend"], "hip")
+
+            row_custom = {"board": "demo", "label": "custom-gpu", "error": "timeout", "route_seconds": 10}
+            bench.attach_external_provenance(
+                row_custom, "/opt/custom_router --backend hip {dsn} {ses}",
+                {"backend": "hip", "binary_path": "/opt/libhip.so", "binary_sha256": "deadbeef"},
+            )
+            self.assertEqual(row_custom["provenance"]["backend"], "unknown")
+            self.assertEqual(row_custom["provenance"]["requested_backend"], "hip")
+            self.assertFalse(row_custom["provenance"]["backend_verified"])
+            self.assertIsNone(row_custom["provenance"].get("binary_path"))
+            self.assertIsNone(row_custom["provenance"].get("binary_sha256"))
+
+            # Non-gpuroute row that already carries binary_path and binary_sha256 keeps them intact
+            row_existing_bin = {
+                "board": "demo", "label": "fastroute",
+                "provenance": {"backend": "cpu", "binary_path": "/opt/fastroute",
+                               "binary_sha256": "1111", "stages": [{"stage": "route", "exit_code": 0}]},
+            }
+            bench.attach_external_provenance(
+                row_existing_bin, "/opt/fastroute -de {dsn} -do {ses}",
+                {"backend": "cpu", "binary_path": "/opt/other", "binary_sha256": "2222"},
+            )
+            self.assertEqual(row_existing_bin["provenance"]["binary_sha256"], "1111")
+
+            # Label-based and meta-based detection in _is_gpuroute_row
+            row_by_label = {"board": "demo", "label": "gpuroute-hip"}
+            bench.attach_external_provenance(row_by_label, "/opt/wrapper {pcb} {pcb_out}", {})
+            self.assertEqual(row_by_label["provenance"]["backend"], "unknown")
+            self.assertIsNone(row_by_label["provenance"]["binary_sha256"])
+
+            row_by_meta = {"board": "demo", "label": "custom-alias"}
+            bench.attach_external_provenance(
+                row_by_meta, "/opt/wrapper {pcb} {pcb_out}",
+                {"label": "gpuroute-hip", "backend": "hip", "binary_path": "/opt/libgpuroute_hip.so",
+                 "binary_sha256": "deadbeef"},
+            )
+            self.assertEqual(row_by_meta["provenance"]["backend"], "unknown")
+            self.assertEqual(row_by_meta["provenance"]["requested_backend"], "hip")
+            self.assertIsNone(row_by_meta["provenance"]["binary_path"])
+            self.assertIsNone(row_by_meta["provenance"]["binary_sha256"])
 
 
 if __name__ == "__main__":

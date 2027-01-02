@@ -448,7 +448,16 @@ How routers are given:
   pipeline. If `gpuroute.route` exits non-zero after writing a valid `gpuroute-solution` file,
   the wrapper still imports the partial copper for KiCad scoring and keeps the non-zero route
   exit code in stage provenance. If any stage fails without usable output, `provenance.failed_stage`
-  names that stage (`export`, `route`, or `import`).
+  names that stage (`export`, `route`, or `import`). Provenance stores `requested_backend`
+  separately from the runtime-verified `backend` (`resolved_backend`, `backend_verified`,
+  `backend_fallback`, `fallback_reason`, `library_verified`, and `stage_report_status`): actual
+  `backend` is labelled `hip` only when the run's `gpuroute-solution` report explicitly confirms
+  `hip` execution; absent or unknown backends and missing or malformed stage reports fail closed to
+  `unknown` with `binary_path` and `binary_sha256` left `null`; and a HIP-requested run that falls
+  back to `cpu` records the CPU library path and SHA-256 only when the loaded CPU library identity
+  is known and never retains or backfills the HIP library path or hash from the manifest. Offline
+  unit tests in `tests/python/test_gpuroute_harness.py` simulate `gpuroute.route` and do not
+  qualify real ROCm HIP hardware; real HIP qualification requires running on a ROCm host.
 
 - **tscircuit's row is the router and this repository's bridge together** (added 2026-11-22).
   Its router does not read Specctra files, so `tools/tscircuit_bridge.py` hands it the board as

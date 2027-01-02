@@ -2969,16 +2969,177 @@ def _external_binary_path(kind, cmd):
     return shutil.which(exe) or exe
 
 
+GPUROUTE_KNOWN_BACKENDS = ("cpu", "hip")
+
+
+def _is_gpuroute_command(cmd):
+    """Return True if argv invokes the out-of-process gpuroute runner or module."""
+    if not cmd:
+        return False
+    return any(str(tok) in ("run-gpuroute", "gpuroute.route") for tok in cmd)
+
+
+def _extract_requested_backend(cmd):
+    """Extract an explicit --backend CLI argument when present, normalized lowercase."""
+    if not cmd:
+        return None
+    for idx, tok in enumerate(cmd):
+        s = str(tok)
+        if s == "--backend" and idx + 1 < len(cmd):
+            val = str(cmd[idx + 1]).strip().lower()
+            return val or None
+        if s.startswith("--backend="):
+            val = s.split("=", 1)[1].strip().lower()
+            return val or None
+    return None
+
+
+def _gpuroute_library_matches_backend(path, backend):
+    """Return False when a library filename contradicts the verified gpuroute backend."""
+    if not path or backend not in GPUROUTE_KNOWN_BACKENDS:
+        return False
+    base = os.path.basename(str(path).replace("\\", "/")).lower()
+    if backend == "cpu":
+        return "hip" not in base and "cuda" not in base
+    return "cpu" not in base
+
+
+def _norm_backend_token(value):
+    if isinstance(value, str):
+        tok = value.strip().lower()
+        return tok or None
+    return None
+
+
+def normalize_gpuroute_provenance(prov, requested_backend=None, stage_report_status=None):
+    """Enforce fail-closed backend and library identity invariants on gpuroute provenance.
+
+    Rules:
+    - requested_backend is stored separately from verified actual backend.
+    - actual backend is 'hip' only with explicit verified runtime evidence.
+    - absent/unknown/unverified backend or missing/malformed stage report fails closed
+      to 'unknown' with binary_path and binary_sha256 unset (None).
+    - CPU fallback never retains a HIP library path or hash.
+    """
+    out = dict(prov) if isinstance(prov, dict) else {}
+    out["router"] = "gpuroute"
+
+    req = _norm_backend_token(out.get("requested_backend")) or _norm_backend_token(requested_backend)
+    out["requested_backend"] = req
+
+    raw_backend = _norm_backend_token(out.get("backend"))
+    has_resolved = "resolved_backend" in out
+    resolved = _norm_backend_token(out.get("resolved_backend"))
+    verified_flag = out.get("backend_verified")
+    reason = out.get("backend_verification_reason")
+
+    if stage_report_status in ("missing", "malformed"):
+        actual = "unknown"
+        resolved_out = None
+        verified = False
+        reason = reason or f"stage report {stage_report_status}"
+    elif verified_flag is False:
+        actual = "unknown"
+        resolved_out = None
+        verified = False
+        reason = reason or "runtime backend not verified"
+    elif has_resolved:
+        if resolved in GPUROUTE_KNOWN_BACKENDS:
+            if raw_backend is not None and raw_backend != resolved:
+                actual = "unknown"
+                resolved_out = None
+                verified = False
+                reason = reason or f"contradictory backend {raw_backend!r} and resolved_backend {resolved!r}"
+            else:
+                actual = resolved
+                resolved_out = resolved
+                verified = True
+                reason = None
+        else:
+            actual = "unknown"
+            resolved_out = None
+            verified = False
+            if resolved is not None:
+                reason = reason or f"unrecognized runtime backend {resolved!r}"
+            else:
+                reason = reason or "runtime backend not resolved"
+    elif verified_flag is True and raw_backend in GPUROUTE_KNOWN_BACKENDS:
+        actual = raw_backend
+        resolved_out = raw_backend
+        verified = True
+        reason = None
+    elif raw_backend == "cpu":
+        actual = "cpu"
+        resolved_out = "cpu"
+        verified = True
+        reason = None
+    else:
+        actual = "unknown"
+        resolved_out = None
+        verified = False
+        if raw_backend == "hip":
+            reason = reason or "unverified hip backend claim without runtime resolution"
+        elif raw_backend is not None and raw_backend != "unknown":
+            reason = reason or f"unrecognized runtime backend {raw_backend!r}"
+        else:
+            reason = reason or "runtime backend absent or unknown"
+
+    fallback = bool(verified and req == "hip" and actual == "cpu")
+    raw_fb_reason = out.get("fallback_reason")
+    if fallback:
+        fallback_reason = (
+            raw_fb_reason.strip()
+            if isinstance(raw_fb_reason, str) and raw_fb_reason.strip()
+            else f"requested {req} but gpuroute executed on {actual}"
+        )
+    else:
+        fallback_reason = None
+
+    bpath = out.get("binary_path")
+    bsha = out.get("binary_sha256")
+    if not isinstance(bpath, str) or not bpath.strip():
+        bpath = None
+    if not isinstance(bsha, str) or not bsha.strip():
+        bsha = None
+
+    if not verified:
+        bpath = None
+        bsha = None
+    elif bpath is not None and not _gpuroute_library_matches_backend(bpath, actual):
+        bpath = None
+        bsha = None
+
+    if fallback and bpath is None:
+        bsha = None
+
+    out["backend"] = actual
+    out["resolved_backend"] = resolved_out
+    out["backend_verified"] = verified
+    out["backend_fallback"] = fallback
+    out["fallback_reason"] = fallback_reason
+    out["backend_verification_reason"] = reason
+    out["binary_path"] = bpath
+    out["binary_sha256"] = bsha
+    out["library_verified"] = bool(verified and bpath is not None and bsha is not None)
+    if stage_report_status is not None:
+        out["stage_report_status"] = stage_report_status
+    elif "stage_report_status" not in out:
+        out["stage_report_status"] = "ok"
+    return out
+
+
 def _infer_external_backend(kind, cmd):
-    """Infer a compute backend label for an external router invocation."""
+    """Infer a compute backend label for an external router invocation.
+
+    Never infers 'hip' or any gpuroute execution backend from CLI flags:
+    gpuroute and explicit --backend invocations require verified runtime evidence.
+    """
     if kind == "freerouting" or "-jar" in cmd:
         return "jvm"
     if any("tscircuit_bridge.py" in str(tok) for tok in cmd):
         return "node"
-    if "--backend" in cmd:
-        idx = cmd.index("--backend")
-        if idx + 1 < len(cmd):
-            return str(cmd[idx + 1])
+    if _is_gpuroute_command(cmd) or _extract_requested_backend(cmd) is not None:
+        return "unknown"
     return "cpu"
 
 
@@ -3000,56 +3161,99 @@ def _infer_external_shims(cmd):
     return shims
 
 
-def _load_runner_provenance(report_path):
-    """Read a runner-authored provenance JSON file when present and well-formed."""
+def _inspect_runner_provenance(report_path):
+    """Read a runner-authored provenance JSON file and return (data_or_None, status)."""
     if not report_path or not os.path.isfile(report_path):
-        return None
+        return None, "missing"
     try:
         with open(report_path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
-        return None
-    if isinstance(data, dict) and isinstance(data.get("stages"), list) and "backend" in data:
-        return data
-    return None
+        return None, "malformed"
+    if (isinstance(data, dict)
+            and isinstance(data.get("stages"), list)
+            and all(isinstance(s, dict) for s in data["stages"])
+            and "backend" in data):
+        return data, "ok"
+    return None, "malformed"
+
+
+def _load_runner_provenance(report_path):
+    """Read a runner-authored provenance JSON file when present and well-formed."""
+    data, _ = _inspect_runner_provenance(report_path)
+    return data
 
 
 def build_external_provenance(kind, cmd, code, timed_out, elapsed, refill_routed,
                               output_usable, report_path=None):
     """Build a uniform provenance record for an external router run."""
     zone_refill = "bench_kicad_pipeline" if refill_routed else "none"
-    loaded = _load_runner_provenance(report_path)
+    loaded, report_status = _inspect_runner_provenance(report_path)
+    is_gpuroute = _is_gpuroute_command(cmd) or (
+        isinstance(loaded, dict) and loaded.get("router") == "gpuroute"
+    )
+    req_backend = _extract_requested_backend(cmd)
     if loaded is not None:
         prov = dict(loaded)
-        prov.setdefault("backend", _infer_external_backend(kind, cmd))
-        prov.setdefault("binary_path", sanitize_provenance_path(_external_binary_path(kind, cmd)))
-        prov.setdefault("binary_sha256", None)
+        if is_gpuroute:
+            prov = normalize_gpuroute_provenance(
+                prov, requested_backend=req_backend, stage_report_status="ok",
+            )
+        else:
+            prov.setdefault("backend", _infer_external_backend(kind, cmd))
+            prov.setdefault("binary_path", sanitize_provenance_path(_external_binary_path(kind, cmd)))
+            prov.setdefault("binary_sha256", None)
+            if req_backend is not None and "requested_backend" not in prov:
+                prov["requested_backend"] = req_backend
         prov.setdefault("shims", [])
         prov.setdefault("format_downgrade", None)
         prov["zone_refill"] = prov.get("zone_refill") or zone_refill
         if not output_usable and not prov.get("failed_stage"):
             prov["failed_stage"] = "route"
         return prov
-    binary = _external_binary_path(kind, cmd)
     shims = _infer_external_shims(cmd)
     failed_stage = None if (output_usable and (code == 0 or kind.startswith("template") or timed_out)) else "route"
-    return {
+    stage_entry = {
+        "stage": "route",
+        "command": sanitize_provenance_command(cmd),
+        "exit_code": code,
+        "timed_out": bool(timed_out),
+        "seconds": round(elapsed, 3),
+        "shims": list(shims),
+    }
+    if is_gpuroute:
+        return normalize_gpuroute_provenance(
+            {
+                "router": "gpuroute",
+                "requested_backend": req_backend,
+                "backend": "unknown",
+                "resolved_backend": None,
+                "backend_verified": False,
+                "binary_path": None,
+                "binary_sha256": None,
+                "stages": [stage_entry],
+                "failed_stage": failed_stage,
+                "shims": shims,
+                "format_downgrade": None,
+                "zone_refill": zone_refill,
+            },
+            requested_backend=req_backend,
+            stage_report_status=report_status,
+        )
+    binary = _external_binary_path(kind, cmd)
+    prov = {
         "backend": _infer_external_backend(kind, cmd),
         "binary_path": sanitize_provenance_path(binary),
         "binary_sha256": file_sha256(binary),
-        "stages": [{
-            "stage": "route",
-            "command": sanitize_provenance_command(cmd),
-            "exit_code": code,
-            "timed_out": bool(timed_out),
-            "seconds": round(elapsed, 3),
-            "shims": list(shims),
-        }],
+        "stages": [stage_entry],
         "failed_stage": failed_stage,
         "shims": shims,
         "format_downgrade": None,
         "zone_refill": zone_refill,
     }
+    if req_backend is not None:
+        prov["requested_backend"] = req_backend
+    return prov
 
 
 def finish_routed_board(stripped, routed, reader=None):

@@ -68,6 +68,9 @@ import compare_routes  # noqa: E402
 import corpus  # noqa: E402
 import gap_report  # noqa: E402
 import other_routers  # noqa: E402
+from kicad_roundtrip import (  # noqa: E402
+    _extract_requested_backend, _is_gpuroute_command, normalize_gpuroute_provenance,
+)
 DEMOS = ["ecc83/ecc83-pp", "interf_u/interf_u", "pic_programmer/pic_programmer", "stickhub/StickHub",
          "multichannel/multichannel_mixer-unrouted", "complex_hierarchy/complex_hierarchy",
          "kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213", "video/video"]
@@ -751,26 +754,76 @@ def incomplete_fab_check(tier):
             "verdict": "incomplete", "exit_code": 2}
 
 
+def _is_gpuroute_row(row, cmd, prov, meta):
+    if isinstance(prov, dict) and prov.get("router") == "gpuroute":
+        return True
+    if _is_gpuroute_command(cmd):
+        return True
+    if (row or {}).get("label") in ("gpuroute", "gpuroute-hip"):
+        return True
+    if (meta or {}).get("label") in ("gpuroute", "gpuroute-hip"):
+        return True
+    return False
+
+
 def attach_external_provenance(row, router, meta=None):
     """Attach and normalize backend provenance on an external router bench row."""
     kind = router_kind(router)
     if kind == "hyperroute":
         return row
     meta = meta or {}
+    cmd = split_command(router)
     existing = row.get("provenance")
-    prov = dict(existing) if isinstance(existing, dict) else {}
-    inferred_backend = "jvm" if kind == "freerouting" else "cpu"
-    if not prov.get("backend"):
-        prov["backend"] = meta.get("backend") or inferred_backend
-    if not prov.get("binary_path") and meta.get("binary_path"):
-        prov["binary_path"] = sanitize_provenance_path(meta["binary_path"])
-    if not prov.get("binary_sha256"):
-        prov["binary_sha256"] = meta.get("binary_sha256") or file_sha256(meta.get("binary_path"))
+    had_existing = isinstance(existing, dict)
+    prov = dict(existing) if had_existing else {}
+    is_gpuroute = _is_gpuroute_row(row, cmd, prov, meta)
+    req_backend = (
+        _extract_requested_backend(cmd)
+        or meta.get("requested_backend")
+        or meta.get("backend")
+    )
+    if is_gpuroute:
+        stage_status = prov.get("stage_report_status")
+        if not had_existing:
+            stage_status = "missing"
+        prov = normalize_gpuroute_provenance(
+            prov, requested_backend=req_backend, stage_report_status=stage_status,
+        )
+        # Never allow a HIP manifest entry to restore or stay attached on a non-HIP run.
+        meta_backend = str(meta.get("requested_backend") or meta.get("backend") or "").strip().lower()
+        if meta_backend == "hip" and prov.get("backend") != "hip":
+            meta_bpath = sanitize_provenance_path(meta.get("binary_path")) if meta.get("binary_path") else None
+            meta_bsha = meta.get("binary_sha256")
+            same_path = bool(meta_bpath and prov.get("binary_path") == meta_bpath)
+            if same_path or (not prov.get("binary_path") and meta_bsha and prov.get("binary_sha256") == meta_bsha):
+                prov["binary_path"] = None
+                prov["binary_sha256"] = None
+                prov["library_verified"] = False
+    else:
+        inferred_backend = "jvm" if kind == "freerouting" else "cpu"
+        meta_backend = str(meta.get("backend") or "").strip().lower() or None
+        if not prov.get("backend"):
+            if meta_backend == "hip" or _extract_requested_backend(cmd) == "hip":
+                prov["requested_backend"] = prov.get("requested_backend") or "hip"
+                prov["backend"] = "unknown"
+                prov["backend_verified"] = False
+            else:
+                prov["backend"] = meta.get("backend") or inferred_backend
+        can_backfill_binary = (
+            prov.get("backend") != "unknown"
+            and prov.get("backend_verified", True)
+            and (meta_backend is None or prov.get("backend") == meta_backend)
+        )
+        if can_backfill_binary:
+            if not prov.get("binary_path") and meta.get("binary_path"):
+                prov["binary_path"] = sanitize_provenance_path(meta["binary_path"])
+            if not prov.get("binary_sha256"):
+                prov["binary_sha256"] = meta.get("binary_sha256") or file_sha256(meta.get("binary_path"))
     if not isinstance(prov.get("stages"), list) or not prov["stages"]:
         timed_out = bool(row.get("timed_out") or row.get("error") == "timeout")
         prov["stages"] = [{
             "stage": "route",
-            "command": sanitize_provenance_command(split_command(router)),
+            "command": sanitize_provenance_command(cmd),
             "exit_code": row.get("router_exit"),
             "timed_out": timed_out,
             "seconds": round(float(row.get("route_seconds") or 0.0), 3),

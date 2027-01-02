@@ -41,9 +41,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
+    _gpuroute_library_matches_backend,
     _pcbnew,
     diagnose_java_error,
     file_sha256,
+    normalize_gpuroute_provenance,
     quote_arg,
     run_hidden,
     run_tree,
@@ -416,6 +418,7 @@ def update_one(label, spec, root, runner=run, fetch=download, releases=False,
         "source": spec["repo"].removesuffix(".git"),
         "licence": spec["licence"],
         "backend": chosen_backend,
+        "requested_backend": chosen_backend,
     }
     if mirror_used:
         entry["mirror_used"] = mirror_used
@@ -556,6 +559,7 @@ def load_manifest_entries(path, time_limit):
             "spec": r["template"].replace("{time_limit}", str(int(time_limit))),
             "version": version,
             "backend": r.get("backend"),
+            "requested_backend": r.get("requested_backend") or r.get("backend"),
             "binary_path": r.get("binary_path"),
             "binary_sha256": r.get("binary_sha256"),
             "source": r.get("source"),
@@ -702,18 +706,44 @@ def _remaining_timeout(deadline):
     return max(0.1, deadline - time.monotonic())
 
 
+def _resolve_gpuroute_library(stats, gpuroute_dir, actual_backend):
+    """Return (sanitized_path, sha256) for the verified backend library, or (None, None)."""
+    if actual_backend not in GPUROUTE_BACKENDS:
+        return None, None
+    for key in ("library_path", "backend_library", "binary_path"):
+        if key in stats:
+            raw_path = stats[key]
+            if not isinstance(raw_path, str) or not raw_path.strip():
+                return None, None
+            cand = raw_path.strip()
+            if not os.path.isabs(cand):
+                cand = os.path.join(gpuroute_dir, cand)
+            if not _gpuroute_library_matches_backend(cand, actual_backend):
+                return None, None
+            if not os.path.isfile(cand):
+                return None, None
+            return sanitize_provenance_path(cand), file_sha256(cand)
+    cand = router_binary_path("gpuroute", gpuroute_dir, backend=actual_backend)
+    if cand and os.path.isfile(cand) and _gpuroute_library_matches_backend(cand, actual_backend):
+        return sanitize_provenance_path(cand), file_sha256(cand)
+    return None, None
+
+
 def run_gpuroute(gpuroute_dir, pcb, pcb_out, backend="cpu", time_limit=None,
                  provenance_path=None, threads=None, stage_runner=None):
     """Run gpuroute out-of-process as export -> route -> import (--no-drc --no-fill).
 
     Always writes backend and stage provenance to `provenance_path` when supplied.
+    Actual execution backend and library identity are recorded only from verified
+    runtime evidence in `gpuroute-solution`; absent/unknown backends fail closed
+    to `unknown` with library path/hash unset, and CPU fallback never retains HIP
+    library fields.
     Zone refill and KiCad DRC run afterwards in bench.py / kicad_roundtrip.py.
     """
     if backend not in GPUROUTE_BACKENDS:
         raise ValueError(f"gpuroute: unsupported backend {backend!r}")
     gpuroute_dir = os.path.abspath(gpuroute_dir)
     runner = stage_runner or run_tree
-    binary_path = router_binary_path("gpuroute", gpuroute_dir, backend=backend)
     deadline = (time.monotonic() + float(time_limit)) if time_limit is not None else None
     work = tempfile.mkdtemp(prefix="kr-gpuroute-")
     replacements = ((work, "<work>"),)
@@ -721,6 +751,11 @@ def run_gpuroute(gpuroute_dir, pcb, pcb_out, backend="cpu", time_limit=None,
     all_shims = []
     failed_stage = None
     resolved_backend = None
+    backend_verified = False
+    backend_verification_reason = None
+    fallback_reason = None
+    actual_binary_path = None
+    actual_binary_sha256 = None
     solution_digest = None
 
     def record_shims(items):
@@ -731,19 +766,26 @@ def run_gpuroute(gpuroute_dir, pcb, pcb_out, backend="cpu", time_limit=None,
     def write_provenance():
         if not provenance_path:
             return
-        payload = {
-            "router": "gpuroute",
-            "backend": resolved_backend or backend,
-            "requested_backend": backend,
-            "resolved_backend": resolved_backend,
-            "binary_path": sanitize_provenance_path(binary_path),
-            "binary_sha256": file_sha256(binary_path),
-            "stages": stages,
-            "failed_stage": failed_stage,
-            "shims": list(all_shims),
-            "format_downgrade": None,
-            "zone_refill": "bench_kicad_pipeline",
-        }
+        payload = normalize_gpuroute_provenance(
+            {
+                "router": "gpuroute",
+                "backend": resolved_backend if backend_verified else "unknown",
+                "requested_backend": backend,
+                "resolved_backend": resolved_backend,
+                "backend_verified": backend_verified,
+                "fallback_reason": fallback_reason,
+                "backend_verification_reason": backend_verification_reason,
+                "binary_path": actual_binary_path,
+                "binary_sha256": actual_binary_sha256,
+                "stages": stages,
+                "failed_stage": failed_stage,
+                "shims": list(all_shims),
+                "format_downgrade": None,
+                "zone_refill": "bench_kicad_pipeline",
+            },
+            requested_backend=backend,
+            stage_report_status="ok",
+        )
         if solution_digest:
             payload["solution_digest"] = solution_digest
         _write_json_atomic(provenance_path, payload)
@@ -779,6 +821,7 @@ def run_gpuroute(gpuroute_dir, pcb, pcb_out, backend="cpu", time_limit=None,
             st["error"] = ((err or out) or f"exit {code}")[-500:]
             stages.append(st)
             failed_stage = "export"
+            backend_verification_reason = "export stage failed before routing"
             write_provenance()
             return 124 if code is None else (code or 1)
         stages.append(st)
@@ -801,13 +844,37 @@ def run_gpuroute(gpuroute_dir, pcb, pcb_out, backend="cpu", time_limit=None,
                     sol = json.load(f)
                 if isinstance(sol, dict) and sol.get("format") == "gpuroute-solution":
                     sol_ok = True
-                    stats = sol.get("stats") or {}
-                    if stats.get("backend"):
-                        resolved_backend = str(stats["backend"])
+                    stats = sol.get("stats")
+                    if isinstance(stats, dict):
+                        raw_backend = stats.get("backend")
+                        norm_backend = raw_backend.strip().lower() if isinstance(raw_backend, str) else ""
+                        if norm_backend in GPUROUTE_BACKENDS:
+                            resolved_backend = norm_backend
+                            backend_verified = True
+                            actual_binary_path, actual_binary_sha256 = _resolve_gpuroute_library(
+                                stats, gpuroute_dir, resolved_backend,
+                            )
+                            raw_reason = stats.get("fallback_reason")
+                            if isinstance(raw_reason, str) and raw_reason.strip():
+                                fallback_reason = raw_reason.strip()
+                        elif raw_backend is None or (isinstance(raw_backend, str) and not raw_backend.strip()):
+                            backend_verification_reason = "solution report omitted runtime backend"
+                        else:
+                            backend_verification_reason = f"unrecognized runtime backend {raw_backend!r}"
+                    else:
+                        backend_verification_reason = (
+                            "solution report missing stats object"
+                            if stats is None else "solution report stats is malformed"
+                        )
                     if sol.get("digest"):
                         solution_digest = str(sol["digest"])
+                else:
+                    backend_verification_reason = "route stage did not produce a valid gpuroute-solution report"
             except (OSError, ValueError):
                 sol_ok = False
+                backend_verification_reason = "solution report malformed"
+        else:
+            backend_verification_reason = "solution report missing"
         st = {
             "stage": "route",
             "command": sanitize_provenance_command(route_cmd, replacements),
