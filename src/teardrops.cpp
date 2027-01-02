@@ -2615,6 +2615,98 @@ FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
 // 3. Decoupling (`decoupling-review.net-uncoupled`) & Proximity PI Audit
 // ---------------------------------------------------------------------------
 
+namespace {
+
+bool is_positive_decoupling_supply_pin(const KiCadPad& pad) {
+    if (pad.net_name.empty() || pad.net_name.starts_with("unconnected-")) return false;
+
+    std::string ptype;
+    ptype.reserve(pad.pin_type.size());
+    for (char c : pad.pin_type) {
+        ptype.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+    const bool is_power_in = (ptype == "power_in");
+    if (ptype == "output" || ptype == "bidirectional" || ptype == "tri_state" ||
+        ptype == "open_collector" || ptype == "open_emitter" || ptype == "no_connect" ||
+        ptype == "free" || ptype == "power_out" || ptype == "passive+no_connect") {
+        return false;
+    }
+
+    std::string fn = pad.pin_function;
+    const std::string pad_suffix = "_" + pad.pad_number;
+    if (!pad.pad_number.empty() && fn.size() > pad_suffix.size() && fn.ends_with(pad_suffix)) {
+        fn.resize(fn.size() - pad_suffix.size());
+    }
+    // Normalize KiCad subscript syntax such as "V_{DD}" -> "VDD".
+    std::string clean;
+    clean.reserve(fn.size());
+    for (std::size_t i = 0; i < fn.size(); ++i) {
+        if (fn[i] == '_' && i + 1 < fn.size() && fn[i + 1] == '{') continue;
+        if (fn[i] == '{' || fn[i] == '}') continue;
+        clean.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(fn[i]))));
+    }
+
+    if (clean.empty()) return is_power_in;
+    if (is_canonical_ground_net(clean)) return false;
+
+    std::vector<std::string> toks;
+    std::string cur;
+    for (char c : clean) {
+        if (std::isalnum(static_cast<unsigned char>(c))) {
+            cur.push_back(c);
+        } else if (!cur.empty()) {
+            toks.push_back(std::move(cur));
+            cur.clear();
+        }
+    }
+    if (!cur.empty()) toks.push_back(std::move(cur));
+
+    auto strip_trailing_digits = [](std::string t) {
+        while (!t.empty() && std::isdigit(static_cast<unsigned char>(t.back()))) t.pop_back();
+        return t;
+    };
+
+    for (const std::string& raw : toks) {
+        const std::string t = strip_trailing_digits(raw);
+        if (t == "GND" || t == "VSS" || t == "PGND" || t == "AGND" || t == "DGND" ||
+            t == "SW" || t == "LX" || t == "VSW" || t == "PHASE" || t == "BST" || t == "BOOT" ||
+            t == "EN" || t == "FB" || t == "COMP" || t == "SS" || t == "PG" || t == "PGOOD" ||
+            t == "SENSE" || t == "SNS" || t == "OUT" || t == "VOUT" || t == "ZQ" ||
+            t == "NC" || t == "DNC" || t == "SPARE") {
+            return false;
+        }
+    }
+
+    for (const std::string& raw : toks) {
+        const std::string t = strip_trailing_digits(raw);
+        if (t == "VIN" || t == "PVIN" || t == "AVIN" || t == "SVIN" ||
+            t == "VCC" || t == "PVCC" || t == "AVCC" || t == "DVCC" ||
+            t == "VCCA" || t == "VCCB" || t == "VCCD" || t == "VCCIO" || t == "VCCAUX" || t == "VCCINT" ||
+            t == "VDD" || t == "PVDD" || t == "AVDD" || t == "DVDD" ||
+            t == "VDDA" || t == "VDDD" || t == "VDDIO" || t == "VDDQ" || t == "VCORE" ||
+            t == "VBAT" || t == "VBUS" || t == "VSYS" || t == "VSUP" || t == "VPWR") {
+            return true;
+        }
+    }
+
+    if (is_power_in) {
+        if (clean == "IN" || clean == "V+" || clean == "V-" || clean == "+V" || clean == "-V" ||
+            is_canonical_supply_net(clean)) {
+            return true;
+        }
+        for (const std::string& raw : toks) {
+            if (raw.size() >= 2 && raw[0] == 'V' &&
+                (raw[1] == 'A' || raw[1] == 'D' || raw[1] == 'I' || raw[1] == 'P' ||
+                 std::isdigit(static_cast<unsigned char>(raw[1])))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
 DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
                                                  const DecouplingAuditOptions& opt,
                                                  const KiCadDesignRules* rules) {
@@ -2628,13 +2720,43 @@ DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
     auto is_ground = [&](const std::string& net) -> bool {
         if (net.empty()) return false;
         if (explicit_ground.count(net) > 0) return true;
+        if (excluded.count(net) == 0 && explicit_supply.count(net) > 0) return false;
         return opt.use_canonical_net_names && is_canonical_ground_net(net);
+    };
+
+    // Automatic positive supply-pin evidence (plan item 1087): a non-canonical net (e.g. Spare1
+    // feeding a converter VIN pin) is only treated as a supply net when backed by positive IC
+    // power-supply pin evidence or explicit declaration, never from an unrelated signal name.
+    std::set<std::string> inferred_supply_nets;
+    if (opt.use_canonical_net_names) {
+        for (const auto& fp : pcb.footprints) {
+            if (fp.dnp) continue;
+            int cu_pin_count = 0;
+            for (const auto& pad : fp.pads) {
+                if (is_decoupling_copper_pad(pad)) ++cu_pin_count;
+            }
+            if (!is_decoupling_ic(fp.reference, cu_pin_count, opt.min_ic_pins)) continue;
+            for (const auto& pad : fp.pads) {
+                if (!is_decoupling_copper_pad(pad) || pad.net_name.empty()) continue;
+                if (excluded.count(pad.net_name) > 0 || is_ground(pad.net_name)) continue;
+                if (explicit_supply.count(pad.net_name) > 0 || is_canonical_supply_net(pad.net_name)) continue;
+                if (is_positive_decoupling_supply_pin(pad)) {
+                    inferred_supply_nets.insert(pad.net_name);
+                }
+            }
+        }
+    }
+
+    auto is_declared_or_canonical_supply = [&](const std::string& net) -> bool {
+        if (net.empty() || excluded.count(net) > 0 || is_ground(net)) return false;
+        if (explicit_supply.count(net) > 0) return true;
+        return opt.use_canonical_net_names && is_canonical_supply_net(net);
     };
 
     auto is_supply = [&](const std::string& net) -> bool {
         if (net.empty() || excluded.count(net) > 0 || is_ground(net)) return false;
-        if (explicit_supply.count(net) > 0) return true;
-        return opt.use_canonical_net_names && is_canonical_supply_net(net);
+        if (is_declared_or_canonical_supply(net)) return true;
+        return opt.use_canonical_net_names && inferred_supply_nets.count(net) > 0;
     };
 
     std::set<std::string> supply_set;
@@ -2704,6 +2826,11 @@ DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
         for (const auto& pad : fp.pads) {
             if (!is_decoupling_copper_pad(pad) || pad.net_name.empty()) continue;
             if (!is_supply(pad.net_name)) continue;
+            // For nets inferred solely from positive supply-pin evidence (not explicit or
+            // canonical), only audit pads that themselves carry positive supply-pin evidence.
+            if (!is_declared_or_canonical_supply(pad.net_name) && !is_positive_decoupling_supply_pin(pad)) {
+                continue;
+            }
 
             // The shortest applicable class limit replaces both global limits.
             std::optional<double> limit;

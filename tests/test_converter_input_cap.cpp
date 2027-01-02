@@ -19,6 +19,7 @@
 #include "kr/commutation_loop.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/region_infer.hpp"
+#include "kr/teardrops.hpp"
 
 using Catch::Approx;
 using Catch::Matchers::ContainsSubstring;
@@ -291,11 +292,23 @@ TEST_CASE("input capacitor: a step-up stage and other stages are not a step-down
     const std::string up_diode = part("Diode_SMD:D_SMA", "D1", "SS34", {{"2", 24, 10, "Net-(U1-SW)", "A"}, {"1", 24, 14, "VOUT", "K"}});
     const auto up = only_loop({converter("VIN", "SW", "VCC"), inductor("VCC"), up_diode,
                                part("Capacitor_SMD:C_0805", "C1", "10uF X7R", {{"1", 5, 9, "VCC", ""}, {"2", 5, 11, "GND", ""}})});
+    // Assert topology, loop terminals, and input-capacitor state separately (plan item 1087).
+    CHECK(up.topology == "boost_external_diode");
+    CHECK(up.high_switch_ref == "D1");
+    CHECK(up.low_switch_ref == "U1");
+    CHECK(up.supply_net == "VOUT");
+    CHECK(up.return_net == "GND");
+    CHECK(up.input_capacitor.converter_ref == "U1");
+    CHECK(up.input_capacitor.external_diode_ref == "D1");
     CHECK(up.input_capacitor.state == InputCapacitorState::NotChecked);
     CHECK_THAT(up.input_capacitor.reason, ContainsSubstring("step-up"));
     // The diode alone is sufficient evidence.
     const auto diode_only = only_loop({converter("VIN", "SW", "VCC"), inductor("X1"), up_diode,
                                        part("Capacitor_SMD:C_0805", "C1", "10uF X7R", {{"1", 5, 9, "VCC", ""}, {"2", 5, 11, "GND", ""}})});
+    CHECK(diode_only.topology == "boost_external_diode");
+    CHECK(diode_only.high_switch_ref == "D1");
+    CHECK(diode_only.low_switch_ref == "U1");
+    CHECK(diode_only.supply_net == "VOUT");
     CHECK(diode_only.input_capacitor.state == InputCapacitorState::NotChecked);
     CHECK_THAT(diode_only.input_capacitor.reason, ContainsSubstring("the anode of D1 is on the switching net"));
 }
@@ -628,7 +641,9 @@ TEST_CASE("input capacitor: more than one diode on the switching net", "[convert
 TEST_CASE("input capacitor: an inverting stage is not a step-down stage", "[converter_input_cap]") {
     const std::string cap = cap_on("C1", 8, "+12V") + track(8, 9, 20, 9, "+12V") + track(8, 11, 20, 11, "GND");
     for (const std::string& d : {diode("D1", 24, "SS34", "-5V"), diode("D1", 24, "SS34", "-5V", "", ""), std::string()}) {
-        const auto r = only_loop({converter("VIN", "SW", "+12V"), inductor("GND"), d, cap}).input_capacitor;
+        const auto loop = only_loop({converter("VIN", "SW", "+12V"), inductor("GND"), d, cap});
+        CHECK(loop.topology == "inverting");
+        const auto& r = loop.input_capacitor;
         CHECK(r.state == InputCapacitorState::NotChecked);
         CHECK(r.code.empty());
         CHECK_THAT(r.reason, ContainsSubstring("the inductor connects to the ground net GND, thus this is an inverting stage"));
@@ -641,7 +656,11 @@ TEST_CASE("input capacitor: an inverting stage is not a step-down stage", "[conv
 
 TEST_CASE("input capacitor: a step-up stage with a filter in its input", "[converter_input_cap]") {
     // A synchronous stage has no diode, but it has an output pin.
-    const auto sync = only_loop({filtered_step_up("VOUT"), cap_on("C2", 23, "+12V", 7, 5)}).input_capacitor;
+    const auto sync_loop = only_loop({filtered_step_up("VOUT"), cap_on("C2", 23, "+12V", 7, 5)});
+    CHECK(sync_loop.topology == "boost_monolithic");
+    CHECK(sync_loop.supply_net == "+12V");
+    CHECK(sync_loop.input_cap_ref == "C2");
+    const auto& sync = sync_loop.input_capacitor;
     CHECK(sync.state == InputCapacitorState::NotChecked);
     CHECK_THAT(sync.reason, ContainsSubstring("the output pin 4 of U1 is on +12V, but the inductor is not"));
     // The pin has an unusual name.
@@ -657,7 +676,9 @@ TEST_CASE("input capacitor: a step-up stage with a filter in its input", "[conve
     CHECK(transistor.state == InputCapacitorState::NotKnown);
     CHECK_THAT(transistor.reason, ContainsSubstring("the function of Q1 on the switching net is not known"));
     // The inductor on the supply net is sufficient evidence, without a diode and without an output pin.
-    const auto direct = only_loop({converter("VIN", "SW", "+3V3"), inductor("+3V3"), cap_on("C1", 8, "+3V3")}).input_capacitor;
+    const auto direct_loop = only_loop({converter("VIN", "SW", "+3V3"), inductor("+3V3"), cap_on("C1", 8, "+3V3")});
+    CHECK(direct_loop.topology == "boost_monolithic");
+    const auto& direct = direct_loop.input_capacitor;
     CHECK(direct.state == InputCapacitorState::NotChecked);
     CHECK_THAT(direct.reason, ContainsSubstring("the inductor connects to the supply net"));
 
@@ -889,22 +910,31 @@ TEST_CASE("input capacitor: a capacitor from the switching net to an output circ
                             two_pins("Diode_SMD:D_SMA", "D1", "SS34", 42, "GND", "SW2", "K", "A");
     for (const double d : {3.0, 12.0}) {
         INFO(d);
-        const std::vector<std::vector<std::string>> layouts = {
-            {controller("VIN_F", d), l1, bead, sepic}, {controller("+5V", d), l1, sepic}, {controller("VIN_F", d), l1, bead, cuk}};
-        for (const auto& layout : layouts) {
-            const auto r = only_loop(layout).input_capacitor;
+        const std::vector<std::pair<std::vector<std::string>, std::string>> layouts = {
+            {{controller("VIN_F", d), l1, bead, sepic}, "sepic"},
+            {{controller("+5V", d), l1, sepic}, "sepic"},
+            {{controller("VIN_F", d), l1, bead, cuk}, "cuk"},
+        };
+        for (const auto& [layout, want_topo] : layouts) {
+            const auto lp = only_loop(layout);
+            CHECK(lp.topology == want_topo);
+            const auto& r = lp.input_capacitor;
             CHECK(r.state == InputCapacitorState::NotKnown);
             CHECK(r.code.empty());
             CHECK_THAT(r.reason, ContainsSubstring("C3 connects the switching net to SW2"));
         }
         // Only the inductor, or only the diode, is on the second net.
-        CHECK(only_loop({controller("+5V", d), l1, c3, two_pins("Inductor_SMD:L_6.3x6.3", "L2", "10uH", 38, "SW2", "GND")})
-                  .input_capacitor.state == InputCapacitorState::NotKnown);
-        CHECK(only_loop({controller("+5V", d), l1, c3, two_pins("Diode_SMD:D_SMA", "D1", "SS34", 42, "X", "SW2", "K", "A")})
-                  .input_capacitor.state == InputCapacitorState::NotKnown);
+        const auto ind_only = only_loop({controller("+5V", d), l1, c3, two_pins("Inductor_SMD:L_6.3x6.3", "L2", "10uH", 38, "SW2", "GND")});
+        CHECK(ind_only.topology == "converter_uncertain");
+        CHECK(ind_only.input_capacitor.state == InputCapacitorState::NotKnown);
+        const auto dio_only = only_loop({controller("+5V", d), l1, c3, two_pins("Diode_SMD:D_SMA", "D1", "SS34", 42, "X", "SW2", "K", "A")});
+        CHECK(dio_only.topology == "converter_uncertain");
+        CHECK(dio_only.input_capacitor.state == InputCapacitorState::NotKnown);
     }
     // The input pin is on the net of L1.
-    CHECK(only_loop({controller("+12V", 12), l1, sepic}).input_capacitor.state == InputCapacitorState::NotChecked);
+    const auto sepic_on_l1 = only_loop({controller("+12V", 12), l1, sepic});
+    CHECK(sepic_on_l1.topology == "sepic");
+    CHECK(sepic_on_l1.input_capacitor.state == InputCapacitorState::NotChecked);
 
     // Controls: these capacitors are usual in a step-down stage.
     const std::string boot_pad = pad_text({"7", 22, 12, "Net-(D4-K)", "BST"});
@@ -992,4 +1022,405 @@ TEST_CASE("input capacitor: details that change the result", "[converter_input_c
     CHECK(half.low_switch_ref == "U1");
     CHECK(half.input_capacitor.state == InputCapacitorState::NotKnown);
     CHECK_THAT(half.input_capacitor.reason, ContainsSubstring("the polarity of D1 is not known"));
+}
+
+namespace {
+
+std::string part_typed(const std::string& lib, const std::string& ref, const std::string& value,
+                       const std::vector<std::tuple<std::string, double, double, std::string, std::string, std::string>>& pads,
+                       bool dnp = false, const std::string& layer = "F.Cu") {
+    std::ostringstream o;
+    o << "  (footprint \"" << lib << "\" (layer \"" << layer << "\") (at 0 0)";
+    if (dnp) o << " (attr smd dnp)";
+    o << "\n    (property \"Reference\" \"" << ref << "\") (property \"Value\" \"" << value << "\")\n";
+    for (const auto& [num, x, y, net, fn, ptype] : pads) {
+        o << "    (pad \"" << num << "\" smd rect (at " << x << " " << y << ") (size 0.4 0.4) (layers \"" << layer
+          << "\") (net \"" << net << "\")";
+        if (!fn.empty()) o << " (pinfunction \"" << fn << "\")";
+        if (!ptype.empty()) o << " (pintype \"" << ptype << "\")";
+        o << ")\n";
+    }
+    o << "  )\n";
+    return o.str();
+}
+
+}  // namespace
+
+TEST_CASE("item 1087: coupled-inductor Cuk and SEPIC do not false-pass with input off inductor net",
+          "[converter_input_cap][item1087]") {
+    // Two windings in ONE part L1: winding 1 (Net-(U1-SW), +12V) and winding 2 (SW2, -5V).
+    // U1's VIN pin is on VIN_F (behind filter bead FB1), OFF the inductor net!
+    const std::string coupled_cuk_l1 = part("Inductor_SMD:L_12x12_Coupled", "L1", "2x10uH",
+                                            {{"1", 26, 10, "Net-(U1-SW)", ""}, {"2", 30, 10, "+12V", ""},
+                                             {"3", 26, 14, "SW2", ""}, {"4", 30, 14, "-5V", ""}}) +
+                                       track(20, 10, 26, 10, "Net-(U1-SW)");
+    const std::string c3 = two_pins("Capacitor_SMD:C_1206", "C3", "4.7uF X7R", 32, "Net-(U1-SW)", "SW2");
+    const std::string bead = two_pins("Inductor_SMD:L_0805", "FB1", "600R", 34, "+12V", "VIN_F");
+    const std::string cuk_d1 = two_pins("Diode_SMD:D_SMA", "D1", "SS34", 42, "GND", "SW2", "K", "A");
+
+    // Near ceramic cap (3 mm) MUST NOT false-pass, and far ceramic cap (12 mm) MUST NOT false-warn!
+    for (const double d : {3.0, 12.0}) {
+        INFO("coupled Cuk d=" << d);
+        const auto lp = only_loop({controller("VIN_F", d), coupled_cuk_l1, bead, c3, cuk_d1});
+        // Assert topology, loop terminals, and input-capacitor state separately.
+        CHECK(lp.topology == "cuk_coupled");
+        CHECK(lp.high_switch_ref == "U1");
+        CHECK(lp.low_switch_ref == "U1");
+        CHECK(lp.supply_net == "VIN_F");
+        CHECK(lp.switch_net == "Net-(U1-SW)");
+        CHECK(lp.return_net == "GND");
+        CHECK(lp.input_cap_ref == "C1");
+        CHECK(lp.input_capacitor.state == InputCapacitorState::NotKnown);
+        CHECK(lp.input_capacitor.code.empty());
+        CHECK_THAT(lp.input_capacitor.reason, ContainsSubstring("C3 connects the switching net to SW2"));
+        CHECK_THAT(lp.input_capacitor.reason, ContainsSubstring("L1 has multiple windings"));
+    }
+
+    // Coupled Cuk with incomplete evidence (no diode on SW2): still refused as coupled_inductor_uncertain / NotKnown.
+    for (const double d : {3.0, 12.0}) {
+        const auto no_diode = only_loop({controller("VIN_F", d), coupled_cuk_l1, bead, c3});
+        CHECK(no_diode.topology == "coupled_inductor_uncertain");
+        CHECK(no_diode.supply_net == "VIN_F");
+        CHECK(no_diode.input_capacitor.state == InputCapacitorState::NotKnown);
+        CHECK_THAT(no_diode.input_capacitor.reason, ContainsSubstring("L1 has multiple windings"));
+    }
+
+    // Coupled SEPIC (two windings in L1: winding 1 = {SW, +12V}, winding 2 = {SW2, GND}) + SEPIC diode.
+    const std::string coupled_sepic_l1 = part("Inductor_SMD:L_12x12_Coupled", "L1", "2x10uH",
+                                              {{"1", 26, 10, "Net-(U1-SW)", ""}, {"2", 30, 10, "+12V", ""},
+                                               {"3", 26, 14, "SW2", ""}, {"4", 30, 14, "GND", ""}}) +
+                                         track(20, 10, 26, 10, "Net-(U1-SW)");
+    const std::string sepic_d1 = two_pins("Diode_SMD:D_SMA", "D1", "SS34", 42, "+5V_OUT", "SW2", "K", "A");
+    const auto c_sepic = only_loop({controller("VIN_F", 3.0), coupled_sepic_l1, bead, c3, sepic_d1});
+    CHECK(c_sepic.topology == "sepic_coupled");
+    CHECK(c_sepic.input_capacitor.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(c_sepic.input_capacitor.reason, ContainsSubstring("L1 has multiple windings"));
+
+    // Multi-winding transformer T1 without coupling capacitor (e.g. flyback): uncertain topology, NotKnown.
+    const std::string flyback_t1 = part("Transformer_SMD:T_EP13", "T1", "Flyback 1:1",
+                                        {{"1", 26, 10, "Net-(U1-SW)", ""}, {"2", 30, 10, "+12V", ""},
+                                         {"3", 26, 14, "SEC_A", ""}, {"4", 30, 14, "SEC_B", ""}}) +
+                                   track(20, 10, 26, 10, "Net-(U1-SW)");
+    const auto fb = only_loop({controller("VIN_F", 3.0), flyback_t1, bead});
+    CHECK(fb.topology == "coupled_inductor_uncertain");
+    CHECK(fb.input_capacitor.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(fb.input_capacitor.reason, ContainsSubstring("T1 has multiple windings"));
+
+    // Control: a single-winding inductor with a mechanical SHIELD pad on GND is still a true step-down buck.
+    const std::string shielded_l1 = part("Inductor_SMD:L_6.3x6.3", "L1", "10uH",
+                                         {{"1", 26, 10, "Net-(U1-SW)", ""}, {"2", 30, 10, "+3V3", ""},
+                                          {"3", 28, 12, "GND", "SHIELD"}}) +
+                                    track(20, 10, 26, 10, "Net-(U1-SW)");
+    const auto sh_pass = only_loop({controller("Spare1", 3.0), shielded_l1});
+    CHECK(sh_pass.topology == "buck_monolithic");
+    CHECK(sh_pass.input_capacitor.state == InputCapacitorState::Pass);
+    const auto sh_warn = only_loop({controller("Spare1", 12.0), shielded_l1});
+    CHECK(sh_warn.topology == "buck_monolithic");
+    CHECK(sh_warn.input_capacitor.state == InputCapacitorState::Warning);
+
+    // Unknown-type diode with anode on switching net does not false-pass or falsely confirm boost.
+    const std::string unknown_up = part("Diode_SMD:D_SMA", "D1", "XY1234",
+                                        {{"2", 24, 10, "Net-(U1-SW)", "A"}, {"1", 24, 14, "VOUT", "K"}});
+    const auto unk_d = only_loop({converter("VIN", "SW", "VCC"), inductor("+5V"), unknown_up,
+                                  cap_on("C1", 17, "VCC"), track(17, 9, 20, 9, "VCC"), track(17, 11, 20, 11, "GND")});
+    CHECK(unk_d.input_capacitor.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(unk_d.input_capacitor.reason, ContainsSubstring("the type of D1 is not known"));
+
+    // Discrete FET + diode without an inductor must not invent buck/boost.
+    const std::string q_hi = part("Package_TO_SOT_SMD:SOT-223", "Q1", "NMOS",
+                                  {{"1", 20, 9, "+12V", "D"}, {"2", 20, 10, "Net-(U1-SW)", "S"}});
+    const auto no_ind_disc = only_loop({q_hi, diode("D1", 24, "SS34"), cap_on("C1", 17, "+12V"),
+                                        track(17, 9, 20, 9, "+12V"), track(17, 11, 24, 14, "GND")});
+    CHECK(no_ind_disc.topology == "half_bridge");
+    CHECK(no_ind_disc.input_capacitor.state == InputCapacitorState::NotChecked);
+    CHECK_THAT(no_ind_disc.input_capacitor.reason, ContainsSubstring("no inductor"));
+
+    // Discrete 2-FET stage with coupled inductor refuses to label buck/boost.
+    const std::string q_lo = part("Package_TO_SOT_SMD:SOT-223", "Q2", "NMOS",
+                                  {{"1", 20.5, 10, "Net-(U1-SW)", "D"}, {"2", 20, 11, "GND", "S"}});
+    const auto disc_coupled = only_loop({q_hi, q_lo, coupled_cuk_l1, cap_on("C1", 17, "+12V"),
+                                         track(17, 9, 20, 9, "+12V"), track(17, 11, 20, 11, "GND")});
+    CHECK(disc_coupled.topology == "coupled_inductor_uncertain");
+    CHECK(disc_coupled.input_capacitor.state == InputCapacitorState::NotKnown);
+}
+
+TEST_CASE("item 1087: inductor-free motor drivers do not invent an inductor", "[converter_input_cap][item1087]") {
+    const std::string drv = part("Package_SO:SOIC-16", "U2", "TPL7407L",
+                                 {{"1", 20, 8, "/MOTOR_A_PHASE_A", ""}, {"7", 20, 11, "GND", ""},
+                                  {"8", 21, 11, "GND", ""}, {"9", 20, 9, "+12V", ""},
+                                  {"11", 20, 10, "/OUT_A_PHASE_A", ""}, {"12", 21, 10, "/OUT_A_PHASE_B", ""}});
+    const std::string motor_hdr = part("Connector_PinHeader_2.54mm:PinHeader_1x03", "J3", "MOTOR_A",
+                                       {{"1", 28, 9, "+12V", ""}, {"2", 28, 10, "/OUT_A_PHASE_A", ""},
+                                        {"3", 28, 11, "/OUT_A_PHASE_B", ""}});
+    const std::string cap = cap_on("C1", 18, "+12V") + track(18, 9, 20, 9, "+12V") + track(18, 11, 20, 11, "GND");
+    const kr::KiCadPcb pcb = kr::read_kicad_pcb(board_text({drv, motor_hdr, cap}));
+    const kr::RegionInferReport reg = kr::discover_functional_regions(kr::build_infer_board_from_kicad_pcb(pcb));
+    REQUIRE_FALSE(reg.commutation_loops.empty());
+    for (const auto& inf : reg.commutation_loops) {
+        CHECK(inf.topology == "half_bridge");
+        CHECK(inf.inductor_ref.empty());
+        CHECK(inf.high_switch_ref == "U2");
+        CHECK(inf.low_switch_ref == "U2");
+        CHECK(inf.supply_net == "+12V");
+        CHECK(inf.return_net == "GND");
+    }
+    const auto rep = kr::audit_commutation_loops(pcb);
+    REQUIRE(rep.loops.size() == 1);
+    CHECK(rep.loops[0].topology == "half_bridge");
+    CHECK(rep.loops[0].high_switch_ref == "U2");
+    CHECK(rep.loops[0].low_switch_ref == "U2");
+    CHECK(rep.loops[0].supply_net == "+12V");
+    CHECK(rep.loops[0].input_capacitor.state == InputCapacitorState::NotChecked);
+    CHECK_THAT(rep.loops[0].input_capacitor.reason, ContainsSubstring("no inductor"));
+}
+
+TEST_CASE("item 1087: synthetic ESP32-PoE-ISO U5/C27/D5 and Spare1 supply vs unrelated signal",
+          "[converter_input_cap][decoupling][item1087]") {
+    // Faithful synthetic fixture for Olimex ESP32-PoE-ISO Rev N1 (external board not vendored in repo):
+    // U5 (TX4138) buck on Spare1 with external Schottky D5 (SS510) and electrolytic C27 at 10.8 mm,
+    // U7 (SY8089) buck on +5V_EXT passing with ceramic C6 at 1.9 mm, plus MCU U9 with an EN input on Spare1.
+    const std::string u5 = part_typed("Package_SO:SOIC-8", "U5", "TX4138",
+                                      {{"1", 20, 10, "Net-(U5-SW)", "SW_1", "output"},
+                                       {"2", 20, 11, "GND", "GND_2", "power_in"},
+                                       {"3", 20, 9, "Spare1", "Vin_3", "power_in"},
+                                       {"4", 22, 11, "Net-(U5-FB)", "FB_4", "input"}});
+    const std::string l1 = part("Inductor_SMD:L_10x10", "L1", "47uH",
+                                {{"1", 26, 10, "Net-(U5-SW)", ""}, {"2", 30, 10, "+5V_EXT", ""}}) +
+                           track(20, 10, 26, 10, "Net-(U5-SW)");
+    const std::string d5 = part("Diode_SMD:D_SMA", "D5", "SS510",
+                                {{"1", 24, 10, "Net-(U5-SW)", "K"}, {"2", 24, 14, "GND", "A"}}) +
+                           track(20, 11, 20, 14, "GND");
+    // C27 at x = 9.2 mm -> exact 10.8 mm copper path to U5 pad 3 at (20, 9).
+    const std::string c27 = part("OLIMEX_RCLC-FP:CPOL-RM2.5mm", "C27", "15uF/100V",
+                                 {{"1", 9.2, 9, "Spare1", "+"}, {"2", 9.2, 14, "GND", "-"}}) +
+                            track(9.2, 9, 20, 9, "Spare1") + track(24, 14, 9.2, 14, "GND");
+    const std::string u7 = part_typed("Package_TO_SOT_SMD:SOT-23-5", "U7", "SY8089",
+                                      {{"1", 35, 9, "+5V_EXT", "IN", "power_in"},
+                                       {"2", 35, 11, "GND", "GND", "power_in"},
+                                       {"3", 35, 10, "Net-(U7-SW)", "SW", "output"},
+                                       {"4", 37, 11, "Net-(U7-FB)", "FB", "input"}});
+    const std::string l2 = part("Inductor_SMD:L_4x4", "L2", "2.2uH",
+                                {{"1", 39, 10, "Net-(U7-SW)", ""}, {"2", 42, 10, "+3V3", ""}}) +
+                           track(35, 10, 39, 10, "Net-(U7-SW)");
+    const std::string c6 = part("Capacitor_SMD:C_0603", "C6", "10uF X7R",
+                                {{"1", 33.1, 9, "+5V_EXT", ""}, {"2", 33.1, 11, "GND", ""}}) +
+                           track(33.1, 9, 35, 9, "+5V_EXT") + track(33.1, 11, 35, 11, "GND");
+    // Secondary MCU U9 with a non-power sense/enable pin tied to Spare1 (must NOT be flagged by automatic decoupling).
+    const std::string u9 = part_typed("Package_SO:SOIC-8", "U9", "MCU",
+                                      {{"1", 44, 20, "+3V3", "V_{DD}", "power_in"},
+                                       {"2", 44, 22, "GND", "GND", "power_in"},
+                                       {"3", 46, 20, "Spare1", "EN", "input"},
+                                       {"4", 46, 22, "Net-(U9-IO)", "PA0", "bidirectional"}});
+    const std::string c9 = part("Capacitor_SMD:C_0603", "C9", "100nF X7R",
+                                {{"1", 43, 20, "+3V3", ""}, {"2", 43, 22, "GND", ""}}) +
+                           track(43, 20, 44, 20, "+3V3") + track(43, 22, 44, 22, "GND");
+
+    const kr::KiCadPcb pcb = kr::read_kicad_pcb(board_text({u5, l1, d5, c27, u7, l2, c6, u9, c9}));
+
+    // 1. Existing U5/C27/D5 converter result and U7/C6 pass are preserved.
+    const auto conv = kr::audit_commutation_loops(pcb);
+    REQUIRE(conv.loops.size() == 2);
+    CHECK(conv.input_capacitor_findings == 1);
+    const auto u5_it = std::find_if(conv.loops.begin(), conv.loops.end(),
+                                    [](const auto& l) { return l.high_switch_ref == "U5"; });
+    const auto u7_it = std::find_if(conv.loops.begin(), conv.loops.end(),
+                                    [](const auto& l) { return l.high_switch_ref == "U7"; });
+    REQUIRE(u5_it != conv.loops.end());
+    REQUIRE(u7_it != conv.loops.end());
+    CHECK(u5_it->topology == "buck_external_diode");
+    CHECK(u5_it->low_switch_ref == "D5");
+    CHECK(u5_it->supply_net == "Spare1");
+    CHECK(u5_it->input_capacitor.state == InputCapacitorState::Warning);
+    CHECK(u5_it->input_capacitor.code == "converter-review.no-ceramic-input-capacitor");
+    REQUIRE(u5_it->input_capacitor.capacitor);
+    CHECK(u5_it->input_capacitor.capacitor->reference == "C27");
+    CHECK(u5_it->input_capacitor.capacitor->path_mm.value() == Approx(10.8));
+    CHECK(u7_it->topology == "buck_monolithic");
+    CHECK(u7_it->input_capacitor.state == InputCapacitorState::Pass);
+    REQUIRE(u7_it->input_capacitor.capacitor);
+    CHECK(u7_it->input_capacitor.capacitor->reference == "C6");
+    CHECK(u7_it->input_capacitor.capacitor->path_mm.value() == Approx(1.9));
+
+    // 2. Separate decoupling review: automatic positive supply-pin evidence vs explicit declaration.
+    const auto dec_auto = kr::audit_decoupling_proximity(pcb);
+    CHECK(std::find(dec_auto.identified_supply_nets.begin(), dec_auto.identified_supply_nets.end(), "Spare1") !=
+          dec_auto.identified_supply_nets.end());
+    REQUIRE(dec_auto.findings.size() == 1);
+    CHECK(dec_auto.findings[0].rule_id == "decoupling-review.decoupling-too-far");
+    CHECK(dec_auto.findings[0].ic_ref == "U5");
+    CHECK(dec_auto.findings[0].pin_number == "3");
+    CHECK(dec_auto.findings[0].net_name == "Spare1");
+    CHECK(dec_auto.findings[0].nearest_cap_ref == "C27");
+    CHECK(dec_auto.findings[0].euclidean_distance_um.value() == Approx(10800.0));
+
+    // Explicit supply declaration matches U5 finding (and also audits U9:3 because Spare1 is explicitly declared).
+    kr::DecouplingAuditOptions exp_opt;
+    exp_opt.explicit_supply_nets = {"Spare1"};
+    const auto dec_exp = kr::audit_decoupling_proximity(pcb, exp_opt);
+    CHECK(std::any_of(dec_exp.findings.begin(), dec_exp.findings.end(), [](const auto& f) {
+        return f.ic_ref == "U5" && f.pin_number == "3" && f.net_name == "Spare1" && f.nearest_cap_ref == "C27";
+    }));
+
+    // Explicit exclusion overrides automatic supply-pin inference.
+    kr::DecouplingAuditOptions excl_opt;
+    excl_opt.excluded_nets = {"Spare1"};
+    const auto dec_excl = kr::audit_decoupling_proximity(pcb, excl_opt);
+    CHECK(std::find(dec_excl.identified_supply_nets.begin(), dec_excl.identified_supply_nets.end(), "Spare1") ==
+          dec_excl.identified_supply_nets.end());
+    CHECK(dec_excl.findings.empty());
+
+    // Explicit ground declaration overrides automatic supply-pin inference.
+    kr::DecouplingAuditOptions gnd_opt;
+    gnd_opt.explicit_ground_nets = {"Spare1"};
+    const auto dec_gnd = kr::audit_decoupling_proximity(pcb, gnd_opt);
+    CHECK(std::find(dec_gnd.identified_ground_nets.begin(), dec_gnd.identified_ground_nets.end(), "Spare1") !=
+          dec_gnd.identified_ground_nets.end());
+    CHECK(std::find(dec_gnd.identified_supply_nets.begin(), dec_gnd.identified_supply_nets.end(), "Spare1") ==
+          dec_gnd.identified_supply_nets.end());
+
+    // 3. Unrelated signal named Spare1 must NOT be misclassified as a power rail automatically.
+    const std::string mcu = part_typed("Package_SO:SOIC-8", "U1", "MCU",
+                                       {{"1", 10, 10, "+3V3", "VDD", "power_in"},
+                                        {"2", 10, 12, "GND", "GND", "power_in"},
+                                        {"3", 12, 10, "Spare1", "PA5", "bidirectional"},
+                                        {"4", 12, 12, "Spare1", "SPARE1", "input"},
+                                        {"5", 14, 10, "DDR_ZQ", "ZQ", "power_in"},
+                                        {"6", 14, 12, "COM", "", "input"}});
+    const std::string dnp_ic = part_typed("Package_SO:SOIC-8", "U2", "OPT_REG",
+                                          {{"1", 30, 10, "DNP_RAIL", "VIN", "power_in"},
+                                           {"2", 30, 12, "GND", "GND", "power_in"},
+                                           {"3", 32, 10, "SIG_A", "OUT", "output"},
+                                           {"4", 32, 12, "SIG_B", "EN", "input"}},
+                                          /*dnp=*/true);
+    const std::string c_vdd = part("Capacitor_SMD:C_0603", "C1", "100nF X7R",
+                                   {{"1", 8, 10, "+3V3", ""}, {"2", 8, 12, "GND", ""}}) +
+                              track(8, 10, 10, 10, "+3V3") + track(8, 12, 10, 12, "GND");
+    const std::string c_spare = part("Capacitor_SMD:C_0603", "C2", "100nF X7R",
+                                     {{"1", 30, 20, "Spare1", ""}, {"2", 30, 22, "GND", ""}});
+    const kr::KiCadPcb sig_pcb = kr::read_kicad_pcb(board_text({mcu, dnp_ic, c_vdd, c_spare}));
+
+    const auto sig_auto = kr::audit_decoupling_proximity(sig_pcb);
+    CHECK(sig_auto.passed());
+    CHECK(std::find(sig_auto.identified_supply_nets.begin(), sig_auto.identified_supply_nets.end(), "Spare1") ==
+          sig_auto.identified_supply_nets.end());
+    CHECK(std::find(sig_auto.identified_supply_nets.begin(), sig_auto.identified_supply_nets.end(), "DDR_ZQ") ==
+          sig_auto.identified_supply_nets.end());
+    CHECK(std::find(sig_auto.identified_supply_nets.begin(), sig_auto.identified_supply_nets.end(), "DNP_RAIL") ==
+          sig_auto.identified_supply_nets.end());
+
+    // Explicit supply declaration still forces Spare1 (and even canonical-ground-named COM) to be audited.
+    kr::DecouplingAuditOptions sig_exp_opt;
+    sig_exp_opt.use_canonical_net_names = false;
+    sig_exp_opt.explicit_supply_nets = {"Spare1", "COM"};
+    sig_exp_opt.explicit_ground_nets = {"GND"};
+    const auto sig_exp = kr::audit_decoupling_proximity(sig_pcb, sig_exp_opt);
+    CHECK_FALSE(sig_exp.passed());
+    CHECK(std::any_of(sig_exp.findings.begin(), sig_exp.findings.end(),
+                      [](const auto& f) { return f.net_name == "Spare1" && f.ic_ref == "U1"; }));
+    CHECK(std::any_of(sig_exp.findings.begin(), sig_exp.findings.end(),
+                      [](const auto& f) { return f.net_name == "COM" && f.ic_ref == "U1"; }));
+
+    // Positive power_in supply evidence with generic IN / VA11 pin functions on non-canonical nets.
+    const std::string adc_ic = part_typed("Package_SO:SOIC-8", "U3", "ADC",
+                                          {{"1", 10, 10, "RAIL_IN", "IN_1", "power_in"},
+                                           {"2", 10, 12, "RAIL_ANA", "VA11_2", "power_in"},
+                                           {"3", 12, 10, "GND", "GND", "power_in"},
+                                           {"4", 12, 12, "UNKN_PIN", "MISC", "power_in"}});
+    const auto adc_dec = kr::audit_decoupling_proximity(kr::read_kicad_pcb(board_text({adc_ic})));
+    CHECK(std::find(adc_dec.identified_supply_nets.begin(), adc_dec.identified_supply_nets.end(), "RAIL_IN") !=
+          adc_dec.identified_supply_nets.end());
+    CHECK(std::find(adc_dec.identified_supply_nets.begin(), adc_dec.identified_supply_nets.end(), "RAIL_ANA") !=
+          adc_dec.identified_supply_nets.end());
+    CHECK(std::find(adc_dec.identified_supply_nets.begin(), adc_dec.identified_supply_nets.end(), "UNKN_PIN") ==
+          adc_dec.identified_supply_nets.end());
+}
+
+TEST_CASE("item 1087: live corpus checks on flat_hierarchy, pic_programmer, splitflap_driver and 1t==4t determinism",
+          "[converter_input_cap][item1087]") {
+#ifdef KR_SOURCE_DIR
+    namespace fs = std::filesystem;
+    const fs::path krt_dir = fs::path(KR_SOURCE_DIR) / "bench" / "corpus" / "krt";
+
+    auto check_lt1373_board = [](const fs::path& pcb_path) {
+        const kr::KiCadPcb pcb = kr::read_kicad_pcb_file(pcb_path.string());
+        const kr::RegionInferReport reg = kr::discover_functional_regions(kr::build_infer_board_from_kicad_pcb(pcb));
+        REQUIRE(reg.commutation_loops.size() == 1);
+        CHECK(reg.commutation_loops[0].topology == "boost_external_diode");
+        CHECK(reg.commutation_loops[0].high_switch_ref == "D10");
+        CHECK(reg.commutation_loops[0].low_switch_ref == "U4");
+        CHECK(reg.commutation_loops[0].supply_net == "VPP");
+        CHECK(reg.commutation_loops[0].switch_net == "Net-(D10-A)");
+        CHECK(reg.commutation_loops[0].return_net == "GND");
+        CHECK(reg.commutation_loops[0].inductor_ref == "L1");
+
+        const auto rep = kr::audit_commutation_loops(pcb);
+        REQUIRE(rep.loops.size() == 1);
+        const auto& lp = rep.loops[0];
+        CHECK(lp.topology == "boost_external_diode");
+        CHECK(lp.high_switch_ref == "D10");
+        CHECK(lp.low_switch_ref == "U4");
+        CHECK(lp.supply_net == "VPP");
+        CHECK(lp.switch_net == "Net-(D10-A)");
+        CHECK(lp.return_net == "GND");
+        CHECK(lp.input_cap_ref == "C3");
+        CHECK(lp.input_capacitor.converter_ref == "U4");
+        CHECK(lp.input_capacitor.external_diode_ref == "D10");
+        CHECK(lp.input_capacitor.state == InputCapacitorState::NotChecked);
+        CHECK_THAT(lp.input_capacitor.reason, ContainsSubstring("the anode of D10 is on the switching net"));
+    };
+
+    const fs::path flat_path = krt_dir / "flat_hierarchy.kicad_pcb";
+    if (fs::exists(flat_path)) {
+        check_lt1373_board(flat_path);
+    }
+
+    for (const char* demo_candidate : {"/Applications/KiCad/demos/pic_programmer/pic_programmer.kicad_pcb",
+                                       "/usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb"}) {
+        if (fs::exists(demo_candidate)) {
+            check_lt1373_board(demo_candidate);
+            break;
+        }
+    }
+
+    const fs::path splitflap_path = krt_dir / "splitflap_driver.kicad_pcb";
+    if (fs::exists(splitflap_path)) {
+        const kr::KiCadPcb pcb = kr::read_kicad_pcb_file(splitflap_path.string());
+        const kr::RegionInferReport reg = kr::discover_functional_regions(kr::build_infer_board_from_kicad_pcb(pcb));
+        REQUIRE_FALSE(reg.commutation_loops.empty());
+        for (const auto& inf : reg.commutation_loops) {
+            CHECK(inf.topology == "half_bridge");
+            CHECK(inf.inductor_ref.empty());
+        }
+        const auto rep = kr::audit_commutation_loops(pcb);
+        REQUIRE(rep.loops.size() == 4);
+        std::set<std::string> refs;
+        for (const auto& lp : rep.loops) {
+            CHECK(lp.topology == "half_bridge");
+            CHECK(lp.high_switch_ref == lp.low_switch_ref);
+            CHECK(lp.supply_net == "+12V");
+            CHECK(lp.return_net == "GND");
+            CHECK(lp.input_capacitor.state == InputCapacitorState::NotChecked);
+            CHECK_THAT(lp.input_capacitor.reason, ContainsSubstring("no inductor"));
+            refs.insert(lp.high_switch_ref);
+        }
+        CHECK(refs == std::set<std::string>{"U10", "U2", "U6", "U8"});
+    }
+
+    // 1t == 4t deterministic CLI audit equality on both flat_hierarchy and splitflap_driver.
+    if (fs::exists(flat_path) && fs::exists(splitflap_path)) {
+        const fs::path dir = fs::temp_directory_path() / ("kr_test_item1087_det_" + std::to_string(std::random_device{}()));
+        fs::create_directories(dir);
+        for (const auto& [tag, pcb_path] : {std::pair<std::string, fs::path>{"flat", flat_path},
+                                            std::pair<std::string, fs::path>{"splitflap", splitflap_path}}) {
+            std::ostringstream o1, e1, o4, e4;
+            const fs::path j1 = dir / (tag + "_1t.json");
+            const fs::path j4 = dir / (tag + "_4t.json");
+            const int rc1 = kr::run_cli({"--pcb-in", pcb_path.string(), "--audit-json", j1.string(), "--threads", "1"}, o1, e1);
+            const int rc4 = kr::run_cli({"--pcb-in", pcb_path.string(), "--audit-json", j4.string(), "--threads", "4"}, o4, e4);
+            CHECK(rc1 == rc4);
+            CHECK(read_all(j1) == read_all(j4));
+        }
+        fs::remove_all(dir);
+    }
+#endif
 }

@@ -381,7 +381,9 @@ enum class ConverterInputEvidence {
 
 struct InferredCommutationLoop {
     std::string name;
-    // "buck_discrete", "buck_external_diode", "buck_monolithic", "boost_discrete", "boost_monolithic", "half_bridge"
+    // "buck_discrete", "buck_external_diode", "buck_monolithic", "boost_discrete",
+    // "boost_external_diode", "boost_monolithic", "inverting", "sepic", "sepic_coupled",
+    // "cuk", "cuk_coupled", "coupled_inductor_uncertain", "converter_uncertain", "half_bridge"
     std::string topology;
     std::string switch_net;
     std::string supply_net;

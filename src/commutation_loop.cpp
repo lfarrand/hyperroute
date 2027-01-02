@@ -1386,8 +1386,13 @@ InputCapacitorCheck check_input_capacitor(
     const CommutationLoopAuditOptions& options,
     const AntipadSliverAuditReport* antipad_report) {
     InputCapacitorCheck out;
-    out.converter_ref = loop.high_switch_ref;
-    if (!loop.switch_bridge_internal) out.external_diode_ref = loop.low_switch_ref;
+    if (loop.topology == "boost_external_diode" && !loop.switch_bridge_internal) {
+        out.converter_ref = loop.low_switch_ref;
+        out.external_diode_ref = loop.high_switch_ref;
+    } else {
+        out.converter_ref = loop.high_switch_ref;
+        if (!loop.switch_bridge_internal) out.external_diode_ref = loop.low_switch_ref;
+    }
     out.limit_mm = spec.input_cap_max_mm.value_or(options.input_cap_max_mm.value_or(kDefaultConverterInputCapMm));
     out.limit_source = spec.input_cap_max_mm ? "user" : (options.input_cap_max_mm ? "option" : "default");
     out.rule = !spec.input_cap_rule.empty()

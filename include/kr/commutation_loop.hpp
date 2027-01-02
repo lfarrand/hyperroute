@@ -37,7 +37,7 @@ constexpr int kCommutationLoopSchemaVersion = 2;
 
 struct CommutationLoopSpec {
     std::string name;
-    std::string topology = "buck_discrete";  // buck_discrete, buck_external_diode, buck_monolithic, boost_discrete, boost_monolithic, half_bridge, declared
+    std::string topology = "buck_discrete";  // buck_discrete, buck_external_diode, buck_monolithic, boost_discrete, boost_external_diode, boost_monolithic, inverting, sepic, sepic_coupled, cuk, cuk_coupled, coupled_inductor_uncertain, converter_uncertain, half_bridge, declared
     std::string input_cap_ref;               // e.g. "C1"
     std::string high_switch_ref;             // e.g. "Q1" or "U1"
     std::string low_switch_ref;              // e.g. "Q2", "D1", or "U1" (same as high_switch_ref for monolithic IC)
