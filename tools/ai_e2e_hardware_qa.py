@@ -439,10 +439,13 @@ class Worker:
         return self.call("infer_stream", "done", board_sha256=revision, prompt=prompt,
                          grammar=grammar, max_tokens=limit, temperature=0, seed=0)
 
-    def self_test(self):
+    def self_test(self, *, loaded=False):
         reply = self.call("self_test", "self_test")
-        require(all(reply[name] is True for name in ("runtime_ok", "grounded_json",
-                "missing_input_refused", "sandbox_enforced")), "worker self-test failed")
+        require(reply.get("fixture") is False and reply.get("runtime_ok") is True
+                and reply.get("sandbox_enforced") is True
+                and all(reply.get(name) is loaded for name in
+                        ("model_loaded", "grounded_json", "missing_input_refused")),
+                "worker self-test failed")
 
     def shutdown(self):
         self.call("shutdown", "shutdown")
@@ -612,10 +615,10 @@ def run_qa(args):
             require(probe["fixture"] is False and probe["llamacpp"] is True
                     and isinstance(probe["devices"], list) and args.backend in probe["devices"], "requested runtime unavailable")
             model, sha = install(args.pack, args.trusted_key, Path(tmp))
-            worker.self_test()
             loaded = worker.call("load_model", "loaded", pack_path=str(model), sha256=sha,
                                  backend=args.backend, context_size=2048, kv_slots=1)
             require(loaded["backend"] == args.backend, "worker changed backend")
+            worker.self_test(loaded=True)
             report["backend"] = loaded["backend"]
             setup["metrics"].update(model_sha256=sha, ed25519_verified=True, tamper_rejected=True,
                                     rollback=True, self_test=True)

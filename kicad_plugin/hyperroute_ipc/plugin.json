@@ -66,6 +66,16 @@
       "entrypoint": "route_guided_net.py",
       "icons-light": ["route_guided_net_24.png", "route_guided_net_48.png"],
       "icons-dark": ["route_guided_net_24.png", "route_guided_net_48.png"]
+    },
+    {
+      "identifier": "open-copilot",
+      "name": "HyperRoute: Open Copilot",
+      "description": "Open the read-only local PCB Copilot to inspect the live selection, verify worker readiness, and review findings.",
+      "show-button": false,
+      "scopes": ["pcb"],
+      "entrypoint": "open_copilot.py",
+      "icons-light": ["open_copilot_24.png", "open_copilot_48.png"],
+      "icons-dark": ["open_copilot_24.png", "open_copilot_48.png"]
     }
   ]
 }

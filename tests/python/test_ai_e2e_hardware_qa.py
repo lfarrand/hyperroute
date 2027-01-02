@@ -56,8 +56,8 @@ for line in sys.stdin:
         emit("capabilities", sandbox_enforced=mode != "sandbox", fixture=False,
              llamacpp=True, devices=["cpu", "metal", "vulkan", "rocm", "cuda"])
     elif op == "self_test":
-        emit("self_test", runtime_ok=mode != "self_test", grounded_json=True,
-             missing_input_refused=True, sandbox_enforced=True)
+        emit("self_test", runtime_ok=mode != "self_test", fixture=False, model_loaded=loaded,
+             grounded_json=loaded, missing_input_refused=loaded, sandbox_enforced=True)
     elif op == "load_model":
         data = Path(request["pack_path"]).read_bytes()
         assert data == b"fixture" and hashlib.sha256(data).hexdigest() == request["sha256"]

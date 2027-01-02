@@ -108,8 +108,11 @@ TEST_CASE("Native worker attests isolation and answers three health probes", "[n
     REQUIRE(health.event == Event::self_test);
     REQUIRE(health.sandbox_enforced);
     REQUIRE(health.runtime_ok == (caps.llamacpp || caps.onnxruntime));
-    REQUIRE(health.grounded_json);
-    REQUIRE(health.missing_input_refused);
+    REQUIRE_FALSE(health.model_loaded);
+    REQUIRE_FALSE(health.grounded_json);
+    REQUIRE_FALSE(health.missing_input_refused);
+    REQUIRE(health.scorer_ready == caps.onnxruntime);
+    REQUIRE_FALSE(health.vision_ready);
     REQUIRE_FALSE(worker.read(2ms));
     auto load = request(Operation::load_model);
     load.pack_path = "missing.gguf";
@@ -139,7 +142,13 @@ TEST_CASE("Native worker reuses only matching token prefixes in retained board s
     REQUIRE(exchange_one(worker, request(Operation::probe_capabilities)).fixture);
     auto fixture_health = exchange_one(worker, request(Operation::self_test));
     REQUIRE(fixture_health.event == Event::self_test);
-    REQUIRE(fixture_health.runtime_ok);
+    REQUIRE(fixture_health.fixture);
+    REQUIRE_FALSE(fixture_health.runtime_ok);
+    REQUIRE_FALSE(fixture_health.model_loaded);
+    REQUIRE_FALSE(fixture_health.grounded_json);
+    REQUIRE_FALSE(fixture_health.missing_input_refused);
+    REQUIRE_FALSE(fixture_health.scorer_ready);
+    REQUIRE_FALSE(fixture_health.vision_ready);
     auto r = prompt();
     auto expected = "{\"board_sha256\":\"" + r.board_sha256 + "\"}";
     REQUIRE_FALSE(stream(worker, r, expected).kv_cache_hit);
@@ -776,5 +785,46 @@ TEST_CASE("Parallel native workers initialize sandbox and offload cleanly", "[na
         INFO("worker failure: " << err);
         REQUIRE(err.empty());
     }
+}
+
+TEST_CASE("Loaded-model probe_answer and self_test role fields round-trip strictly", "[native-worker][local_ai][item1021]") {
+    CHECK(probe_answer(R"({"net":"GND"})", "GND"));
+    CHECK(probe_answer("  {\"net\":\"unknown\"} \n", "unknown"));
+    CHECK_FALSE(probe_answer(R"({"net":"VCC"})", "GND"));
+    CHECK_FALSE(probe_answer(R"({"net":"GND","extra":1})", "GND"));
+    CHECK_FALSE(probe_answer(R"({"other":"GND"})", "GND"));
+    CHECK_FALSE(probe_answer("not json", "GND"));
+
+    Response st;
+    st.id = "st1";
+    st.event = Event::self_test;
+    st.sandbox_enforced = true;
+    st.fixture = false;
+    st.locality = "100% LOCAL · ZERO NETWORK";
+    st.runtime_ok = true;
+    st.model_loaded = true;
+    st.scorer_ready = true;
+    st.vision_ready = false;
+    st.grounded_json = true;
+    st.missing_input_refused = true;
+    const auto decoded = decode_response(encode(st));
+    CHECK(decoded.runtime_ok);
+    CHECK(decoded.model_loaded);
+    CHECK(decoded.scorer_ready);
+    CHECK_FALSE(decoded.vision_ready);
+    CHECK(decoded.grounded_json);
+    CHECK(decoded.missing_input_refused);
+
+    Response caps;
+    caps.id = "c1";
+    caps.event = Event::capabilities;
+    caps.sandbox_enforced = true;
+    caps.locality = "100% LOCAL · ZERO NETWORK";
+    caps.onnxruntime = true;
+    caps.scorer_ready = true;
+    caps.vision_ready = false;
+    const auto decoded_caps = decode_response(encode(caps));
+    CHECK(decoded_caps.scorer_ready);
+    CHECK_FALSE(decoded_caps.vision_ready);
 }
 } // namespace

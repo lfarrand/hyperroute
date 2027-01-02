@@ -49,6 +49,9 @@ struct Request {
     bool strict_fp32 = false, int8_qdq = false; // host attests a verified QDQ model
 };
 
+// Strict single-field JSON verifier for loaded-model known-answer and missing-fact probes.
+bool probe_answer(std::string_view json, std::string_view expected_net);
+
 struct ModelPlan {
     std::string kv_type = "f16", flash_attn_mode = "auto";
     int n_cpu_moe = 0;
@@ -74,6 +77,7 @@ struct Response {
     std::string id, error, token, backend, locality;
     bool sandbox_enforced = false, fixture = false, llamacpp = false, onnxruntime = false;
     std::vector<std::string> devices;
+    bool model_loaded = false, scorer_ready = false, vision_ready = false;
     bool runtime_ok = false, grounded_json = false, missing_input_refused = false;
     bool kv_cache_hit = false, cancelled = false;
     int reused_tokens = 0, generated_tokens = 0;

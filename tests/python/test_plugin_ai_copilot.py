@@ -755,8 +755,8 @@ class DialogTests(unittest.TestCase):
                         if call.args[0] == "menu" and call.kwargs["id"] == action)
         callback(None)
 
-    def test_ipc_action_uses_live_editor_and_local_model(self):
-        with mock.patch.dict(os.environ, HYPERROUTE_AI_PACK_PATH="local.gguf",
+    def test_ipc_action_uses_live_editor_and_read_only_copilot(self):
+        with mock.patch.dict(os.environ, HYPERROUTE_AI_PACK_PATH="untrusted.gguf",
                              HYPERROUTE_AI_PACK_SHA256=SHA), \
                 mock.patch.object(hr_kicad, "connect") as connect, \
                 mock.patch.object(hr_kicad, "LiveBoard", return_value=self.live) as adapter, \
@@ -764,7 +764,8 @@ class DialogTests(unittest.TestCase):
             self.module.show_copilot()
             adapter.assert_called_once_with(connect.return_value)
             controller = dialog.call_args.args[1]
-            self.assertEqual(controller.worker.model, dict(pack_path="local.gguf", sha256=SHA))
+            self.assertTrue(controller.view_only)
+            self.assertIsNone(controller.worker.model)
             dialog.return_value.__enter__.return_value.ShowModal.assert_called_once()
 
     def test_enter_stop_regenerate_and_accessible_citations(self):
@@ -946,6 +947,323 @@ class DialogTests(unittest.TestCase):
         self.assertEqual(dialog.locality.label, ai.WARNING)
         self.accelerator(self.wx.ACCEL_CMD, ord("."))
         dialog.EndModal.assert_called_once()
+
+
+class Item1021ReadinessScopeAndRecoveryTests(unittest.TestCase):
+    def _script_worker(self, caps, st=None, load_error=None, *, model=None, qualified=False):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        script = Path(folder.name) / "worker.py"
+        script.write_text(
+            "import json, sys\n"
+            f"CAPS = {caps!r}\n"
+            f"ST = {st!r}\n"
+            f"LOAD_ERR = {load_error!r}\n"
+            "loaded = False\n"
+            "for line in sys.stdin:\n"
+            "    req = json.loads(line)\n"
+            "    op, key = req['op'], req['id']\n"
+            "    def emit(event, **kw):\n"
+            "        print(json.dumps(dict(protocol_version=1, id=key, event=event, **kw)), flush=True)\n"
+            "    if op == 'probe_capabilities':\n"
+            "        emit('capabilities', **CAPS)\n"
+            "    elif op == 'load_model':\n"
+            "        if LOAD_ERR:\n"
+            "            emit('error', error=LOAD_ERR)\n"
+            "        else:\n"
+            "            loaded = True\n"
+            "            emit('loaded', backend='cpu')\n"
+            "    elif op == 'self_test':\n"
+            "        payload = dict(ST or {})\n"
+            "        payload.setdefault('model_loaded', loaded)\n"
+            "        emit('self_test', **payload)\n"
+            "    elif op == 'shutdown':\n"
+            "        emit('shutdown')\n"
+            "        break\n",
+            encoding="utf-8",
+        )
+        bridge = ai.NativeWorkerBridge(
+            [sys.executable, "-I", "-u", script],
+            model=model,
+            qualified=qualified,
+        )
+        self.addCleanup(bridge.shutdown)
+        return bridge
+
+    def test_ipc_off_and_open_copilot_menu_action(self):
+        import hr_core
+        errors = []
+        ui = types.SimpleNamespace(error=errors.append)
+        code = hr_core.main("open_copilot", env={}, connect=lambda: (_ for _ in ()).throw(RuntimeError("no ipc")),
+                            make_ui=lambda _env: ui)
+        self.assertEqual(code, 1)
+        self.assertIn("Enable KiCad API", errors[0])
+
+        opened = []
+        with mock.patch.object(ai, "show_copilot", side_effect=lambda **kw: opened.append(kw)):
+            code = hr_core.main("open_copilot", env={}, connect=lambda: object(),
+                                make_live=lambda _k: Live(), make_ui=lambda _env: ui)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(opened), 1)
+        self.assertIs(opened[0]["view_only"], True)
+
+        with mock.patch.object(ai, "show_copilot", side_effect=RuntimeError("wx missing")):
+            code = hr_core.main("open_copilot", env={}, connect=lambda: object(),
+                                make_live=lambda _k: Live(), make_ui=lambda _env: ui)
+        self.assertEqual(code, 1)
+        self.assertIn("wx missing", errors[-1])
+
+    def test_trusted_worker_resolution_rejects_untrusted_and_missing(self):
+        name = "hyperroute-ai-worker" + (".exe" if os.name == "nt" else "")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(ai.WorkerError, "not found"):
+                ai.resolve_trusted_worker(plugin_dir=root)
+            with self.assertRaisesRegex(ai.WorkerError, "untrusted"):
+                ai.resolve_trusted_worker("relative/" + name)
+            with self.assertRaisesRegex(ai.WorkerError, "untrusted"):
+                ai.resolve_trusted_worker("//server/share/" + name)
+            extra = root / "desktop-app"
+            extra.mkdir()
+            extra_worker = extra / name
+            extra_worker.write_bytes(b"#!/bin/sh\n")
+            self.assertEqual(ai.resolve_trusted_worker(plugin_dir=root, search_dirs=(extra,)), extra_worker)
+            self.assertEqual(ai.resolve_trusted_worker(extra_worker), extra_worker)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            worker_bin = bin_dir / name
+            worker_bin.write_bytes(b"#!/bin/sh\n")
+            self.assertEqual(ai.resolve_trusted_worker(plugin_dir=root), worker_bin)
+            if os.name != "nt":
+                link = root / "link-worker"
+                link.symlink_to(worker_bin)
+                with self.assertRaisesRegex(ai.WorkerError, "untrusted"):
+                    ai.resolve_trusted_worker(link)
+
+    def test_separate_readiness_probes_and_independent_roles(self):
+        base_caps = dict(sandbox_enforced=True, fixture=False, locality=ai.LOCAL,
+                         llamacpp=False, mtmd=False, onnxruntime=False, devices=[],
+                         scorer_ready=False, vision_ready=False)
+        base_st = dict(sandbox_enforced=True, fixture=False, locality=ai.LOCAL,
+                       runtime_ok=False, model_loaded=False, scorer_ready=False,
+                       vision_ready=False, grounded_json=False, missing_input_refused=False)
+
+        # Missing worker
+        with tempfile.TemporaryDirectory() as empty_dir:
+            missing = ai.NativeWorkerBridge(plugin_dir=empty_dir)
+            missing.probe_capabilities()
+            r = missing.readiness()
+            self.assertFalse(r["chat_ready"])
+            self.assertEqual(r["probes"]["isolation"]["status"], "fail")
+            self.assertEqual(len(r["unavailable_features"]), 3)
+
+        # Fixture-only never reports chat ready or installed-host evidence
+        fixture = self._script_worker(
+            dict(base_caps, fixture=True, llamacpp=True),
+            dict(base_st, fixture=True, runtime_ok=True, model_loaded=True,
+                 grounded_json=True, missing_input_refused=True),
+            model={"pack_path": "fixture"}, qualified=True,
+        )
+        fixture.probe_capabilities()
+        fixture.self_test()
+        r = fixture.readiness()
+        self.assertTrue(r["fixture_only"])
+        self.assertFalse(r["installed_host_evidence"])
+        self.assertFalse(r["chat_ready"])
+        self.assertEqual(r["probes"]["known_answer"]["status"], "fixture_only")
+
+        # Scorer-only setup: scorer_ready=True, chat_ready=False, vision_ready=False
+        scorer = self._script_worker(
+            dict(base_caps, onnxruntime=True, scorer_ready=True, devices=["cpu"]),
+            dict(base_st, runtime_ok=True, scorer_ready=True),
+            model={"pack_path": "model.onnx", "sha256": SHA}, qualified=True,
+        )
+        scorer.probe_capabilities()
+        scorer.self_test()
+        r = scorer.readiness()
+        self.assertTrue(r["installed_host_evidence"])
+        self.assertTrue(r["scorer_ready"])
+        self.assertFalse(r["chat_ready"])
+        self.assertFalse(r["vision_ready"])
+        self.assertEqual(r["probes"]["runtime"]["status"], "unavailable")
+
+        # Missing runtime
+        no_rt = self._script_worker(base_caps, base_st)
+        no_rt.probe_capabilities()
+        no_rt.self_test()
+        r = no_rt.readiness()
+        self.assertFalse(r["chat_ready"])
+        self.assertEqual(r["probes"]["runtime"]["status"], "unavailable")
+
+        # Corrupt pack / failed load
+        bad_load = self._script_worker(
+            dict(base_caps, llamacpp=True, devices=["cpu"]),
+            dict(base_st, runtime_ok=True),
+            load_error="corrupt_gguf",
+            model={"pack_path": "bad.gguf", "sha256": SHA}, qualified=True,
+        )
+        bad_load.probe_capabilities()
+        with self.assertRaisesRegex(ai.WorkerError, "corrupt_gguf"):
+            bad_load._prepare_model()
+        r = bad_load.readiness()
+        self.assertFalse(r["chat_ready"])
+        self.assertEqual(r["probes"]["pack_load"]["status"], "fail")
+
+        # Loaded qualified model failing refusal probe -> chat_ready=False
+        bad_refusal = self._script_worker(
+            dict(base_caps, llamacpp=True, devices=["cpu"]),
+            dict(base_st, runtime_ok=True, model_loaded=True, grounded_json=True, missing_input_refused=False),
+            model={"pack_path": "good.gguf", "sha256": SHA}, qualified=True,
+        )
+        bad_refusal.probe_capabilities()
+        bad_refusal._prepare_model()
+        bad_refusal.self_test()
+        r = bad_refusal.readiness()
+        self.assertFalse(r["chat_ready"])
+        self.assertEqual(r["probes"]["known_answer"]["status"], "pass")
+        self.assertEqual(r["probes"]["missing_fact_refusal"]["status"], "fail")
+
+        # Unverified sandbox -> isolation=fail, chat_ready=False
+        nosandbox = self._script_worker(dict(base_caps, sandbox_enforced=False), base_st)
+        nosandbox.probe_capabilities()
+        r = nosandbox.readiness()
+        self.assertEqual(r["probes"]["isolation"]["status"], "fail")
+        self.assertFalse(r["chat_ready"])
+
+        # Loaded but unqualified model -> pack_load=fail, chat_ready=False
+        unqual = self._script_worker(
+            dict(base_caps, llamacpp=True, devices=["cpu"]),
+            dict(base_st, runtime_ok=True, model_loaded=True, grounded_json=True, missing_input_refused=True),
+            model={"pack_path": "exp.gguf", "sha256": SHA}, qualified=False,
+        )
+        unqual.probe_capabilities()
+        unqual._prepare_model()
+        r = unqual.readiness()
+        self.assertEqual(r["probes"]["pack_load"]["status"], "fail")
+        self.assertFalse(r["chat_ready"])
+
+        # Qualified model loaded before self_test -> known_answer/refusal not_run
+        good = self._script_worker(
+            dict(base_caps, llamacpp=True, mtmd=True, vision_ready=True, devices=["cpu"]),
+            dict(base_st, runtime_ok=True, model_loaded=True, vision_ready=True,
+                 grounded_json=True, missing_input_refused=True),
+            model={"pack_path": "good.gguf", "sha256": SHA}, qualified=True,
+        )
+        good.probe_capabilities()
+        good._prepare_model()
+        r_before = good.readiness()
+        self.assertFalse(r_before["chat_ready"])
+        self.assertEqual(r_before["probes"]["known_answer"]["status"], "not_run")
+        good.self_test()
+        r = good.readiness()
+        self.assertTrue(r["installed_host_evidence"])
+        self.assertFalse(r["fixture_only"])
+        self.assertTrue(r["chat_ready"])
+        self.assertTrue(r["vision_ready"])
+        self.assertFalse(r["scorer_ready"])
+        self.assertEqual(r["roles"]["chat"]["status"], "chat ready")
+
+    def test_rules_fingerprint_from_companion_files_and_dialog_native_probe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pcb = Path(tmp) / "board.kicad_pcb"
+            pcb.write_text("(kicad_pcb)\n", encoding="utf-8")
+            dru = Path(tmp) / "board.kicad_dru"
+            dru.write_text("(version 1)\n", encoding="utf-8")
+            live = Live()
+            live.path = lambda: str(pcb)
+            ctrl = ai.PluginCopilotController(live, mock.Mock(badge=ai.LOCAL))
+            h1 = ctrl.rules_sha256
+            self.assertEqual(len(h1), 64)
+            dru.write_text("(version 1)\n(rule \"a\")\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Stale board or rules"):
+                ctrl._fresh()
+            ctrl.sync_selection()
+            self.assertNotEqual(ctrl.rules_sha256, h1)
+
+        # Exercise CopilotDialog._probe and _finish with a real NativeWorkerBridge instance
+        fake_bridge = self._script_worker(
+            dict(sandbox_enforced=True, fixture=False, locality=ai.LOCAL,
+                 llamacpp=False, mtmd=False, onnxruntime=False, devices=[],
+                 scorer_ready=False, vision_ready=False),
+            dict(sandbox_enforced=True, fixture=False, locality=ai.LOCAL,
+                 runtime_ok=False, model_loaded=False, scorer_ready=False,
+                 vision_ready=False, grounded_json=False, missing_input_refused=False),
+        )
+        ctrl = ai.PluginCopilotController(Live(), fake_bridge, view_only=True)
+        # Call _probe directly on a lightweight stand-in dialog object
+        dummy = types.SimpleNamespace(controller=ctrl)
+        msg, badge = ai.CopilotDialog._probe(dummy)
+        self.assertEqual(badge, ai.UNKNOWN)
+        self.assertIn("chat unavailable", msg)
+
+    def test_rules_only_change_view_only_drc_swap_and_missing_recovery(self):
+        live = Live()
+        live.rules_hash = "1" * 64
+        live.rules_fingerprint = lambda: live.rules_hash
+        route = route_for(live)
+        worker = mock.Mock(badge=ai.LOCAL)
+
+        # Rules-only change blocks Apply even when board_sha256 is unchanged
+        ctrl = ai.PluginCopilotController(live, worker, finding=FINDING, patch=route)
+        ctrl.preview_patch()
+        live.rules_hash = "2" * 64
+        with self.assertRaisesRegex(ValueError, "Stale board or rules"):
+            ctrl.apply_patch()
+
+        # View Only blocks Apply for both patch and placement move
+        live.rules_hash = "1" * 64
+        ro_ctrl = ai.PluginCopilotController(
+            live, worker, finding=FINDING, patch=route,
+            ghost=placement("rotate"), part_refs=("U3", "R1"),
+            commit_move=mock.Mock(return_value=True), view_only=True,
+        )
+        ro_ctrl.preview_patch()
+        with self.assertRaisesRegex(ValueError, "View Only"):
+            ro_ctrl.apply_patch()
+        ro_ctrl.preview_move()
+        with self.assertRaisesRegex(ValueError, "View Only"):
+            ro_ctrl.apply_move()
+
+        # Board switch / failed sync clears all stale evidence
+        ctrl.sync_selection()
+        self.assertIsNotNone(ctrl.context["board_sha256"])
+        live.fingerprint = lambda: (_ for _ in ()).throw(OSError("board closed"))
+        with self.assertRaises(OSError):
+            ctrl.sync_selection()
+        self.assertEqual(ctrl.board_sha256, "")
+        self.assertIsNone(ctrl.finding)
+        self.assertEqual(ctrl.context["refs"], [])
+
+        # GhostDiff: equal-count different-fault DRC swap, unavailable DRC, missing recovery
+        editor = mock.Mock()
+        state = {"width": 1}
+        host = mock.Mock(document="board", editor=editor)
+        host.snapshot.side_effect = lambda: dict(state)
+        host.simulate.side_effect = lambda b, e: dict(b, **e)
+        host.write.side_effect = lambda e: (state.update(e), True)[1]
+        # Equal count (1 before, 1 after) but DIFFERENT fault identity
+        host.drc.side_effect = lambda s: ["clearance|u1|u2"] if s["width"] == 1 else ["clearance|u3|u4"]
+        diff = ai.GhostDiff(host)
+        diff.preview("board", {"width": 2})
+        token = diff.approve(user_approved=True)
+        with self.assertRaisesRegex(ValueError, "New DRC finding"):
+            diff.apply(token)
+        self.assertEqual(state["width"], 1)
+
+        # Unavailable DRC (returns None)
+        host.drc.side_effect = lambda _s: None
+        diff.preview("board", {"width": 2})
+        token = diff.approve(user_approved=True)
+        with self.assertRaisesRegex(ValueError, "DRC verification unavailable"):
+            diff.apply(token)
+
+        # Missing recovery (no atomic undo methods)
+        host.drc.side_effect = lambda _s: []
+        host.editor = object()
+        diff.preview("board", {"width": 2})
+        token = diff.approve(user_approved=True)
+        with self.assertRaisesRegex(ValueError, "Atomic KiCad undo unavailable"):
+            diff.apply(token)
 
 
 if __name__ == "__main__":

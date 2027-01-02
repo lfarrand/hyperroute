@@ -315,6 +315,18 @@ fs::path stage_vitisai(const fs::path& dll, const fs::path& cache) {
     return stage / dll.filename();
 }
 
+bool probe_answer(std::string_view json, std::string_view expected_net) {
+    while (!json.empty() && std::isspace(static_cast<unsigned char>(json.front()))) json.remove_prefix(1);
+    while (!json.empty() && std::isspace(static_cast<unsigned char>(json.back()))) json.remove_suffix(1);
+    Value root;
+    std::string error;
+    if (!detail::StrictJsonParser(json).parse(root, error) || root.kind != Kind::Object ||
+        root.obj_val.size() != 1)
+        return false;
+    const auto it = root.obj_val.find("net");
+    return it != root.obj_val.end() && it->second.kind == Kind::String && it->second.str_val == expected_net;
+}
+
 std::string encode(const Request& r) {
     auto out = start(r.id) + ",\"op\":" + quote(ops.at(static_cast<std::size_t>(r.op)));
     if (r.op == Operation::load_model || r.op == Operation::onnx_score)
@@ -548,6 +560,10 @@ std::string encode(const Response& r) {
         out += boolean(r.mtmd);
         out += ",\"onnxruntime\":";
         out += boolean(r.onnxruntime);
+        out += ",\"scorer_ready\":";
+        out += boolean(r.scorer_ready);
+        out += ",\"vision_ready\":";
+        out += boolean(r.vision_ready);
         out += ",\"devices\":[";
         for (const auto& d : r.devices) {
             if (out.back() != '[') out += ',';
@@ -558,6 +574,12 @@ std::string encode(const Response& r) {
     case Event::self_test:
         out += ",\"runtime_ok\":";
         out += boolean(r.runtime_ok);
+        out += ",\"model_loaded\":";
+        out += boolean(r.model_loaded);
+        out += ",\"scorer_ready\":";
+        out += boolean(r.scorer_ready);
+        out += ",\"vision_ready\":";
+        out += boolean(r.vision_ready);
         out += ",\"grounded_json\":";
         out += boolean(r.grounded_json);
         out += ",\"missing_input_refused\":";
@@ -644,6 +666,8 @@ Response decode_response(std::string_view line) {
         r.llamacpp = f.flag("llamacpp");
         r.mtmd = f.optional_flag("mtmd");
         r.onnxruntime = f.flag("onnxruntime");
+        r.scorer_ready = f.optional_flag("scorer_ready");
+        r.vision_ready = f.optional_flag("vision_ready");
         for (const auto& v : f.field("devices", Kind::Array).arr_val) {
             check(v.kind == Kind::String);
             r.devices.push_back(v.str_val);
@@ -651,6 +675,9 @@ Response decode_response(std::string_view line) {
         break;
     case Event::self_test:
         r.runtime_ok = f.flag("runtime_ok");
+        r.model_loaded = f.optional_flag("model_loaded");
+        r.scorer_ready = f.optional_flag("scorer_ready");
+        r.vision_ready = f.optional_flag("vision_ready");
         r.grounded_json = f.flag("grounded_json");
         r.missing_input_refused = f.flag("missing_input_refused");
         break;

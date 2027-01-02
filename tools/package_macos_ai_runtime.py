@@ -241,7 +241,8 @@ def probe(root, gguf):
                 proc.kill()
     caps, test, single, multi = events[:4]
     require(all(r["fixture"] is False and r["sandbox_enforced"] is True for r in (caps, test))
-            and all(test[k] is True for k in ("runtime_ok", "grounded_json", "missing_input_refused"))
+            and test["runtime_ok"] is True
+            and all(test.get(k) is False for k in ("model_loaded", "grounded_json", "missing_input_refused"))
             and all(caps[k] is True for k in ("llamacpp", "mtmd", "onnxruntime"))
             and isinstance(caps["devices"], list) and {"metal", "cpu"} <= set(caps["devices"]), "worker self-test failed")
     require(single["score"] == 3.125 and multi["score"] == 3 and multi["scores"] == [3, -4],

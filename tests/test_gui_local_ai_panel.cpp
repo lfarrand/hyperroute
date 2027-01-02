@@ -9,6 +9,7 @@
 #include <algorithm>
 #include "imgui_internal.h"
 #include "kr/gui_telemetry_tokens.hpp"
+#include "kr/ai_house_style_learner.hpp"
 #include "kr/ai_project_memory.hpp"
 
 #include <atomic>
@@ -100,12 +101,23 @@ TEST_CASE_METHOD(Workspace, "Hygiene preview is private, stale-safe and one docu
       (footprint "pkg" (layer "F.Cu") (at 20 10) (property "Reference" "U2") (property "Value" "B")
         (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "DATA")))
       (segment (start 10 10) (end 20 10) (width 0.25) (layer "F.Cu") (net 1))
-      (via (at 20 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))))";
+      (via (at 20 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+      (gr_rect (start 2 2) (end 28 18) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))))";
     GuiDocument doc;
     doc.open(path);
     GuiPcb view;
     view.load(doc.snapshot(), true);
-    GuiLocalAiPanel panel;
+    GuiLocalAiHost host;
+    host.drc_verify = [](const GuiDesign& design, const std::string&) {
+        ai_workflows::RoutingState st;
+        st.board_sha256 = input_sha256(design.board);
+        st.drc.rules_revision = gui_ai::design_rules_sha256(design);
+        st.drc.refilled_and_reloaded = true;
+        st.drc.applicable_checks_passed = true;
+        st.drc.locks_preserved = true;
+        return st;
+    };
+    GuiLocalAiPanel panel(host);
     panel.sync(doc, view);
     CHECK_FALSE(panel.apply(doc));
     CHECK_FALSE(panel.undo(doc));
@@ -200,7 +212,10 @@ TEST_CASE_METHOD(Workspace, "Native sandbox worker streams and accepts Esc cance
     CHECK(panel.active_pack().empty());  // Fixture capability is not a usable model.
     auto report = panel.self_test();
     REQUIRE(report.probes.size() == 3);
-    REQUIRE(report.outcome == local_ai_manager::Outcome::Pass);
+    REQUIRE(report.outcome == local_ai_manager::Outcome::Degraded);
+    CHECK_FALSE(panel.readiness().chat_ready);
+    CHECK(panel.readiness().fixture_only);
+    CHECK_FALSE(panel.readiness().installed_host_evidence);
     panel.ask("U1");
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
     while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end) {
@@ -214,11 +229,11 @@ TEST_CASE_METHOD(Workspace, "Native sandbox worker streams and accepts Esc cance
     ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
     frame.render(panel, doc, view);
     CHECK(panel.transcript()->state() == ai_copilot::TurnState::Cancelled);
-    CHECK(panel.self_test().outcome == local_ai_manager::Outcome::Pass);
+    CHECK(panel.self_test().outcome == local_ai_manager::Outcome::Degraded);
     for (int i = 0; i < 12; ++i) {
         panel.ask("inspect_pad_fanout");
         panel.stop();
-        CHECK(panel.self_test().outcome == local_ai_manager::Outcome::Pass);
+        CHECK(panel.self_test().outcome == local_ai_manager::Outcome::Degraded);
     }
 }
 
@@ -240,7 +255,17 @@ TEST_CASE_METHOD(Workspace, "Quick Start citation fits before centering U4", "[g
     doc.open(path);
     GuiPcb view;
     view.load(doc.snapshot(), true);
-    GuiLocalAiPanel panel;
+    GuiLocalAiHost host;
+    host.drc_verify = [](const GuiDesign& design, const std::string&) {
+        ai_workflows::RoutingState st;
+        st.board_sha256 = input_sha256(design.board);
+        st.drc.rules_revision = gui_ai::design_rules_sha256(design);
+        st.drc.refilled_and_reloaded = true;
+        st.drc.applicable_checks_passed = true;
+        st.drc.locks_preserved = true;
+        return st;
+    };
+    GuiLocalAiPanel panel(host);
     panel.sync(doc, view);
     panel.ask("U4");
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
@@ -291,12 +316,17 @@ TEST_CASE_METHOD(Workspace, "Import verified binary HRPK0001 including multi-chu
     patch.seekp(-1, std::ios::end);
     patch.put('x');
     patch.close();
-    REQUIRE(panel.install(archive));
+    // Without a compiled chat runtime, extraction verifies Ed25519 + SHA-256
+    // cleanly while install() refuses false activation success.
+    CHECK_FALSE(panel.install(archive));
     CHECK(fs::file_size(dest) == bytes);
     CHECK(panel.status().find("Ed25519 and SHA-256 verified") != std::string::npos);
+    CHECK(panel.active_pack().empty());
+    CHECK_FALSE(panel.readiness().chat_ready);
     GuiLocalAiPanel reopened(host);
     reopened.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
-    REQUIRE(reopened.install(archive));
+    CHECK_FALSE(reopened.install(archive));
+    CHECK(reopened.status().find("Ed25519 and SHA-256 verified") != std::string::npos);
     std::fstream(dest, std::ios::binary | std::ios::in | std::ios::out).put('z');
     CHECK_FALSE(reopened.install(archive));
     CHECK(reopened.status().find("SHA-256 mismatch") != std::string::npos);
@@ -446,9 +476,11 @@ MCowBQYDK2VwAyEAaAuxPxUhXgPayS2XYCjwHrhbDnMDTOUtn9ordAON/ts=
     CHECK_FALSE(panel.install(file));
     GuiLocalAiPanel experimental(host);
     experimental.initialize(root / "experimental" / "prefs");
-    const auto allowed = experimental.install(file, true);
-    INFO(experimental.status());
-    REQUIRE(allowed);
+    // Fixture mode must never falsely activate a pack or write active.json.
+    CHECK_FALSE(experimental.install(file, true));
+    CHECK_FALSE(experimental.readiness().chat_ready);
+    CHECK(experimental.readiness().fixture_only);
+    CHECK_FALSE(fs::exists(root / "experimental" / "local-ai/active.json"));
     std::ofstream(file) << manifest;
     std::ofstream(root / "model.onnx") << "bad";
     CHECK_FALSE(panel.install(file));
@@ -460,8 +492,10 @@ MCowBQYDK2VwAyEAaAuxPxUhXgPayS2XYCjwHrhbDnMDTOUtn9ordAON/ts=
     CHECK_FALSE(panel.install(file));
     CHECK_FALSE(fs::exists(root / "local-ai/active.json"));
     std::ofstream(file) << manifest;
-    REQUIRE(panel.install(file));
-    CHECK(fs::exists(root / "local-ai/active.json"));
+    // Fixture worker cannot pass installed-host self-test to activate a pack.
+    CHECK_FALSE(panel.install(file));
+    CHECK_FALSE(panel.readiness().chat_ready);
+    CHECK_FALSE(fs::exists(root / "local-ai/active.json"));
 }
 #endif
 
@@ -860,4 +894,878 @@ TEST_CASE_METHOD(Workspace, "Native worker binds KV/MoE plan, idle offload and X
     CHECK(restored.kv_residency == "resident");
     CHECK(restored.prewarmed);
     CHECK_FALSE(worker.kv_evicted());
+}
+
+#ifndef _WIN32
+namespace {
+// Build a tiny POSIX executable worker script for deterministic readiness tests
+// covering scorer-only, missing runtime, corrupt load, and qualified chat probes.
+fs::path write_fake_worker(const fs::path& dir, const std::string& name, const std::string& body) {
+    const auto script = dir / name;
+    {
+        std::ofstream out(script, std::ios::binary);
+        out << "#!/usr/bin/env python3\n" << body;
+    }
+    fs::permissions(script, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
+    return script;
+}
+
+std::string make_worker_script(const std::string& caps_json, const std::string& st_json,
+                               const std::string& load_error = {}, bool allow_score = false) {
+    std::ostringstream py;
+    py << "import json, sys\n"
+       << "CAPS = " << caps_json << "\n"
+       << "ST = " << st_json << "\n"
+       << "LOAD_ERR = " << (load_error.empty() ? "None" : ("\"" + load_error + "\"")) << "\n"
+       << "ALLOW_SCORE = " << (allow_score ? "True" : "False") << "\n"
+       << "loaded = False\n"
+       << "for line in sys.stdin:\n"
+       << "    req = json.loads(line)\n"
+       << "    op, key = req['op'], req['id']\n"
+       << "    def emit(event, **kw):\n"
+       << "        print(json.dumps(dict(protocol_version=1, id=key, event=event, **kw)), flush=True)\n"
+       << "    if op == 'probe_capabilities':\n"
+       << "        emit('capabilities', **CAPS)\n"
+       << "    elif op == 'load_model':\n"
+       << "        if LOAD_ERR:\n"
+       << "            emit('error', error=LOAD_ERR)\n"
+       << "        else:\n"
+       << "            loaded = True\n"
+       << "            emit('loaded', backend='cpu')\n"
+       << "    elif op == 'onnx_score':\n"
+       << "        if ALLOW_SCORE:\n"
+       << "            emit('score', score=0.5)\n"
+       << "        else:\n"
+       << "            emit('error', error='backend_unavailable')\n"
+       << "    elif op == 'self_test':\n"
+       << "        p = dict(ST)\n"
+       << "        if 'model_loaded' not in p:\n"
+       << "            p['model_loaded'] = loaded\n"
+       << "        emit('self_test', **p)\n"
+       << "    elif op == 'shutdown':\n"
+       << "        emit('shutdown')\n"
+       << "        break\n";
+    return py.str();
+}
+} // namespace
+
+TEST_CASE_METHOD(Workspace, "Item 1021: separate readiness probes, independent roles, and no false Ready",
+                 "[gui_local_ai_panel][local_ai][item1021]") {
+    // 1. Trusted worker resolution rejects missing, relative, UNC, and symlinks.
+    CHECK_THROWS(gui_ai::resolve_trusted_worker(root / "missing-worker"));
+    CHECK_THROWS(gui_ai::resolve_trusted_worker("relative/hyperroute-ai-worker"));
+    CHECK_THROWS(gui_ai::resolve_trusted_worker("//server/share/hyperroute-ai-worker"));
+    const auto bin_dir = root / "install-dir" / "bin";
+    fs::create_directories(bin_dir);
+    const auto installed_bin = bin_dir / "hyperroute-ai-worker";
+    std::ofstream(installed_bin) << "x";
+    CHECK(gui_ai::resolve_trusted_worker({}, root / "install-dir") == installed_bin);
+    const auto link_path = root / "symlink-worker";
+    fs::create_symlink(installed_bin, link_path);
+    CHECK_THROWS(gui_ai::resolve_trusted_worker(link_path));
+
+    // 2. Missing worker -> isolation fails, chat_ready=false, Item 1025 gaps accounted for.
+    {
+        GuiLocalAiHost host;
+        host.worker_path = root / "nonexistent-worker";
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-missing");
+        const auto r = panel.readiness();
+        CHECK(r.installed_host_evidence);
+        CHECK_FALSE(r.fixture_only);
+        CHECK_FALSE(r.chat_ready);
+        CHECK_FALSE(r.scorer_ready);
+        CHECK_FALSE(r.vision_ready);
+        CHECK(r.isolation.status == "fail");
+        CHECK(r.runtime.status == "unavailable");
+        CHECK(r.pack_load.status == "not_run");
+        CHECK(r.known_answer.status == "not_run");
+        CHECK(r.missing_fact_refusal.status == "not_run");
+        REQUIRE(r.unavailable_features.size() == 3);
+        CHECK(r.unavailable_features[0].find("ai_glassbox_feedback") != std::string::npos);
+        CHECK(r.unavailable_features[1].find("ai_hrvault_memory") != std::string::npos);
+        CHECK(r.unavailable_features[2].find("ai_pdf_citation_thumbs") != std::string::npos);
+    }
+
+    // 3. Fixture worker -> fixture_only=true, installed_host_evidence=false, never chat ready.
+    {
+        GuiLocalAiHost host;
+        host.worker_path = gui_path(KR_NATIVE_WORKER);
+        host.fixture_mode = true;
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-fixture");
+        const auto st = panel.self_test();
+        CHECK(st.outcome == local_ai_manager::Outcome::Degraded);
+        const auto r = panel.readiness();
+        CHECK(r.fixture_only);
+        CHECK_FALSE(r.installed_host_evidence);
+        CHECK_FALSE(r.chat_ready);
+        CHECK_FALSE(r.scorer_ready);
+        CHECK_FALSE(r.vision_ready);
+        CHECK(r.isolation.status == "pass");
+        CHECK(r.runtime.status == "fixture_only");
+        CHECK(r.pack_load.status == "fixture_only");
+        CHECK(r.known_answer.status == "fixture_only");
+        CHECK(r.missing_fact_refusal.status == "fixture_only");
+    }
+
+    // 4. Missing runtime on real native worker -> runtime unavailable, chat_ready=false.
+    {
+        GuiLocalAiHost host;
+        host.worker_path = gui_path(KR_NATIVE_WORKER);
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-nort");
+        const auto st = panel.self_test();
+        CHECK(st.outcome != local_ai_manager::Outcome::Pass);
+        const auto r = panel.readiness();
+        CHECK(r.installed_host_evidence);
+        CHECK_FALSE(r.chat_ready);
+        CHECK(r.isolation.status == "pass");
+        CHECK(r.runtime.status == "unavailable");
+    }
+
+    // Helper to build a signed HRPK0001 bundle for load tests.
+    auto make_bundle = [&](const std::string& tier, const std::string& filename, const std::string& payload,
+                           const std::string& archive_name, std::string& pinned) {
+        const auto src = root / ("src-" + archive_name);
+        fs::create_directories(src);
+        std::ofstream(src / filename, std::ios::binary) << payload;
+        const auto archive = root / archive_name;
+        ai_hrpack::create_hrpack(src, archive,
+            {"Pack", "1.0", tier, {tier == "MicroOnnx" ? "ONNX" : "GGUF"}, "MIT", "test", true, true, 65536},
+            [&](auto, auto data) { pinned = data; return std::string(64, '\xbb'); });
+        return archive;
+    };
+
+    // 5. Scorer-only setup: scorer_ready=true, chat_ready=false, raw scorer input removed from primary controls.
+    {
+        const auto script = write_fake_worker(
+            root, "worker_scorer",
+            make_worker_script(
+                R"({"sandbox_enforced":True,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","llamacpp":False,"mtmd":False,"onnxruntime":True,"scorer_ready":True,"vision_ready":False,"devices":["cpu"]})",
+                R"({"sandbox_enforced":True,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","runtime_ok":True,"model_loaded":False,"scorer_ready":True,"vision_ready":False,"grounded_json":False,"missing_input_refused":False})",
+                {}, true));
+        std::string pinned;
+        const auto archive = make_bundle("MicroOnnx", "model.onnx", "onnxbytes", "scorer.hrpack", pinned);
+        GuiLocalAiHost host;
+        host.worker_path = script;
+        host.verify = [&](auto id, auto data, auto hex) {
+            return id == "test" && data == pinned && hex == std::string(128, 'b');
+        };
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-scorer");
+        CHECK_FALSE(panel.install(archive));
+        const auto r = panel.readiness();
+        CHECK(r.installed_host_evidence);
+        CHECK(r.scorer_ready);
+        CHECK_FALSE(r.chat_ready);
+        CHECK_FALSE(r.vision_ready);
+        CHECK(r.runtime.status == "unavailable");
+        // Direct scorer worker stream refuses raw FP32 chat input.
+        gui_ai::Worker w(script, false);
+        local_ai_manager::Manifest m;
+        m.tier = local_ai_manager::Tier::Tier1_OnnxMicro;
+        m.release_approved = m.evaluation_item634_passed = true;
+        m.files.push_back({"model.onnx", input_sha256("onnxbytes"), 9});
+        w.load(root / "src-scorer.hrpack", m);
+        CHECK(w.score_only());
+        CHECK(w.scorer_ready());
+        CHECK_FALSE(w.chat_ready());
+        ai_copilot::InferenceRequest req;
+        req.question = "1.0 2.0";
+        req.cancelled = std::make_shared<std::atomic<bool>>(false);
+        bool refused_scorer_chat = false;
+        try {
+            w.stream(req, std::string(64, 'a'), [](std::string) {});
+        } catch (const std::exception& e) {
+            refused_scorer_chat = std::string(e.what()).find("Scorer-only") != std::string::npos;
+        }
+        CHECK(refused_scorer_chat);
+    }
+
+    // 6. Corrupt pack / failed load -> pack_load=fail, chat_ready=false, install=false.
+    {
+        const auto script = write_fake_worker(
+            root, "worker_corrupt",
+            make_worker_script(
+                R"({"sandbox_enforced":True,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","llamacpp":True,"mtmd":False,"onnxruntime":False,"scorer_ready":False,"vision_ready":False,"devices":["cpu"]})",
+                R"({"sandbox_enforced":True,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","runtime_ok":True,"model_loaded":False,"scorer_ready":False,"vision_ready":False,"grounded_json":False,"missing_input_refused":False})",
+                "corrupt_gguf"));
+        std::string pinned;
+        const auto archive = make_bundle("Fast4B", "model.gguf", "corrupt", "corrupt.hrpack", pinned);
+        GuiLocalAiHost host;
+        host.worker_path = script;
+        host.verify = [&](auto id, auto data, auto hex) {
+            return id == "test" && data == pinned && hex == std::string(128, 'b');
+        };
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-corrupt");
+        CHECK_FALSE(panel.install(archive));
+        const auto r = panel.readiness();
+        CHECK_FALSE(r.chat_ready);
+        CHECK(r.pack_load.status == "fail");
+        CHECK(r.pack_load.detail.find("corrupt_gguf") != std::string::npos);
+    }
+
+    // 7. Qualified model that passes ALL 5 probes -> chat_ready=true, vision checked independently.
+    {
+        const auto script = write_fake_worker(
+            root, "worker_qualified",
+            make_worker_script(
+                R"({"sandbox_enforced":True,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","llamacpp":True,"mtmd":True,"onnxruntime":False,"scorer_ready":False,"vision_ready":True,"devices":["cpu"]})",
+                R"({"sandbox_enforced":True,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","runtime_ok":True,"scorer_ready":False,"vision_ready":True,"grounded_json":True,"missing_input_refused":True})"));
+        std::string pinned;
+        const auto archive = make_bundle("Fast4B", "model.gguf", "validgguf", "good.hrpack", pinned);
+        GuiLocalAiHost host;
+        host.worker_path = script;
+        host.verify = [&](auto id, auto data, auto hex) {
+            return id == "test" && data == pinned && hex == std::string(128, 'b');
+        };
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-good");
+        REQUIRE(panel.install(archive));
+        const auto r = panel.readiness();
+        CHECK(r.installed_host_evidence);
+        CHECK_FALSE(r.fixture_only);
+        CHECK(r.chat_ready);
+        CHECK(r.chat_role.status == "chat ready");
+        CHECK(r.vision_ready);
+        CHECK_FALSE(r.scorer_ready);
+        CHECK(r.isolation.status == "pass");
+        CHECK(r.runtime.status == "pass");
+        CHECK(r.pack_load.status == "pass");
+        CHECK(r.known_answer.status == "pass");
+        CHECK(r.missing_fact_refusal.status == "pass");
+        CHECK(panel.active_pack() == "Pack 1.0");
+    }
+
+    // 8. Isolation failure (sandbox_enforced=False) -> isolation=fail, chat_ready=false.
+    {
+        const auto script = write_fake_worker(
+            root, "worker_nosandbox",
+            make_worker_script(
+                R"({"sandbox_enforced":False,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","llamacpp":True,"mtmd":False,"onnxruntime":False,"scorer_ready":False,"vision_ready":False,"devices":["cpu"]})",
+                R"({"sandbox_enforced":False,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","runtime_ok":True,"scorer_ready":False,"vision_ready":False,"grounded_json":True,"missing_input_refused":True})"));
+        GuiLocalAiHost host;
+        host.worker_path = script;
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-nosandbox");
+        const auto r = panel.readiness();
+        CHECK(r.isolation.status == "fail");
+        CHECK_FALSE(r.chat_ready);
+    }
+
+    // 9. Qualified model passes known_answer but FAILS missing_fact_refusal -> chat_ready=false!
+    {
+        const auto script = write_fake_worker(
+            root, "worker_norefuse",
+            make_worker_script(
+                R"({"sandbox_enforced":True,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","llamacpp":True,"mtmd":False,"onnxruntime":False,"scorer_ready":False,"vision_ready":False,"devices":["cpu"]})",
+                R"({"sandbox_enforced":True,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","runtime_ok":True,"scorer_ready":False,"vision_ready":False,"grounded_json":True,"missing_input_refused":False})"));
+        std::string pinned;
+        const auto archive = make_bundle("Fast4B", "model.gguf", "validgguf2", "norefuse.hrpack", pinned);
+        GuiLocalAiHost host;
+        host.worker_path = script;
+        host.verify = [&](auto id, auto data, auto hex) {
+            return id == "test" && data == pinned && hex == std::string(128, 'b');
+        };
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-norefuse");
+        CHECK_FALSE(panel.install(archive));
+        const auto r = panel.readiness();
+        CHECK_FALSE(r.chat_ready);
+        CHECK(r.pack_load.status == "fail");
+        CHECK(r.pack_load.detail.find("chat readiness probes") != std::string::npos);
+    }
+
+    // 10. Experimental (unapproved) pack cannot report chat ready even with allow=true.
+    {
+        const auto script = write_fake_worker(
+            root, "worker_exp",
+            make_worker_script(
+                R"({"sandbox_enforced":True,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","llamacpp":True,"mtmd":False,"onnxruntime":False,"scorer_ready":False,"vision_ready":False,"devices":["cpu"]})",
+                R"({"sandbox_enforced":True,"fixture":False,"locality":"100% LOCAL · ZERO NETWORK","runtime_ok":True,"scorer_ready":False,"vision_ready":False,"grounded_json":True,"missing_input_refused":True})"));
+        const auto src = root / "src-exp";
+        fs::create_directories(src);
+        std::ofstream(src / "model.gguf", std::ios::binary) << "expgguf";
+        const auto archive = root / "exp.hrpack";
+        std::string pinned;
+        ai_hrpack::create_hrpack(src, archive,
+            {"ExpPack", "0.1", "Fast4B", {"GGUF"}, "MIT", "test", false, false, 65536},
+            [&](auto, auto data) { pinned = data; return std::string(64, '\xcc'); });
+        GuiLocalAiHost host;
+        host.worker_path = script;
+        host.verify = [&](auto id, auto data, auto hex) {
+            return id == "test" && data == pinned && hex == std::string(128, 'c');
+        };
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-exp");
+        CHECK_FALSE(panel.install(archive, true));
+        const auto r = panel.readiness();
+        CHECK_FALSE(r.chat_ready);
+    }
+}
+#endif
+
+TEST_CASE_METHOD(Workspace, "Item 1021: stale evidence invalidation, delayed capture retry, and mid-reply switch",
+                 "[gui_local_ai_panel][local_ai][item1021]") {
+    const auto board_a = root / "board_a.kicad_pcb";
+    const auto board_b = root / "board_b.kicad_pcb";
+    std::ofstream(board_a, std::ios::binary) << power_board;
+    auto other_board = power_board;
+    other_board.replace(other_board.find("BX4508"), 6, "OTHER9");
+    std::ofstream(board_b, std::ios::binary) << other_board;
+
+    GuiDocument doc;
+    doc.open(board_a);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+
+    std::atomic<bool> started{false}, release{false};
+    GuiLocalAiHost host;
+    host.worker_path = gui_path(KR_NATIVE_WORKER);
+    host.fixture_mode = true;
+    host.stream = [&](const ai_copilot::InferenceRequest& req, const std::function<void(std::string)>& emit) {
+        started = true;
+        while (!release && !*req.cancelled) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (!*req.cancelled) emit("STALE_BOARD_A_ANSWER");
+        return ai_copilot::KvState{};
+    };
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs-switch");
+    panel.sync(doc, view);
+    REQUIRE(panel.transcript() != nullptr);
+
+    // 1. Switch board mid-reply -> cancels turn and leaves zero stale evidence.
+    panel.ask("U1");
+    const auto wait_start = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!started && std::chrono::steady_clock::now() < wait_start)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    REQUIRE(started);
+
+    doc.open(board_b);
+    // Delayed capture retry at the same revision: view still holds board_a -> sync throws without poisoning revision!
+    REQUIRE_THROWS(panel.sync(doc, view));
+    CHECK(panel.transcript() == nullptr);
+    release = true;
+
+    // Now canvas catches up at the SAME doc.revision() -> retry MUST succeed!
+    view.load(doc.snapshot(), true);
+    REQUIRE_NOTHROW(panel.sync(doc, view));
+    REQUIRE(panel.transcript() != nullptr);
+    panel.poll();
+    CHECK(panel.transcript()->buffer().find("STALE_BOARD_A_ANSWER") == std::string::npos);
+
+    // 2. Closing the board invalidates all evidence.
+    doc.close();
+    panel.sync(doc, view);
+    CHECK(panel.transcript() == nullptr);
+    CHECK(panel.findings() == 0);
+}
+
+TEST_CASE_METHOD(Workspace, "Item 1021: live non-first net selection, rule source, and ambiguous scope prompt",
+                 "[gui_local_ai_panel][local_ai][item1021]") {
+    const std::string multi_net_board = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+      (net 1 "FIRST_NET") (net 2 "SECOND_NET") (net 3 "GND") (net 4 "VCC")
+      (footprint "Pkg" (layer "F.Cu") (at 10 10)
+        (property "Reference" "U1") (property "Value" "MCU")
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "FIRST_NET"))
+        (pad "2" smd rect (at 0 4) (size 1 1) (layers "F.Cu") (net 2 "SECOND_NET")))
+      (footprint "Pkg" (layer "F.Cu") (at 30 10)
+        (property "Reference" "U2") (property "Value" "LOAD")
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "FIRST_NET"))
+        (pad "2" smd rect (at 0 4) (size 1 1) (layers "F.Cu") (net 2 "SECOND_NET")))
+      (segment (start 10 10) (end 30 10) (width 0.25) (layer "F.Cu") (net 1))
+      (segment (start 10 14) (end 30 14) (width 0.25) (layer "F.Cu") (net 2))
+      (zone (net 3) (net_name "GND") (layer "B.Cu") (polygon (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20))))
+      (zone (net 4) (net_name "VCC") (layer "B.Cu") (polygon (pts (xy 0 22) (xy 40 22) (xy 40 30) (xy 0 30))))
+      (gr_rect (start 0 0) (end 40 32) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))))";
+    std::ofstream(path, std::ios::binary) << multi_net_board;
+    std::ofstream(fs::path(path).replace_extension(".kicad_dru"), std::ios::binary) << "(version 1)\n";
+
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    GuiLocalAiPanel panel;
+    panel.sync(doc, view);
+
+    // Select a non-first net (SECOND_NET, not FIRST_NET).
+    BoardSearchHit net_hit;
+    net_hit.target.kind = BoardObjectKind::Net;
+    const auto& nets = view.board().nets;
+    auto it = std::ranges::find(nets, "SECOND_NET", &KiCadNet::name);
+    REQUIRE(it != nets.end());
+    net_hit.target.primary_index = static_cast<std::size_t>(it - nets.begin());
+
+    // Two candidate planes (GND and VCC) without explicit choice -> asks about ambiguous scope!
+    CHECK_FALSE(panel.run_engineering_tool(1, doc, view, net_hit));
+    CHECK(panel.engineering_ambiguous());
+    CHECK(panel.engineering_prompt().find("GND") != std::string::npos);
+    CHECK(panel.engineering_prompt().find("VCC") != std::string::npos);
+
+    // Explicit reference plane resolves ambiguity and measures SECOND_NET (NOT FIRST_NET) with layer, endpoints, and rule source!
+    REQUIRE(panel.run_engineering_tool(1, doc, view, net_hit, "GND"));
+    CHECK_FALSE(panel.engineering_ambiguous());
+    const auto res = panel.engineering_result();
+    INFO(res);
+    CHECK(res.find("SECOND_NET") != std::string::npos);
+    CHECK(res.find("FIRST_NET") == std::string::npos);
+    CHECK(res.find("F.Cu") != std::string::npos);
+    CHECK(res.find("B.Cu") != std::string::npos);
+    CHECK(res.find(".kicad_dru") != std::string::npos);
+}
+
+TEST_CASE_METHOD(Workspace, "Item 1021: action scope, board-wide consent, fail-closed Apply, and exact Undo",
+                 "[gui_local_ai_panel][local_ai][item1021]") {
+    const std::string two_via_board = R"((kicad_pcb (version 20240108) (generator "test")
+      (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+      (net 1 "DATA") (net 2 "CLK")
+      (footprint "pkg" (layer "F.Cu") (at 10 10) (property "Reference" "U1") (property "Value" "A")
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "DATA"))
+        (pad "2" smd rect (at 0 5) (size 1 1) (layers "F.Cu") (net 2 "CLK")))
+      (footprint "pkg" (layer "F.Cu") (at 20 10) (property "Reference" "U2") (property "Value" "B")
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "DATA"))
+        (pad "2" smd rect (at 0 5) (size 1 1) (layers "F.Cu") (net 2 "CLK")))
+      (segment (start 10 10) (end 20 10) (width 0.25) (layer "F.Cu") (net 1))
+      (segment (start 10 15) (end 20 15) (width 0.25) (layer "F.Cu") (net 2))
+      (via (at 20 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+      (via (at 20 15) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2))
+      (gr_rect (start 2 2) (end 28 24) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))))";
+    std::ofstream(path, std::ios::binary) << two_via_board;
+    const auto dru_path = fs::path(path).replace_extension(".kicad_dru");
+    std::ofstream(dru_path, std::ios::binary) << "(version 1)\n";
+
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    const auto initial = doc.snapshot();
+
+    // 1. Unavailable CLI: preview runs local checks, marks kicad_drc unavailable (never empty complete), blocks Apply!
+    {
+        GuiLocalAiHost no_cli_host;
+        no_cli_host.kicad_cli = gui_path_text(root / "missing-kicad-cli");
+        GuiLocalAiPanel panel(no_cli_host);
+        panel.sync(doc, view);
+        REQUIRE(panel.findings() >= 2);
+        const auto scope = panel.inspect_repair_scope(doc, view, 0);
+        REQUIRE(scope.has_value());
+        CHECK(scope->repair_name == "Remove dangling via");
+        CHECK(scope->board_wide);
+        CHECK(scope->consent_required);
+        CHECK(scope->affected_objects.size() == 2);
+
+        // Without explicit board-wide consent -> preview refused!
+        CHECK_FALSE(panel.preview(doc, view, 0, false));
+        CHECK(panel.status().find("Board-wide") != std::string::npos);
+
+        // With explicit board-wide consent -> preview succeeds in preview-only mode (DRC unavailable), Apply blocked!
+        REQUIRE(panel.preview(doc, view, 0, true));
+        const auto checks = panel.last_repair_checks();
+        auto find_check = [&](std::string_view name) {
+            auto it = std::ranges::find(checks, name, &GuiRepairCheckStatus::name);
+            REQUIRE(it != checks.end());
+            return *it;
+        };
+        CHECK(find_check("continuity").status == "pass");
+        CHECK(find_check("exact_cpu").status == "pass");
+        CHECK(find_check("dfm_hygiene").status == "pass");
+        CHECK(find_check("kicad_drc").status == "unavailable");
+        CHECK(find_check("erc").status == "inapplicable");
+        CHECK(find_check("si").status == "inapplicable");
+        CHECK_FALSE(panel.apply(doc));
+        CHECK_FALSE(doc.dirty());
+    }
+
+    // 2. Equal-count / different-fault DRC swap & wrong board digest -> preview refused!
+    {
+        GuiLocalAiHost host;
+        host.drc_verify = [&](const GuiDesign& design, const std::string& bytes) {
+            ai_workflows::RoutingState st;
+            st.board_sha256 = input_sha256(design.board);
+            st.drc.rules_revision = gui_ai::design_rules_sha256(design);
+            st.drc.refilled_and_reloaded = true;
+            st.drc.locks_preserved = true;
+            const bool is_before = (bytes == design.board);
+            st.drc.faults.insert({"clearance", is_before ? "fault-A/uuid1" : "fault-B/uuid2", "F.Cu", 1000, 2000});
+            return st;
+        };
+        GuiLocalAiPanel panel(host);
+        panel.sync(doc, view);
+        CHECK_FALSE(panel.preview(doc, view, 0, true));
+        CHECK(panel.status().find("New or swapped KiCad DRC fault") != std::string::npos);
+
+        // DRC result bound to a different board digest -> preview refused!
+        GuiLocalAiHost wrong_digest_host;
+        wrong_digest_host.drc_verify = [&](const GuiDesign& design, const std::string&) {
+            ai_workflows::RoutingState st;
+            st.board_sha256 = std::string(64, '0');
+            st.drc.rules_revision = gui_ai::design_rules_sha256(design);
+            st.drc.refilled_and_reloaded = true;
+            st.drc.locks_preserved = true;
+            return st;
+        };
+        GuiLocalAiPanel panel2(wrong_digest_host);
+        panel2.sync(doc, view);
+        CHECK_FALSE(panel2.preview(doc, view, 0, true));
+        CHECK(panel2.status().find("different board digest") != std::string::npos);
+    }
+
+    // 3. Lost connectivity & exact CPU clearance checks fail closed directly.
+    {
+        auto broken_board = two_via_board;
+        const auto seg_pos = broken_board.find("(segment (start 10 10)");
+        broken_board.erase(seg_pos, broken_board.find('\n', seg_pos) - seg_pos + 1);
+        const auto cpu = gui_ai::verify_exact_cpu_and_continuity(*initial.design, broken_board);
+        CHECK_FALSE(cpu.continuity_ok);
+        CHECK(cpu.continuity_detail.find("DATA") != std::string::npos);
+    }
+
+    // 4. View Only, missing recovery, rules-only change, no CleanReroute feedback, and exact byte Undo!
+    {
+        bool recovery_ok = true;
+        GuiLocalAiHost host;
+        host.recovery_available = [&] { return recovery_ok; };
+        host.drc_verify = [](const GuiDesign& design, const std::string&) {
+            ai_workflows::RoutingState st;
+            st.board_sha256 = input_sha256(design.board);
+            st.drc.rules_revision = gui_ai::design_rules_sha256(design);
+            st.drc.refilled_and_reloaded = true;
+            st.drc.applicable_checks_passed = true;
+            st.drc.locks_preserved = true;
+            return st;
+        };
+        GuiLocalAiPanel panel(host);
+        panel.sync(doc, view);
+
+        // Enable workspace house-style learner to prove cleanup is NEVER recorded as CleanReroute.
+        ai_house_style::Learner learner(root);
+        learner.set_learning_opt_in(true);
+        REQUIRE(learner.save());
+
+        REQUIRE(panel.preview(doc, view, 0, true));
+
+        // View Only blocks Apply
+        panel.set_view_only(true);
+        CHECK_FALSE(panel.apply(doc));
+        CHECK(panel.status().find("View Only") != std::string::npos);
+        CHECK_FALSE(doc.dirty());
+        panel.set_view_only(false);
+
+        // Missing recovery blocks Apply
+        recovery_ok = false;
+        CHECK_FALSE(panel.apply(doc));
+        CHECK(panel.status().find("Undo/recovery") != std::string::npos);
+        CHECK_FALSE(doc.dirty());
+        recovery_ok = true;
+
+        // Rules-only change (same board bytes, modified .kicad_dru) blocks Apply!
+        std::ofstream(dru_path, std::ios::binary) << "(version 1)\n(rule \"tight\" (constraint clearance (min 0.3mm)))\n";
+        doc.open(path);
+        CHECK_FALSE(panel.apply(doc));
+        CHECK_FALSE(doc.dirty());
+
+        // Restore .kicad_dru, re-sync, preview, Apply, verify no CleanReroute feedback, and exact Undo!
+        std::ofstream(dru_path, std::ios::binary) << "(version 1)\n";
+        doc.open(path);
+        view.load(doc.snapshot(), true);
+        const auto exact_start = doc.snapshot();
+        panel.sync(doc, view);
+        REQUIRE(panel.preview(doc, view, 0, true));
+        REQUIRE(panel.apply(doc));
+        CHECK(doc.dirty());
+        CHECK(read_kicad_pcb(doc.snapshot().design->board).vias.empty());
+
+        ai_house_style::Learner after_learner(root);
+        after_learner.set_learning_opt_in(true);
+        after_learner.load();
+        CHECK(after_learner.counts(ai_house_style::FixStrategyKind::CleanReroute,
+                                   ai_house_style::Discipline::Routing).accepted == 0);
+
+        REQUIRE(panel.undo(doc));
+        const auto restored = doc.snapshot();
+        CHECK(restored.design->board == exact_start.design->board);
+        CHECK(restored.design->project == exact_start.design->project);
+        CHECK(restored.design->rules == exact_start.design->rules);
+        CHECK_FALSE(doc.dirty());
+        CHECK_FALSE(doc.can_undo());
+    }
+
+    // 5. Exact CPU verify_routes() regression rejects a new track-to-track clearance violation.
+    {
+        auto clash_board = two_via_board;
+        clash_board.insert(clash_board.find("(gr_rect"),
+                           " (segment (start 10 10.1) (end 20 10.1) (width 0.25) (layer \"F.Cu\") (net 2))\n");
+        const auto cpu = gui_ai::verify_exact_cpu_and_continuity(*initial.design, clash_board);
+        CHECK(cpu.continuity_ok);
+        CHECK_FALSE(cpu.exact_cpu_ok);
+        CHECK(cpu.exact_cpu_detail.find("new violation") != std::string::npos);
+    }
+
+    // 6. Real KiCad 10.0.9 CLI refill & DRC comparison end-to-end when kicad-cli is configured.
+    {
+        gui_ai::Engineering cli_probe;
+        cli_probe.reset(initial, view.board());
+        if (!cli_probe.cli.empty() && fs::exists(gui_path(cli_probe.cli))) {
+            GuiLocalAiHost real_cli_host;
+            real_cli_host.kicad_cli = cli_probe.cli;
+            GuiLocalAiPanel panel(real_cli_host);
+            panel.sync(doc, view);
+            REQUIRE(panel.preview(doc, view, 0, true));
+            const auto checks = panel.last_repair_checks();
+            auto it = std::ranges::find(checks, "kicad_drc", &GuiRepairCheckStatus::name);
+            REQUIRE(it != checks.end());
+            INFO(it->detail);
+            CHECK(it->status == "pass");
+            REQUIRE(panel.apply(doc));
+            REQUIRE(panel.undo(doc));
+            CHECK(doc.snapshot().design->board == initial.design->board);
+
+            // Also run real kicad-cli DRC on a board with an actual copper clearance violation
+            // so full fault identity (rule, sorted item UUIDs, layer, pos) parsing is verified end-to-end.
+            auto violation_board = two_via_board;
+            violation_board.insert(
+                violation_board.find("(gr_rect"),
+                " (segment (start 10 10.1) (end 20 10.1) (width 0.25) (layer \"F.Cu\") (net 2))\n");
+            const auto drc_state = gui_ai::run_kicad_drc_check(cli_probe.cli, *initial.design, violation_board);
+            CHECK(drc_state.drc.refilled_and_reloaded);
+            CHECK_FALSE(drc_state.drc.faults.empty());
+            CHECK_FALSE(drc_state.drc.applicable_checks_passed);
+        }
+    }
+
+    // 7. Render both Setup and Copilot frames (covering readiness probes, roles, Item 1025 gaps,
+    //    board-wide consent UI, selected track context, and View Only UI).
+    {
+        view.resize({800, 600});
+        view.fit();
+        view.pick(view.camera().screen({15000, 10000}));
+        GuiLocalAiHost host;
+        host.kicad_cli = gui_path_text(root / "missing-kicad-cli");
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-ui", root / "missing-worker");
+        panel.set_view_only(true);
+        CHECK(panel.view_only());
+        panel.sync(doc, view);
+        Frame frame;
+        panel.toggle();
+        frame.render(panel, doc, view);
+        CHECK_FALSE(panel.preview(doc, view, 0, false));
+        frame.render(panel, doc, view);
+        REQUIRE(panel.preview(doc, view, 0, true));
+        REQUIRE(panel.last_repair_summary().has_value());
+        frame.render(panel, doc, view);
+        auto* drawer = ImGui::FindWindowByName("Local copilot");
+        REQUIRE(drawer);
+        ImGui::ActivateItemByID(drawer->GetID("Pack manager"));
+        frame.render(panel, doc, view);
+        frame.render(panel, doc, view);
+        panel.invalidate("Manual invalidation");
+        CHECK(panel.transcript() == nullptr);
+        CHECK_FALSE(panel.run_engineering_tool(1, doc, view, std::nullopt));
+    }
+}
+
+TEST_CASE_METHOD(Workspace, "Item 1021: orphan stub repair, unsupported rule, DRC edge cases, and live pick binding",
+                 "[gui_local_ai_panel][local_ai][item1021]") {
+    // 1. design_rule_source and compare_drc_by_fault_identity edge cases.
+    {
+        GuiDesign d;
+        CHECK(gui_ai::design_rule_source(d).find("board defaults") != std::string::npos);
+        d.project = "{}";
+        CHECK(gui_ai::design_rule_source(d) == ".kicad_pro");
+        d.rules = "(version 1)";
+        CHECK(gui_ai::design_rule_source(d) == ".kicad_pro + .kicad_dru");
+        d.project.reset();
+        CHECK(gui_ai::design_rule_source(d) == ".kicad_dru");
+
+        ai_repair::Evidence before, after;
+        std::string detail;
+        CHECK_FALSE(gui_ai::compare_drc_by_fault_identity(before, after, detail));
+        CHECK(detail.find("Incomplete") != std::string::npos);
+        before.refilled_and_reloaded = after.refilled_and_reloaded = true;
+        before.rules_revision = "r1";
+        after.rules_revision = "r2";
+        CHECK_FALSE(gui_ai::compare_drc_by_fault_identity(before, after, detail));
+        CHECK(detail.find("Rules changed") != std::string::npos);
+        after.rules_revision = "r1";
+        after.locks_preserved = false;
+        CHECK_FALSE(gui_ai::compare_drc_by_fault_identity(before, after, detail));
+        CHECK(detail.find("locked copper") != std::string::npos);
+    }
+
+    // 2. Orphan stub scope/preview/apply/undo + unsupported hygiene finding (redundant loop).
+    {
+        const std::string stub_and_loop_board = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (net 1 "SIG") (net 2 "LOOP")
+          (footprint "pkg" (layer "F.Cu") (at 10 10) (property "Reference" "U1") (property "Value" "A")
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "SIG"))
+            (pad "2" smd rect (at 0 10) (size 1 1) (layers "F.Cu") (net 2 "LOOP")))
+          (footprint "pkg" (layer "F.Cu") (at 20 10) (property "Reference" "U2") (property "Value" "B")
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "SIG"))
+            (pad "2" smd rect (at 0 10) (size 1 1) (layers "F.Cu") (net 2 "LOOP")))
+          (segment (start 10 10) (end 20 10) (width 0.25) (layer "F.Cu") (net 1))
+          (segment (start 15 10) (end 15 14) (width 0.25) (layer "F.Cu") (net 1))
+          (segment (start 10 20) (end 20 20) (width 0.25) (layer "F.Cu") (net 2))
+          (segment (start 10 20) (end 15 24) (width 0.25) (layer "F.Cu") (net 2))
+          (segment (start 15 24) (end 20 20) (width 0.25) (layer "F.Cu") (net 2))
+          (gr_rect (start 2 2) (end 28 28) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))))";
+        const auto p = root / "stub_loop.kicad_pcb";
+        std::ofstream(p, std::ios::binary) << stub_and_loop_board;
+        GuiDocument doc;
+        doc.open(p);
+        GuiPcb view;
+        view.load(doc.snapshot(), true);
+        view.resize({800, 600});
+        view.fit();
+
+        GuiLocalAiHost host;
+        host.worker_path = gui_path(KR_NATIVE_WORKER);
+        host.fixture_mode = true;
+        host.drc_verify = [](const GuiDesign& design, const std::string&) {
+            ai_workflows::RoutingState st;
+            st.board_sha256 = input_sha256(design.board);
+            st.drc.rules_revision = gui_ai::design_rules_sha256(design);
+            st.drc.refilled_and_reloaded = true;
+            st.drc.applicable_checks_passed = true;
+            st.drc.locks_preserved = true;
+            return st;
+        };
+        GuiLocalAiPanel panel(host);
+        panel.initialize(root / "prefs-stub");
+        panel.sync(doc, view);
+        REQUIRE(panel.findings() >= 2);
+
+        std::optional<std::size_t> stub_row, unsupported_row;
+        for (std::size_t i = 0; i < panel.findings(); ++i) {
+            const auto sc = panel.inspect_repair_scope(doc, view, i);
+            REQUIRE(sc.has_value());
+            if (sc->repair_name == "Remove orphan stub") stub_row = i;
+            if (!sc->supported) unsupported_row = i;
+        }
+        REQUIRE(stub_row.has_value());
+        REQUIRE(unsupported_row.has_value());
+        CHECK_FALSE(panel.preview(doc, view, *unsupported_row));
+        REQUIRE(panel.preview(doc, view, *stub_row, false));
+
+        // Render with viewport fitted so coach hints, repair buttons, and Setup with worker render.
+        Frame frame;
+        panel.toggle();
+        frame.render(panel, doc, view);
+        ImGui::NewFrame();
+        ImGui::Begin("Canvas");
+        panel.pins(view, {0, 0});
+        ImGui::End();
+        ImGui::Render();
+        frame.render(panel, doc, view);
+        auto* drawer = ImGui::FindWindowByName("Local copilot");
+        REQUIRE(drawer);
+        ImGui::ActivateItemByID(drawer->GetID("Pack manager"));
+        frame.render(panel, doc, view);
+        frame.render(panel, doc, view);
+
+        REQUIRE(panel.apply(doc));
+        REQUIRE(panel.undo(doc));
+        CHECK(doc.snapshot().design->board == stub_and_loop_board);
+    }
+
+    // 3. Live GuiPcb::pick across Part, Pad, Segment, Arc, Via, Zone + Pin/Part search hits + Z0 ambiguity.
+    {
+        const std::string rich_board = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (setup (stackup
+            (layer "F.Cu" (type "copper") (thickness 0.035))
+            (layer "dielectric 1" (type "core") (thickness 0.2) (material "FR4") (epsilon_r 4.2))
+            (layer "B.Cu" (type "copper") (thickness 0.035))))
+          (net 1 "SIG_A") (net 2 "SIG_B") (net 3 "GND")
+          (footprint "Pkg" (layer "F.Cu") (at 10 10)
+            (property "Reference" "U1") (property "Value" "IC1")
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "SIG_A"))
+            (pad "2" smd rect (at 0 5) (size 1 1) (layers "F.Cu") (net 2 "SIG_B")))
+          (footprint "Pkg" (layer "F.Cu") (at 30 10)
+            (property "Reference" "U2") (property "Value" "IC2")
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "SIG_A"))
+            (pad "2" smd rect (at 0 5) (size 1 1) (layers "F.Cu") (net 2 "SIG_B")))
+          (segment (start 10 10) (end 20 10) (width 0.25) (layer "F.Cu") (net 1))
+          (segment (start 20 10) (end 30 10) (width 0.45) (layer "F.Cu") (net 1))
+          (segment (start 10 15) (end 30 15) (width 0.30) (layer "F.Cu") (net 2))
+          (arc (start 12 22) (mid 16 24) (end 20 22) (width 0.25) (layer "F.Cu") (net 2))
+          (via (at 25 22) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 2))
+          (zone (net 3) (net_name "GND") (layer "B.Cu") (polygon (pts (xy 0 0) (xy 40 0) (xy 40 30) (xy 0 30))))
+          (gr_rect (start 0 0) (end 40 30) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))))";
+        const auto p = root / "rich.kicad_pcb";
+        std::ofstream(p, std::ios::binary) << rich_board;
+        GuiDocument doc;
+        doc.open(p);
+        GuiPcb view;
+        view.load(doc.snapshot(), true);
+        view.resize({800, 600});
+        view.fit();
+
+        gui_ai::Engineering eng;
+        eng.reset(doc.snapshot(), view.board());
+        CHECK(eng.reference.reference_net == "GND");
+        CHECK(eng.bound_plane_layer_name == "B.Cu");
+
+        // Part hit on U1 (2 nets) -> ambiguous!
+        BoardSearchHit part_hit;
+        part_hit.target.kind = BoardObjectKind::Part;
+        part_hit.target.primary_index = 0;
+        eng.bind_selection(view, part_hit, *doc.snapshot().design);
+        CHECK(eng.ambiguous);
+        CHECK(eng.ambiguity_prompt.find("SIG_A") != std::string::npos);
+        CHECK(eng.ambiguity_prompt.find("SIG_B") != std::string::npos);
+        CHECK_THROWS(eng.run(1));
+        CHECK_THROWS(eng.run(3));
+
+        // Pin hit on U1.2 -> unambiguously binds to SIG_B on F.Cu!
+        BoardSearchHit pin_hit;
+        pin_hit.target.kind = BoardObjectKind::Pin;
+        pin_hit.target.primary_index = 0;
+        pin_hit.target.secondary_index = 1;
+        eng.bind_selection(view, pin_hit, *doc.snapshot().design);
+        CHECK_FALSE(eng.ambiguous);
+        CHECK(eng.reference.signal_net == "SIG_B");
+        CHECK(eng.bound_endpoints == "U1.2");
+        CHECK(eng.bound_signal_layer_name == "F.Cu");
+
+        // Live canvas picks across Segment, Arc, Via, Pad, Part (courtyard/body), Zone
+        for (const Vec2 pt : {Vec2{15000, 15000}, Vec2{16000, 24000}, Vec2{25000, 22000},
+                              Vec2{10000, 10000}, Vec2{10000, 12500}, Vec2{5000, 5000}}) {
+            view.pick(view.camera().screen(pt));
+            eng.bind_selection(view, std::nullopt, *doc.snapshot().design);
+        }
+        // Also test Engineering::unblock stale-snapshot guard.
+        {
+            const auto cur = doc.snapshot();
+            const GuiSnapshot stale{cur.revision + 99, cur.design};
+            CHECK_THROWS(eng.unblock(stale));
+        }
+
+        // Z0 measurement via panel.ask(): SIG_A has 2 widths -> ambiguous; SIG_B has 1 width -> verified Z0!
+        GuiLocalAiPanel panel;
+        panel.sync(doc, view);
+        auto ask_and_wait = [&](const std::string& q) {
+            panel.ask(q);
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (panel.transcript()->state() == ai_copilot::TurnState::Streaming &&
+                   std::chrono::steady_clock::now() < end) {
+                panel.poll();
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            return panel.transcript()->buffer();
+        };
+        const auto amb = ask_and_wait("SIG_A");
+        CHECK(amb.find("Z0 scope ambiguous") != std::string::npos);
+        const auto exact = ask_and_wait("SIG_B");
+        CHECK(exact.find("Z0") != std::string::npos);
+        CHECK(exact.find("F.Cu") != std::string::npos);
+
+        // PlacementCards::apply respects view_only
+        gui_ai::PlacementCards cards;
+        CHECK_FALSE(cards.apply(doc, true));
+    }
 }

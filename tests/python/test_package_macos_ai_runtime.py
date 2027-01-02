@@ -176,8 +176,8 @@ class PackageTests(unittest.TestCase):
         replies = [
             dict(id="probe_capabilities", event="capabilities", devices=["metal", "cpu"],
                  llamacpp=True, mtmd=True, onnxruntime=True, **flags),
-            dict(id="self_test", event="self_test", runtime_ok=True, grounded_json=True,
-                 missing_input_refused=True, **flags),
+            dict(id="self_test", event="self_test", runtime_ok=True, model_loaded=False, grounded_json=False,
+                 missing_input_refused=False, **flags),
             dict(id="single", event="score", score=3.125),
             dict(id="multi", event="score", score=3, scores=[3, -4]),
             dict(id="shutdown", event="shutdown")]

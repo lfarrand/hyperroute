@@ -134,87 +134,198 @@ Review audit(const KiCadPcb& board, const string& hash) {
     return out;
 }
 
-// The document owns the only live history. The bridge retains a private design
-// and may exchange it only at the exact revision captured by the preview.
+// Compute explicit repair scope before preview. Never hide a board-wide edit
+// behind a single-finding click or a generic label.
+GuiRepairScope compute_repair_scope(const KiCadPcb& board, const Review& review, std::size_t i) {
+    GuiRepairScope scope;
+    const auto kind = review.kinds.at(i);
+    const auto& target = review.rows.at(i);
+    if (kind == HygieneKind::OrphanStub) {
+        scope.repair_name = "Remove orphan stub";
+        scope.supported = true;
+    } else if (kind == HygieneKind::DanglingVia) {
+        scope.repair_name = "Remove dangling via";
+        scope.supported = true;
+    } else {
+        scope.repair_name = string("Preview only (unsupported repair: ") + hygiene_kind_name(kind) + ")";
+        scope.supported = false;
+        scope.explanation = "Manual review required. There is no verified repair for this rule.";
+        return scope;
+    }
+    const auto result = apply_safe_hygiene_repairs(board, {kind == HygieneKind::OrphanStub,
+                                                          kind == HygieneKind::DanglingVia});
+    if (result.refused || !result.connectivity_preserved || result.edits.empty()) {
+        scope.supported = false;
+        scope.explanation = result.refusal_reason.empty()
+                                ? "No safe connectivity-preserving repair."
+                                : result.refusal_reason;
+        return scope;
+    }
+    for (auto index : result.removed_segment_indices) {
+        const auto& seg = board.segments.at(index);
+        scope.affected_objects.push_back(
+            {"orphan_stub", seg.top_level_index, seg.net_name, seg.layer,
+             seg.start_um.x / 1000.0, seg.start_um.y / 1000.0});
+    }
+    for (auto index : result.removed_via_indices) {
+        const auto& via = board.vias.at(index);
+        const string layer = !via.start_layer.empty()
+                                 ? via.start_layer
+                                 : (!via.span_layers.empty() ? via.span_layers.front() : string{});
+        scope.affected_objects.push_back(
+            {"dangling_via", via.top_level_index, via.net_name, layer,
+             via.position_um.x / 1000.0, via.position_um.y / 1000.0});
+    }
+    bool matches_only_target = scope.affected_objects.size() == 1;
+    if (matches_only_target) {
+        const auto& obj = scope.affected_objects.front();
+        const auto near = [&](Vec2 p) {
+            return std::abs(static_cast<int>(std::llround(p.x)) - target.x_um) <= 10 &&
+                   std::abs(static_cast<int>(std::llround(p.y)) - target.y_um) <= 10;
+        };
+        if (result.removed_segment_indices.size() == 1) {
+            const auto& seg = board.segments.at(result.removed_segment_indices.front());
+            matches_only_target = (obj.net == target.net) && (near(seg.start_um) || near(seg.end_um));
+        } else {
+            matches_only_target = (obj.net == target.net) &&
+                                  near({obj.x_mm * 1000.0, obj.y_mm * 1000.0});
+        }
+    }
+    scope.board_wide = !matches_only_target;
+    scope.consent_required = scope.board_wide;
+    if (scope.board_wide) {
+        scope.explanation = "Board-wide cleanup (" + scope.repair_name + ") affects " +
+                            to_string(scope.affected_objects.size()) +
+                            " objects across the board. Explicit board-wide consent is required before preview.";
+    } else {
+        scope.explanation = scope.repair_name + " affects 1 targeted object on " +
+                            scope.affected_objects.front().net + ".";
+    }
+    return scope;
+}
+
+// The document owns the only live history. Every preview binds checks and commit
+// to the exact board bytes, companion rules digest, candidate bytes, and revision.
 struct Repair {
     GuiDocument& doc;
     GuiCommand command;
-    string base, candidate, summary;
+    GuiRepairScope scope;
+    std::vector<GuiRepairCheckStatus> checks;
+    string base_board_text, base_board_sha256, base_rules_sha256;
+    std::optional<string> base_project, base_rules;
+    string candidate_board_text, candidate_sha256, summary, block_reason;
+    bool apply_eligible = false;
     std::uint64_t committed = 0;
-    std::unique_ptr<af::AutoFix> fix;
 
-    Repair(GuiDocument& d, const KiCadPcb& board, const string& hash, const Review& review, std::size_t i)
-        : doc(d), base(hash) {
+    Repair(GuiDocument& d, const KiCadPcb& board, const string& hash, const Review& review,
+           std::size_t i, const GuiLocalAiHost& host, const string& fallback_cli)
+        : doc(d), base_board_sha256(hash) {
+        const auto snap = doc.snapshot();
+        base_board_text = snap.design->board;
+        base_project = snap.design->project;
+        base_rules = snap.design->rules;
+        base_rules_sha256 = gui_ai::design_rules_sha256(*snap.design);
+        if (input_sha256(base_board_text) != base_board_sha256)
+            throw std::runtime_error("Board bytes changed before preview.");
+        scope = compute_repair_scope(board, review, i);
+        if (!scope.supported) throw std::runtime_error(scope.explanation);
+
         const auto kind = review.kinds.at(i);
-        if (kind != HygieneKind::OrphanStub && kind != HygieneKind::DanglingVia)
-            throw std::runtime_error("Manual review required. There is no verified repair for this rule.");
         const auto result = apply_safe_hygiene_repairs(board, {kind == HygieneKind::OrphanStub,
                                                               kind == HygieneKind::DanglingVia});
         if (result.refused || !result.connectivity_preserved || result.edits.empty())
-            throw std::runtime_error(result.refusal_reason.empty() ? "No safe connectivity-preserving repair." :
-                                     result.refusal_reason);
+            throw std::runtime_error(result.refusal_reason.empty() ? "No safe connectivity-preserving repair."
+                                                                   : result.refusal_reason);
         command.base_revision = doc.revision();
         command.edits = result.edits;
-        candidate = input_sha256(result.repaired_pcb_text);
-        af::Request request;
-        request.board_sha256 = base;
-        request.target = review.rows.at(i);
-        request.active = {af::Discipline::DRC, af::Discipline::ERC, af::Discipline::SI, af::Discipline::DFM};
-        request.max_attempts = 1;
+        candidate_board_text = result.repaired_pcb_text;
+        candidate_sha256 = input_sha256(candidate_board_text);
+        if (candidate_sha256 == base_board_sha256)
+            throw std::runtime_error("Repair produced no board change.");
+
         std::ostringstream details;
-        details << "Board-wide cleanup of unlocked copper";
-        const auto describe = [&](std::size_t index, const string& name, const string& net, Vec2 point) {
-            request.scope.insert("record-" + to_string(index));
-            details << "\nRemove " << name << " #" << index << " on " << net << " at "
-                    << point.x / 1000 << ", " << point.y / 1000 << " mm";
-        };
-        for (auto index : result.removed_segment_indices) {
-            const auto& seg = board.segments.at(index);
-            describe(seg.top_level_index, "stub", seg.net_name, seg.start_um);
-        }
-        for (auto index : result.removed_via_indices) {
-            const auto& via = board.vias.at(index);
-            describe(via.top_level_index, "via", via.net_name, via.position_um);
+        details << scope.repair_name
+                << (scope.board_wide ? " (board-wide cleanup, consented)" : " (scoped to selected finding)");
+        for (const auto& obj : scope.affected_objects) {
+            details << "\nRemove " << obj.kind << " #" << obj.record_index << " on " << obj.net;
+            if (!obj.layer.empty()) details << " (" << obj.layer << ")";
+            details << " at " << obj.x_mm << ", " << obj.y_mm << " mm";
         }
         summary = details.str();
-        af::Callbacks cb;
-        cb.propose = [this](const af::Request& r, const af::Attempt*) {
-            return af::Patch{base, summary, r.scope};
-        };
-        cb.apply = [this](const af::Patch&) {
-            const auto source = read_kicad_pcb(doc.snapshot().design->board);
-            af::Preview p{base, input_sha256(source.write_with_edits(command.edits)), {}};
-            for (auto index : command.edits.remove_top_level_indices) p.touched.insert("record-" + to_string(index));
-            return p;
-        };
-        cb.verify = [this](const string& sha, af::Discipline discipline) {
-            auto source = read_kicad_pcb(doc.snapshot().design->board);
-            if (sha == candidate) source = read_kicad_pcb(source.write_with_edits(command.edits));
-            if (input_sha256(source.raw_text) != sha) return af::Verification{};
-            auto rows = discipline == af::Discipline::DFM ? audit(source, sha).rows : std::vector<af::Finding>{};
-            return af::Verification{sha, std::move(rows), true};
-        };
-        cb.rollback = [this](const string&) { command.edits = {}; return base; };
-        cb.exchange = [this](const string& expected, const string& replacement) {
-            if (doc.preview() || input_sha256(doc.snapshot().design->board) != expected) return false;
-            if (expected == candidate && replacement == base && committed == doc.revision() && doc.can_undo()) {
-                doc.undo();
-                return true;
+
+        // 1. Continuity (copper_connected()) & 2. Exact CPU clearance (verify_routes())
+        const auto cpu = gui_ai::verify_exact_cpu_and_continuity(*snap.design, candidate_board_text);
+        checks.push_back({"continuity", cpu.continuity_ok ? "pass" : "fail", cpu.continuity_detail});
+        checks.push_back({"exact_cpu", cpu.exact_cpu_ok ? "pass" : "fail", cpu.exact_cpu_detail});
+
+        // 3. DFM hygiene recheck (never fake complete; compare actual before/after findings by identity)
+        const auto after_pcb = read_kicad_pcb(candidate_board_text);
+        const auto after_review = audit(after_pcb, candidate_sha256);
+        const auto& target_row = review.rows.at(i);
+        bool target_resolved = true;
+        std::set<string> before_keys;
+        for (const auto& r : review.rows) before_keys.insert(r.finding_id);
+        std::vector<string> new_dfm;
+        for (const auto& r : after_review.rows) {
+            if (r.finding_id == target_row.finding_id) target_resolved = false;
+            if (!before_keys.contains(r.finding_id)) new_dfm.push_back(r.message);
+        }
+        const bool dfm_ok = target_resolved && new_dfm.empty();
+        checks.push_back({"dfm_hygiene", dfm_ok ? "pass" : "fail",
+                          dfm_ok ? "Target hygiene finding resolved with 0 new DFM findings"
+                                 : (!new_dfm.empty() ? ("New DFM finding: " + new_dfm.front())
+                                                     : "Target hygiene finding was not resolved")});
+
+        // 4. Before/after KiCad zone refill & DRC comparison by fault identity (or explicit unavailable)
+        bool drc_ok = false;
+        const string effective_cli = !host.kicad_cli.empty() ? host.kicad_cli : fallback_cli;
+        if (host.drc_verify || !effective_cli.empty()) {
+            try {
+                auto run_drc = [&](const string& bytes) {
+                    return host.drc_verify
+                               ? host.drc_verify(*snap.design, bytes)
+                               : gui_ai::run_kicad_drc_check(effective_cli, *snap.design, bytes);
+                };
+                const auto before_drc = run_drc(base_board_text);
+                const auto after_drc = run_drc(candidate_board_text);
+                if (before_drc.board_sha256 != base_board_sha256 ||
+                    after_drc.board_sha256 != base_board_sha256) {
+                    checks.push_back({"kicad_drc", "fail", "KiCad DRC bound to a different board digest."});
+                } else {
+                    string drc_detail;
+                    drc_ok = gui_ai::compare_drc_by_fault_identity(before_drc.drc, after_drc.drc, drc_detail);
+                    checks.push_back({"kicad_drc", drc_ok ? "pass" : "fail", drc_detail});
+                }
+            } catch (const std::exception& e) {
+                checks.push_back({"kicad_drc", "unavailable",
+                                  string("KiCad CLI refill/DRC unavailable: ") + e.what()});
             }
-            if (expected != base || replacement != candidate || doc.revision() != command.base_revision) return false;
-            doc.stage(command);
-            if (!doc.preview() || input_sha256(doc.preview()->board) != candidate) {
-                doc.cancel();
-                return false;
+        } else {
+            checks.push_back({"kicad_drc", "unavailable",
+                              "KiCad CLI unavailable for zone refill and DRC comparison; preview only."});
+        }
+
+        // 5 & 6. Honest explanation of inapplicable checks (never empty "complete" passes!)
+        checks.push_back({"erc", "inapplicable",
+                          "ERC checks schematic connectivity; copper-only PCB hygiene cleanup does not edit schematics."});
+        checks.push_back({"si", "inapplicable",
+                          "SI impedance/return check inapplicable: no controlled-impedance or plane-reference net edited."});
+
+        // Hard-reject any failed check immediately.
+        for (const auto& c : checks) {
+            if (c.status == "fail") {
+                throw std::runtime_error("Preview refused (" + c.name + "): " + c.detail);
             }
-            try { doc.accept(); }
-            catch (...) { doc.cancel(); throw; }
-            committed = doc.revision();
-            return true;
-        };
-        fix = std::make_unique<af::AutoFix>(std::move(request), std::move(cb));
-        if (fix->audit().status != af::Status::ReadyForHumanApproval)
-            throw std::runtime_error("Preview refused. " + af::diff_summary(fix->audit()));
+        }
+        apply_eligible = cpu.continuity_ok && cpu.exact_cpu_ok && dfm_ok && drc_ok;
+        if (!apply_eligible) {
+            for (const auto& c : checks) {
+                if (c.status != "pass" && c.status != "inapplicable") {
+                    block_reason = c.name + ": " + c.detail;
+                    break;
+                }
+            }
+        }
     }
 };
 
@@ -227,6 +338,7 @@ struct Mailbox {
     std::mutex lock;
     std::deque<Reply> pending;
     bool done = false, reused = false;
+    string board_sha256;
     string tool_name, tool_detail, tool_result;
     bool tool_verified = false;
     string step, error;
@@ -420,11 +532,15 @@ struct GuiLocalAiPanel::State {
     std::map<fs::path, packs::Manifest> catalog;
     std::vector<string> catalog_errors;
     bool experimental = false;
+    bool view_only = false;
+    bool board_wide_consent = false;
+    std::optional<std::size_t> pending_scope_row;
     std::shared_ptr<gui_ai::Worker> native, candidate;
-    string worker_error;
+    string worker_error, pack_load_error;
     bool install(const fs::path&, bool);
     bool activate(packs::Result, string, string, bool bundle = false);
     packs::SelfTestReport test();
+    GuiLocalAiReadiness build_readiness() const;
     std::vector<detail::JsonValue> installed;
     string pack_message, pack_id, pack_version, message, question, asked, step, explanation;
     cp::Board board;
@@ -435,15 +551,18 @@ struct GuiLocalAiPanel::State {
     std::jthread worker;
     std::vector<Reply> replies;
     std::uint64_t revision = 0;
+    string captured_board_sha256, captured_rules_sha256;
     string gates;
     Review review;
-    std::map<string, std::pair<string, double>> tracks;
+    std::map<string, std::vector<std::pair<string, double>>> tracks;
+    std::optional<std::pair<string, double>> selected_track;
     KiCadStackup stackup;
     ai_coach::Coach coach;
     ai_coach::Snapshot visible;
     std::vector<ai_coach::Prediction> predictions;
     std::optional<GuiCamera> last_view;
     std::unique_ptr<Repair> repair;
+    std::vector<GuiRepairCheckStatus> last_checks;
     std::unique_ptr<ai_house_style::Learner> learner;
     ai_memory::BoardSnapshot parts;
     ai_memory::Result coverage;
@@ -460,6 +579,7 @@ struct GuiLocalAiPanel::State {
     std::uint64_t pdf_revision = 0;
     std::optional<Vec2> anchor;
     string visual;
+    void invalidate_board(string reason = {}, bool preserve_committed_repair = false);
     void refresh_packs();
     void show_setup();
     void start();
@@ -475,6 +595,184 @@ struct GuiLocalAiPanel::State {
     ~State() { placement_progress.cancel = true; stop(); }
 };
 
+void GuiLocalAiPanel::State::invalidate_board(string reason, bool preserve_committed_repair) {
+    stop();
+    if (worker.joinable()) worker.join();
+    placement_progress.cancel = true;
+    suggestions = {};
+    scanning = {};
+    extraction = {};
+    scan_revision = 0;
+    scan_path.clear();
+    scan_sheet.clear();
+    pdf_revision = 0;
+    pending_pdf.clear();
+    controller.reset();
+    prefix_hit = false;
+    board.reset();
+    replies.clear();
+    asked.clear();
+    step.clear();
+    explanation.clear();
+    visual.clear();
+    visible = {};
+    last_view.reset();
+    predictions.clear();
+    memory.reset();
+    pages.clear();
+    page.reset();
+    pdf_notice.clear();
+    review = {};
+    parts = {};
+    datasheets.reset();
+    coverage = {};
+    tracks.clear();
+    selected_track.reset();
+    selected = {};
+    pending_focus.reset();
+    anchor.reset();
+    lasso = false;
+    gates.clear();
+    board_wide_consent = false;
+    pending_scope_row.reset();
+    if (!preserve_committed_repair) {
+        repair.reset();
+        last_checks.clear();
+        engineering = {};
+        placement = {};
+        watch.controller = AiWatchController{};
+        watch.report = {};
+    }
+    watched.clear();
+    revision = 0;
+    captured_board_sha256.clear();
+    captured_rules_sha256.clear();
+    if (!reason.empty()) message = std::move(reason);
+}
+
+GuiLocalAiReadiness GuiLocalAiPanel::State::build_readiness() const {
+    GuiLocalAiReadiness r;
+    r.fixture_only = host.fixture_mode || (native && native->is_fixture());
+    r.installed_host_evidence = !r.fixture_only;
+    r.unavailable_features = {
+        "ai_glassbox_feedback (unbuilt: pending Item 1025 SQLite registration)",
+        "ai_hrvault_memory (unbuilt: pending Item 1025 OpenSSL vault registration)",
+        "ai_pdf_citation_thumbs (unbuilt: pending Item 1025 Poppler/PNG portability registration)"
+    };
+
+    // 1. Isolation probe
+    if (!native) {
+        r.isolation = {"isolation", "fail",
+                       worker_error.empty()
+                           ? "Trusted installed worker missing. Reinstall HyperRoute with hyperroute-ai-worker."
+                           : worker_error};
+    } else if (native->caps.sandbox_enforced && native->caps.locality == "100% LOCAL · ZERO NETWORK") {
+        r.isolation = {"isolation", "pass", "Sandbox verified · " + native->caps.locality};
+    } else {
+        r.isolation = {"isolation", "fail", "Worker sandbox or locality could not be verified."};
+    }
+
+    // 2. Chat runtime probe
+    if (!native) {
+        r.runtime = {"runtime", "unavailable", "Worker unavailable."};
+    } else if (r.fixture_only) {
+        r.runtime = {"runtime", "fixture_only", "Fixture mode only; not installed-host runtime evidence."};
+    } else if (native->caps.llamacpp) {
+        r.runtime = {"runtime", "pass", "llama.cpp local runtime available"};
+    } else if (native->caps.onnxruntime) {
+        r.runtime = {"runtime", "unavailable", "Scorer-only runtime (ONNX Runtime); chat runtime not compiled."};
+    } else {
+        r.runtime = {"runtime", "unavailable", "No inference runtime compiled into worker."};
+    }
+
+    // 3. Pack load probe
+    const string load_err = !pack_load_error.empty() ? pack_load_error
+                                                     : (native ? native->load_error() : string{});
+    if (!native) {
+        r.pack_load = {"pack_load", "not_run", "Worker unavailable."};
+    } else if (r.fixture_only) {
+        r.pack_load = {"pack_load", "fixture_only", "Fixture pack cannot qualify for installed chat."};
+    } else if (!load_err.empty()) {
+        r.pack_load = {"pack_load", "fail", load_err};
+    } else if (native->score_only()) {
+        r.pack_load = {"pack_load", "unavailable", "Scorer-only ONNX pack loaded; chat requires a qualified chat pack."};
+    } else if (native->model_loaded() && native->pack_approved()) {
+        r.pack_load = {"pack_load", "pass", "Qualified chat pack loaded: " + pack_id + " " + pack_version};
+    } else if (native->model_loaded()) {
+        r.pack_load = {"pack_load", "fail", "Loaded pack is experimental / not release-qualified."};
+    } else {
+        r.pack_load = {"pack_load", "not_run", "No qualified chat pack loaded."};
+    }
+
+    // 4. Known-answer probe & 5. Missing-fact refusal probe
+    if (r.fixture_only) {
+        r.known_answer = {"known_answer", "fixture_only", "Fixture output never proves known-answer grounding."};
+        r.missing_fact_refusal = {"missing_fact_refusal", "fixture_only", "Fixture output never proves missing-fact refusal."};
+    } else if (!native || r.pack_load.status != "pass") {
+        r.known_answer = {"known_answer", "not_run", "Requires a loaded qualified chat pack."};
+        r.missing_fact_refusal = {"missing_fact_refusal", "not_run", "Requires a loaded qualified chat pack."};
+    } else if (!native->has_self_test()) {
+        r.known_answer = {"known_answer", "not_run", "Run self-test to verify known-answer probe."};
+        r.missing_fact_refusal = {"missing_fact_refusal", "not_run", "Run self-test to verify missing-fact refusal."};
+    } else {
+        const auto& st = native->last_self_test();
+        r.known_answer = {"known_answer", st.grounded_json ? "pass" : "fail",
+                          st.grounded_json ? "Loaded model answered known board fact accurately."
+                                           : "Loaded model failed known-answer probe."};
+        r.missing_fact_refusal = {"missing_fact_refusal", st.missing_input_refused ? "pass" : "fail",
+                                  st.missing_input_refused ? "Loaded model refused missing board fact."
+                                                           : "Loaded model guessed on a missing board fact."};
+    }
+
+    // Independent role verdicts
+    r.chat_ready = !r.fixture_only && r.isolation.status == "pass" && r.runtime.status == "pass" &&
+                   r.pack_load.status == "pass" && r.known_answer.status == "pass" &&
+                   r.missing_fact_refusal.status == "pass" && native && native->chat_ready();
+    r.chat_role.role = "chat";
+    r.chat_role.ready = r.chat_ready;
+    r.chat_role.fixture_only = r.fixture_only;
+    if (r.chat_ready) {
+        r.chat_role.status = "chat ready";
+        r.chat_role.detail = "Qualified model passed isolation, runtime, pack load, known-answer, and missing-fact refusal probes.";
+    } else if (r.fixture_only) {
+        r.chat_role.status = "fixture only";
+        r.chat_role.detail = "Fixture mode is test-only and never reports chat ready.";
+    } else if (native && native->score_only()) {
+        r.chat_role.status = "scorer only (chat unavailable)";
+        r.chat_role.detail = "Scorer-only setup cannot answer chat questions.";
+    } else {
+        r.chat_role.status = "chat unavailable";
+        r.chat_role.detail = r.isolation.status != "pass" ? r.isolation.detail
+                           : r.runtime.status != "pass" ? r.runtime.detail
+                           : r.pack_load.status != "pass" ? r.pack_load.detail
+                           : r.known_answer.status != "pass" ? r.known_answer.detail
+                                                             : r.missing_fact_refusal.detail;
+    }
+
+    r.scorer_ready = !r.fixture_only && native && native->scorer_ready();
+    r.scorer_role.role = "scorer";
+    r.scorer_role.ready = r.scorer_ready;
+    r.scorer_role.fixture_only = r.fixture_only;
+    r.scorer_role.status = r.fixture_only ? "fixture only"
+                         : r.scorer_ready ? "scorer ready"
+                                          : "scorer unavailable";
+    r.scorer_role.detail = r.fixture_only ? "Fixture mode does not provide ONNX scorer evidence."
+                         : r.scorer_ready ? "ONNX Runtime scorer available independently of chat."
+                                          : "ONNX Runtime scorer unavailable or worker missing.";
+
+    r.vision_ready = !r.fixture_only && native && native->vision_ready();
+    r.vision_role.role = "vision";
+    r.vision_role.ready = r.vision_ready;
+    r.vision_role.fixture_only = r.fixture_only;
+    r.vision_role.status = r.fixture_only ? "fixture only"
+                         : r.vision_ready ? "vision ready"
+                                          : "vision unavailable";
+    r.vision_role.detail = r.fixture_only ? "Fixture mode has no verified vision model."
+                         : r.vision_ready ? "Vision projector loaded and verified independently of chat."
+                                          : "No verified local vision projector loaded.";
+    return r;
+}
+
 GuiLocalAiPanel::GuiLocalAiPanel(GuiLocalAiHost host) : state_(std::make_unique<State>()) {
     state_->host = std::move(host);
 }
@@ -483,12 +781,13 @@ void GuiLocalAiPanel::initialize(const fs::path& preferences, const fs::path& wo
     auto& s = *state_;
     if (!worker_path.empty()) s.host.worker_path = worker_path;
     s.registry = preferences.parent_path() / "local-ai";
+    s.worker_error.clear();
+    s.pack_load_error.clear();
+    s.native.reset();
+    s.active = false;
     try {
-        auto& path = s.host.worker_path;
-        if (path.empty()) path = gui_ai::sibling_worker();
-        if (!path.is_absolute() || gui_path_text(path).starts_with("\\\\") || gui_path_text(path).starts_with("//"))
-            throw std::runtime_error("Expected an absolute local worker path");
-        s.native = std::make_shared<gui_ai::Worker>(path, s.host.fixture_mode);
+        s.host.worker_path = gui_ai::resolve_trusted_worker(s.host.worker_path);
+        s.native = std::make_shared<gui_ai::Worker>(s.host.worker_path, s.host.fixture_mode);
         s.active = s.host.fixture_mode;
     } catch (const std::exception& e) { s.worker_error = e.what(); }
 #ifdef KR_AI_TRUSTED_KEY
@@ -499,10 +798,13 @@ void GuiLocalAiPanel::initialize(const fs::path& preferences, const fs::path& wo
         catch (const std::exception& e) { s.pack_message = e.what(); }
     }
 }
+GuiLocalAiReadiness GuiLocalAiPanel::readiness() const { return state_->build_readiness(); }
+void GuiLocalAiPanel::set_view_only(bool enabled) { state_->view_only = enabled; }
+bool GuiLocalAiPanel::view_only() const { return state_->view_only; }
+void GuiLocalAiPanel::invalidate(std::string reason) { state_->invalidate_board(std::move(reason)); }
 std::string GuiLocalAiPanel::active_pack() const {
     const auto& s = *state_;
-    if (!s.active || !s.native || s.host.fixture_mode || !s.native->caps.sandbox_enforced ||
-        !(s.native->caps.llamacpp || s.native->caps.onnxruntime)) return {};
+    if (!s.build_readiness().chat_ready || s.pack_id.empty()) return {};
     return s.pack_id + " " + s.pack_version;
 }
 local_ai_manager::Hardware GuiLocalAiPanel::detected_hardware() const {
@@ -556,95 +858,102 @@ const cp::Controller* GuiLocalAiPanel::transcript() const { return state_->contr
 
 void GuiLocalAiPanel::sync(GuiDocument& doc, const GuiPcb& pcb) {
     auto& s = *state_;
-    if (doc.path().empty() || (s.revision == doc.revision() && s.watched == doc.path())) return;
-    s.stop();
-    s.placement_progress.cancel = true;
-    s.controller.reset();
-    s.prefix_hit = false;
-    s.board.reset();
-    s.replies.clear();
-    s.asked.clear();
-    s.step.clear();
-    s.explanation.clear();
-    s.visual.clear();
-    s.visible = {};
-    s.last_view.reset();
-    s.predictions.clear();
-    s.memory.reset();
-    s.pages.clear();
-    s.page.reset();
-    s.pdf_notice.clear();
-    s.review = {};
-    s.parts = {};
-    s.datasheets.reset();
-    if (s.message == s.scan_summary) s.message.clear();
-    if (s.watched != doc.path()) {
-        s.watched = doc.path();
-        s.watch.controller = AiWatchController{};
-        s.watch.report = {};
-        s.placement = {};
+    if (doc.path().empty()) {
+        if (s.board || s.revision != 0 || !s.watched.empty() || s.repair || !s.replies.empty())
+            s.invalidate_board("Board closed. Previous evidence cleared.");
+        return;
     }
-    s.coverage = {};
-    s.pending_focus.reset();
-    s.anchor.reset();
-    s.lasso = false;
-    s.revision = doc.revision();
-    if (s.repair && s.repair->committed != s.revision) {
-        s.repair.reset();
-        s.message = "Board changed. Previous preview discarded.";
-    }
-    const auto design = doc.snapshot().design;
+    const auto snap = doc.snapshot();
+    const auto design = snap.design;
+    const auto board_sha = input_sha256(design->board);
+    const auto rules_sha = gui_ai::design_rules_sha256(*design);
+    if (s.board && s.revision == doc.revision() && s.watched == doc.path() &&
+        s.captured_board_sha256 == board_sha && s.captured_rules_sha256 == rules_sha) return;
+
+    const bool same_path = s.watched == doc.path();
+    const bool keep_committed_repair =
+        same_path && s.repair && s.repair->committed == doc.revision() &&
+        s.repair->base_rules_sha256 == rules_sha &&
+        board_sha == s.repair->candidate_sha256;
+    const bool had_uncommitted_repair = s.repair && !keep_committed_repair;
+
+    // Clear all previous evidence BEFORE attempting capture so no stale context
+    // survives a board switch, replacement, or failed/delayed canvas capture.
+    s.invalidate_board(had_uncommitted_repair ? "Board or rules changed. Previous preview discarded." : "",
+                       keep_committed_repair);
+
     const auto& b = pcb.board();
-    if (design->board != b.raw_text) throw std::runtime_error("Canvas revision unavailable.");
-    auto board = std::make_shared<cp::BoardSnapshot>();
-    board->board_sha256 = input_sha256(design->board);
-    board->rules = input_sha256(design->project.value_or("")) + input_sha256(design->rules.value_or(""));
-    board->stackup = join(b.copper_layer_names());
-    board->summary = to_string(b.footprints.size()) + " components · " + to_string(b.segments.size()) +
-                     (b.segments.size() == 1 ? " track" : " tracks");
-    s.parts.board_sha256 = board->board_sha256;
+    if (design->board != b.raw_text) {
+        // Leave revision == 0 and board == nullptr so a delayed capture retry
+        // at the same document revision will succeed once the canvas loads.
+        throw std::runtime_error("Canvas revision unavailable.");
+    }
+
+    auto next_board = std::make_shared<cp::BoardSnapshot>();
+    next_board->board_sha256 = board_sha;
+    next_board->rules = rules_sha;
+    next_board->stackup = join(b.copper_layer_names());
+    next_board->summary = to_string(b.footprints.size()) + " components · " + to_string(b.segments.size()) +
+                          (b.segments.size() == 1 ? " track" : " tracks");
+    ai_memory::BoardSnapshot next_parts;
+    next_parts.board_sha256 = next_board->board_sha256;
     for (const auto& fp : b.footprints) {
         const auto& ref = fp.reference;
         if (ref.empty()) continue;
-        auto& component = board->components[ref];
+        auto& component = next_board->components[ref];
         component = {fp.value, fp.library_id, {}, mm(fp.position_um)};
         for (const auto& pad : fp.pads) {
             if (pad.net_name.empty()) continue;
             component.nets.insert(pad.net_name);
-            board->nets.try_emplace(pad.net_name, mm(pad.position_um));
+            next_board->nets.try_emplace(pad.net_name, mm(pad.position_um));
         }
-        s.parts.parts[ref] = {fp.mpn.empty() ? fp.value : fp.mpn, {}, fp.library_id,
-                              input_sha256(join(component.nets)), !fp.dnp, ref.starts_with("U"), true};
+        next_parts.parts[ref] = {fp.mpn.empty() ? fp.value : fp.mpn, {}, fp.library_id,
+                                 input_sha256(join(component.nets)), !fp.dnp, ref.starts_with("U"), true};
     }
-    s.stackup = b.stackup;
-    s.tracks.clear();
+    std::map<string, std::vector<std::pair<string, double>>> next_tracks;
     for (const auto& seg : b.segments) {
         if (seg.net_name.empty()) continue;
-        s.tracks.try_emplace(seg.net_name, seg.layer, seg.width_um);
-        board->nets.try_emplace(seg.net_name, mm(seg.start_um));
+        next_tracks[seg.net_name].emplace_back(seg.layer, seg.width_um);
+        next_board->nets.try_emplace(seg.net_name, mm(seg.start_um));
     }
     for (const auto& via : b.vias)
-        if (!via.net_name.empty()) board->nets.try_emplace(via.net_name, mm(via.position_um));
-    s.engineering.reset(doc.snapshot(), b);
-    s.review = audit(b, board->board_sha256);
-    for (const auto& f : s.review.rows) {
-        auto& finding = board->findings[f.finding_id];
+        if (!via.net_name.empty()) next_board->nets.try_emplace(via.net_name, mm(via.position_um));
+
+    gui_ai::Engineering next_engineering;
+    next_engineering.reset(snap, b);
+    if (!s.host.kicad_cli.empty()) next_engineering.cli = s.host.kicad_cli;
+    auto next_review = audit(b, next_board->board_sha256);
+    for (const auto& f : next_review.rows) {
+        auto& finding = next_board->findings[f.finding_id];
         finding.summary = f.message;
         if (!f.refdes.empty()) finding.refs.insert(f.refdes);
         if (!f.net.empty()) finding.nets.insert(f.net);
         finding.focus = cp::Point{f.x_um / 1000., f.y_um / 1000.};
     }
     VerificationSnapshot live;
-    live.active = {gui_path_text(doc.path().filename()), "board", board->board_sha256};
-    s.gates = VerificationScorecardAggregator::aggregate(live).live_snapshot.count();
-    s.board = board;
-    s.controller = std::make_unique<cp::Controller>(board);
+    live.active = {gui_path_text(doc.path().filename()), "board", next_board->board_sha256};
+    const auto next_gates = VerificationScorecardAggregator::aggregate(live).live_snapshot.count();
+
+    // Publish the new board context only after capture and indexing succeed.
+    s.stackup = b.stackup;
+    s.tracks = std::move(next_tracks);
+    s.parts = std::move(next_parts);
+    s.engineering = std::move(next_engineering);
+    s.review = std::move(next_review);
+    s.gates = next_gates;
+    s.board = std::move(next_board);
+    s.controller = std::make_unique<cp::Controller>(s.board);
+    s.watched = doc.path();
+    s.revision = doc.revision();
+    s.captured_board_sha256 = board_sha;
+    s.captured_rules_sha256 = rules_sha;
+
     if (s.workspace != doc.path().parent_path()) {
         s.workspace = doc.path().parent_path();
         s.learner = std::make_unique<ai_house_style::Learner>(s.workspace);
         s.coach = ai_coach::Coach{};
     }
-    if (s.active && s.host.predictions) s.predictions = s.host.predictions(board);
+    if (s.active && s.host.predictions) s.predictions = s.host.predictions(s.board);
     auto memory = std::make_unique<ai_memory::ProjectMemoryStore>(s.workspace);
     if (fs::exists(s.workspace / ".hyperroute-memory.json")) memory->reload();
     ai_memory::Query all;
@@ -655,7 +964,7 @@ void GuiLocalAiPanel::sync(GuiDocument& doc, const GuiPcb& pcb) {
     dismissed.max_tokens = 65536;
     for (const auto& h : memory->query(s.parts, dismissed).hits)
         if (h.category == ai_memory::Category::ConstraintNote && h.id.starts_with("coach:") &&
-            h.recorded_sha256 == board->board_sha256)
+            h.recorded_sha256 == s.board->board_sha256)
             s.coach.dismiss_hint(h.id.substr(6));
     s.memory = std::move(memory);
 }
@@ -673,47 +982,161 @@ void GuiLocalAiPanel::State::dismiss(const string& key) {
     *memory = std::move(next);
 }
 
-bool GuiLocalAiPanel::preview(GuiDocument& doc, const GuiPcb& pcb, std::size_t row) {
+std::optional<GuiRepairScope> GuiLocalAiPanel::inspect_repair_scope(
+    const GuiDocument& doc, const GuiPcb& pcb, std::size_t row) const {
+    const auto& s = *state_;
+    if (!s.board || doc.path().empty() || doc.revision() != s.revision || row >= findings() ||
+        input_sha256(pcb.board().raw_text) != s.board->board_sha256)
+        return std::nullopt;
+    return compute_repair_scope(pcb.board(), s.review, row);
+}
+
+bool GuiLocalAiPanel::preview(GuiDocument& doc, const GuiPcb& pcb, std::size_t row, bool allow_board_wide) {
     auto& s = *state_;
-    if (!s.board || doc.preview() || doc.revision() != s.revision || row >= findings() ||
-        input_sha256(pcb.board().raw_text) != s.board->board_sha256) {
+    s.last_checks.clear();
+    if (!s.board || doc.path().empty() || doc.preview() || doc.revision() != s.revision || row >= findings() ||
+        input_sha256(pcb.board().raw_text) != s.board->board_sha256 ||
+        gui_ai::design_rules_sha256(*doc.snapshot().design) != s.captured_rules_sha256) {
         s.message = "Stale or unavailable board. Refresh before preview.";
+        return false;
+    }
+    const auto scope = compute_repair_scope(pcb.board(), s.review, row);
+    if (!scope.supported) {
+        s.message = scope.explanation;
+        return false;
+    }
+    if (scope.consent_required && !allow_board_wide) {
+        s.pending_scope_row = row;
+        s.message = scope.explanation;
         return false;
     }
     s.repair.reset();
     try {
-        s.repair = std::make_unique<Repair>(doc, pcb.board(), s.board->board_sha256, s.review, row);
-        s.message = "Connectivity preserved · DFM hygiene rechecked";
+        s.repair = std::make_unique<Repair>(doc, pcb.board(), s.board->board_sha256, s.review, row,
+                                            s.host, s.engineering.cli);
+        s.last_checks = s.repair->checks;
+        s.pending_scope_row.reset();
+        if (s.repair->apply_eligible) {
+            s.message = scope.repair_name + " verified · continuity, exact CPU, DFM hygiene, and KiCad DRC passed";
+        } else {
+            s.message = scope.repair_name + " preview only (Apply blocked: " + s.repair->block_reason + ")";
+        }
         return true;
-    } catch (const std::exception& e) { s.message = e.what(); return false; }
+    } catch (const std::exception& e) {
+        s.message = e.what();
+        return false;
+    }
 }
 
 bool GuiLocalAiPanel::apply(GuiDocument& doc) {
     auto& s = *state_;
-    if (!s.repair || &doc != &s.repair->doc || !s.repair->fix->approve_and_commit(
-            input_sha256(doc.snapshot().design->board))) {
-        s.message = "Stale or unverified patch refused.";
+    if (s.view_only) {
+        s.message = "Apply blocked: board is in View Only mode.";
         return false;
     }
-    s.message = "Applied as one unsaved board edit.";
-    if (s.learner && s.learner->learning_opt_in()) {
-        using namespace ai_house_style;
-        if (!s.learner->record_feedback({FixStrategyKind::CleanReroute, Discipline::Routing, Decision::Accepted}) ||
-            !s.learner->save()) s.message += " Could not save local feedback.";
+    if (!s.repair || &doc != &s.repair->doc || s.repair->committed != 0) {
+        s.message = "No verified preview to apply.";
+        return false;
     }
+    if (!s.repair->apply_eligible) {
+        s.message = "Apply blocked: incomplete verification (" + s.repair->block_reason + ").";
+        return false;
+    }
+    if (s.host.recovery_available && !s.host.recovery_available()) {
+        s.message = "Apply blocked: verified Undo/recovery is unavailable.";
+        return false;
+    }
+    if (doc.path().empty() || doc.preview() || doc.revision() != s.repair->command.base_revision) {
+        s.message = "Apply blocked: stale board revision.";
+        return false;
+    }
+    const auto snap = doc.snapshot();
+    if (input_sha256(snap.design->board) != s.repair->base_board_sha256) {
+        s.message = "Apply blocked: board bytes changed after preview.";
+        return false;
+    }
+    if (gui_ai::design_rules_sha256(*snap.design) != s.repair->base_rules_sha256) {
+        s.message = "Apply blocked: rules changed after preview.";
+        return false;
+    }
+    try {
+        doc.stage(s.repair->command);
+        if (!doc.preview() || input_sha256(doc.preview()->board) != s.repair->candidate_sha256) {
+            doc.cancel();
+            s.message = "Apply blocked: candidate bytes mismatch.";
+            return false;
+        }
+        doc.accept();
+        if (!doc.can_undo()) {
+            s.message = "Apply failed: Undo history missing.";
+            return false;
+        }
+        s.repair->committed = doc.revision();
+    } catch (const std::exception& e) {
+        doc.cancel();
+        s.message = string("Apply refused: ") + e.what();
+        return false;
+    }
+    // Never record a hygiene cleanup as an accepted CleanReroute / Routing preference.
+    s.message = "Applied " + s.repair->scope.repair_name + " as one unsaved board edit (Undo restores exact starting bytes).";
     return true;
 }
 
 bool GuiLocalAiPanel::undo(GuiDocument& doc) {
     auto& s = *state_;
-    if (!s.repair || &doc != &s.repair->doc || !s.repair->fix->undo()) {
+    if (!s.repair || &doc != &s.repair->doc || s.repair->committed == 0 ||
+        s.repair->committed != doc.revision() || !doc.can_undo() || doc.preview()) {
         s.message = "Undo refused. The board has changed.";
         return false;
     }
+    doc.undo();
+    const auto restored = doc.snapshot().design;
+    const bool exact_match = restored->board == s.repair->base_board_text &&
+                             restored->project == s.repair->base_project &&
+                             restored->rules == s.repair->base_rules;
     s.repair.reset();
-    s.message = "Restored the previous board.";
+    if (!exact_match) {
+        s.message = "Undo verification failed: restored bytes differ from starting state.";
+        return false;
+    }
+    s.message = "Restored exact starting board bytes.";
     return true;
 }
+
+std::vector<GuiRepairCheckStatus> GuiLocalAiPanel::last_repair_checks() const {
+    return state_->last_checks;
+}
+
+std::optional<std::string> GuiLocalAiPanel::last_repair_summary() const {
+    if (!state_->repair) return std::nullopt;
+    return state_->repair->summary;
+}
+
+bool GuiLocalAiPanel::run_engineering_tool(int action, const GuiDocument& doc, const GuiPcb& pcb,
+                                           const std::optional<BoardSearchHit>& hit,
+                                           const std::string& explicit_plane,
+                                           const std::string& explicit_net) {
+    auto& s = *state_;
+    if (!s.board || doc.path().empty() || doc.revision() != s.revision ||
+        input_sha256(pcb.board().raw_text) != s.board->board_sha256) {
+        s.message = "Stale or unavailable board. Sync before running board tools.";
+        return false;
+    }
+    s.engineering.bind_selection(pcb, hit, *doc.snapshot().design, explicit_plane, explicit_net);
+    try {
+        s.engineering.run(action);
+        s.message = s.engineering.result;
+        return true;
+    } catch (const std::exception& e) {
+        s.engineering.note = e.what();
+        s.message = e.what();
+        return false;
+    }
+}
+
+std::string GuiLocalAiPanel::engineering_result() const { return state_->engineering.result; }
+bool GuiLocalAiPanel::engineering_ambiguous() const { return state_->engineering.ambiguous; }
+std::string GuiLocalAiPanel::engineering_prompt() const { return state_->engineering.ambiguity_prompt; }
 
 void GuiLocalAiPanel::State::start() {
     if (!board || question.empty() || mail) return;
@@ -744,8 +1167,10 @@ void GuiLocalAiPanel::State::start() {
     replies.clear();
     asked = question;
     auto queue = std::make_shared<Mailbox>();
-    auto stream = active ? host.stream : decltype(host.stream){};
-    if (active && native) {
+    queue->board_sha256 = hash;
+    const bool use_chat_stream = active && (!native || !native->score_only());
+    auto stream = use_chat_stream ? host.stream : decltype(host.stream){};
+    if (use_chat_stream && !stream && native) {
         // The worker may request a single read-only observation. Arguments
         // (including ground, layers and component names) stay host-owned.
         stream = [client = native, hash, queue, tools = engineering](cp::InferenceRequest request, const auto& emit) mutable {
@@ -759,10 +1184,6 @@ void GuiLocalAiPanel::State::start() {
                 queue->tool_verified = tools.verified;
                 queue->step = tools.tool;
             };
-            if (client->score_only()) {
-                client->stream(request, hash, emit);
-                return cp::KvState{};
-            }
             int action = gui_ai::Engineering::action_for(request.question);
             if (action < 0) {
                 request.context.selection_focus += "\nTo request one measurement, reply only /tool followed by a space and one of";
@@ -807,7 +1228,8 @@ void GuiLocalAiPanel::State::start() {
     turn = controller->begin_turn(focus, question, [&](cp::InferenceRequest request) {
         prefix_hit = stream && request.cached_kv != nullptr;
         worker = std::jthread([request, queue, stream, snapshot = board, focus, hash, evidence, root = workspace,
-                               board_parts = parts.parts, dimensions = tracks, layers = stackup] {
+                               board_parts = parts.parts, dimensions = tracks, picked_track = selected_track,
+                               layers = stackup, rule_src = engineering.rule_source] {
             const auto publish = [&](string text, proof::Classification badge) {
                 if (*request.cancelled) return;
                 std::lock_guard guard(queue->lock);
@@ -864,7 +1286,23 @@ void GuiLocalAiPanel::State::start() {
                         facts("net", net, FactKind::Net, "components", static_cast<double>(n), "[net:" + net + "]");
                         if (!dimensions.contains(net)) continue;
                         progress("Checking stackup Z0...");
-                        const auto& [layer, width] = dimensions.at(net);
+                        std::optional<std::pair<string, double>> seg_dim;
+                        if (picked_track && focus.nets.size() == 1) {
+                            seg_dim = picked_track;
+                        } else {
+                            std::set<std::pair<string, double>> unique_dims(
+                                dimensions.at(net).begin(), dimensions.at(net).end());
+                            if (unique_dims.size() == 1) {
+                                seg_dim = *unique_dims.begin();
+                            } else if (unique_dims.size() > 1) {
+                                publish("Z0 scope ambiguous for [net:" + net + "] (" + to_string(unique_dims.size()) +
+                                        " distinct layer/width segments). Select a specific segment.",
+                                        {proof::Tier::Unknown});
+                                continue;
+                            }
+                        }
+                        if (!seg_dim) continue;
+                        const auto& [layer, width] = *seg_dim;
                         ImpedanceLayerGeometry g;
                         std::vector<string> missing;
                         string why;
@@ -886,7 +1324,9 @@ void GuiLocalAiPanel::State::start() {
                         const auto& value = result.facts.numbers.at("z0");
                         const proof::SolverReading reading{net, call.tool_name, value.unit, value.value};
                         const proof::SolverWitness witness{"z0", hash, reading, 0};
-                        publish("[net:" + net + "] first segment on " + layer + " · Z0 " + to_string(value.value) + " Ohm",
+                        publish("[net:" + net + "] segment on " + layer + " (" + to_string(width) +
+                                " um, rules: " + (rule_src.empty() ? string("board defaults") : rule_src) +
+                                ") · Z0 " + to_string(value.value) + " Ohm",
                             proof::classify_claim({"z0", hash, proof::Tier::VerifiedBySolver, reading, {}},
                                                   {hash, {&witness, 1}, {}, {}}));
                     }
@@ -936,6 +1376,10 @@ void GuiLocalAiPanel::State::poll() {
         return;
     }
     std::lock_guard guard(queue->lock);
+    if (!board || !controller || board->board_sha256 != queue->board_sha256) {
+        mail.reset();
+        return;
+    }
     step = queue->step;
     if (!queue->tool_name.empty()) {
         engineering.tool = std::exchange(queue->tool_name, {});
@@ -1285,7 +1729,7 @@ void GuiLocalAiPanel::State::live_review(GuiDocument& doc) {
     }
     if (placement.selected && (!doc.preview() || placement.revision != revision ||
                                input_sha256(doc.preview()->board) != placement.preview_hash)) placement.selected = 0;
-    placement.draw(doc);
+    placement.draw(doc, view_only);
     if (placement.selected && placement.revision == revision) focus_board = true;
 }
 
@@ -1404,13 +1848,18 @@ bool GuiLocalAiPanel::State::activate(packs::Result result, string id, string ve
     pack_message = result.reason;
     if (!bundle) probes = manager->latest_test();
     auto next = std::exchange(candidate, {});
-    if (!result.ok || !next) return false;
+    if (!result.ok || !next) {
+        if (!result.ok && !result.reason.empty()) pack_load_error = result.reason;
+        return false;
+    }
     stop();
     if (!bundle) next->installed_at(registry / "installed" / id / version);
     native = std::move(next);
     pack_id = std::move(id);
     pack_version = std::move(version);
-    active = true;
+    pack_load_error.clear();
+    // Only a qualified non-fixture, non-scorer model that passed its own probes enables chat.
+    active = native->chat_ready();
     installed = parse(manager->to_json()).obj_val.at("installed").arr_val;
     if (board) {
         controller = std::make_unique<cp::Controller>(board);
@@ -1418,12 +1867,13 @@ bool GuiLocalAiPanel::State::activate(packs::Result result, string id, string ve
         replies.clear();
         predictions.clear();
         last_view.reset();
-        if (host.predictions) predictions = host.predictions(board);
+        if (active && host.predictions) predictions = host.predictions(board);
     }
-    return true;
+    return active;
 }
 
 bool GuiLocalAiPanel::State::install(const fs::path& file, bool allow) try {
+    pack_load_error.clear();
     if (gui_path_text(file).starts_with("\\\\") || gui_path_text(file).starts_with("//"))
         throw std::runtime_error("Choose a local pack.");
     if (!manager) refresh_packs();
@@ -1442,24 +1892,30 @@ bool GuiLocalAiPanel::State::install(const fs::path& file, bool allow) try {
                 return input_sha256(data) == digest && verify(id, data, signature);
             }, allow);
         });
-        const auto status = "Installed HRPK0001 · " + pack.pack_id + " " + pack.version +
+        const auto status = "Verified HRPK0001 · " + pack.pack_id + " " + pack.version +
                             " · Ed25519 and SHA-256 verified";
         try {
             auto next = std::make_shared<gui_ai::Worker>(host.worker_path, host.fixture_mode);
             if (!host.fixture_mode) next->load(destination, pack);
             probes = next->test();
-            if (probes->outcome != packs::Outcome::Pass) throw std::runtime_error("Self-test did not pass");
+            if (!next->chat_ready()) {
+                throw std::runtime_error(next->score_only()
+                                             ? "Scorer-only pack loaded; chat probes require a qualified chat model"
+                                             : "Self-test did not pass chat readiness probes");
+            }
             candidate = std::move(next);
         } catch (const std::exception& e) {
-            pack_message = status + " · Inactive: " + e.what();
-            return true;
+            pack_load_error = e.what();
+            pack_message = status + " · Not active: " + e.what();
+            return false;
         }
-        return activate({true, status + " · Active"}, pack.pack_id, pack.version, true);
+        return activate({true, status + " · Chat ready"}, pack.pack_id, pack.version, true);
     }
     auto bytes = read_local(file, 1 << 20);
     auto m = packs::parse_manifest(bytes, host.verify);
     return activate(manager->install(file.parent_path(), bytes, allow), m.pack_id, m.version);
 } catch (const std::exception& e) {
+    pack_load_error = e.what();
     pack_message = e.what();
     return false;
 }
@@ -1559,23 +2015,26 @@ void GuiLocalAiPanel::State::show_plan() {
 
 void GuiLocalAiPanel::State::show_setup() {
     if (!manager) refresh_packs();
-    ImGui::SeparatorText("Native worker");
+    const auto status = build_readiness();
+    ImGui::SeparatorText("Native worker & readiness probes");
     if (native) {
         ImGui::TextWrapped("%s  /  %s", native->caps.locality.c_str(),
-                           host.fixture_mode ? "Fixture mode" : native->caps.sandbox_enforced ? "Sandbox verified" : "Sandbox unavailable");
-        if (ImGui::Button("Run 2-Second Self-Test")) test();
+                           status.fixture_only ? "Fixture mode (not installed-host evidence)"
+                                               : native->caps.sandbox_enforced ? "Sandbox verified"
+                                                                               : "Sandbox unavailable");
+        if (ImGui::Button("Run Self-Test Probes")) test();
     } else ImGui::TextWrapped("%s", worker_error.c_str());
-    if (native && !native->caps.llamacpp && !native->caps.onnxruntime) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram));
-        ImGui::TextWrapped("UNAVAILABLE (no inference runtime compiled · fixture protocol check only)");
-        ImGui::PopStyleColor();
-    } else if (probes) {
-        constexpr const char* labels[] = {"Health", "Grounding", "Refusal"};
-        constexpr const char* verdicts[] = {"PASS", "DEGRADED", "FAIL"};
-        for (const auto& p : probes->probes)
-            ImGui::TextWrapped("%s · %s · %u ms  %s", labels[static_cast<unsigned>(p.probe)],
-                               verdicts[static_cast<unsigned>(p.outcome)], p.elapsed_ms, p.reason.c_str());
+    for (const auto* probe : {&status.isolation, &status.runtime, &status.pack_load,
+                              &status.known_answer, &status.missing_fact_refusal}) {
+        ImGui::TextWrapped("%s · %s · %s", probe->name.c_str(), probe->status.c_str(), probe->detail.c_str());
     }
+    ImGui::SeparatorText("Model roles");
+    for (const auto* role : {&status.chat_role, &status.scorer_role, &status.vision_role}) {
+        ImGui::TextWrapped("%s · %s · %s", role->role.c_str(), role->status.c_str(), role->detail.c_str());
+    }
+    ImGui::SeparatorText("Unavailable features (Item 1025)");
+    for (const auto& gap : status.unavailable_features)
+        ImGui::TextWrapped("%s", gap.c_str());
     show_plan();
     ImGui::SeparatorText("Trusted local catalog");
     if (ImGui::Button("Trust public key...")) {
@@ -1863,6 +2322,15 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         s.finish_index();
         s.poll();
         s.selected = selection(pcb, hit);
+        s.selected_track.reset();
+        if (auto obj = pcb.selected(); obj && obj->kind == GuiPcbKind::Segment &&
+            obj->index < pcb.board().segments.size()) {
+            const auto& seg = pcb.board().segments[obj->index];
+            s.selected_track = {seg.layer, seg.width_um};
+        }
+        if (s.board && !doc.path().empty() && s.revision == doc.revision()) {
+            s.engineering.bind_selection(pcb, hit, *doc.snapshot().design);
+        }
         if (!s.dropped.empty()) s.attach(std::exchange(s.dropped, {}));
         s.finish_pdf();
     } catch (const std::exception& e) { s.message = e.what(); }
@@ -1896,9 +2364,11 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         catch (const std::exception& e) { s.pack_message = e.what(); ImGui::TextWrapped("%s", e.what()); }
     } else {
         const auto names = join(s.selected.refs) + (s.selected.nets.empty() ? "" : "  " + join(s.selected.nets));
+        const auto ready = s.build_readiness();
         ImGui::TextWrapped("Selected: %s", names.empty() ? "No selection" : names.c_str());
-        ImGui::TextWrapped("%s  ·  %s", s.active ? "Local model" : "Board tools only",
-                           s.prefix_hit ? "KV Prefix Hit" : "Fresh Context");
+        ImGui::TextWrapped("%s  ·  %s%s", ready.chat_role.status.c_str(),
+                           s.prefix_hit ? "KV Prefix Hit" : "Fresh Context",
+                           s.view_only ? "  ·  View Only" : "");
         if (!s.board) {
             ImGui::SeparatorText("Start with a board");
             ImGui::TextWrapped("Open a local board to inspect a component, trace a net or review pre-flight findings.");
@@ -2012,7 +2482,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
                 hit = std::move(next);
             }, [&] {
                 try { s.live_review(doc); } catch (const std::exception& e) { s.message = e.what(); }
-            });
+            }, s.view_only);
         }
         ImGui::SeparatorText("Pre-flight coach");
         if (s.visible.hints.empty()) ImGui::TextWrapped("No hints in the current viewport.");
@@ -2033,6 +2503,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
             }
             if (it == s.review.rows.end()) continue;
             const auto i = static_cast<std::size_t>(it - s.review.rows.begin());
+            const auto scope = compute_repair_scope(pcb.board(), s.review, i);
             ImGui::PushID(key.c_str());
             ImGui::TextWrapped("%d   %s  ·  %s", ++n,
                 hint.provenance == ai_coach::Provenance::VERIFIED_RULE_FINDING ? "VERIFIED RULE" : "TIER 2 HINT",
@@ -2040,9 +2511,23 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
             if (ImGui::Button("? Explain"))
                 s.explanation = ai_coach::explain(s.board->board_sha256, s.review.hints[i]).explanation;
             if (width > 25 * em) ImGui::SameLine();
-            if (ImGui::Button("Fix with Local AI")) {
+            const string button_label = scope.supported ? ("Preview: " + scope.repair_name) : "Preview only (unsupported)";
+            ImGui::BeginDisabled(!scope.supported);
+            if (ImGui::Button(button_label.c_str())) {
                 s.focus_board = true;
-                preview(doc, pcb, i);
+                preview(doc, pcb, i, s.board_wide_consent);
+            }
+            ImGui::EndDisabled();
+            if (s.pending_scope_row && *s.pending_scope_row == i && scope.consent_required) {
+                ImGui::TextWrapped("%s", scope.explanation.c_str());
+                for (const auto& obj : scope.affected_objects) {
+                    ImGui::TextWrapped("  - %s #%zu on %s (%.2f, %.2f mm)", obj.kind.c_str(),
+                                       obj.record_index, obj.net.c_str(), obj.x_mm, obj.y_mm);
+                }
+                if (ImGui::Button("Consent to board-wide cleanup")) {
+                    s.board_wide_consent = true;
+                    preview(doc, pcb, i, true);
+                }
             }
             if (width > 25 * em) ImGui::SameLine();
             if (ImGui::Button("Dismiss")) {
@@ -2055,8 +2540,14 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         if (s.repair) {
             ImGui::SeparatorText("Preview");
             ImGui::TextWrapped("%s", s.repair->summary.c_str());
+            for (const auto& check : s.repair->checks) {
+                ImGui::TextWrapped("%s · %s · %s", check.name.c_str(), check.status.c_str(), check.detail.c_str());
+            }
             if (!s.repair->committed) {
+                const bool can_apply = !s.view_only && s.repair->apply_eligible;
+                ImGui::BeginDisabled(!can_apply);
                 if (ImGui::Button("Apply")) apply(doc);
+                ImGui::EndDisabled();
                 ImGui::SameLine();
                 if (ImGui::Button("Discard")) s.repair.reset();
             } else if (ImGui::Button("Undo patch")) undo(doc);

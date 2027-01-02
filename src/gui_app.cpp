@@ -301,6 +301,7 @@ bool GuiApp::sync_quick_document(const std::string& path) {
         document_error_.clear();
     }
     if (!document_.path().empty()) document_.close();
+    local_ai_.invalidate("Board closed. Previous evidence cleared.");
     pcb_ = {};
     board_hit_.reset();
     board_path_input_.clear();

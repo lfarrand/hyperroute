@@ -229,18 +229,70 @@ class _WindowsWorker:
             resources.close()
 
 
+UNAVAILABLE_ITEM1025_FEATURES = (
+    "ai_glassbox_feedback (unbuilt: pending Item 1025 SQLite registration)",
+    "ai_hrvault_memory (unbuilt: pending Item 1025 OpenSSL vault registration)",
+    "ai_pdf_citation_thumbs (unbuilt: pending Item 1025 Poppler/PNG portability registration)",
+)
+
+
+def _is_trusted_local_file(path):
+    raw = os.fspath(path)
+    if not raw or raw.startswith("\\\\") or raw.startswith("//"):
+        return False
+    p = Path(raw)
+    if not p.is_absolute():
+        return False
+    return not p.is_symlink() and p.is_file()
+
+
+def resolve_trusted_worker(explicit=None, *, plugin_dir=None, search_dirs=()):
+    """Resolve hyperroute-ai-worker strictly from trusted installed locations.
+
+    Rejects relative paths, UNC/network paths, symlinks, and missing binaries.
+    Never consults PATH or untrusted environment overrides.
+    """
+    name = "hyperroute-ai-worker" + (".exe" if os.name == "nt" else "")
+    if explicit is not None:
+        if not _is_trusted_local_file(explicit):
+            raise WorkerError(
+                f"Trusted local AI worker missing or untrusted: {explicit}. "
+                f"Reinstall the HyperRoute package with {name}."
+            )
+        return Path(explicit)
+    root = Path(plugin_dir) if plugin_dir is not None else Path(__file__).resolve().parent
+    candidates = [root / "bin" / name, root / name]
+    for extra in search_dirs:
+        base = Path(extra)
+        candidates.extend((base / name, base / "bin" / name))
+    for candidate in candidates:
+        if _is_trusted_local_file(candidate):
+            return candidate
+    raise WorkerError(
+        f"Trusted installed worker {name} not found in {root / 'bin'} or {root}. "
+        f"Install the HyperRoute plugin/desktop package that ships {name}."
+    )
+
+
 class NativeWorkerBridge:
     """One persistent v1 process. Requests serialize, cancel can run on any thread."""
 
-    def __init__(self, command=None, *, timeout=30, model=None):
-        name = "hyperroute-ai-worker" + (".exe" if os.name == "nt" else "")
+    def __init__(self, command=None, *, timeout=30, model=None, qualified=False,
+                 plugin_dir=None, search_dirs=()):
+        self._resolve_error = None
         if command is None:
-            command = [Path(__file__).with_name(name), "--sandbox"]
+            try:
+                worker_path = resolve_trusted_worker(plugin_dir=plugin_dir, search_dirs=search_dirs)
+                command = [worker_path, "--sandbox"]
+            except WorkerError as exc:
+                self._resolve_error = str(exc)
+                command = []
         self.command = [command] if isinstance(command, (str, Path)) else list(command)
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("Expected a positive timeout")
         self.timeout = timeout
         self.model = model  # Trusted local load_model options, including pack_path and sha256.
+        self._qualified = qualified is True
         self._process = None
         self._lock = threading.RLock()
         self._state = threading.Lock()
@@ -250,6 +302,13 @@ class NativeWorkerBridge:
         self._legacy_prefix = None
         self._loaded = self._closed = False
         self._sandbox = False
+        self._caps = None
+        self._self_test = None
+        self._load_error = None
+        self._scorer_only = bool(
+            isinstance(model, dict) and str(model.get("pack_path", "")).lower().endswith(".onnx")
+        )
+        self._vision_loaded = False
 
     @property
     def badge(self):
@@ -258,6 +317,8 @@ class NativeWorkerBridge:
         return LOCAL if self._sandbox else WARNING
 
     def _start(self):
+        if not self.command:
+            raise WorkerError(self._resolve_error or UNAVAILABLE)
         if os.name == "nt" and "--sandbox" in self.command:
             self._process = _WindowsWorker(self.command)
             return
@@ -271,7 +332,7 @@ class NativeWorkerBridge:
 
     def _reap(self):
         proc, self._process = self._process, None
-        self._sandbox = self._loaded = False
+        self._sandbox = self._loaded = self._vision_loaded = False
         self._late_cancel.clear()
         self._legacy_prefix = None
         if proc is not None:
@@ -380,10 +441,12 @@ class NativeWorkerBridge:
             if self._process is None:
                 try:
                     self._start()
-                except OSError:
-                    return {"event": "unavailable", "sandbox_enforced": False}
+                except (OSError, WorkerError) as exc:
+                    self._caps = {"event": "unavailable", "sandbox_enforced": False, "error": str(exc)}
+                    return dict(self._caps)
             info = self._exchange("probe_capabilities", "capabilities")
             self._sandbox = info.get("sandbox_enforced") is True
+            self._caps = dict(info)
             return info
 
     def self_test(self):
@@ -391,10 +454,11 @@ class NativeWorkerBridge:
             if self._process is None:
                 self.probe_capabilities()
             if self._process is None:
-                raise WorkerError(UNAVAILABLE)
+                raise WorkerError(self._resolve_error or UNAVAILABLE)
             result = self._exchange("self_test", "self_test")
             if result.get("sandbox_enforced") is not True:
                 self._sandbox = False
+            self._self_test = dict(result)
             return result
 
     def _prepare_model(self):
@@ -403,8 +467,144 @@ class NativeWorkerBridge:
         if self.badge != LOCAL:
             raise WorkerError(self.badge)
         if self.model and not self._loaded:
-            self._exchange("load_model", "loaded", self.model)
-            self._loaded = True
+            try:
+                self._exchange("load_model", "loaded", self.model)
+                self._loaded = True
+                self._load_error = None
+            except Exception as exc:
+                self._loaded = False
+                self._load_error = str(exc)
+                raise
+
+    def readiness(self):
+        """Return separate isolation, runtime, pack load, known-answer, and missing-fact
+        refusal probes plus independent chat, scorer, and vision role verdicts."""
+        caps = self._caps or {}
+        st = self._self_test or {}
+        fixture_only = bool(
+            caps.get("fixture") is True or st.get("fixture") is True or "--fixture-mode" in self.command
+        )
+        installed_host_evidence = not fixture_only
+
+        # 1. Isolation
+        if not caps or caps.get("event") == "unavailable":
+            isolation = dict(status="fail", detail=caps.get("error") or self._resolve_error or UNAVAILABLE)
+        elif caps.get("sandbox_enforced") is True and caps.get("locality") == LOCAL:
+            isolation = dict(status="pass", detail=f"Sandbox verified · {LOCAL}")
+        else:
+            isolation = dict(status="fail", detail="Worker sandbox or zero-network locality unverified.")
+
+        # 2. Runtime
+        if isolation["status"] != "pass":
+            runtime = dict(status="unavailable", detail="Worker unavailable.")
+        elif fixture_only:
+            runtime = dict(status="fixture_only", detail="Fixture mode only; not installed-host evidence.")
+        elif caps.get("llamacpp") is True:
+            runtime = dict(status="pass", detail="llama.cpp local chat runtime available.")
+        elif caps.get("onnxruntime") is True:
+            runtime = dict(status="unavailable", detail="Scorer-only runtime (ONNX); chat runtime unavailable.")
+        else:
+            runtime = dict(status="unavailable", detail="No chat inference runtime compiled into worker.")
+
+        # 3. Pack load
+        model_loaded = bool(self._loaded and st.get("model_loaded", self._loaded) is True)
+        if isolation["status"] != "pass":
+            pack_load = dict(status="not_run", detail="Worker unavailable.")
+        elif fixture_only:
+            pack_load = dict(status="fixture_only", detail="Fixture pack cannot qualify for installed chat.")
+        elif self._load_error:
+            pack_load = dict(status="fail", detail=self._load_error)
+        elif self._scorer_only:
+            pack_load = dict(status="unavailable", detail="Scorer-only ONNX pack; chat requires a qualified chat pack.")
+        elif model_loaded and self._qualified:
+            pack_load = dict(status="pass", detail="Qualified chat pack loaded.")
+        elif model_loaded:
+            pack_load = dict(status="fail", detail="Loaded pack is not release-qualified.")
+        else:
+            pack_load = dict(status="not_run", detail="No qualified chat pack loaded.")
+
+        # 4. Known-answer & 5. Missing-fact refusal probes
+        if fixture_only:
+            known_answer = dict(status="fixture_only", detail="Fixture output never proves known-answer grounding.")
+            missing_fact_refusal = dict(status="fixture_only", detail="Fixture output never proves missing-fact refusal.")
+        elif pack_load["status"] != "pass":
+            known_answer = dict(status="not_run", detail="Requires a loaded qualified chat pack.")
+            missing_fact_refusal = dict(status="not_run", detail="Requires a loaded qualified chat pack.")
+        elif not st:
+            known_answer = dict(status="not_run", detail="Run self-test to verify known-answer probe.")
+            missing_fact_refusal = dict(status="not_run", detail="Run self-test to verify missing-fact refusal.")
+        else:
+            known_ok = st.get("grounded_json") is True and st.get("model_loaded") is True
+            refusal_ok = st.get("missing_input_refused") is True and st.get("model_loaded") is True
+            known_answer = dict(
+                status="pass" if known_ok else "fail",
+                detail="Loaded model answered known board fact." if known_ok else "Known-answer probe failed.",
+            )
+            missing_fact_refusal = dict(
+                status="pass" if refusal_ok else "fail",
+                detail="Loaded model refused missing fact." if refusal_ok else "Missing-fact refusal probe failed.",
+            )
+
+        chat_ready = (
+            not fixture_only
+            and isolation["status"] == "pass"
+            and runtime["status"] == "pass"
+            and pack_load["status"] == "pass"
+            and known_answer["status"] == "pass"
+            and missing_fact_refusal["status"] == "pass"
+        )
+        scorer_ready = (
+            not fixture_only
+            and isolation["status"] == "pass"
+            and bool(caps.get("onnxruntime") is True and (caps.get("scorer_ready", True) or st.get("scorer_ready")))
+        )
+        vision_ready = (
+            not fixture_only
+            and isolation["status"] == "pass"
+            and bool(caps.get("mtmd") is True and (self._vision_loaded or caps.get("vision_ready") or st.get("vision_ready")))
+        )
+        if chat_ready:
+            chat_status, chat_detail = "chat ready", "Qualified chat model passed all readiness probes."
+        elif fixture_only:
+            chat_status, chat_detail = "fixture only", "Fixture mode never reports chat ready."
+        elif self._scorer_only:
+            chat_status, chat_detail = "scorer only (chat unavailable)", "Scorer-only setup cannot answer chat."
+        else:
+            chat_status = "chat unavailable"
+            chat_detail = next(
+                p["detail"] for p in (isolation, runtime, pack_load, known_answer, missing_fact_refusal)
+                if p["status"] != "pass"
+            )
+        return dict(
+            installed_host_evidence=installed_host_evidence,
+            fixture_only=fixture_only,
+            chat_ready=chat_ready,
+            scorer_ready=scorer_ready,
+            vision_ready=vision_ready,
+            probes=dict(
+                isolation=isolation,
+                runtime=runtime,
+                pack_load=pack_load,
+                known_answer=known_answer,
+                missing_fact_refusal=missing_fact_refusal,
+            ),
+            roles=dict(
+                chat=dict(ready=chat_ready, fixture_only=fixture_only, status=chat_status, detail=chat_detail),
+                scorer=dict(
+                    ready=scorer_ready,
+                    fixture_only=fixture_only,
+                    status="fixture only" if fixture_only else ("scorer ready" if scorer_ready else "scorer unavailable"),
+                    detail="ONNX scorer role checked independently of chat.",
+                ),
+                vision=dict(
+                    ready=vision_ready,
+                    fixture_only=fixture_only,
+                    status="fixture only" if fixture_only else ("vision ready" if vision_ready else "vision unavailable"),
+                    detail="Vision projector role checked independently of chat.",
+                ),
+            ),
+            unavailable_features=list(UNAVAILABLE_ITEM1025_FEATURES),
+        )
 
     def infer_stream(self, request, on_token):
         with self._lock:
@@ -429,6 +629,7 @@ class NativeWorkerBridge:
                 raise ValueError("Missing projector digest")
             self._exchange("load_vision", "loaded",
                            dict(mmproj_path=os.fspath(path), expected_sha256=digest))
+            self._vision_loaded = not (self._caps and self._caps.get("fixture"))
             fields = dict(request, temperature=0, seed=0, max_tokens=256, grammar="")
             return self._exchange("infer_vision", "done", fields, on_token)
 
@@ -895,8 +1096,10 @@ class PluginCopilotController:
 
     def __init__(self, live, worker, *, finding=None, datasheets=(), patch=None,
                  advisories=(), ghost=None, part_refs=(), commit_move=None, focus=None, review_dir=None,
-                 lasso=None, render=None, measurements=(), bom=None, edit_adapter=None, proposal=None):
+                 lasso=None, render=None, measurements=(), bom=None, edit_adapter=None, proposal=None,
+                 view_only=False):
         self.live, self.worker = live, worker
+        self.view_only = bool(view_only)
         self.lasso, self.render = lasso, render or (lambda notes: None)
         self.measurements, self.bom = tuple(measurements), bom
         if proposal is not None and edit_adapter is None:
@@ -913,8 +1116,45 @@ class PluginCopilotController:
         self.commit_move = commit_move
         self._dismissed = set()
         self._snoozed_until = 0
+        self.rules_sha256 = None
         self.sync_selection()
         self.publish_watch(self.board_sha256, advisories)
+
+    def _rules_fingerprint(self):
+        fn = getattr(self.live, "rules_fingerprint", None)
+        if callable(fn):
+            return fn()
+        path_fn = getattr(self.live, "path", None)
+        board_path = path_fn() if callable(path_fn) else None
+        if not board_path:
+            return ""
+        stem = os.path.splitext(board_path)[0]
+        parts = []
+        for ext in (".kicad_pro", ".kicad_dru"):
+            p = stem + ext
+            if os.path.isfile(p):
+                parts.append(ext + ":1:" + hashlib.sha256(Path(p).read_bytes()).hexdigest())
+            else:
+                parts.append(ext + ":0")
+        return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+    def invalidate(self):
+        """Clear all board evidence, previews, and pending approvals."""
+        self.finding = None
+        self.pages = frozenset()
+        self.lasso = self.bom = self.proposal = None
+        self.measurements = ()
+        self.ghost = None
+        self._undo_move = None
+        self._watch = {}
+        self._dismissed.clear()
+        self._snoozed_until = 0
+        self._anchors = {}
+        self.entities = {"ref": set(), "pad": set(), "net": set(), "datasheet": frozenset(), "finding": set()}
+        self.context = dict(board_sha256="", refs=[], nets=[], finding=None, datasheets=[])
+        self.board_sha256 = ""
+        self.rules_sha256 = None
+        self.discard_patch()
 
     def publish_watch(self, digest, advisories):
         """Only host solver findings for this revision may light the quiet badge."""
@@ -951,6 +1191,9 @@ class PluginCopilotController:
 
     def apply_move(self, token=None):
         """The host must recheck the digest and commit the complete group or roll it back."""
+        if self.view_only:
+            self.discard_patch()
+            raise ValueError("Apply blocked: View Only mode.")
         reviewed = self._consume_host_approval(token)
         self._check_move()
         if not self.commit_move or reviewed != (self.ghost, self.part_refs, self.commit_move):
@@ -994,35 +1237,45 @@ class PluginCopilotController:
         board = copy.copy(self.live)
         if hasattr(board, "_footprints"):
             board._footprints = None
-        digest = board.fingerprint()
-        nets, refs = board.selection()
-        parts = board.footprints()
-        all_refs = {fp["ref"] for fp in parts}
-        all_nets = {n.name for n in board.board.get_nets()}
-        if not re.fullmatch("[0-9a-f]{64}", digest) or digest != board.fingerprint():
+        try:
+            digest = board.fingerprint()
+            rules_digest = self._rules_fingerprint()
+            nets, refs = board.selection()
+            parts = board.footprints()
+            all_refs = {fp["ref"] for fp in parts}
+            all_nets = {n.name for n in board.board.get_nets()}
+        except Exception:
+            self.invalidate()
+            raise
+        if (not re.fullmatch("[0-9a-f]{64}", digest) or digest != board.fingerprint()
+                or rules_digest != self._rules_fingerprint()):
+            self.invalidate()
             raise ValueError("Board changed during selection. Refresh the board.")
         if self.finding and self.finding.setdefault("board_sha256", digest) != digest:
             self.finding = None
-        if getattr(self, "board_sha256", digest) != digest:
+        board_changed = getattr(self, "board_sha256", digest) != digest
+        rules_changed = self.rules_sha256 is not None and self.rules_sha256 != rules_digest
+        if board_changed or rules_changed:
             self.pages = frozenset()
             self.lasso = self.bom = self.proposal = None
             self.measurements = ()
             self.ghost = None
-            if self._undo_move and self._undo_move[0] != digest:
+            if self._undo_move and (board_changed and self._undo_move[0] != digest or rules_changed):
                 self._undo_move = None
             self._watch = {}
             self._dismissed.clear()
             self._snoozed_until = 0
             self.discard_patch()
         self.board_sha256 = digest
+        self.rules_sha256 = rules_digest
         self.canvas = BoardCanvas(self.live, parts)
         self._anchors = {}
         pads = {r + "-" + p["name"] for r, p in self.canvas.pads if p.get("name")}
         self.entities = {"ref": all_refs, "pad": pads, "net": all_nets, "datasheet": self.pages,
                          "finding": {self.finding["id"]} if self.finding else set()}
-        self.context = dict(board_sha256=digest, refs=sorted(refs & all_refs),
-                            nets=sorted(nets & all_nets), finding=self.finding,
-                            datasheets=sorted(self.pages))
+        self.context = dict(board_sha256=digest, rules_sha256=rules_digest,
+                            refs=sorted(refs & all_refs), nets=sorted(nets & all_nets),
+                            finding=self.finding, datasheets=sorted(self.pages))
         return self.context
 
     def request(self, question):
@@ -1030,8 +1283,9 @@ class PluginCopilotController:
                     prompt=_fence(dict(self.context, question=question)))
 
     def _fresh(self):
-        if self.live.fingerprint() != self.board_sha256:
-            raise ValueError("Stale board. Refresh the selection and preview again.")
+        if (not self.board_sha256 or self.live.fingerprint() != self.board_sha256
+                or (self.rules_sha256 is not None and self._rules_fingerprint() != self.rules_sha256)):
+            raise ValueError("Stale board or rules. Refresh the selection and preview again.")
 
     def _focus_ref(self, kind, key):
         if kind == "datasheet":
@@ -1329,6 +1583,9 @@ class PluginCopilotController:
         return reviewed
 
     def apply_patch(self, token=None):
+        if self.view_only:
+            self.discard_patch()
+            raise ValueError("Apply blocked: View Only mode.")
         if isinstance(self._reviewed, str):
             self._reviewed = None
             try:
@@ -1488,6 +1745,17 @@ class CopilotDialog(wx.Dialog if wx else object):
 
     def _probe(self):
         self.controller.worker.probe_capabilities()
+        if isinstance(self.controller.worker, NativeWorkerBridge):
+            if self.controller.worker.badge == LOCAL:
+                try:
+                    self.controller.worker.self_test()
+                except WorkerError:
+                    pass
+            status = self.controller.worker.readiness()
+            if not status["chat_ready"]:
+                return (f"{status['roles']['chat']['status']}: {status['roles']['chat']['detail']}\n"
+                        "Board selection inspection and finding explanations remain available offline."), UNKNOWN
+            return "Chat ready. Select objects in KiCad, then ask a question.", UNKNOWN
         if self.controller.worker.badge != LOCAL:
             return ("Check the local worker installation and sandbox. "
                     "Finding explanations remain available offline."), UNKNOWN
@@ -1542,7 +1810,9 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.locality.SetLabel(self.controller.worker.badge)
         self.provenance.SetLabel(badge)
         self.answer.ChangeValue(text)
-        ready = self.controller.worker.badge == LOCAL
+        ready_info = (self.controller.worker.readiness()
+                      if isinstance(self.controller.worker, NativeWorkerBridge) else None)
+        ready = ready_info["chat_ready"] if ready_info is not None else (self.controller.worker.badge == LOCAL)
         self.ask.Enable(ready)
         self.explain.Enable(bool(self.controller.finding))
         self.lasso.Enable(ready and (self.controller.lasso is not None
@@ -1550,13 +1820,17 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.review.Enable(bool(self.controller.measurements))
         self.bom.Enable(self.controller.bom is not None)
         self.preview.Enable(self.controller.patch is not None or self.controller.proposal is not None)
-        self.apply.Enable(self._showing_preview and self.controller._reviewed is not None
+        self.apply.Enable(not self.controller.view_only and self._showing_preview
+                          and self.controller._reviewed is not None
                           and (not self._move_preview or bool(self.controller.commit_move)))
-        self.state.SetLabel("Ready" if ready else "Ask unavailable · Check worker installation and sandbox")
+        if ready_info is not None:
+            self.state.SetLabel("Chat ready" if ready else f"Ask unavailable · {ready_info['roles']['chat']['status']}")
+        else:
+            self.state.SetLabel("Ready" if ready else "Ask unavailable · Check worker installation and sandbox")
         self.stop.Disable()
         self.regenerate.Enable(bool(self._last_request and (ready or self._last_request[1])))
         self.move.Enable(self.controller.ghost is not None)
-        self.undo.Enable(self.controller._undo_move is not None)
+        self.undo.Enable(not self.controller.view_only and self.controller._undo_move is not None)
         self.export.Enable()
         self._citations(text)
         self.refresh_watch()
@@ -1650,8 +1924,8 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.EndModal(wx.ID_CANCEL)
 
 
-def show_copilot(parent=None, *, live=None, worker=None, **context):
-    """Open from an IPC action, or run directly in the plugin interpreter."""
+def show_copilot(parent=None, *, live=None, worker=None, view_only=True, **context):
+    """Open from the read-only KiCad IPC menu action, or run directly in the plugin interpreter."""
     if wx is None:
         raise RuntimeError("Local AI Copilot requires wxPython")
     if live is None:
@@ -1659,11 +1933,8 @@ def show_copilot(parent=None, *, live=None, worker=None, **context):
         live = hr_kicad.LiveBoard(hr_kicad.connect())
     app = wx.GetApp() or wx.App(False)
     if worker is None:
-        pack = os.environ.get("HYPERROUTE_AI_PACK_PATH")
-        digest = os.environ.get("HYPERROUTE_AI_PACK_SHA256")
-        model = dict(pack_path=pack, sha256=digest) if pack and digest else None
-        worker = NativeWorkerBridge(model=model)
-    controller = PluginCopilotController(live, worker, **context)
+        worker = NativeWorkerBridge()
+    controller = PluginCopilotController(live, worker, view_only=view_only, **context)
     with CopilotDialog(parent, controller) as dialog:
         return dialog.ShowModal()
 

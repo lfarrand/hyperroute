@@ -59,6 +59,42 @@ fs::path sibling_worker() {
 #endif
 }
 
+namespace {
+bool is_local_regular_file(const fs::path& candidate) {
+    const auto u8 = candidate.u8string();
+    const std::string text(u8.begin(), u8.end());
+    if (!candidate.is_absolute() || text.starts_with("\\\\") || text.starts_with("//")) return false;
+    std::error_code ec;
+    const auto st = fs::symlink_status(candidate, ec);
+    return !ec && fs::is_regular_file(st);
+}
+} // namespace
+
+fs::path resolve_trusted_worker(const fs::path& explicit_path, const fs::path& app_dir_override) {
+#ifdef _WIN32
+    constexpr const char* kWorkerName = "hyperroute-ai-worker.exe";
+#else
+    constexpr const char* kWorkerName = "hyperroute-ai-worker";
+#endif
+    if (!explicit_path.empty()) {
+        if (!is_local_regular_file(explicit_path)) {
+            const auto u8 = explicit_path.u8string();
+            throw std::runtime_error("Trusted local AI worker missing or untrusted: " +
+                                     std::string(u8.begin(), u8.end()) +
+                                     ". Reinstall HyperRoute so hyperroute-ai-worker sits beside the GUI.");
+        }
+        return explicit_path;
+    }
+    const fs::path base = !app_dir_override.empty() ? app_dir_override : sibling_worker().parent_path();
+    const std::array<fs::path, 2> candidates = {base / kWorkerName, base / "bin" / kWorkerName};
+    for (const auto& candidate : candidates) {
+        if (is_local_regular_file(candidate)) return candidate;
+    }
+    const auto u8 = base.u8string();
+    throw std::runtime_error("Trusted installed worker not found beside " + std::string(u8.begin(), u8.end()) +
+                             ". Install the HyperRoute desktop package with " + std::string(kWorkerName) + ".");
+}
+
 lm::VerifyEd25519 TrustedKeyStore::load(const fs::path& file) {
 #ifdef KR_AI_OPENSSL
     if (file.extension() != ".pub" || file.string().starts_with("\\\\") || file.string().starts_with("//") ||
@@ -121,25 +157,37 @@ Worker::Worker(const fs::path& path, bool fixture) : client_(path, fixture) {
 }
 
 lm::SelfTestReport Worker::test() {
+    chat_qualified_ = false;
     Request req;
     req.op = Operation::self_test;
     const auto start = std::chrono::steady_clock::now();
-    const auto out = call(req, Event::self_test, 2s);
+    const auto out = call(req, Event::self_test, 30s);
     if (!out.sandbox_enforced || out.fixture != caps.fixture || out.locality != caps.locality)
         throw std::runtime_error("Worker locality changed during self-test");
+    last_self_test_ = out;
+    has_self_test_ = true;
     const auto elapsed = static_cast<unsigned>((std::chrono::steady_clock::now() - start) / 1ms);
     lm::SelfTestReport report;
-    if (!caps.fixture && !caps.llamacpp && !caps.onnxruntime) {
-        report.outcome = lm::Outcome::Degraded;
-        report.probes.push_back({lm::Probe::Health, report.outcome, elapsed,
-                                 "No inference runtime compiled. Fixture protocol check only."});
-        return report;
-    }
-    for (bool ok : {out.runtime_ok, out.grounded_json, out.missing_input_refused}) {
-        const auto result = !ok ? lm::Outcome::Fail : elapsed > 2000 ? lm::Outcome::Degraded : lm::Outcome::Pass;
+    const bool runtime = !caps.fixture && caps.llamacpp && out.runtime_ok;
+    const bool pack = runtime && loaded_ && out.model_loaded && !score_only();
+    const bool known_ok = pack && out.grounded_json;
+    const bool refusal_ok = pack && out.missing_input_refused;
+    auto add = [&](lm::Probe probe, bool passed, std::string reason) {
+        const auto result = passed ? lm::Outcome::Pass : pack ? lm::Outcome::Fail : lm::Outcome::Degraded;
         report.outcome = std::max(report.outcome, result);
-        report.probes.push_back({static_cast<lm::Probe>(report.probes.size()), result, elapsed, {}});
-    }
+        report.probes.push_back({probe, result, elapsed, passed ? "" : std::move(reason)});
+    };
+    std::string health_reason;
+    if (caps.fixture) health_reason = "Fixture mode only. Not installed-host evidence; chat disabled.";
+    else if (score_only()) health_reason = "Scorer-only pack loaded. Chat requires a qualified chat model.";
+    else if (!runtime) health_reason = "No inference runtime compiled for chat.";
+    else if (!pack) health_reason = load_error_.empty() ? "No loaded chat model." : ("Pack load failed: " + load_error_);
+    else if (!approved_) health_reason = "Pack is not release-qualified.";
+    add(lm::Probe::Health, pack && approved_, std::move(health_reason));
+    add(lm::Probe::Grounding, known_ok, pack ? "Known-answer probe failed." : "Not run without a loaded chat model.");
+    add(lm::Probe::Refusal, refusal_ok, pack ? "Missing-fact refusal probe failed." : "Not run without a loaded chat model.");
+    chat_qualified_ = !caps.fixture && pack && approved_ && known_ok && refusal_ok &&
+                      report.outcome == lm::Outcome::Pass;
     return report;
 }
 
@@ -150,32 +198,54 @@ void Worker::installed_at(const fs::path& directory) {
 }
 
 void Worker::load(const fs::path& directory, const lm::Manifest& pack) {
+    loaded_ = false;
+    scorer_loaded_ = false;
+    vision_loaded_ = false;
+    approved_ = !caps.fixture && pack.approved();
+    chat_qualified_ = false;
+    load_error_.clear();
     model_.op = Operation::load_model;
     model_.context_size = 8192;
-    if (caps.fixture) model_.pack_path = "fixture";
-    else {
-        const bool score = pack.tier == lm::Tier::Tier1_OnnxMicro;
-        if (score ? !caps.onnxruntime : !caps.llamacpp) throw std::runtime_error("Rebuild worker with the pack runtime");
-        for (const auto& file : pack.files) {
-            if (!file.path.ends_with(score ? ".onnx" : ".gguf")) continue;
-            if (!model_.pack_path.empty()) throw std::runtime_error("Ambiguous model payload");
-            payload_ = fs::path(std::u8string(file.path.begin(), file.path.end()));
-            installed_at(directory);
-            model_.sha256 = file.sha256;
+    model_.pack_path.clear();
+    model_.sha256.clear();
+    payload_.clear();
+    try {
+        if (caps.fixture) {
+            model_.pack_path = "fixture";
+        } else {
+            const bool score = pack.tier == lm::Tier::Tier1_OnnxMicro;
+            if (score ? !caps.onnxruntime : !caps.llamacpp)
+                throw std::runtime_error(score ? "Rebuild worker with ONNX Runtime for scorer packs"
+                                               : "Rebuild worker with llama.cpp for chat packs");
+            for (const auto& file : pack.files) {
+                if (!file.path.ends_with(score ? ".onnx" : ".gguf")) continue;
+                if (!model_.pack_path.empty()) throw std::runtime_error("Ambiguous model payload");
+                payload_ = fs::path(std::u8string(file.path.begin(), file.path.end()));
+                installed_at(directory);
+                model_.sha256 = file.sha256;
+            }
+            if (model_.pack_path.empty()) throw std::runtime_error("No matching model payload");
+            if (score) {
+                model_.op = Operation::onnx_score;
+                model_.features = {0, 0};
+                call(model_, Event::score, 2s);
+                scorer_loaded_ = true;
+                return;
+            }
         }
-        if (model_.pack_path.empty()) throw std::runtime_error("No matching model payload");
-        if (score) {
-            model_.op = Operation::onnx_score;
-            model_.features = {0, 0};
-            call(model_, Event::score, 2s);
-            return;
-        }
+        const auto loaded = call(model_, Event::loaded, 120s);
+        loaded_ = !caps.fixture;
+        caps.plan = loaded.plan;
+        caps.kv_residency = loaded.kv_residency.empty() ? "resident" : loaded.kv_residency;
+        caps.snapshot_bytes = loaded.snapshot_bytes;
+        prefix_board_.clear();
+    } catch (const std::exception& e) {
+        load_error_ = e.what();
+        loaded_ = false;
+        scorer_loaded_ = false;
+        chat_qualified_ = false;
+        throw;
     }
-    const auto loaded = call(model_, Event::loaded, 120s);
-    caps.plan = loaded.plan;
-    caps.kv_residency = loaded.kv_residency.empty() ? "resident" : loaded.kv_residency;
-    caps.snapshot_bytes = loaded.snapshot_bytes;
-    prefix_board_.clear();
 }
 
 Response Worker::apply_plan(std::string kv_type, std::optional<bool> flash_attn, int n_cpu_moe) {
@@ -244,17 +314,7 @@ Response Worker::restore_kv() {
 bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::string& hash,
                     const std::function<void(std::string)>& emit) {
     if (score_only()) {
-        std::istringstream input(request.question);
-        Request score = model_;
-        score.features.clear();
-        for (float value; input >> value;) score.features.push_back(value);
-        if (!input.eof() || score.features.empty())
-            throw std::runtime_error("Enter the model's space-separated FP32 features.");
-        if (!*request.cancelled) {
-            const auto out = call(score, Event::score, 2s);
-            if (!*request.cancelled) emit("Model score " + std::to_string(out.score));
-        }
-        return false;
+        throw std::runtime_error("Scorer-only pack cannot answer chat questions. Load a qualified chat pack.");
     }
     bool prewarmed = false;
     if (supports_kv_offload() && !hash.empty() && !request.context.board_prefix.empty() && !*request.cancelled) {

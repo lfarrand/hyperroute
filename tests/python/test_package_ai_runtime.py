@@ -205,8 +205,8 @@ class PackageTests(unittest.TestCase):
         common = dict(protocol_version=1, sandbox_enforced=True, fixture=False, locality="100% LOCAL · ZERO NETWORK")
         replies = [dict(common, event="capabilities", id="probe_capabilities", llamacpp=False,
                         mtmd=False, onnxruntime=True, devices=["cpu"]),
-                   dict(common, event="self_test", id="self_test", runtime_ok=True, grounded_json=True,
-                        missing_input_refused=True),
+                   dict(common, event="self_test", id="self_test", runtime_ok=True, model_loaded=False,
+                        grounded_json=False, missing_input_refused=False),
                    dict(protocol_version=1, event="score", id="onnx_score", score=0.0)]
         if os.name != "nt":
             replies.append(dict(protocol_version=1, event="shutdown", id="shutdown"))
@@ -220,7 +220,8 @@ class PackageTests(unittest.TestCase):
         for index, change in [(0, dict(sandbox_enforced=False)), (0, dict(fixture=True)),
                               (0, dict(locality="remote")), (0, dict(mtmd=True)), (0, dict(devices=[])),
                               (1, dict(runtime_ok=False)), (1, dict(fixture=True)), (1, dict(sandbox_enforced=False)),
-                              (1, dict(grounded_json=False)), (1, dict(id="other")), (2, dict(score=False))]:
+                              (1, dict(grounded_json=True)), (1, dict(missing_input_refused=True)),
+                              (1, dict(model_loaded=True)), (1, dict(id="other")), (2, dict(score=False))]:
             with patch.dict(replies[index], change), self.assertRaises(ValueError):
                 check()
 

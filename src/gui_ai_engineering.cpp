@@ -8,6 +8,7 @@
 #include "kr/place_route_loop.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/copper_connected.hpp"
+#include "kr/router.hpp"
 #include <cmath>
 #include "kr/input_sha256.hpp"
 #include "kr/ai_tool_reasoning_loop.hpp"
@@ -17,6 +18,7 @@
 #include <chrono>
 #include <fstream>
 #include <random>
+#include <set>
 #include <sstream>
 #include <thread>
 
@@ -25,6 +27,19 @@ namespace wf = ai_workflows;
 namespace fs = std::filesystem;
 using std::string;
 using std::to_string;
+
+std::string design_rules_sha256(const GuiDesign& design) {
+    const string pro = design.project ? ("1:" + input_sha256(*design.project)) : "0";
+    const string dru = design.rules ? ("1:" + input_sha256(*design.rules)) : "0";
+    return input_sha256("pro=" + pro + "|dru=" + dru);
+}
+
+std::string design_rule_source(const GuiDesign& design) {
+    if (design.project && design.rules) return ".kicad_pro + .kicad_dru";
+    if (design.rules) return ".kicad_dru";
+    if (design.project) return ".kicad_pro";
+    return "board defaults (no .kicad_pro/.kicad_dru)";
+}
 
 namespace {
 detail::JsonValue decode(const string& text) {
@@ -46,9 +61,123 @@ wf::Location anchor(const KiCadPcb& pcb, const string& ref, const string& net) {
 
 constexpr const char* tools[] = {"measure_switching_loop_area", "find_return_path_splits", "inspect_pad_fanout",
                                  "explain_unrouted_bottleneck", "extract_subcircuit_spice_slice"};
+
+int copper_layer_index(const KiCadPcb& pcb, std::string_view layer_name) {
+    const auto layers = pcb.copper_layer_names();
+    for (std::size_t i = 0; i < layers.size(); ++i)
+        if (layers[i] == layer_name) return static_cast<int>(i);
+    return -1;
+}
+
+std::multiset<string> exact_cpu_violations(const GuiDesign& design, const string& board_text) {
+    const auto model = make_native_board_for_routing(read_kicad_input(board_text, "trial.kicad_pcb"),
+        design.project ? parse_kicad_project_rules(*design.project) : KiCadDesignRules{},
+        design.rules.value_or(""));
+    Board check_board = model.board;
+    RouteResult as_route;
+    as_route.nets.resize(check_board.nets.size());
+    for (const auto& wire : check_board.fixed_wires) {
+        if (wire.net >= 0 && static_cast<std::size_t>(wire.net) < as_route.nets.size())
+            as_route.nets[static_cast<std::size_t>(wire.net)].wires.push_back({wire.layer, wire.width, wire.pts});
+    }
+    for (const auto& via : check_board.fixed_vias) {
+        if (via.net >= 0 && static_cast<std::size_t>(via.net) < as_route.nets.size())
+            as_route.nets[static_cast<std::size_t>(via.net)].vias.push_back({via.padstack, via.pos});
+    }
+    check_board.fixed_wires.clear();
+    check_board.fixed_vias.clear();
+    RouterOptions opt;
+    std::multiset<string> out;
+    for (const auto& v : verify_routes(check_board, as_route, opt)) {
+        const long long x_nm = static_cast<long long>(std::llround(v.where.x * 1000.0));
+        const long long y_nm = static_cast<long long>(std::llround(v.where.y * 1000.0));
+        out.insert(v.what + "|n1=" + to_string(v.net_a) + "|n2=" + to_string(v.net_b) +
+                   "|x=" + to_string(x_nm) + "|y=" + to_string(y_nm));
+    }
+    return out;
+}
+}
+
+CopperCheckReport verify_exact_cpu_and_continuity(const GuiDesign& before_design,
+                                                  const std::string& after_board_text) {
+    CopperCheckReport report;
+    const auto rules_obj = before_design.project ? parse_kicad_project_rules(*before_design.project)
+                                                 : KiCadDesignRules{};
+    const string dru_text = before_design.rules.value_or("");
+    const auto before_model = make_native_board_for_routing(
+        read_kicad_input(before_design.board, "before.kicad_pcb"), rules_obj, dru_text);
+    const auto after_model = make_native_board_for_routing(
+        read_kicad_input(after_board_text, "after.kicad_pcb"), rules_obj, dru_text);
+
+    RouteResult before_empty, after_empty;
+    before_empty.nets.resize(before_model.board.nets.size());
+    after_empty.nets.resize(after_model.board.nets.size());
+    std::vector<string> lost_nets;
+    for (std::size_t ni = 0; ni < before_model.board.nets.size(); ++ni) {
+        const auto& net = before_model.board.nets[ni];
+        if (net.pads.size() < 2) continue;
+        if (!copper_connected(before_model.board, before_empty, static_cast<int>(ni), true)) continue;
+        const int after_idx = after_model.board.net_index(net.name);
+        if (after_idx < 0 || !copper_connected(after_model.board, after_empty, after_idx, true))
+            lost_nets.push_back(net.name);
+    }
+    if (!lost_nets.empty()) {
+        report.continuity_ok = false;
+        report.continuity_detail = "Lost copper continuity on net(s): " + lost_nets.front();
+        for (std::size_t i = 1; i < lost_nets.size(); ++i) report.continuity_detail += ", " + lost_nets[i];
+    } else {
+        report.continuity_ok = true;
+        report.continuity_detail = "copper_connected() preserved all connected nets";
+    }
+
+    const auto before_v = exact_cpu_violations(before_design, before_design.board);
+    const auto after_v = exact_cpu_violations(before_design, after_board_text);
+    std::vector<string> introduced;
+    std::set_difference(after_v.begin(), after_v.end(), before_v.begin(), before_v.end(),
+                        std::back_inserter(introduced));
+    if (!introduced.empty()) {
+        report.exact_cpu_ok = false;
+        report.exact_cpu_detail = "Exact CPU verify_routes() rejected " + to_string(introduced.size()) +
+                                  " new violation(s): " + introduced.front();
+    } else {
+        report.exact_cpu_ok = true;
+        report.exact_cpu_detail = "Exact CPU verify_routes() found 0 new violations (" +
+                                  to_string(after_v.size()) + " total)";
+    }
+    return report;
+}
+
+bool compare_drc_by_fault_identity(const ai_repair::Evidence& before, const ai_repair::Evidence& after,
+                                   std::string& detail) {
+    if (!before.refilled_and_reloaded || !after.refilled_and_reloaded) {
+        detail = "Incomplete KiCad refill/DRC verification.";
+        return false;
+    }
+    if (before.rules_revision.empty() || before.rules_revision != after.rules_revision) {
+        detail = "Rules changed between baseline and candidate DRC checks.";
+        return false;
+    }
+    if (!after.locks_preserved) {
+        detail = "Candidate modified locked copper.";
+        return false;
+    }
+    std::vector<ai_repair::Fault> introduced;
+    std::set_difference(after.faults.begin(), after.faults.end(),
+                        before.faults.begin(), before.faults.end(),
+                        std::back_inserter(introduced));
+    if (!introduced.empty()) {
+        const auto& f = introduced.front();
+        detail = "New or swapped KiCad DRC fault (" + to_string(introduced.size()) + "): " +
+                 f.rule + " [" + f.objects + "]";
+        return false;
+    }
+    detail = "KiCad refill & DRC matched by fault identity (" + to_string(before.faults.size()) +
+             " before -> " + to_string(after.faults.size()) + " after, 0 new faults)";
+    return true;
 }
 
 void Engineering::reset(const GuiSnapshot& snapshot, const KiCadPcb& pcb) {
+    if (snapshot.design->board != pcb.raw_text) throw std::runtime_error("Board capture changed.");
     auto last = committed;
     *this = {};
     revision = snapshot.revision;
@@ -56,6 +185,8 @@ void Engineering::reset(const GuiSnapshot& snapshot, const KiCadPcb& pcb) {
     design.board = snapshot.design->board;
     project = snapshot.design->project;
     rules = snapshot.design->rules;
+    rules_hash = design_rules_sha256(*snapshot.design);
+    rule_source = design_rule_source(*snapshot.design);
     auto at = anchor(pcb, {}, {});
     stage.switcher = at.ref;
     for (const auto& fp : pcb.footprints) {
@@ -68,12 +199,25 @@ void Engineering::reset(const GuiSnapshot& snapshot, const KiCadPcb& pcb) {
             if (pad.net_name == "VIN") stage.vin_net = "VIN";
             if (pad.net_name == "SW") stage.sw_net = "SW";
         }
-    if (!pcb.segments.empty()) reference.signal_net = pcb.segments.front().net_name;
+    std::set<string> plane_nets;
     for (const auto& zone : pcb.zones)
-        if (!zone.net_name.empty() && zone.net_name != reference.signal_net) {
-            reference.reference_net = zone.net_name;
-            break;
-        }
+        if (!zone.net_name.empty() && !zone.is_keepout) plane_nets.insert(zone.net_name);
+    candidate_planes.assign(plane_nets.begin(), plane_nets.end());
+    if (!pcb.segments.empty()) reference.signal_net = pcb.segments.front().net_name;
+    if (candidate_planes.size() == 1 && candidate_planes.front() != reference.signal_net) {
+        reference.reference_net = candidate_planes.front();
+        for (const auto& zone : pcb.zones)
+            if (zone.net_name == reference.reference_net && !zone.layers.empty()) {
+                const int idx = copper_layer_index(pcb, zone.layers.front());
+                if (idx >= 0) {
+                    reference.reference_layer = idx;
+                    bound_plane_layer_name = zone.layers.front();
+                }
+                break;
+            }
+    }
+    const auto copper_layers = pcb.copper_layer_names();
+    if (!copper_layers.empty()) bound_signal_layer_name = copper_layers.front();
     insert.anchor = stage.switcher;
     insert.input = stage.vin_net;
     insert.intent = wf::Intent::AddDecoupledLdoRail;
@@ -81,6 +225,189 @@ void Engineering::reset(const GuiSnapshot& snapshot, const KiCadPcb& pcb) {
 #ifdef KR_GUI_KICAD_CLI
     cli = KR_GUI_KICAD_CLI;
 #endif
+}
+
+void Engineering::bind_selection(const GuiPcb& view, const std::optional<BoardSearchHit>& hit,
+                                 const GuiDesign& current_design, const std::string& explicit_plane,
+                                 const std::string& explicit_net) {
+    const auto& pcb = view.board();
+    rules_hash = design_rules_sha256(current_design);
+    rule_source = design_rule_source(current_design);
+    ambiguous = false;
+    ambiguity_prompt.clear();
+    candidate_nets.clear();
+    candidate_planes.clear();
+    bound_endpoints.clear();
+    has_live_selection = false;
+
+    const auto copper_layers = pcb.copper_layer_names();
+    std::string selected_net = explicit_net;
+    std::string selected_ref;
+    std::string selected_layer;
+
+    if (hit) {
+        has_live_selection = true;
+        const auto& t = hit->target;
+        if (t.kind == BoardObjectKind::Net && t.primary_index < pcb.nets.size()) {
+            if (selected_net.empty()) selected_net = pcb.nets[t.primary_index].name;
+        } else if ((t.kind == BoardObjectKind::Part || t.kind == BoardObjectKind::Pin) &&
+                   t.primary_index < pcb.footprints.size()) {
+            const auto& fp = pcb.footprints[t.primary_index];
+            selected_ref = fp.reference;
+            if (t.kind == BoardObjectKind::Pin && t.secondary_index < fp.pads.size()) {
+                const auto& pad = fp.pads[t.secondary_index];
+                if (selected_net.empty()) selected_net = pad.net_name;
+                bound_endpoints = fp.reference + "." + pad.pad_number;
+                for (const auto& l : pad.copper_layers) {
+                    if (copper_layer_index(pcb, l) >= 0) { selected_layer = l; break; }
+                }
+            } else {
+                std::set<string> part_nets;
+                for (const auto& pad : fp.pads)
+                    if (!pad.net_name.empty()) part_nets.insert(pad.net_name);
+                candidate_nets.assign(part_nets.begin(), part_nets.end());
+                if (selected_net.empty() && candidate_nets.size() == 1) selected_net = candidate_nets.front();
+            }
+        }
+    } else if (auto obj = view.selected()) {
+        has_live_selection = true;
+        const auto idx = obj->index;
+        switch (obj->kind) {
+        case GuiPcbKind::Part:
+            if (idx < pcb.footprints.size()) {
+                const auto& fp = pcb.footprints[idx];
+                selected_ref = fp.reference;
+                std::set<string> part_nets;
+                for (const auto& pad : fp.pads)
+                    if (!pad.net_name.empty()) part_nets.insert(pad.net_name);
+                candidate_nets.assign(part_nets.begin(), part_nets.end());
+                if (selected_net.empty() && candidate_nets.size() == 1) selected_net = candidate_nets.front();
+            }
+            break;
+        case GuiPcbKind::Pad:
+            if (idx < pcb.footprints.size() && obj->pad < pcb.footprints[idx].pads.size()) {
+                const auto& fp = pcb.footprints[idx];
+                const auto& pad = fp.pads[obj->pad];
+                selected_ref = fp.reference;
+                if (selected_net.empty()) selected_net = pad.net_name;
+                bound_endpoints = fp.reference + "." + pad.pad_number;
+                for (const auto& l : pad.copper_layers) {
+                    if (copper_layer_index(pcb, l) >= 0) { selected_layer = l; break; }
+                }
+            }
+            break;
+        case GuiPcbKind::Segment:
+            if (idx < pcb.segments.size()) {
+                const auto& seg = pcb.segments[idx];
+                if (selected_net.empty()) selected_net = seg.net_name;
+                selected_layer = seg.layer;
+                std::ostringstream ep;
+                ep << "(" << seg.start_um.x / 1000.0 << "," << seg.start_um.y / 1000.0
+                   << ")->(" << seg.end_um.x / 1000.0 << "," << seg.end_um.y / 1000.0 << ") mm";
+                bound_endpoints = ep.str();
+            }
+            break;
+        case GuiPcbKind::Arc:
+            if (idx < pcb.arcs.size()) {
+                const auto& arc = pcb.arcs[idx];
+                if (selected_net.empty()) selected_net = arc.net_name;
+                selected_layer = arc.layer;
+            }
+            break;
+        case GuiPcbKind::Via:
+            if (idx < pcb.vias.size()) {
+                const auto& via = pcb.vias[idx];
+                if (selected_net.empty()) selected_net = via.net_name;
+                if (!via.start_layer.empty()) selected_layer = via.start_layer;
+                else if (!via.span_layers.empty()) selected_layer = via.span_layers.front();
+            }
+            break;
+        case GuiPcbKind::Zone:
+            if (idx < pcb.zones.size()) {
+                const auto& zone = pcb.zones[idx];
+                if (selected_net.empty()) selected_net = zone.net_name;
+                if (!zone.layers.empty()) selected_layer = zone.layers.front();
+            }
+            break;
+        case GuiPcbKind::Edge:
+            break;
+        }
+    }
+
+    if (!selected_ref.empty()) stage.switcher = selected_ref;
+
+    // Bind signal net, endpoints, and copper layer from the live selection rather than the first net on the board.
+    if (!selected_net.empty()) {
+        reference.signal_net = selected_net;
+        if (selected_layer.empty()) {
+            std::set<string> seg_layers;
+            for (const auto& seg : pcb.segments)
+                if (seg.net_name == selected_net) seg_layers.insert(seg.layer);
+            if (seg_layers.size() == 1) selected_layer = *seg_layers.begin();
+            else if (seg_layers.empty() && view.active() < view.layers().size())
+                selected_layer = view.layers()[view.active()];
+        }
+        if (bound_endpoints.empty()) {
+            std::vector<string> ep_pads;
+            for (const auto& fp : pcb.footprints)
+                for (const auto& pad : fp.pads)
+                    if (pad.net_name == selected_net) ep_pads.push_back(fp.reference + "." + pad.pad_number);
+            if (ep_pads.size() >= 2) bound_endpoints = ep_pads.front() + " <-> " + ep_pads.back();
+            else if (ep_pads.size() == 1) bound_endpoints = ep_pads.front();
+        }
+    } else if (has_live_selection && candidate_nets.size() > 1) {
+        reference.signal_net.clear();
+        ambiguous = true;
+        ambiguity_prompt = "Ambiguous scope on " + selected_ref + ": select one net among ";
+        for (std::size_t i = 0; i < candidate_nets.size(); ++i) {
+            if (i) ambiguity_prompt += ", ";
+            ambiguity_prompt += candidate_nets[i];
+        }
+        ambiguity_prompt += ".";
+    }
+
+    if (!selected_layer.empty()) {
+        const int idx = copper_layer_index(pcb, selected_layer);
+        if (idx >= 0) {
+            reference.signal_layer = idx;
+            bound_signal_layer_name = selected_layer;
+        }
+    }
+
+    // Resolve reference plane net and layer; ask if multiple candidate planes exist and none was chosen.
+    std::map<string, std::string> planes;
+    for (const auto& zone : pcb.zones) {
+        if (zone.net_name.empty() || zone.is_keepout || zone.net_name == reference.signal_net) continue;
+        if (!zone.layers.empty() && copper_layer_index(pcb, zone.layers.front()) >= 0)
+            planes.try_emplace(zone.net_name, zone.layers.front());
+    }
+    for (const auto& [net_name, _] : planes) candidate_planes.push_back(net_name);
+
+    if (!explicit_plane.empty() && planes.contains(explicit_plane)) {
+        reference.reference_net = explicit_plane;
+        bound_plane_layer_name = planes.at(explicit_plane);
+        reference.reference_layer = copper_layer_index(pcb, bound_plane_layer_name);
+    } else if (planes.size() == 1) {
+        reference.reference_net = planes.begin()->first;
+        bound_plane_layer_name = planes.begin()->second;
+        reference.reference_layer = copper_layer_index(pcb, bound_plane_layer_name);
+    } else if (planes.size() > 1) {
+        if (!planes.contains(reference.reference_net) || explicit_plane.empty()) {
+            reference.reference_net.clear();
+            bound_plane_layer_name.clear();
+            if (!ambiguous) {
+                ambiguous = true;
+                ambiguity_prompt = "Ambiguous reference plane for " +
+                                   (reference.signal_net.empty() ? string("selection") : reference.signal_net) +
+                                   ": choose one reference plane among ";
+                for (std::size_t i = 0; i < candidate_planes.size(); ++i) {
+                    if (i) ambiguity_prompt += ", ";
+                    ambiguity_prompt += candidate_planes[i];
+                }
+                ambiguity_prompt += ".";
+            }
+        }
+    }
 }
 
 int Engineering::action_for(std::string_view name) {
@@ -115,7 +442,13 @@ void Engineering::measure(int action) {
     const auto& board = model.board;
     const ai_spatial::Snapshot snapshot{board, input_sha256(design.board)};
     if (action == 0) detail = measure_switching_loop_area(snapshot, stage);
-    if (action == 1) detail = find_return_path_splits(snapshot, reference);
+    if (action == 1) {
+        if (reference.signal_net.empty() || reference.reference_net.empty())
+            throw std::runtime_error(ambiguity_prompt.empty()
+                                         ? "Select a signal net and reference plane before checking return splits."
+                                         : ambiguity_prompt);
+        detail = find_return_path_splits(snapshot, reference);
+    }
     if (action == 2) {
         ai_spatial::Fanout query{stage.switcher};
         if (!stage.vin_net.empty()) query.power_nets.push_back(stage.vin_net);
@@ -123,6 +456,10 @@ void Engineering::measure(int action) {
         detail = inspect_pad_fanout(snapshot, query);
     }
     if (action == 3) {
+        if (reference.signal_net.empty())
+            throw std::runtime_error(ambiguity_prompt.empty()
+                                         ? "Select a net with two pads before explaining bottlenecks."
+                                         : ambiguity_prompt);
         const auto index = board.net_index(reference.signal_net);
         if (index < 0 || board.nets.at(index).pads.size() < 2)
             throw std::runtime_error("Select a net with two pads");
@@ -148,13 +485,21 @@ void Engineering::describe(int action) {
         const auto& splits = data.at("splits").arr_val;
         out << reference.signal_net << " over " << reference.reference_net << "  /  " << splits.size() << (splits.size() == 1 ? " split" : " splits");
         for (const auto& split : splits) out << "  /  " << split.obj_val.at("span_mm").num_val << " mm";
+        if (!bound_signal_layer_name.empty()) out << "  /  layer " << bound_signal_layer_name;
+        if (!bound_plane_layer_name.empty()) out << "  /  plane " << bound_plane_layer_name;
+        if (!bound_endpoints.empty()) out << "  /  endpoints " << bound_endpoints;
+        if (!rule_source.empty()) out << "  /  rules " << rule_source;
     } else if (action == 2) {
         out << stage.switcher << "  /  " << data.at("pins").arr_val.size() << " pins";
         for (const auto& pair : data.at("decoupling").arr_val)
             if (pair.obj_val.contains("distance_mm"))
                 out << "  /  " << pair.obj_val.at("distance_mm").num_val << " mm";
+        if (!rule_source.empty()) out << "  /  rules " << rule_source;
     } else if (action == 3) {
         out << reference.signal_net << "  /  deficit " << data.at("deficit_mm").num_val << " mm";
+        if (!bound_signal_layer_name.empty()) out << "  /  layer " << bound_signal_layer_name;
+        if (!bound_endpoints.empty()) out << "  /  endpoints " << bound_endpoints;
+        if (!rule_source.empty()) out << "  /  rules " << rule_source;
     } else out << data.at("netlist").str_val;
     result = out.str();
     verified = action != 4;
@@ -177,9 +522,10 @@ struct TrialDirectory {
         if (!out) throw std::runtime_error("Could not write private board copy");
     }
 };
+}  // namespace
 
-wf::RoutingState check(const string& cli, const GuiDesign& design, const string& bytes) {
-    if (cli.starts_with("\\\\") || cli.starts_with("//") || !gui_path(cli).is_absolute())
+wf::RoutingState run_kicad_drc_check(const string& cli, const GuiDesign& design, const string& bytes) {
+    if (cli.empty() || cli.starts_with("\\\\") || cli.starts_with("//") || !gui_path(cli).is_absolute())
         throw std::runtime_error("Choose the full local path to the KiCad CLI.");
     TrialDirectory trial;
     trial.write("trial.kicad_pcb", bytes);
@@ -206,14 +552,36 @@ wf::RoutingState check(const string& cli, const GuiDesign& design, const string&
     auto pcb = read_kicad_pcb(string{std::istreambuf_iterator<char>(saved), {}});
     wf::RoutingState state;
     state.board_sha256 = input_sha256(design.board);
-    state.drc.rules_revision = input_sha256(design.project.value_or("")) + input_sha256(design.rules.value_or(""));
+    state.drc.rules_revision = design_rules_sha256(design);
     for (const auto* field : {"violations", "unconnected_items"})
         if (json.at(field).kind != detail::JsonValue::Kind::Array) throw std::runtime_error("Invalid DRC report");
     for (const auto& issue : json.at("violations").arr_val) {
         const auto& fields = issue.obj_val;
+        std::vector<string> uuids;
+        string layer;
+        int x_nm = 0, y_nm = 0;
+        for (const auto& item : fields.at("items").arr_val) {
+            const auto& item_obj = item.obj_val;
+            if (auto it = item_obj.find("uuid"); it != item_obj.end() && it->second.kind == detail::JsonValue::Kind::String)
+                uuids.push_back(it->second.str_val);
+            if (layer.empty()) {
+                if (auto it = item_obj.find("layer"); it != item_obj.end() && it->second.kind == detail::JsonValue::Kind::String)
+                    layer = it->second.str_val;
+            }
+            if (x_nm == 0 && y_nm == 0) {
+                if (auto it = item_obj.find("pos"); it != item_obj.end() && it->second.kind == detail::JsonValue::Kind::Object) {
+                    const auto& pos = it->second.obj_val;
+                    if (auto ix = pos.find("x"); ix != pos.end() && ix->second.kind == detail::JsonValue::Kind::Number)
+                        x_nm = static_cast<int>(std::llround(ix->second.num_val * 1000000.0));
+                    if (auto iy = pos.find("y"); iy != pos.end() && iy->second.kind == detail::JsonValue::Kind::Number)
+                        y_nm = static_cast<int>(std::llround(iy->second.num_val * 1000000.0));
+                }
+            }
+        }
+        std::sort(uuids.begin(), uuids.end());
         string ids = fields.at("description").str_val;
-        for (const auto& item : fields.at("items").arr_val) ids += "/" + item.obj_val.at("uuid").str_val;
-        state.drc.faults.insert({fields.at("type").str_val, ids, {}, 0, 0});
+        for (const auto& u : uuids) ids += "/" + u;
+        state.drc.faults.insert({fields.at("type").str_val, ids, layer, x_nm, y_nm});
     }
     for (const auto& issue : json.at("unconnected_items").arr_val) {
         bool named = false;
@@ -232,16 +600,16 @@ wf::RoutingState check(const string& cli, const GuiDesign& design, const string&
     state.drc.locks_preserved = true; // Candidates only append copper, never edit existing records.
     return state;
 }
-}
 
 void Engineering::unblock(const GuiSnapshot& snapshot) {
     changes.clear();
     repairs.reset();
-    if (snapshot.revision != revision || snapshot.design->board != design.board)
-        throw std::runtime_error("Board changed. Refresh first.");
+    if (snapshot.revision != revision || snapshot.design->board != design.board ||
+        design_rules_sha256(*snapshot.design) != rules_hash)
+        throw std::runtime_error("Board or rules changed. Refresh first.");
     if (cli.empty()) throw std::runtime_error("Choose the local KiCad CLI for refill and DRC.");
     const auto& source = *snapshot.design;
-    const auto before = check(cli, source, source.board);
+    const auto before = run_kicad_drc_check(cli, source, source.board);
     const auto model = make_native_board_for_routing(read_kicad_input(source.board, "trial.kicad_pcb"),
         source.project ? parse_kicad_project_rules(*source.project) : KiCadDesignRules{}, source.rules.value_or(""));
     const auto& board = model.board;
@@ -267,9 +635,11 @@ void Engineering::unblock(const GuiSnapshot& snapshot) {
         cmd.edits.add_segments.push_back(trace);
         diagnostics[name].allow_layer_change = true;
     }
-    repairs = wf::plan_unblock_repairs(source.board, before, diagnostics, {}, [&](const wf::Repair& repair) {
+    repairs = wf::plan_unblock_repairs(source.board, before, diagnostics, {}, [&](const wf::Repair& repair) -> std::optional<wf::RoutingState> {
         const auto bytes = model.pcb.write_with_edits(changes.at(repair.net).edits);
-        return check(cli, source, bytes);
+        const auto cpu = verify_exact_cpu_and_continuity(source, bytes);
+        if (!cpu.continuity_ok || !cpu.exact_cpu_ok) return std::nullopt;
+        return run_kicad_drc_check(cli, source, bytes);
     });
     note = "Open nets " + to_string(before.open_nets.size()) + " · verified bridges " +
            to_string(repairs->ranked.size()) + " · rejected " + to_string(repairs->rejected.size());
@@ -569,12 +939,14 @@ void PlacementCards::preview(GuiDocument& doc, std::size_t index) {
     if (cmd.edits.replace_top_level_raw.size() != edits.size()) throw std::runtime_error("Placement mismatch.");
     doc.stage(cmd);
     preview_hash = input_sha256(doc.preview()->board);
+    rules_hash = design_rules_sha256(*snapshot.design);
     selected = index + 1;
 }
 
-bool PlacementCards::apply(GuiDocument& doc) {
-    if (!selected || revision != doc.revision() || !doc.preview() ||
-        input_sha256(doc.preview()->board) != preview_hash) return false;
+bool PlacementCards::apply(GuiDocument& doc, bool view_only) {
+    if (view_only || !selected || revision != doc.revision() || !doc.preview() ||
+        input_sha256(doc.preview()->board) != preview_hash ||
+        design_rules_sha256(*doc.snapshot().design) != rules_hash) return false;
     doc.accept();
     committed = doc.revision();
     selected = 0;
@@ -588,7 +960,7 @@ bool PlacementCards::undo(GuiDocument& doc) {
     return true;
 }
 
-void PlacementCards::draw(GuiDocument& doc) {
+void PlacementCards::draw(GuiDocument& doc, bool view_only) {
     if (committed == doc.revision() && committed && ImGui::Button("Undo placement")) undo(doc);
     if (revision != doc.revision()) return;
     if (moves.empty()) ImGui::TextWrapped("No legal improvement found.");
@@ -609,11 +981,14 @@ void PlacementCards::draw(GuiDocument& doc) {
             for (const auto& change : card.changes)
                 ImGui::TextWrapped("%s to (%.2f, %.2f) mm, %.0f deg", board.parts[change.part].ref.c_str(),
                     change.after.pos_um.x / 1000, -change.after.pos_um.y / 1000, change.after.angle_deg);
-            ImGui::TextWrapped("Tracks stay fixed. Check connectivity and DRC before saving.");
+            ImGui::TextWrapped("%s", view_only ? "View Only: Apply disabled. Preview only."
+                                               : "Tracks stay fixed. Check connectivity and DRC before saving.");
+            ImGui::BeginDisabled(view_only);
             const bool accept = ImGui::Button("Apply");
+            ImGui::EndDisabled();
             ImGui::SameLine();
             if (ImGui::Button("Cancel")) { doc.cancel(); selected = 0; }
-            if (accept) { ImGui::PopID(); apply(doc); return; }
+            if (accept) { ImGui::PopID(); apply(doc, view_only); return; }
         }
         ImGui::PopID();
     }
@@ -641,7 +1016,7 @@ fs::path write_review(const DesignReviewInput& input, const fs::path& folder) {
 }
 
 void Engineering::draw(GuiDocument& doc, const std::function<void(const string&, bool)>& jump,
-                       const std::function<void()>& live_review) {
+                       const std::function<void()>& live_review, bool view_only) {
     auto action = [&](const char* label, auto fn) {
         if (ImGui::Button(label)) {
             note.clear();
@@ -743,7 +1118,15 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
                 ImGui::TextWrapped("%s · %.3f mm · (%.2f, %.2f) to (%.2f, %.2f) mm", trace.layer.c_str(),
                                    trace.width_um / 1000, trace.start_um.x / 1000, trace.start_um.y / 1000,
                                    trace.end_um.x / 1000, trace.end_um.y / 1000);
-                action("Apply bridge", [&] { doc.accept(); committed = doc.revision(); });
+                ImGui::BeginDisabled(view_only);
+                action("Apply bridge", [&] {
+                    if (view_only) throw std::runtime_error("Apply blocked: View Only mode.");
+                    if (design_rules_sha256(*doc.snapshot().design) != rules_hash)
+                        throw std::runtime_error("Apply blocked: rules changed after preview.");
+                    doc.accept();
+                    committed = doc.revision();
+                });
+                ImGui::EndDisabled();
                 ImGui::SameLine();
                 action("Cancel bridge", [&] { doc.cancel(); focus.clear(); });
             }
@@ -804,11 +1187,15 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
                                part.part.footprint.c_str(), pins.c_str());
         }
         for (const auto& step : plan->pcb.verification) ImGui::TextWrapped("[ ] %s", step.c_str());
-        action("Apply to staging", [&] {
+        ImGui::TextWrapped("Preview only: paired schematic+PCB insertion has no direct live Apply.");
+        ImGui::BeginDisabled(view_only);
+        action("Stage preview only", [&] {
+            if (view_only) throw std::runtime_error("Staging blocked: View Only mode.");
             if (!stage_insert()) throw std::runtime_error("Stale or conflicting insertion");
             plan.reset();
             editing = false;
         });
+        ImGui::EndDisabled();
         ImGui::SameLine();
         action("Edit proposal", [&] { plan.reset(); });
     }

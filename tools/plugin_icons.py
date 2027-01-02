@@ -18,7 +18,8 @@ from gui_icon import encode_scanlines, trace_distance
 
 COLOURS = {"route_unrouted": (46, 160, 67), "route_selected_nets": (33, 118, 208),
            "reroute_selected_parts": (207, 107, 15), "explain_unrouted": (130, 120, 190),
-           "route_guided_net": (10, 153, 175), "routing_settings": (17, 146, 155)}
+           "route_guided_net": (10, 153, 175), "routing_settings": (17, 146, 155),
+           "open_copilot": (110, 95, 200)}
 SIZES = (24, 48)
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 

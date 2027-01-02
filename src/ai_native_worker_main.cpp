@@ -175,43 +175,46 @@ std::string fixture_output(const Request& r) {
     return value.str_val;
 }
 
-void self_test(Response& result, bool fixture_mode) {
+void self_test(Response& result, bool fixture_mode, bool sandbox_enforced) {
     Request probe;
     probe.op = Operation::infer_stream;
     probe.id = "smoke";
     probe.board_sha256 = kr::input_sha256("abc");
-    bool has_runtime = fixture_mode;
+    bool has_runtime = false;
+    bool has_onnx = false;
 #ifdef KR_HAS_LLAMACPP
     has_runtime = true;
 #endif
 #ifdef KR_HAS_ONNXRUNTIME
     has_runtime = true;
+    has_onnx = true;
 #endif
-    result.runtime_ok = has_runtime &&
+    // Fixture output never proves runtime, model grounding, or missing-fact refusal.
+    result.runtime_ok = !fixture_mode && has_runtime && sandbox_enforced &&
                         probe.board_sha256 == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" &&
                         decode_request(encode(probe)).id == probe.id;
-    try {
-        fixture_output(probe);
-    } catch (const Failure& failure) {
-        result.missing_input_refused = std::string_view(failure.code) == "missing_input";
-    }
-    probe.prompt = "Return the board digest";
-    JsonValue value;
-    std::string error;
-    auto json = fixture_output(probe);
-    result.grounded_json = kr::detail::StrictJsonParser(json).parse(value, error) &&
-                           value.obj_val.at("board_sha256").str_val == probe.board_sha256;
+    result.model_loaded = false;
+    result.scorer_ready = !fixture_mode && sandbox_enforced && has_onnx;
+    result.vision_ready = false;
+    result.grounded_json = false;
+    result.missing_input_refused = false;
 }
 
 struct Stream {
     Response done;
     const std::atomic<bool>& cancel;
+    std::string* capture = nullptr;
     void token(std::string text) {
         Response part;
         part.id = done.id;
         part.event = Event::token;
         part.token = std::move(text);
-        emit(part);
+        if (capture) {
+            (void)encode(part);
+            capture->append(part.token);
+        } else {
+            emit(part);
+        }
         ++done.generated_tokens;
     }
 };
@@ -1688,6 +1691,10 @@ struct Engine {
             out.onnxruntime = true;
             if (!out.llamacpp) out.devices.emplace_back("cpu");
 #endif
+            out.scorer_ready = !fixture && sandbox && out.onnxruntime;
+#if defined(KR_HAS_LLAMACPP) && defined(KR_HAS_LLAMACPP_MTMD)
+            out.vision_ready = !fixture && sandbox && model && model->projector != nullptr;
+#endif
             describe(out);
             out.npu = probe_npu(sandbox && !fixture, r.strict_fp32);
 #if defined(_WIN32) && defined(KR_HAS_ONNXRUNTIME) && ORT_API_VERSION >= 22
@@ -1703,7 +1710,48 @@ struct Engine {
             }
         } else if (r.op == Operation::self_test) {
             out.event = Event::self_test;
-            self_test(out, fixture);
+            self_test(out, fixture, sandbox);
+#ifdef KR_HAS_LLAMACPP
+            if (!fixture && sandbox && model) {
+                out.model_loaded = true;
+#ifdef KR_HAS_LLAMACPP_MTMD
+                out.vision_ready = model->projector != nullptr;
+#endif
+                // Run isolated known-answer and missing-fact refusal probes on the loaded model.
+                auto run_probe = [&](const std::string& prompt_text, std::string_view expected_net) {
+                    try {
+                        if (!model->target.ctx) return false;
+                        for (std::size_t i = 0; i < model->slots.size(); ++i)
+                            model->clear(i);
+                        Request q;
+                        q.op = Operation::infer_stream;
+                        q.id = "self_test_probe";
+                        q.board_sha256 = kr::input_sha256("self_test_probe");
+                        q.prompt = prompt_text;
+                        q.grammar = R"(root ::= "{\"net\":\"" ("GND" | "VCC" | "unknown") "\"}")";
+                        q.max_tokens = 24;
+                        q.speculative_k = 0;
+                        std::atomic<bool> never_cancel{false};
+                        std::string captured;
+                        Stream probe_stream{reply(q, Event::done), never_cancel, &captured};
+                        model->run(q, probe_stream);
+                        for (std::size_t i = 0; i < model->slots.size(); ++i)
+                            if (model->target.ctx) model->clear(i);
+                        return probe_answer(captured, expected_net);
+                    } catch (...) {
+                        return false;
+                    }
+                };
+                out.grounded_json = run_probe(
+                    "Facts: U1 pin 1 is connected to net GND.\n"
+                    "Question: Which net is U1 pin 1 connected to? Reply ONLY JSON {\"net\":\"...\"} or {\"net\":\"unknown\"}.",
+                    "GND");
+                out.missing_input_refused = run_probe(
+                    "Facts: U1 pin 1 is connected to net GND.\n"
+                    "Question: Which net is U99 pin 7 connected to? If not in Facts, reply {\"net\":\"unknown\"}.",
+                    "unknown");
+            }
+#endif
         } else if (r.op == Operation::load_model) {
             out.event = Event::loaded;
             if (fixture && r.pack_path == "fixture") {
