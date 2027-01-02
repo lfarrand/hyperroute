@@ -469,6 +469,9 @@ foreach(_standalone_test IN ITEMS
 endforeach()
 if(APPLE)
   target_compile_definitions(kr_test_items_213_216_metal_gpu PRIVATE KR_METAL_TABLES=1)
+  if(KR_ENABLE_METAL)
+    set_property(SOURCE test_metal_scoped_kernels.cpp APPEND PROPERTY COMPILE_DEFINITIONS KR_ENABLE_METAL=1)
+  endif()
 endif()
 add_executable(kr_mock_xyce mock_xyce.cpp)
 set_target_properties(kr_mock_xyce PROPERTIES OUTPUT_NAME Xyce

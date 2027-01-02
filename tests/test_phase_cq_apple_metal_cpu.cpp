@@ -182,19 +182,28 @@ TEST_CASE("CQ feature projection agrees with FP64 and repeats byte for byte", "[
         REQUIRE(digest == hash);
 #endif
     }
-    CHECK(max_error(project(a, b, Projection::cpu), expected) <= 1e-6);
+    Projection cpu_used{};
+    CHECK(max_error(project(a, b, Projection::cpu, &cpu_used), expected) <= 1e-6);
+    CHECK(cpu_used == Projection::cpu);
     std::cout << "Projection max error " << max_error(first, expected);
 #if defined(__APPLE__) && !defined(KR_CQ_PORTABLE)
     std::cout << " 5/5 SHA-256 ";
     for (auto byte : hash)
         std::cout << "0123456789abcdef"[byte >> 4] << "0123456789abcdef"[byte & 15];
-    CHECK(max_error(project(a, b, Projection::simdgroup), expected) <= 1e-2);
+    Projection simd_used{};
+    CHECK(max_error(project(a, b, Projection::simdgroup, &simd_used), expected) <= 1e-2);
+    CHECK(simd_used == (probe().simdgroup_matrix ? Projection::simdgroup : Projection::cpu));
     {
-        double error = max_error(project(a, b, Projection::cooperative), expected);
-        if (probe().cooperative_tensor)
+        Projection coop_used{};
+        auto coop = project(a, b, Projection::cooperative, &coop_used);
+        double error = max_error(coop, expected);
+        if (probe().cooperative_tensor) {
+            CHECK(coop_used == Projection::cooperative);
             std::cout << " cooperative max error " << error;
-        else
-            CHECK(project(a, b, Projection::cooperative) == project(a, b, Projection::simdgroup));
+        } else {
+            CHECK(coop_used == (probe().simdgroup_matrix ? Projection::simdgroup : Projection::cpu));
+            CHECK(coop == project(a, b, Projection::simdgroup));
+        }
         CHECK(error <= 1e-2);
     }
 #endif
@@ -242,15 +251,20 @@ TEST_CASE("CQ GPU-sized ICB ranges, exact occupancy and fused dense scores", "[c
     }
     std::vector<Candidate> full(4097, {0, 1, 1});
     std::vector<Candidate> inactive(33, {1, 2, 0});
+    // Fewer than 256 boxes exercises zero-padded GPU feature tile extraction.
+    const std::span small_boxes = std::span(boxes).first(10);
+    const std::array<Candidate, 4> small_cands{{{0, 1, 1}, {1, 2, 1}, {0, 2, 1}, {2, 3, 0}}};
     const std::array waves{Wave{boxes, candidates}, Wave{boxes, {}}, Wave{boxes, inactive},
-                           Wave{boxes, std::span(full).first(4096)}, Wave{boxes, full}};
+                           Wave{boxes, std::span(full).first(4096)}, Wave{boxes, full},
+                           Wave{small_boxes, small_cands}};
     Tile weights;
     for (int i = 0; i < 256; ++i)
         weights[i] = (i % 23 - 11) / 31.0f;
     const auto cpu = score_waves(waves, weights, Timeline::cpu);
     REQUIRE(cpu.waves.size() == waves.size());
-    REQUIRE(cpu.waves.back().cells.front() == 4097);
+    REQUIRE(cpu.waves[4].cells.front() == 4097);
     REQUIRE(cpu.waves[3].cells.front() == 4096);
+    REQUIRE(cpu.waves.back().cells.size() == small_boxes.size());
     REQUIRE(score_waves({}, weights).waves.empty());
     const auto info = probe();
     for (const auto limit : {Timeline::fenced, Timeline::metal4}) {
@@ -322,6 +336,23 @@ TEST_CASE("CQ copper moves retain every exact capsule clearance pair", "[cq][830
         auto edits = refit_series(scenes, &incremental_used, mode, Rebuild::refit_only);
         REQUIRE(incremental_used == used);
         REQUIRE(edits.size() == scenes.size());
+        auto series_hash = [](const std::vector<Snapshot>& series) {
+            std::string bytes;
+            for (const auto& s : series) {
+                const std::uint64_t count = s.refitted.size();
+                bytes.append(reinterpret_cast<const char*>(&count), sizeof(count));
+                for (const auto& e : s.refitted)
+                    bytes.append(reinterpret_cast<const char*>(e.data()), 2 * sizeof(std::uint32_t));
+            }
+            return kr::input_sha256(bytes);
+        };
+        const std::string ref_hash = series_hash(edits);
+        for (int repeat = 0; repeat < 4; ++repeat) {
+            Traversal repeat_used{};
+            auto again = refit_series(scenes, &repeat_used, mode, Rebuild::refit_only);
+            REQUIRE(repeat_used == used);
+            REQUIRE(series_hash(again) == ref_hash);
+        }
         std::size_t contacts = 0;
         for (std::size_t i = 0; i < scenes.size(); ++i) {
             REQUIRE(edits[i].rebuilt.empty());
@@ -332,7 +363,7 @@ TEST_CASE("CQ copper moves retain every exact capsule clearance pair", "[cq][830
             contacts += conflicts[i].size();
         }
         std::cout << "Traversal " << static_cast<int>(used) << " exact contacts " << contacts
-                  << ", zero missed\n";
+                  << ", zero missed, 5/5 SHA-256 " << ref_hash << '\n';
     }
 }
 

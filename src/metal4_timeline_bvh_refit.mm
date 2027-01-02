@@ -400,9 +400,14 @@ void metal4_batch(id<MTLDevice> device, const Kernels& k, const std::vector<Work
     auto allocator = context.allocator;
     auto cmd = checked([device newCommandBuffer]);
     auto set = resident(device, work, weights);
+    struct Reset {
+        id<MTL4CommandAllocator> arena;
+        ~Reset() { [arena reset]; }
+    };
     auto* desc = [MTL4ArgumentTableDescriptor new];
     desc.maxBufferBindCount = 5;
     auto table = checked([device newArgumentTableWithDescriptor:desc error:nil]);
+    Reset reset{allocator};
     [cmd beginCommandBufferWithAllocator:allocator];
     [cmd useResidencySet:set];
     auto enc = checked([cmd computeCommandEncoder]);
@@ -445,7 +450,6 @@ void metal4_batch(id<MTLDevice> device, const Kernels& k, const std::vector<Work
     id<MTL4CommandBuffer> buffers[] = {cmd};
     [queue commit:buffers count:1 options:options];
     dispatch_semaphore_wait(signal, DISPATCH_TIME_FOREVER);
-    [allocator reset];
     if (error)
         throw std::runtime_error(error.localizedDescription.UTF8String);
 }
