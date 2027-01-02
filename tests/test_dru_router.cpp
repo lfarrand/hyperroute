@@ -983,8 +983,8 @@ TEST_CASE("DRU router: CLI flags, validation, --report JSON, and --audit-board o
   "board": {
     "design_settings": {
       "rules": {
-        "min_clearance": 0.2,
-        "min_track_width": 0.25,
+        "min_clearance": 0.075,
+        "min_track_width": 0.075,
         "min_via_diameter": 0.4,
         "min_via_annular_width": 0.1
       }

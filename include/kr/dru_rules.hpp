@@ -265,6 +265,7 @@ struct KelvinSenseRule {
     int net_idx = -1;
     Vec2 star_position_um;
     Shape star_copper_shape;
+    std::vector<Shape> star_copper_shapes;  // exact multi-shape star copper (roundrect, trapezoid, custom)
     std::uint64_t star_layer_mask = 0;
     std::vector<std::string> sense_pad_uuids;
     std::vector<std::pair<std::string, std::string>> sense_ref_pads;
