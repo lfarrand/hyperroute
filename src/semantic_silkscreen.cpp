@@ -548,7 +548,8 @@ bool footprint_is_connector(const KiCadFootprint& fp) {
     const std::string ref_up = to_upper_ascii(trim_ascii(fp.reference));
     if (ref_has_prefix_digit(ref_up, "J") || ref_has_prefix_digit(ref_up, "P") ||
         ref_has_prefix_digit(ref_up, "CN") || ref_has_prefix_digit(ref_up, "TB") ||
-        ref_has_prefix_digit(ref_up, "CON") || ref_has_prefix_digit(ref_up, "PWR")) {
+        ref_has_prefix_digit(ref_up, "CON") || ref_has_prefix_digit(ref_up, "PWR") ||
+        ref_has_prefix_digit(ref_up, "USB")) {
         return true;
     }
     const std::string lib_up = to_upper_ascii(fp.library_id);
@@ -1403,6 +1404,11 @@ SemanticSilkscreenReport SemanticSilkscreenAudit::run(const KiCadPcb& pcb) const
         }
 
         if (p2 && (d2 - d1) <= options_.polarity_tie_margin_um + kEpsUm) {
+            auto& d = report.polarity_decisions.back();
+            d.polarity = "unassessed";
+            d.reason = "Ambiguous pad attribution: distance margin " + fmt_mm(d2 - d1) +
+                       " mm <= " + fmt_mm(options_.polarity_tie_margin_um) +
+                       " mm between pad " + p1->pad_number + " and pad " + p2->pad_number + ".";
             SemanticSilkscreenFinding f;
             f.kind = SemanticSilkscreenKind::PolarityLabelMismatch;
             f.severity = "error";

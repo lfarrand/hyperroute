@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -246,6 +247,9 @@ TEST_CASE("semantic_silkscreen: front-side power connector polarity aligned, swa
         CHECK(rep.findings[0].component_ref == "TB1");
         CHECK(rep.findings[0].glyph_text == "+");
         CHECK_THAT(rep.findings[0].reason, ContainsSubstring("ambiguous"));
+        REQUIRE(rep.polarity_decisions.size() == 1);
+        CHECK(rep.polarity_decisions[0].polarity == "unassessed");
+        CHECK_THAT(rep.polarity_decisions[0].reason, ContainsSubstring("Ambiguous"));
         REQUIRE(rep.findings[0].distance_to_target_um.has_value());
         REQUIRE(rep.findings[0].distance_to_nearest_other_um.has_value());
         const double diff_mm =
@@ -842,4 +846,615 @@ TEST_CASE("semantic_silkscreen: fp_rect bars, 45-deg pose, text justifications, 
     CHECK(rep.polarized_components_checked == 3);
     CHECK(rep.connectors_checked == 1);
     CHECK(rep.polarity_labels_checked == 3);
+}
+
+namespace {
+
+std::string make_pitch_connector_2pin(const std::string& ref,
+                                      const std::string& lib_id,
+                                      const std::string& layer,
+                                      double x,
+                                      double y,
+                                      double rot,
+                                      double pitch_mm,
+                                      int net1_id,
+                                      const std::string& net1_name,
+                                      int net2_id,
+                                      const std::string& net2_name,
+                                      const std::string& extra_graphics = {}) {
+    std::ostringstream o;
+    const double pad_w = std::min(0.35, pitch_mm * 0.55);
+    const double pad_h = std::min(1.2, std::max(0.6, pitch_mm * 0.7));
+    o << "\t(footprint \"" << lib_id << "\"\n"
+      << "\t\t(layer \"" << layer << "\")\n"
+      << "\t\t(at " << x << " " << y << " " << rot << ")\n"
+      << "\t\t(property \"Reference\" \"" << ref << "\" (at 0 -4.0) (layer \""
+      << (layer == "B.Cu" ? "B.SilkS" : "F.SilkS") << "\") (effects (font (size 0.8 0.8) (thickness 0.12))))\n"
+      << "\t\t(property \"Value\" \"CONN\" (at 0 4.0) (layer \""
+      << (layer == "B.Cu" ? "B.Fab" : "F.Fab") << "\") (effects (font (size 0.8 0.8) (thickness 0.12))))\n"
+      << extra_graphics
+      << "\t\t(pad \"1\" smd rect (at 0 0 " << rot << ") (size " << pad_w << " " << pad_h
+      << ") (layers \"" << layer << "\") (net " << net1_id << " \"" << net1_name << "\"))\n"
+      << "\t\t(pad \"2\" smd rect (at " << pitch_mm << " 0 " << rot << ") (size " << pad_w << " " << pad_h
+      << ") (layers \"" << layer << "\") (net " << net2_id << " \"" << net2_name << "\"))\n"
+      << "\t)\n";
+    return o.str();
+}
+
+std::string make_pitch_connector_4pin(const std::string& ref,
+                                      const std::string& layer,
+                                      double x,
+                                      double y,
+                                      double rot,
+                                      double pitch_mm,
+                                      const std::array<std::pair<int, std::string>, 4>& nets,
+                                      const std::string& extra_graphics = {}) {
+    std::ostringstream o;
+    const double pad_w = std::min(0.35, pitch_mm * 0.55);
+    const double pad_h = std::min(1.2, std::max(0.6, pitch_mm * 0.7));
+    o << "\t(footprint \"Connector_FinePitch:FP_1x04\"\n"
+      << "\t\t(layer \"" << layer << "\")\n"
+      << "\t\t(at " << x << " " << y << " " << rot << ")\n"
+      << "\t\t(property \"Reference\" \"" << ref << "\" (at 0 -4.0) (layer \""
+      << (layer == "B.Cu" ? "B.SilkS" : "F.SilkS") << "\") (effects (font (size 0.8 0.8) (thickness 0.12))))\n"
+      << "\t\t(property \"Value\" \"CONN4\" (at 0 4.0) (layer \""
+      << (layer == "B.Cu" ? "B.Fab" : "F.Fab") << "\") (effects (font (size 0.8 0.8) (thickness 0.12))))\n"
+      << extra_graphics;
+    for (int i = 0; i < 4; ++i) {
+        o << "\t\t(pad \"" << (i + 1) << "\" smd rect (at " << (pitch_mm * i) << " 0 " << rot
+          << ") (size " << pad_w << " " << pad_h << ") (layers \"" << layer << "\") (net "
+          << nets[static_cast<std::size_t>(i)].first << " \""
+          << nets[static_cast<std::size_t>(i)].second << "\"))\n";
+    }
+    o << "\t)\n";
+    return o.str();
+}
+
+std::string make_esp_prog_usb1_footprint(const std::string& lib_id,
+                                         const std::string& label_pin1,
+                                         const std::string& label_pin5,
+                                         const std::string& pin1_net = "Net-(C1-Pad1)") {
+    // Exact local pad/text coordinates of USB1 on bench/corpus/krt/esp_prog.kicad_pcb.
+    std::ostringstream o;
+    o << "\t(footprint \"" << lib_id << "\"\n"
+      << "\t\t(layer \"F.Cu\")\n"
+      << "\t\t(uuid \"00000000-0000-0000-0000-00005d8a4001\")\n"
+      << "\t\t(at 117.5 100.0 180)\n"
+      << "\t\t(property \"Reference\" \"USB1\" (at -4.8 0.9 90) (layer \"F.SilkS\") "
+         "(effects (font (size 0.7 0.7) (thickness 0.15))))\n"
+      << "\t\t(property \"Value\" \"USB-uicro-B\" (at 0 6.75 0) (layer \"F.Fab\") "
+         "(effects (font (size 1.27 1.27) (thickness 0.254))))\n"
+      << "\t\t(fp_text user \"" << label_pin1 << "\" (at -0.5 1.5 0) (layer \"F.SilkS\") "
+         "(uuid \"59e29b7f-994c-4d5c-8b45-bdf6f55594e2\") "
+         "(effects (font (size 0.508 0.508) (thickness 0.127))))\n"
+      << "\t\t(fp_text user \"" << label_pin5 << "\" (at -0.9 -1.6 0) (layer \"F.SilkS\") "
+         "(uuid \"d417b14b-7619-49b0-b8c7-5cb703f3ed30\") "
+         "(effects (font (size 0.508 0.508) (thickness 0.127))))\n"
+      << "\t\t(fp_text user \"D-\" (at -1.0 0.75 0) (layer \"F.SilkS\") "
+         "(effects (font (size 0.508 0.508) (thickness 0.127))))\n"
+      << "\t\t(fp_text user \"D+\" (at -1.0 0.0 0) (layer \"F.SilkS\") "
+         "(effects (font (size 0.508 0.508) (thickness 0.127))))\n"
+      << "\t\t(fp_text user \"ID\" (at -1.25 -0.75 0) (layer \"F.SilkS\") "
+         "(effects (font (size 0.508 0.508) (thickness 0.127))))\n"
+      << "\t\t(pad \"0\" thru_hole oval (at -3.22 -3.6 270) (size 1.2 1.8) (drill oval 0.6 1.2) "
+         "(layers \"*.Cu\" \"*.Mask\") (net 1 \"GND\"))\n"
+      << "\t\t(pad \"0\" thru_hole oval (at -3.22 3.6 270) (size 1.2 1.8) (drill oval 0.6 1.2) "
+         "(layers \"*.Cu\" \"*.Mask\") (net 1 \"GND\"))\n"
+      << "\t\t(pad \"1\" smd rect (at -3.15 1.3875 270) (size 0.5 1.65) (layers \"F.Cu\") "
+         "(net 7 \"" << pin1_net << "\"))\n"
+      << "\t\t(pad \"2\" smd rect (at -3.15 0.65 270) (size 0.325 1.65) (layers \"F.Cu\") "
+         "(net 8 \"/D_N\"))\n"
+      << "\t\t(pad \"3\" smd rect (at -3.15 0.0 270) (size 0.325 1.65) (layers \"F.Cu\") "
+         "(net 8 \"/D_P\"))\n"
+      << "\t\t(pad \"4\" smd rect (at -3.15 -0.65 270) (size 0.325 1.65) (layers \"F.Cu\") "
+         "(net 7 \"Net-(USB1-Pad4)\"))\n"
+      << "\t\t(pad \"5\" smd rect (at -3.15 -1.3875 270) (size 0.5 1.65) (layers \"F.Cu\") "
+         "(net 1 \"GND\"))\n"
+      << "\t)\n";
+    return o.str();
+}
+
+}  // namespace
+
+TEST_CASE("semantic_silkscreen: fine-pitch connector polarity across pitches (Item 1097)",
+          "[semantic_silkscreen]") {
+    // Explicit requirement: the 0.5 mm (500 um) ambiguity limit stays unchanged.
+    CHECK(SemanticSilkscreenOptions{}.polarity_tie_margin_um == 500.0);
+
+    SECTION("standard perpendicular silkscreen offset (y = 1.5 mm) across fine and coarse pitches") {
+        // For two adjacent different-net pads at pitch P and label centered directly above pad 1
+        // at perpendicular distance y = 1.5 mm: delta = sqrt(P^2 + y^2) - y.
+        // For P <= 1.27 mm at y = 1.5 mm, delta <= 0.465 mm <= 0.500 mm (ambiguous/fail-closed).
+        // For P = 2.54 mm at y = 1.5 mm, delta = 1.450 mm > 0.500 mm (resolved).
+        const std::vector<double> pitches = {0.4, 0.5, 0.65, 0.8, 1.0, 1.27, 2.54};
+        for (double pitch : pitches) {
+            const double expected_delta_mm = std::hypot(pitch, 1.5) - 1.5;
+            const bool resolved = expected_delta_mm > 0.5;
+            INFO("pitch=" << pitch << " mm, expected_delta=" << expected_delta_mm << " mm");
+
+            // (a) Aligned '+' over VIN pad 1.
+            {
+                std::ostringstream body;
+                body << make_pitch_connector_2pin("J1", "Connector_FinePitch:P2", "F.Cu",
+                                                  20.0, 20.0, 0.0, pitch, 2, "VIN", 1, "GND");
+                body << "\t(gr_text \"+\" (at 20.0 18.5) (layer \"F.SilkS\") "
+                        "(effects (font (size 0.6 0.6) (thickness 0.1))))\n";
+                const auto rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(body.str())));
+                REQUIRE(rep.polarity_decisions.size() == 1);
+                if (resolved) {
+                    CHECK(rep.passed());
+                    CHECK(rep.counts.polarity_label_mismatches == 0);
+                    CHECK(rep.polarity_decisions[0].polarity == "positive");
+                } else {
+                    // Fail-closed: ambiguous fine-pitch label never silently passes.
+                    CHECK_FALSE(rep.passed());
+                    REQUIRE(rep.counts.polarity_label_mismatches == 1);
+                    CHECK_THAT(rep.findings[0].reason, ContainsSubstring("ambiguous"));
+                    CHECK(rep.polarity_decisions[0].polarity == "unassessed");
+                }
+            }
+
+            // (b) Swapped '+' over GND pad 2: MUST ALWAYS FAIL across every pitch!
+            {
+                std::ostringstream body;
+                body << make_pitch_connector_2pin("J1", "Connector_FinePitch:P2", "F.Cu",
+                                                  20.0, 20.0, 0.0, pitch, 2, "VIN", 1, "GND");
+                body << "\t(gr_text \"+\" (at " << (20.0 + pitch) << " 18.5) (layer \"F.SilkS\") "
+                        "(effects (font (size 0.6 0.6) (thickness 0.1))))\n";
+                const auto rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(body.str())));
+                CHECK_FALSE(rep.passed());
+                REQUIRE(rep.counts.polarity_label_mismatches == 1);
+                REQUIRE(rep.polarity_decisions.size() == 1);
+                if (resolved) {
+                    CHECK_THAT(rep.findings[0].reason, ContainsSubstring("contradictory"));
+                    CHECK(rep.polarity_decisions[0].polarity == "ground");
+                } else {
+                    CHECK_THAT(rep.findings[0].reason, ContainsSubstring("ambiguous"));
+                    CHECK(rep.polarity_decisions[0].polarity == "unassessed");
+                }
+            }
+
+            // (c) Equidistant '+' centered between VIN and GND: MUST ALWAYS FAIL as ambiguous/unassessed.
+            {
+                std::ostringstream body;
+                body << make_pitch_connector_2pin("J1", "Connector_FinePitch:P2", "F.Cu",
+                                                  20.0, 20.0, 0.0, pitch, 2, "VIN", 1, "GND");
+                body << "\t(gr_text \"+\" (at " << (20.0 + 0.5 * pitch) << " 18.5) (layer \"F.SilkS\") "
+                        "(effects (font (size 0.6 0.6) (thickness 0.1))))\n";
+                const auto rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(body.str())));
+                CHECK_FALSE(rep.passed());
+                REQUIRE(rep.counts.polarity_label_mismatches == 1);
+                CHECK_THAT(rep.findings[0].reason, ContainsSubstring("ambiguous"));
+                REQUIRE(rep.polarity_decisions.size() == 1);
+                CHECK(rep.polarity_decisions[0].polarity == "unassessed");
+            }
+        }
+    }
+
+    SECTION("end-aligned labels at pitches > 0.5 mm (0.65, 0.8, 1.0, 1.27 mm) resolve cleanly while <= 0.5 mm stays ambiguous") {
+        // Placing a label outside the connector end along the pad axis (y = 0, x = -1.5 mm from pad 1)
+        // achieves the triangle-inequality maximum delta == pitch.
+        for (double pitch : {0.4, 0.5, 0.65, 0.8, 1.0, 1.27}) {
+            const bool resolved = pitch > 0.5;
+            INFO("collinear end-aligned pitch=" << pitch << " mm");
+
+            // Aligned '+' outside pad 1 (VIN)
+            std::ostringstream ok_body;
+            ok_body << make_pitch_connector_2pin("J1", "Connector_FinePitch:P2", "F.Cu",
+                                                 20.0, 20.0, 0.0, pitch, 2, "VIN", 1, "GND");
+            ok_body << "\t(gr_text \"+\" (at 18.5 20.0) (layer \"F.SilkS\") "
+                       "(effects (font (size 0.5 0.5) (thickness 0.1))))\n";
+            const auto ok_rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(ok_body.str())));
+            REQUIRE(ok_rep.polarity_decisions.size() == 1);
+            if (resolved) {
+                CHECK(ok_rep.passed());
+                CHECK(ok_rep.polarity_decisions[0].polarity == "positive");
+            } else {
+                CHECK_FALSE(ok_rep.passed());
+                REQUIRE(ok_rep.counts.polarity_label_mismatches == 1);
+                CHECK_THAT(ok_rep.findings[0].reason, ContainsSubstring("ambiguous"));
+                CHECK(ok_rep.polarity_decisions[0].polarity == "unassessed");
+            }
+
+            // Swapped 'GND' outside pad 1 (VIN)
+            std::ostringstream bad_body;
+            bad_body << make_pitch_connector_2pin("J1", "Connector_FinePitch:P2", "F.Cu",
+                                                  20.0, 20.0, 0.0, pitch, 2, "VIN", 1, "GND");
+            bad_body << "\t(gr_text \"GND\" (at 18.5 20.0) (layer \"F.SilkS\") "
+                        "(effects (font (size 0.5 0.5) (thickness 0.1))))\n";
+            const auto bad_rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(bad_body.str())));
+            CHECK_FALSE(bad_rep.passed());
+            REQUIRE(bad_rep.counts.polarity_label_mismatches == 1);
+            REQUIRE(bad_rep.polarity_decisions.size() == 1);
+            if (resolved) {
+                CHECK_THAT(bad_rep.findings[0].reason, ContainsSubstring("contradictory"));
+                CHECK(bad_rep.polarity_decisions[0].polarity == "positive");
+            } else {
+                CHECK_THAT(bad_rep.findings[0].reason, ContainsSubstring("ambiguous"));
+                CHECK(bad_rep.polarity_decisions[0].polarity == "unassessed");
+            }
+        }
+    }
+}
+
+TEST_CASE("semantic_silkscreen: esp_prog USB1 0.131 mm and 0.182 mm polarity review (Item 1097)",
+          "[semantic_silkscreen]") {
+    SECTION("real bench/corpus/krt/esp_prog.kicad_pcb USB1 VBUS (0.131 mm) and GND (0.182 mm)") {
+        const fs::path esp_prog_path = fs::path(KR_SOURCE_DIR) / "bench/corpus/krt/esp_prog.kicad_pcb";
+        REQUIRE(fs::exists(esp_prog_path));
+        const KiCadPcb pcb = read_kicad_pcb(read_text(esp_prog_path.string()));
+        const SemanticSilkscreenReport rep = audit_semantic_silkscreen(pcb);
+
+        CHECK_FALSE(rep.passed());
+        CHECK(rep.connectors_checked == 3);
+        CHECK(rep.polarity_labels_checked == 2);
+        REQUIRE(rep.counts.polarity_label_mismatches == 2);
+        REQUIRE(rep.findings.size() == 2);
+
+        const SemanticSilkscreenFinding* vbus_f = nullptr;
+        const SemanticSilkscreenFinding* gnd_f = nullptr;
+        for (const auto& f : rep.findings) {
+            if (f.component_ref == "USB1" && f.glyph_text == "VBUS") vbus_f = &f;
+            if (f.component_ref == "USB1" && f.glyph_text == "GND") gnd_f = &f;
+        }
+        REQUIRE(vbus_f != nullptr);
+        REQUIRE(gnd_f != nullptr);
+
+        // VBUS: pad 1 vs pad 2 -> d1 = 2.6524 mm, d2 = 2.7830 mm, delta = 0.1306 mm (~0.131 mm).
+        CHECK(vbus_f->pin_number == "1");
+        CHECK(vbus_f->net_name == "Net-(C1-Pad1)");
+        CHECK_THAT(vbus_f->reason, ContainsSubstring("ambiguous"));
+        CHECK_THAT(vbus_f->reason, ContainsSubstring("0.131 mm"));
+        REQUIRE(vbus_f->distance_to_target_um.has_value());
+        REQUIRE(vbus_f->distance_to_nearest_other_um.has_value());
+        CHECK(std::abs((*vbus_f->distance_to_nearest_other_um - *vbus_f->distance_to_target_um) - 130.6) < 0.5);
+
+        // GND: pad 5 vs pad 4 -> d1 = 2.2600 mm, d2 = 2.4423 mm, delta = 0.1823 mm (~0.182 mm).
+        CHECK(gnd_f->pin_number == "5");
+        CHECK(gnd_f->net_name == "GND");
+        CHECK_THAT(gnd_f->reason, ContainsSubstring("ambiguous"));
+        CHECK_THAT(gnd_f->reason, ContainsSubstring("0.182 mm"));
+        REQUIRE(gnd_f->distance_to_target_um.has_value());
+        REQUIRE(gnd_f->distance_to_nearest_other_um.has_value());
+        CHECK(std::abs((*gnd_f->distance_to_nearest_other_um - *gnd_f->distance_to_target_um) - 182.3) < 0.5);
+
+        // Both ambiguous labels must stay unassessed in polarity_decisions.
+        int usb1_decisions = 0;
+        for (const auto& d : rep.polarity_decisions) {
+            if (d.component_ref == "USB1") {
+                ++usb1_decisions;
+                CHECK(d.polarity == "unassessed");
+                CHECK_THAT(d.reason, ContainsSubstring("Ambiguous"));
+            }
+        }
+        CHECK(usb1_decisions == 2);
+    }
+
+    SECTION("USB1 reference recognized without Connector library substring and fails closed when swapped") {
+        // Non-"Connector" library name must still audit USB1 (prevents silent pass on USB receptacles).
+        const auto pcb_aligned = read_kicad_pcb(wrap_pcb(
+            make_esp_prog_usb1_footprint("USB_Micro:USB-MICRO-B_5P", "VBUS", "GND", "VBUS")));
+        const auto rep_aligned = audit_semantic_silkscreen(pcb_aligned);
+        CHECK_FALSE(rep_aligned.passed());
+        CHECK(rep_aligned.connectors_checked == 1);
+        CHECK(rep_aligned.polarity_labels_checked == 2);
+        CHECK(rep_aligned.counts.polarity_label_mismatches == 2);
+        REQUIRE(rep_aligned.polarity_decisions.size() == 2);
+        CHECK(rep_aligned.polarity_decisions[0].polarity == "unassessed");
+        CHECK(rep_aligned.polarity_decisions[1].polarity == "unassessed");
+
+        // Swapped VBUS and GND on USB1 must also fail closed (never silent pass).
+        const auto pcb_swapped = read_kicad_pcb(wrap_pcb(
+            make_esp_prog_usb1_footprint("USB_Micro:USB-MICRO-B_5P", "GND", "VBUS", "VBUS")));
+        const auto rep_swapped = audit_semantic_silkscreen(pcb_swapped);
+        CHECK_FALSE(rep_swapped.passed());
+        CHECK(rep_swapped.counts.polarity_label_mismatches == 2);
+        for (const auto& d : rep_swapped.polarity_decisions) {
+            CHECK(d.polarity == "unassessed");
+        }
+    }
+}
+
+TEST_CASE("semantic_silkscreen: adjacent same-net vs different-net pads on fine-pitch connectors (Item 1097)",
+          "[semantic_silkscreen]") {
+    SECTION("1.27 mm 4-pin: adjacent same-net +5V pads pass while different-net adjacent pad fails ambiguous") {
+        // Same-net pair (+5V, +5V, GND, GND) with '+5V' over pad 1 at y = -1.5 mm:
+        // Pad 2 (+5V) is skipped; nearest other-net pad is pad 3 at x = 2.54 mm -> delta = 1.450 mm > 0.5 mm.
+        const std::array<std::pair<int, std::string>, 4> same_pair = {{
+            {3, "+5V"}, {3, "+5V"}, {1, "GND"}, {1, "GND"}
+        }};
+        std::ostringstream ok_body;
+        ok_body << make_pitch_connector_4pin("J1", "F.Cu", 20.0, 20.0, 0.0, 1.27, same_pair);
+        ok_body << "\t(gr_text \"+5V\" (at 20.0 18.5) (layer \"F.SilkS\") "
+                   "(effects (font (size 0.6 0.6) (thickness 0.1))))\n";
+        const auto ok_rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(ok_body.str())));
+        CHECK(ok_rep.passed());
+        REQUIRE(ok_rep.polarity_decisions.size() == 1);
+        CHECK(ok_rep.polarity_decisions[0].polarity == "positive");
+
+        // Swapped 'GND' over the same-net +5V pair MUST fail as contradictory!
+        std::ostringstream swap_body;
+        swap_body << make_pitch_connector_4pin("J1", "F.Cu", 20.0, 20.0, 0.0, 1.27, same_pair);
+        swap_body << "\t(gr_text \"GND\" (at 20.0 18.5) (layer \"F.SilkS\") "
+                     "(effects (font (size 0.6 0.6) (thickness 0.1))))\n";
+        const auto swap_rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(swap_body.str())));
+        CHECK_FALSE(swap_rep.passed());
+        REQUIRE(swap_rep.counts.polarity_label_mismatches == 1);
+        CHECK_THAT(swap_rep.findings[0].reason, ContainsSubstring("contradictory"));
+
+        // Different-net adjacent pad (+5V, SIG1, GND, GND): pad 2 at 1.27 mm -> delta = 0.465 mm <= 0.5 mm!
+        const std::array<std::pair<int, std::string>, 4> diff_pair = {{
+            {3, "+5V"}, {7, "SIG1"}, {1, "GND"}, {1, "GND"}
+        }};
+        std::ostringstream diff_body;
+        diff_body << make_pitch_connector_4pin("J1", "F.Cu", 20.0, 20.0, 0.0, 1.27, diff_pair);
+        diff_body << "\t(gr_text \"+5V\" (at 20.0 18.5) (layer \"F.SilkS\") "
+                     "(effects (font (size 0.6 0.6) (thickness 0.1))))\n";
+        const auto diff_rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(diff_body.str())));
+        CHECK_FALSE(diff_rep.passed());
+        REQUIRE(diff_rep.counts.polarity_label_mismatches == 1);
+        CHECK_THAT(diff_rep.findings[0].reason, ContainsSubstring("ambiguous"));
+        REQUIRE(diff_rep.polarity_decisions.size() == 1);
+        CHECK(diff_rep.polarity_decisions[0].polarity == "unassessed");
+    }
+
+    SECTION("0.65 mm 4-pin same-net pairs pass at y = 1.2 mm while different-net adjacent pad fails") {
+        // Same-net (+5V, +5V, GND, GND): pad 3 is at 1.30 mm -> d1 = 1.200, d2 = 1.769, delta = 0.569 mm > 0.5 mm.
+        const std::array<std::pair<int, std::string>, 4> same_pair = {{
+            {3, "+5V"}, {3, "+5V"}, {1, "GND"}, {1, "GND"}
+        }};
+        std::ostringstream ok_body;
+        ok_body << make_pitch_connector_4pin("J2", "F.Cu", 20.0, 20.0, 0.0, 0.65, same_pair);
+        ok_body << "\t(gr_text \"+5V\" (at 20.0 18.8) (layer \"F.SilkS\") "
+                   "(effects (font (size 0.5 0.5) (thickness 0.1))))\n";
+        CHECK(audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(ok_body.str()))).passed());
+
+        // Different-net (+5V, SIG1, GND, GND): pad 2 at 0.65 mm -> delta = 0.165 mm <= 0.5 mm.
+        const std::array<std::pair<int, std::string>, 4> diff_pair = {{
+            {3, "+5V"}, {7, "SIG1"}, {1, "GND"}, {1, "GND"}
+        }};
+        std::ostringstream diff_body;
+        diff_body << make_pitch_connector_4pin("J2", "F.Cu", 20.0, 20.0, 0.0, 0.65, diff_pair);
+        diff_body << "\t(gr_text \"+5V\" (at 20.0 18.8) (layer \"F.SilkS\") "
+                     "(effects (font (size 0.5 0.5) (thickness 0.1))))\n";
+        const auto diff_rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(diff_body.str())));
+        CHECK_FALSE(diff_rep.passed());
+        REQUIRE(diff_rep.counts.polarity_label_mismatches == 1);
+        CHECK_THAT(diff_rep.findings[0].reason, ContainsSubstring("ambiguous"));
+    }
+
+    SECTION("0.5 mm all-same-net connector passes matching label and fails contradictory; distinct ground nets stay distinct") {
+        // Both pads on GND -> no other-net pad exists: GND passes, '+' fails contradictory.
+        std::ostringstream same_gnd;
+        same_gnd << make_pitch_connector_2pin("J3", "Connector_FinePitch:P2", "F.Cu",
+                                              20.0, 20.0, 0.0, 0.5, 1, "GND", 1, "GND");
+        same_gnd << "\t(gr_text \"GND\" (at 20.25 18.5) (layer \"F.SilkS\") "
+                    "(effects (font (size 0.5 0.5) (thickness 0.1))))\n";
+        CHECK(audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(same_gnd.str()))).passed());
+
+        std::ostringstream wrong_on_gnd;
+        wrong_on_gnd << make_pitch_connector_2pin("J3", "Connector_FinePitch:P2", "F.Cu",
+                                                  20.0, 20.0, 0.0, 0.5, 1, "GND", 1, "GND");
+        wrong_on_gnd << "\t(gr_text \"+\" (at 20.25 18.5) (layer \"F.SilkS\") "
+                        "(effects (font (size 0.5 0.5) (thickness 0.1))))\n";
+        const auto rep_wrong = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(wrong_on_gnd.str())));
+        CHECK_FALSE(rep_wrong.passed());
+        REQUIRE(rep_wrong.counts.polarity_label_mismatches == 1);
+        CHECK_THAT(rep_wrong.findings[0].reason, ContainsSubstring("contradictory"));
+
+        // Different net names GND vs PGND at 0.8 mm pitch are treated as distinct nets (fail-closed).
+        std::ostringstream gnd_pgnd;
+        gnd_pgnd << make_pitch_connector_2pin("J4", "Connector_FinePitch:P2", "F.Cu",
+                                              20.0, 20.0, 0.0, 0.8, 1, "GND", 6, "PGND");
+        gnd_pgnd << "\t(gr_text \"GND\" (at 20.0 18.5) (layer \"F.SilkS\") "
+                    "(effects (font (size 0.5 0.5) (thickness 0.1))))\n";
+        const auto rep_gp = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(gnd_pgnd.str())));
+        CHECK_FALSE(rep_gp.passed());
+        REQUIRE(rep_gp.counts.polarity_label_mismatches == 1);
+        CHECK_THAT(rep_gp.findings[0].reason, ContainsSubstring("ambiguous"));
+    }
+}
+
+TEST_CASE("semantic_silkscreen: fine-pitch rotated 90/180/270 and mirrored B.SilkS/B.Cu connectors (Item 1097)",
+          "[semantic_silkscreen]") {
+    SECTION("1.27 mm connector at 90/180/270 deg on F.Cu and B.Cu with mirrored B.SilkS labels") {
+        // Pitch = 1.27 mm, label offset y = -1.0 mm -> d1 = 1.000 mm, d2 = 1.616 mm, delta = 0.616 mm > 0.5 mm.
+        for (double rot : {90.0, 180.0, 270.0}) {
+            const int r = static_cast<int>(rot);
+            INFO("rotation=" << r);
+
+            // Front-side F.Cu/F.SilkS aligned passes, swapped fails contradictory.
+            const std::string f_ok =
+                "\t\t(fp_text user \"+\" (at 0 -1.0 " + std::to_string(r) +
+                ") (layer \"F.SilkS\") (effects (font (size 0.6 0.6) (thickness 0.1))))\n"
+                "\t\t(fp_text user \"GND\" (at 1.27 -1.0 " + std::to_string(r) +
+                ") (layer \"F.SilkS\") (effects (font (size 0.6 0.6) (thickness 0.1))))\n";
+            CHECK(audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(
+                make_pitch_connector_2pin("J1", "Connector_FinePitch:P2", "F.Cu",
+                                          25.0, 20.0, rot, 1.27, 2, "VIN", 1, "GND", f_ok)))).passed());
+
+            const std::string f_swap =
+                "\t\t(fp_text user \"GND\" (at 0 -1.0 " + std::to_string(r) +
+                ") (layer \"F.SilkS\") (effects (font (size 0.6 0.6) (thickness 0.1))))\n"
+                "\t\t(fp_text user \"+\" (at 1.27 -1.0 " + std::to_string(r) +
+                ") (layer \"F.SilkS\") (effects (font (size 0.6 0.6) (thickness 0.1))))\n";
+            const auto rep_f_swap = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(
+                make_pitch_connector_2pin("J1", "Connector_FinePitch:P2", "F.Cu",
+                                          25.0, 20.0, rot, 1.27, 2, "VIN", 1, "GND", f_swap))));
+            CHECK_FALSE(rep_f_swap.passed());
+            REQUIRE(rep_f_swap.counts.polarity_label_mismatches == 2);
+            CHECK_THAT(rep_f_swap.findings[0].reason, ContainsSubstring("contradictory"));
+
+            // Back-side B.Cu/B.SilkS with (justify left mirror) shifting centroid onto VIN pad 1.
+            // Anchor at local (0.68, -1.0) with "V+" width 1.48 mm (local_center +/-0.68 mm):
+            // mirrored extends [-1.42, +0.06] -> center at x = 0.00 (over VIN pad 1, delta = 0.616 mm > 0.5 mm).
+            // unmirrored extends [-0.06, +1.42] -> center at x = +1.36 (over GND pad 2, delta = 0.684 mm -> contradictory!).
+            const std::string b_mirrored =
+                "\t\t(fp_text user \"V+\" (at 0.68 -1.0 " + std::to_string(r) +
+                ") (layer \"B.SilkS\") (effects (font (size 0.8 0.8) (thickness 0.12)) (justify left mirror)))\n";
+            const auto rep_b_ok = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(
+                make_pitch_connector_2pin("J2", "Connector_FinePitch:P2", "B.Cu",
+                                          25.0, 20.0, rot, 1.27, 2, "VIN", 1, "GND", b_mirrored))));
+            CHECK(rep_b_ok.passed());
+            REQUIRE(rep_b_ok.polarity_decisions.size() == 1);
+            CHECK(rep_b_ok.polarity_decisions[0].polarity == "positive");
+
+            const std::string b_unmirrored =
+                "\t\t(fp_text user \"V+\" (at 0.68 -1.0 " + std::to_string(r) +
+                ") (layer \"B.SilkS\") (effects (font (size 0.8 0.8) (thickness 0.12)) (justify left)))\n";
+            const auto rep_b_bad = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(
+                make_pitch_connector_2pin("J2", "Connector_FinePitch:P2", "B.Cu",
+                                          25.0, 20.0, rot, 1.27, 2, "VIN", 1, "GND", b_unmirrored))));
+            CHECK_FALSE(rep_b_bad.passed());
+            REQUIRE(rep_b_bad.counts.polarity_label_mismatches == 1);
+            CHECK(rep_b_bad.findings[0].layer == "B.SilkS");
+            CHECK_THAT(rep_b_bad.findings[0].reason, ContainsSubstring("contradictory"));
+        }
+    }
+
+    SECTION("0.5 mm and 0.8 mm rotated B.Cu/B.SilkS connectors stay rotationally invariant and fail-closed") {
+        for (double pitch : {0.5, 0.8}) {
+            double ref_delta_um = -1.0;
+            for (double rot : {0.0, 90.0, 180.0, 270.0}) {
+                const int r = static_cast<int>(rot);
+                const std::string lbl =
+                    "\t\t(fp_text user \"+\" (at 0 -1.5 " + std::to_string(r) +
+                    ") (layer \"B.SilkS\") (effects (font (size 0.5 0.5) (thickness 0.1)) (justify mirror)))\n";
+                const auto rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(
+                    make_pitch_connector_2pin("J1", "Connector_FinePitch:P2", "B.Cu",
+                                              25.0, 20.0, rot, pitch, 2, "VIN", 1, "GND", lbl))));
+                CHECK_FALSE(rep.passed());
+                REQUIRE(rep.counts.polarity_label_mismatches == 1);
+                CHECK(rep.findings[0].layer == "B.SilkS");
+                CHECK_THAT(rep.findings[0].reason, ContainsSubstring("ambiguous"));
+                REQUIRE(rep.polarity_decisions.size() == 1);
+                CHECK(rep.polarity_decisions[0].polarity == "unassessed");
+                const double delta_um =
+                    *rep.findings[0].distance_to_nearest_other_um - *rep.findings[0].distance_to_target_um;
+                if (ref_delta_um < 0.0) ref_delta_um = delta_um;
+                CHECK(std::abs(delta_um - ref_delta_um) < 1e-6);
+            }
+        }
+    }
+}
+
+TEST_CASE("semantic_silkscreen: exact 0.5 mm tie-margin boundary (0.49, 0.50, 0.51 mm) and 1t==4t determinism (Item 1097)",
+          "[semantic_silkscreen]") {
+    SECTION("exact collinear boundary: 0.49 mm fails, 0.50 mm fails, 0.51 mm resolves") {
+        // Pads at (10.0, 15.0) [VIN] and (12.0, 15.0) [GND], pitch = 2.0 mm.
+        // Label on segment at (10.0 + x, 15.0): d1 = x, d2 = 2.0 - x -> delta = 2.0 - 2x.
+        struct BoundaryCase {
+            double x_offset_mm;
+            double expected_delta_mm;
+            bool should_resolve;
+        };
+        const std::vector<BoundaryCase> cases = {
+            {0.755, 0.490, false},  // below 0.50 mm
+            {0.750, 0.500, false},  // exact 0.50 mm boundary (inclusive -> fail-closed)
+            {0.745, 0.510, true},   // above 0.50 mm -> resolved
+        };
+
+        for (const auto& tc : cases) {
+            INFO("delta=" << tc.expected_delta_mm << " mm");
+            // Matching '+' near VIN
+            std::ostringstream ok_body;
+            ok_body << make_pitch_connector_2pin("J1", "Connector:P2", "F.Cu",
+                                                 10.0, 15.0, 0.0, 2.0, 2, "VIN", 1, "GND");
+            ok_body << "\t(gr_text \"+\" (at " << (10.0 + tc.x_offset_mm)
+                    << " 15.0) (layer \"F.SilkS\") (effects (font (size 0.5 0.5) (thickness 0.1))))\n";
+            const auto ok_rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(ok_body.str())));
+            REQUIRE(ok_rep.polarity_decisions.size() == 1);
+            if (tc.should_resolve) {
+                CHECK(ok_rep.passed());
+                CHECK(ok_rep.counts.polarity_label_mismatches == 0);
+                CHECK(ok_rep.polarity_decisions[0].polarity == "positive");
+            } else {
+                CHECK_FALSE(ok_rep.passed());
+                REQUIRE(ok_rep.counts.polarity_label_mismatches == 1);
+                CHECK_THAT(ok_rep.findings[0].reason, ContainsSubstring("ambiguous"));
+                CHECK(ok_rep.polarity_decisions[0].polarity == "unassessed");
+                const double d_mm = (*ok_rep.findings[0].distance_to_nearest_other_um -
+                                     *ok_rep.findings[0].distance_to_target_um) / 1000.0;
+                CHECK(std::abs(d_mm - tc.expected_delta_mm) < 1e-4);
+            }
+
+            // Contradictory 'GND' near VIN
+            std::ostringstream bad_body;
+            bad_body << make_pitch_connector_2pin("J1", "Connector:P2", "F.Cu",
+                                                  10.0, 15.0, 0.0, 2.0, 2, "VIN", 1, "GND");
+            bad_body << "\t(gr_text \"GND\" (at " << (10.0 + tc.x_offset_mm)
+                     << " 15.0) (layer \"F.SilkS\") (effects (font (size 0.5 0.5) (thickness 0.1))))\n";
+            const auto bad_rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(bad_body.str())));
+            CHECK_FALSE(bad_rep.passed());
+            REQUIRE(bad_rep.counts.polarity_label_mismatches == 1);
+            if (tc.should_resolve) {
+                CHECK_THAT(bad_rep.findings[0].reason, ContainsSubstring("contradictory"));
+                CHECK(bad_rep.polarity_decisions[0].polarity == "positive");
+            } else {
+                CHECK_THAT(bad_rep.findings[0].reason, ContainsSubstring("ambiguous"));
+                CHECK(bad_rep.polarity_decisions[0].polarity == "unassessed");
+            }
+        }
+    }
+
+    SECTION("off-axis 1.27 mm pitch boundary: y yields delta = 0.49, 0.50, 0.51 mm") {
+        // Pads at (20.0, 20.0) [VIN] and (21.27, 20.0) [GND]; label directly above pad 1 at (20.0, 20.0 - y).
+        // Solving sqrt(1.27^2 + y^2) - y = delta => y = (1.27^2 - delta^2) / (2 * delta).
+        struct OffAxisCase {
+            double y_mm;
+            bool should_resolve;
+        };
+        const std::vector<OffAxisCase> cases = {
+            {1.400816, false},  // delta = 0.490 mm
+            {1.362900, false},  // delta = 0.500 mm
+            {1.326275, true},   // delta = 0.510 mm
+        };
+        for (const auto& tc : cases) {
+            std::ostringstream body;
+            body << make_pitch_connector_2pin("J1", "Connector_FinePitch:P2", "F.Cu",
+                                              20.0, 20.0, 0.0, 1.27, 2, "VIN", 1, "GND");
+            body << "\t(gr_text \"+\" (at 20.0 " << (20.0 - tc.y_mm)
+                 << ") (layer \"F.SilkS\") (effects (font (size 0.5 0.5) (thickness 0.1))))\n";
+            const auto rep = audit_semantic_silkscreen(read_kicad_pcb(wrap_pcb(body.str())));
+            CHECK(rep.passed() == tc.should_resolve);
+            CHECK(rep.counts.polarity_label_mismatches == (tc.should_resolve ? 0 : 1));
+            REQUIRE(rep.polarity_decisions.size() == 1);
+            CHECK(rep.polarity_decisions[0].polarity == (tc.should_resolve ? "positive" : "unassessed"));
+        }
+    }
+
+    SECTION("1t == 4t CLI determinism across fine-pitch, USB1, rotated B.Cu, and 2.54 mm connectors") {
+        std::ostringstream body;
+        body << make_esp_prog_usb1_footprint("OLIMEX_Connectors-FP:USB-MICRO_MISB-SWMM-5B_LF",
+                                             "VBUS", "GND", "Net-(C1-Pad1)");
+        body << make_pitch_connector_2pin("J1", "Connector_FinePitch:P2", "F.Cu",
+                                          10.0, 10.0, 0.0, 0.5, 2, "VIN", 1, "GND");
+        body << "\t(gr_text \"+\" (at 10.0 8.5) (layer \"F.SilkS\") (effects (font (size 0.5 0.5))))\n";
+        body << make_pitch_connector_2pin("J2", "Connector_FinePitch:P2", "B.Cu",
+                                          25.0, 15.0, 90.0, 1.27, 2, "VIN", 1, "GND",
+                                          "\t\t(fp_text user \"V+\" (at 0.68 -1.0 90) (layer \"B.SilkS\") "
+                                          "(effects (font (size 0.8 0.8) (thickness 0.12)) (justify left mirror)))\n");
+        body << make_connector_2pin("J3", "F.Cu", 40.0, 20.0, 0.0, 2, "VIN", 1, "GND");
+        body << "\t(gr_text \"+\" (at 42.54 18.0) (layer \"F.SilkS\") (effects (font (size 1 1))))\n";
+
+        TempDir td("item1097_det");
+        const std::string pcb_path = td.write("fine_pitch.kicad_pcb", wrap_pcb(body.str()));
+        const std::string j1 = td.at("audit_1t.json");
+        const std::string h1 = td.at("report_1t.html");
+        const std::string j4 = td.at("audit_4t.json");
+        const std::string h4 = td.at("report_4t.html");
+
+        std::ostringstream out1, err1, out4, err4;
+        const int rc1 = run_cli({"--pcb-in", pcb_path, "--audit-board", "--threads", "1",
+                                 "--audit-json", j1, "--report-html", h1}, out1, err1);
+        const int rc4 = run_cli({"--pcb-in", pcb_path, "--audit-board", "--threads", "4",
+                                 "--audit-json", j4, "--report-html", h4}, out4, err4);
+        CHECK(rc1 == rc4);
+        const std::string j1_txt = read_text(j1);
+        const std::string h1_txt = read_text(h1);
+        CHECK(j1_txt == read_text(j4));
+        CHECK(h1_txt == read_text(h4));
+        CHECK_THAT(j1_txt, ContainsSubstring("\"component_ref\":\"USB1\""));
+        CHECK_THAT(j1_txt, ContainsSubstring("\"polarity\":\"unassessed\""));
+    }
 }
