@@ -226,6 +226,7 @@ class Transport(unittest.TestCase):
               mock.patch.object(svc.ssl, "create_default_context") as context):
             svc._Connection(endpoint, 5).connect()
             connect.assert_called_once_with(("93.184.216.34", 8443), 5)
+            self.assertEqual(context.return_value.minimum_version, svc.ssl.TLSVersion.TLSv1_2)
             context.return_value.wrap_socket.assert_called_once_with(connect.return_value, server_hostname="a.example")
 
     def test_pdf_and_error_response(self):

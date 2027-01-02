@@ -147,3 +147,15 @@ Item 146 stays in progress. The CI record still needs the mutation run link and 
 It also needs the counts of faults that the tests detected, missed or did not check.
 
 We checked the artifact IDs only. The review of both reports and the failed `clang-tidy` step remains open.
+
+## Reconciliation (2027-01-02, Plan Item 1099)
+
+All open hosted checks above are now closed in
+[2027-01-02 Item 1099 hosted quality evidence](../2027-01-02_item1099-hosted-quality/README.md):
+hosted `workflow_dispatch` run [`53264940609`](https://github.com/lfarrand/hyperroute/actions/runs/53264940609)
+on `main` (`cc7cdce8f`) passed all five jobs — including the first complete hosted `mutation` run
+(`9/9` detected, `0` survived, `0` not tested, `2,720 s`), downloaded and triaged both live C++
+(`26` findings, artifact `18455509671`) and Python (`8` findings, artifact `18452666643`, with the
+`py/insecure-protocol` alert in `tools/service_isolation.py` fixed and regression-tested) SARIF
+reports, and documented the root causes and Merge Train 21/26/30 fixes for the 25/27/28 Dec
+`clang-tidy` and 28 Dec `mutation` setup failures.

@@ -1,0 +1,1505 @@
+{
+  "schema_version": 1,
+  "item": 1099,
+  "reconciles_item": 146,
+  "reconciles_pr": 326,
+  "date": "2027-01-02",
+  "base_commit": "cc7cdce8fad4ddb34684054ab7da03299c839f65",
+  "speed_claim": null,
+  "workflows_kept_optional": true,
+  "hosted_main_dispatch": {
+    "run_id": 53264940609,
+    "url": "https://github.com/lfarrand/hyperroute/actions/runs/53264940609",
+    "event": "workflow_dispatch",
+    "ref": "main",
+    "head_sha": "cc7cdce8fad4ddb34684054ab7da03299c839f65",
+    "created_at": "2027-01-02T07:15:10Z",
+    "updated_at": "2027-01-02T08:58:06Z",
+    "conclusion": "success",
+    "runner_image": "ubuntu-24.04",
+    "jobs": {
+      "codeql_cpp": {
+        "job_id": 164952153201,
+        "url": "https://github.com/lfarrand/hyperroute/actions/runs/53264940609/job/164952153201",
+        "conclusion": "success",
+        "started_at": "2027-01-02T07:15:14Z",
+        "completed_at": "2027-01-02T08:58:05Z",
+        "duration_seconds": 6171,
+        "artifact_id": 18455509671,
+        "artifact_zip_bytes": 118632,
+        "sarif_file": "cpp.sarif",
+        "sarif_bytes": 1575550,
+        "sarif_sha256": "0b01be3c28f45665e306b036ac580b0f12bd3d2af824418f1b75ea0fc2c276f5",
+        "codeql_version": "2.27.7",
+        "finding_count": 26
+      },
+      "codeql_python": {
+        "job_id": 164952153456,
+        "url": "https://github.com/lfarrand/hyperroute/actions/runs/53264940609/job/164952153456",
+        "conclusion": "success",
+        "started_at": "2027-01-02T07:15:14Z",
+        "completed_at": "2027-01-02T07:23:57Z",
+        "duration_seconds": 523,
+        "artifact_id": 18452666643,
+        "artifact_zip_bytes": 102351,
+        "sarif_file": "python.sarif",
+        "sarif_bytes": 1341359,
+        "sarif_sha256": "e8ce818819bf08e4b7a579dbd64c69aa6362a572851ce057b4afdee4f5f028d5",
+        "codeql_version": "2.27.7",
+        "finding_count": 8
+      },
+      "clang_tidy": {
+        "job_id": 164952153583,
+        "url": "https://github.com/lfarrand/hyperroute/actions/runs/53264940609/job/164952153583",
+        "conclusion": "success",
+        "started_at": "2027-01-02T07:15:21Z",
+        "completed_at": "2027-01-02T07:34:45Z",
+        "duration_seconds": 1164,
+        "clang_version": "18.1.3",
+        "files_processed": 634,
+        "errors": 0,
+        "gui_warnings_as_errors": 0,
+        "non_gui_report_only_warnings": 35
+      },
+      "hardened": {
+        "job_id": 164952153526,
+        "url": "https://github.com/lfarrand/hyperroute/actions/runs/53264940609/job/164952153526",
+        "conclusion": "success",
+        "started_at": "2027-01-02T07:15:15Z",
+        "completed_at": "2027-01-02T08:37:06Z",
+        "duration_seconds": 4911,
+        "compiler": "GNU 13.3.0",
+        "flags": [
+          "-D_GLIBCXX_ASSERTIONS"
+        ],
+        "reporter_tests_passed": 13,
+        "ctest_passed": 6210,
+        "ctest_skipped": 43,
+        "ctest_failed": 0,
+        "ctest_total": 6253,
+        "ctest_seconds": 1116.43
+      },
+      "mutation": {
+        "job_id": 164952153463,
+        "url": "https://github.com/lfarrand/hyperroute/actions/runs/53264940609/job/164952153463",
+        "conclusion": "success",
+        "started_at": "2027-01-02T07:15:14Z",
+        "completed_at": "2027-01-02T08:00:34Z",
+        "duration_seconds": 2720,
+        "compiler": "GNU 13.3.0",
+        "reporter_tests_passed": 13,
+        "controls_passed": true,
+        "defined": 9,
+        "tested": 9,
+        "detected": 9,
+        "missed": 0,
+        "not_tested": 0,
+        "unavailable_paths": [],
+        "kill_rate_percent": 100.0,
+        "faults": [
+          {
+            "id": 1,
+            "file": "src/geometry.cpp",
+            "case": "point and segment distances",
+            "required_cpu": null,
+            "status": "detected"
+          },
+          {
+            "id": 2,
+            "file": "src/geometry.cpp",
+            "case": "segments_intersect agrees in all eight orders and rejects disjoint boxes",
+            "required_cpu": null,
+            "status": "detected"
+          },
+          {
+            "id": 3,
+            "file": "src/geometry.cpp",
+            "case": "polygon containment",
+            "required_cpu": null,
+            "status": "detected"
+          },
+          {
+            "id": 4,
+            "file": "src/verify.cpp",
+            "case": "routed copper keeps the routed margin from routed copper, the full margin from pads",
+            "required_cpu": null,
+            "status": "detected"
+          },
+          {
+            "id": 5,
+            "file": "src/verify.cpp",
+            "case": "routed copper keeps the routed margin from routed copper, the full margin from pads",
+            "required_cpu": null,
+            "status": "detected"
+          },
+          {
+            "id": 6,
+            "file": "src/verify.cpp",
+            "case": "verifier rejects touching copper even at zero clearance",
+            "required_cpu": null,
+            "status": "detected"
+          },
+          {
+            "id": 7,
+            "file": "src/exact_copper_simd.cpp",
+            "case": "Via scans include the squared distance limit",
+            "required_cpu": "reference",
+            "status": "detected"
+          },
+          {
+            "id": 8,
+            "file": "src/exact_copper_simd_avx2.cpp",
+            "case": "Via scans include the squared distance limit",
+            "required_cpu": "avx2",
+            "status": "detected"
+          },
+          {
+            "id": 9,
+            "file": "src/exact_copper_simd_avx512.cpp",
+            "case": "Via scans include the squared distance limit",
+            "required_cpu": "avx512",
+            "status": "detected"
+          }
+        ]
+      }
+    }
+  },
+  "sarif_triage": {
+    "cpp": {
+      "source_run_id": 53264940609,
+      "artifact_id": 18455509671,
+      "total": 26,
+      "by_rule": {
+        "cpp/integer-multiplication-cast-to-long": 26
+      },
+      "findings": [
+        {
+          "id": 1,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/serdes_com.cpp",
+          "line": 948,
+          "column": 16,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'size_t'.",
+          "disposition": "benign_bounded",
+          "rationale": "Bounded COM eye symbol count multiplied by 1 or 2."
+        },
+        {
+          "id": 2,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/serdes_com.cpp",
+          "line": 949,
+          "column": 27,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'size_type'.",
+          "disposition": "benign_bounded",
+          "rationale": "Bounded COM samples-per-UI m times validated symbol count."
+        },
+        {
+          "id": 3,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/serdes_com.cpp",
+          "line": 925,
+          "column": 51,
+          "message": "Multiplication result may overflow 'int' before it is converted to 'size_type'.",
+          "disposition": "benign_bounded",
+          "rationale": "Index (i - first) * m bounded by FFT buffer length computed on line 923."
+        },
+        {
+          "id": 4,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/studio_pcb_surface_baker.cpp",
+          "line": 288,
+          "column": 22,
+          "message": "Multiplication result may overflow 'float' before it is converted to 'double'.",
+          "disposition": "benign_float_widening",
+          "rationale": "Finite pixel blur sample multiplied by small filter weight before double accumulation."
+        },
+        {
+          "id": 5,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/studio_pcb_surface_baker.cpp",
+          "line": 417,
+          "column": 21,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'size_type'.",
+          "disposition": "false_positive_guarded",
+          "rationale": "Guarded on line 414 by 8ull * b.width * b.height <= opt.texture_budget."
+        },
+        {
+          "id": 6,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/studio_rt_pathtracer.cpp",
+          "line": 480,
+          "column": 20,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'size_t'.",
+          "disposition": "benign_bounded",
+          "rationale": "Validated render settings dimensions (width, height <= 4096)."
+        },
+        {
+          "id": 7,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/studio_rt_pathtracer.cpp",
+          "line": 913,
+          "column": 33,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'size_type'.",
+          "disposition": "benign_bounded",
+          "rationale": "Validated render settings dimensions (width, height <= 4096)."
+        },
+        {
+          "id": 8,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/thermal_transient_nl.cpp",
+          "line": 358,
+          "column": 51,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'unsigned long'.",
+          "disposition": "false_positive_guarded",
+          "rationale": "Guarded on line 357 by p.nx <= 128 && p.ny <= 128 / p.nx (product <= 128)."
+        },
+        {
+          "id": 9,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/gpu_wave_tables_hip.cpp",
+          "line": 61,
+          "column": 32,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'long'.",
+          "disposition": "benign_bounded",
+          "rationale": "Grid dimensions validated against cells.size() before indexing."
+        },
+        {
+          "id": 10,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/gpu_wave_tables_hip.cpp",
+          "line": 41,
+          "column": 58,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'unsigned long'.",
+          "disposition": "benign_bounded",
+          "rationale": "Grid dimensions validated against cells.size() and uint32 bounds."
+        },
+        {
+          "id": 11,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/hip_wave_tables.cpp",
+          "line": 21,
+          "column": 12,
+          "message": "Multiplication result may overflow 'int' before it is converted to 'size_t'.",
+          "disposition": "false_positive_guarded",
+          "rationale": "Guarded on line 17 by I(g.width) * g.height > INT32_MAX / g.layers."
+        },
+        {
+          "id": 12,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/panel_packing_opt.cpp",
+          "line": 309,
+          "column": 35,
+          "message": "Multiplication result may overflow 'int' before it is converted to 'int64_t'.",
+          "disposition": "benign_bounded",
+          "rationale": "Small sheet kit count multiplied by yield_per_mille (<= 1000)."
+        },
+        {
+          "id": 13,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/pdn_cavity.cpp",
+          "line": 183,
+          "column": 32,
+          "message": "Multiplication result may overflow 'int' before it is converted to 'size_type'.",
+          "disposition": "benign_bounded",
+          "rationale": "Bounded plane mesh dimensions nx * ny."
+        },
+        {
+          "id": 14,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/router_bounds.cpp",
+          "line": 150,
+          "column": 37,
+          "message": "Multiplication result may overflow 'float' before it is converted to 'double'.",
+          "disposition": "benign_float_widening",
+          "rationale": "Finite via cost times finite transition multiplier promoted to double."
+        },
+        {
+          "id": 15,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/router_search.cpp",
+          "line": 3601,
+          "column": 35,
+          "message": "Multiplication result may overflow 'float' before it is converted to 'double'.",
+          "disposition": "benign_float_widening",
+          "rationale": "Finite via cost times finite transition multiplier promoted to double."
+        },
+        {
+          "id": 16,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/ai_native_worker_main.cpp",
+          "line": 712,
+          "column": 17,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'unsigned long'.",
+          "disposition": "false_positive_guarded",
+          "rationale": "Guarded on line 711 by image.width <= 4096 && image.height <= 4096."
+        },
+        {
+          "id": 17,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/ai_native_worker_main.cpp",
+          "line": 716,
+          "column": 38,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'unsigned long'.",
+          "disposition": "false_positive_guarded",
+          "rationale": "Guarded on line 711 by image.width <= 4096 && image.height <= 4096 (max 67,108,864)."
+        },
+        {
+          "id": 18,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/antenna_feed_audit.cpp",
+          "line": 38,
+          "column": 25,
+          "message": "Multiplication result may overflow 'int' before it is converted to 'size_type'.",
+          "disposition": "benign_bounded",
+          "rationale": "Small fixed FDM mesh dimensions nx = 3 * n + 1, ny = nx + metal."
+        },
+        {
+          "id": 19,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/antenna_feed_audit.cpp",
+          "line": 46,
+          "column": 27,
+          "message": "Multiplication result may overflow 'int' before it is converted to 'size_type'.",
+          "disposition": "benign_bounded",
+          "rationale": "Small fixed FDM banded matrix size * (nx + 1)."
+        },
+        {
+          "id": 20,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/command_predictor.cpp",
+          "line": 136,
+          "column": 54,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'unsigned long'.",
+          "disposition": "benign_bounded",
+          "rationale": "Fixed-point prior (<= 1,000,000) times small smoothing weight (default 2)."
+        },
+        {
+          "id": 21,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/copper_density.cpp",
+          "line": 373,
+          "column": 35,
+          "message": "Multiplication result may overflow 'int' before it is converted to 'size_type'.",
+          "disposition": "benign_bounded",
+          "rationale": "Bounded copper density raster r.rows * r.columns."
+        },
+        {
+          "id": 22,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/em3d_radiation.cpp",
+          "line": 236,
+          "column": 22,
+          "message": "Multiplication result may overflow 'double' before it is converted to 'long double'.",
+          "disposition": "benign_float_widening",
+          "rationale": "Finite radiation intensity times solid angle accumulated in long double."
+        },
+        {
+          "id": 23,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/escape_site_density.cpp",
+          "line": 124,
+          "column": 23,
+          "message": "Multiplication result may overflow 'int' before it is converted to 'size_type'.",
+          "disposition": "false_positive_guarded",
+          "rationale": "Guarded on line 120 by cols * rows <= 1000000."
+        },
+        {
+          "id": 24,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/escape_site_density.cpp",
+          "line": 125,
+          "column": 22,
+          "message": "Multiplication result may overflow 'int' before it is converted to 'size_type'.",
+          "disposition": "false_positive_guarded",
+          "rationale": "Guarded on line 120 by cols * rows <= 1000000."
+        },
+        {
+          "id": 25,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/exact_raster.cpp",
+          "line": 99,
+          "column": 42,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'int64_t'.",
+          "disposition": "false_positive_guarded",
+          "rationale": "Packed integer raster coordinates validated in packed-range check prior to loop."
+        },
+        {
+          "id": 26,
+          "rule_id": "cpp/integer-multiplication-cast-to-long",
+          "file": "src/exact_raster.cpp",
+          "line": 99,
+          "column": 55,
+          "message": "Multiplication result may overflow 'unsigned int' before it is converted to 'int64_t'.",
+          "disposition": "false_positive_guarded",
+          "rationale": "Packed integer raster coordinates validated in packed-range check prior to loop."
+        }
+      ]
+    },
+    "python": {
+      "source_run_id": 53264940609,
+      "artifact_id": 18452666643,
+      "total": 8,
+      "by_rule": {
+        "py/path-injection": 6,
+        "py/insecure-protocol": 1,
+        "py/http-response-splitting": 1
+      },
+      "findings": [
+        {
+          "id": 1,
+          "rule_id": "py/path-injection",
+          "file": "tools/studio_render_hub.py",
+          "line": 68,
+          "column": 33,
+          "message": "This path depends on a [user-provided value](1).",
+          "disposition": "false_positive_hardened",
+          "rationale": "validate() forbids traversal/separators/dots; snapshot() opens each directory with O_DIRECTORY | O_NOFOLLOW and dir_fd."
+        },
+        {
+          "id": 2,
+          "rule_id": "py/path-injection",
+          "file": "tools/studio_render_hub.py",
+          "line": 71,
+          "column": 26,
+          "message": "This path depends on a [user-provided value](1).",
+          "disposition": "false_positive_hardened",
+          "rationale": "Final segment opened with O_RDONLY | O_NOFOLLOW | O_NONBLOCK anchored to validated dir_fd; fstat enforces S_ISREG."
+        },
+        {
+          "id": 3,
+          "rule_id": "py/path-injection",
+          "file": "tools/studio_render_hub.py",
+          "line": 79,
+          "column": 16,
+          "message": "This path depends on a [user-provided value](1).",
+          "disposition": "false_positive_hardened",
+          "rationale": "Fallback path on platforms without dir_fd checks is_symlink/is_junction per validated path segment."
+        },
+        {
+          "id": 4,
+          "rule_id": "py/path-injection",
+          "file": "tools/studio_render_hub.py",
+          "line": 81,
+          "column": 16,
+          "message": "This path depends on a [user-provided value](1).",
+          "disposition": "false_positive_hardened",
+          "rationale": "Fallback verifies path.resolve(strict=True).is_relative_to(root) and is_file() before opening."
+        },
+        {
+          "id": 5,
+          "rule_id": "py/path-injection",
+          "file": "tools/studio_render_hub.py",
+          "line": 81,
+          "column": 70,
+          "message": "This path depends on a [user-provided value](1).",
+          "disposition": "false_positive_hardened",
+          "rationale": "Fallback verifies path.resolve(strict=True).is_relative_to(root) and is_file() before opening."
+        },
+        {
+          "id": 6,
+          "rule_id": "py/path-injection",
+          "file": "tools/studio_render_hub.py",
+          "line": 83,
+          "column": 18,
+          "message": "This path depends on a [user-provided value](1).",
+          "disposition": "false_positive_hardened",
+          "rationale": "Fallback opens only after validate(), symlink/junction checks, resolve().is_relative_to(root), and fstat S_ISREG."
+        },
+        {
+          "id": 7,
+          "rule_id": "py/insecure-protocol",
+          "file": "tools/service_isolation.py",
+          "line": 285,
+          "column": 25,
+          "message": "Insecure SSL/TLS protocol version TLSv1 allowed by [call to ssl.create_default_context](1).\nInsecure SSL/TLS protocol version TLSv1_1 allowed by [call to ssl.create_default_context](1).",
+          "disposition": "fixed_with_regression_test",
+          "rationale": "Enforced context.minimum_version = ssl.TLSVersion.TLSv1_2 in tools/service_isolation.py and added regression assertion in tests/python/test_service_isolation.py."
+        },
+        {
+          "id": 8,
+          "rule_id": "py/http-response-splitting",
+          "file": "tools/studio_render_hub.py",
+          "line": 195,
+          "column": 51,
+          "message": "This HTTP header is constructed from a [user-provided value](1).",
+          "disposition": "false_positive_hardened",
+          "rationale": "json.dumps() with default ensure_ascii=True escapes CR/LF and all control characters, preventing HTTP response splitting."
+        }
+      ]
+    },
+    "merge_train_31_comparison": {
+      "run_id": 53095093951,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/53095093951",
+      "head_sha": "13ccc4dfb756507ea5ead2422ae0d3c07f9b932f",
+      "cpp_artifact_id": 18397990736,
+      "cpp_finding_count": 26,
+      "python_artifact_id": 18392965385,
+      "python_finding_count": 8,
+      "rule_counts_identical_to_main": true
+    }
+  },
+  "historical_failures": [
+    {
+      "date": "2026-12-25",
+      "job": "clang-tidy",
+      "run_id": 51768074906,
+      "job_id": 160038664762,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/51768074906/job/160038664762",
+      "head_sha": "3d8fec021",
+      "duration_seconds": 56,
+      "error": "tests/route_checks.hpp:11:10: error: 'kr/board.hpp' file not found [clang-diagnostic-error]",
+      "root_cause": "Headers are absent from CMake compile_commands.json; clang-tidy fallback picked a sibling test helper lacking -Iinclude.",
+      "fix_commit": "33d725382",
+      "fix_summary": "Added tools/clang_tidy_db.py and routed quality.yml clang-tidy through exact per-file compilation database entries (Merge Train 21, #476)."
+    },
+    {
+      "date": "2026-12-27",
+      "job": "clang-tidy",
+      "run_id": 52102620938,
+      "job_id": 161106872239,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52102620938/job/161106872239",
+      "head_sha": "a4783c5f7",
+      "duration_seconds": 187,
+      "error": "src/gui_app.hpp:11:10: error: 'imgui.h' file not found; tests/motor_trial.hpp:5:10: error: 'kr/region_infer.hpp' file not found",
+      "root_cause": "quality.yml configured CMake without -DKR_BUILD_GUI=ON (omitting ImGui includes) and lacked tools/clang_tidy_db.py for header entries.",
+      "fix_commit": "33d725382",
+      "fix_summary": "Installed libglfw3-dev/libgl-dev, enabled -DKR_BUILD_GUI=ON, and added tools/clang_tidy_db.py (Merge Train 21, #476)."
+    },
+    {
+      "date": "2026-12-28",
+      "job": "clang-tidy",
+      "run_id": 52206238291,
+      "job_id": 161439299645,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52206238291/job/161439299645",
+      "head_sha": "6eead8c65",
+      "duration_seconds": 65,
+      "error": "src/gui_quick_canvas.hpp:10:10: error: 'imgui.h' file not found [clang-diagnostic-error]",
+      "root_cause": "Pushed at 02:00Z prior to Merge Train 21 (10:24Z); same missing -DKR_BUILD_GUI=ON and tools/clang_tidy_db.py.",
+      "fix_commit": "33d725382",
+      "fix_summary": "Resolved by Merge Train 21 (#476); every subsequent clang-tidy run on main passed."
+    },
+    {
+      "date": "2026-12-28",
+      "job": "mutation",
+      "run_id": 52301002837,
+      "job_id": 161747589962,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52301002837/job/161747589962",
+      "head_sha": "930db4da9",
+      "duration_seconds": 41,
+      "counted_as_pass": false,
+      "tested": 0,
+      "detected": 0,
+      "error": "CMake Error: Not a file: <tmp>/source/cmake/build_commit.cmake (CMakeLists.txt:240)",
+      "root_cause": "Temporary build copy in tests/mutation.py omitted cmake/ (and later experiments/) required by CMakeLists.txt.",
+      "fix_commit": "de12c4f16, cc7cdce8f",
+      "fix_summary": "Added cmake/, docs/troubleshooting/, fuzz/, tools/ in Merge Train 26 (de12c4f16), experiments/ in Merge Train 30 (cc7cdce8f), and explicit build-copy verification in Item 1099."
+    },
+    {
+      "date": "2026-12-31",
+      "job": "codeql (c-cpp, manual)",
+      "run_id": 53040776296,
+      "job_id": 164239399583,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/53040776296/job/164239399583",
+      "head_sha": "cc7cdce8f",
+      "duration_seconds": 5547,
+      "error": "The operation was canceled during CodeQL C++ query evaluation (3/61 queries evaluated).",
+      "root_cause": "Workflow run cancelled during 2027-01-01 queue cleanup; other non-mutation jobs (clang-tidy, codeql-python, hardened) passed.",
+      "fix_commit": "cc7cdce8f",
+      "fix_summary": "Superseded by full green workflow_dispatch run 53264940609 on the same commit cc7cdce8f."
+    }
+  ],
+  "main_runs_2026_12_25_to_2026_12_31": [
+    {
+      "run_id": 53040776296,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/53040776296",
+      "event": "push",
+      "head_sha": "cc7cdce8fad4ddb34684054ab7da03299c839f65",
+      "created_at": "2026-12-31T21:25:11Z",
+      "conclusion": "cancelled",
+      "jobs": {
+        "clang-tidy": {
+          "job_id": 164239399089,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/53040776296/job/164239399089",
+          "conclusion": "success",
+          "duration_seconds": 922,
+          "started_at": "2027-01-01T04:52:18Z",
+          "completed_at": "2027-01-01T05:07:40Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 164239399419,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/53040776296/job/164239399419",
+          "conclusion": "success",
+          "duration_seconds": 434,
+          "started_at": "2027-01-01T06:12:02Z",
+          "completed_at": "2027-01-01T06:19:16Z"
+        },
+        "hardened": {
+          "job_id": 164239399492,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/53040776296/job/164239399492",
+          "conclusion": "success",
+          "duration_seconds": 3919,
+          "started_at": "2027-01-01T05:52:43Z",
+          "completed_at": "2027-01-01T06:58:02Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 164239399583,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/53040776296/job/164239399583",
+          "conclusion": "cancelled",
+          "duration_seconds": 5547,
+          "started_at": "2027-01-01T07:22:34Z",
+          "completed_at": "2027-01-01T08:55:01Z"
+        },
+        "mutation": {
+          "job_id": 164239401652,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/53040776296/job/164239401652",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-31T21:25:12Z",
+          "completed_at": "2026-12-31T21:25:12Z"
+        }
+      }
+    },
+    {
+      "run_id": 52831637530,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52831637530",
+      "event": "push",
+      "head_sha": "781b00cf1f837f46d9635caf2e2ea65081c12a5d",
+      "created_at": "2026-12-30T20:15:56Z",
+      "conclusion": "success",
+      "jobs": {
+        "clang-tidy": {
+          "job_id": 163542569135,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52831637530/job/163542569135",
+          "conclusion": "success",
+          "duration_seconds": 933,
+          "started_at": "2026-12-30T20:15:59Z",
+          "completed_at": "2026-12-30T20:31:32Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 163542569802,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52831637530/job/163542569802",
+          "conclusion": "success",
+          "duration_seconds": 6368,
+          "started_at": "2026-12-30T20:15:59Z",
+          "completed_at": "2026-12-30T22:02:07Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 163542569917,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52831637530/job/163542569917",
+          "conclusion": "success",
+          "duration_seconds": 518,
+          "started_at": "2026-12-30T20:15:59Z",
+          "completed_at": "2026-12-30T20:24:37Z"
+        },
+        "hardened": {
+          "job_id": 163542570023,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52831637530/job/163542570023",
+          "conclusion": "success",
+          "duration_seconds": 4541,
+          "started_at": "2026-12-30T20:15:59Z",
+          "completed_at": "2026-12-30T21:31:40Z"
+        },
+        "mutation": {
+          "job_id": 163542572543,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52831637530/job/163542572543",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-30T20:15:56Z",
+          "completed_at": "2026-12-30T20:15:56Z"
+        }
+      }
+    },
+    {
+      "run_id": 52703805396,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52703805396",
+      "event": "push",
+      "head_sha": "ab7ba1b75025aced0478560c78907609924c2665",
+      "created_at": "2026-12-30T07:32:28Z",
+      "conclusion": "success",
+      "jobs": {
+        "hardened": {
+          "job_id": 163109307575,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52703805396/job/163109307575",
+          "conclusion": "success",
+          "duration_seconds": 2736,
+          "started_at": "2026-12-30T07:32:31Z",
+          "completed_at": "2026-12-30T08:18:07Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 163109307927,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52703805396/job/163109307927",
+          "conclusion": "success",
+          "duration_seconds": 449,
+          "started_at": "2026-12-30T07:32:31Z",
+          "completed_at": "2026-12-30T07:40:00Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 163109307942,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52703805396/job/163109307942",
+          "conclusion": "success",
+          "duration_seconds": 4163,
+          "started_at": "2026-12-30T07:32:31Z",
+          "completed_at": "2026-12-30T08:41:54Z"
+        },
+        "clang-tidy": {
+          "job_id": 163109307980,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52703805396/job/163109307980",
+          "conclusion": "success",
+          "duration_seconds": 275,
+          "started_at": "2026-12-30T07:32:32Z",
+          "completed_at": "2026-12-30T07:37:07Z"
+        },
+        "mutation": {
+          "job_id": 163109310201,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52703805396/job/163109310201",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-30T07:32:29Z",
+          "completed_at": "2026-12-30T07:32:28Z"
+        }
+      }
+    },
+    {
+      "run_id": 52568660860,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52568660860",
+      "event": "push",
+      "head_sha": "58e4409cbf214fb883d6dfb3bb8c0baa365cd0e1",
+      "created_at": "2026-12-29T16:54:06Z",
+      "conclusion": "success",
+      "jobs": {
+        "clang-tidy": {
+          "job_id": 162654595844,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52568660860/job/162654595844",
+          "conclusion": "success",
+          "duration_seconds": 754,
+          "started_at": "2026-12-29T16:54:10Z",
+          "completed_at": "2026-12-29T17:06:44Z"
+        },
+        "hardened": {
+          "job_id": 162654596363,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52568660860/job/162654596363",
+          "conclusion": "success",
+          "duration_seconds": 3600,
+          "started_at": "2026-12-29T16:54:09Z",
+          "completed_at": "2026-12-29T17:54:09Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 162654596404,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52568660860/job/162654596404",
+          "conclusion": "success",
+          "duration_seconds": 500,
+          "started_at": "2026-12-29T16:54:10Z",
+          "completed_at": "2026-12-29T17:02:30Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 162654596424,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52568660860/job/162654596424",
+          "conclusion": "success",
+          "duration_seconds": 3560,
+          "started_at": "2026-12-29T16:54:09Z",
+          "completed_at": "2026-12-29T17:53:29Z"
+        },
+        "mutation": {
+          "job_id": 162654598694,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52568660860/job/162654598694",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-29T16:54:07Z",
+          "completed_at": "2026-12-29T16:54:07Z"
+        }
+      }
+    },
+    {
+      "run_id": 52534063703,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52534063703",
+      "event": "push",
+      "head_sha": "de12c4f16538a0c2f7ca77240e37ca37a6932b3a",
+      "created_at": "2026-12-29T13:47:17Z",
+      "conclusion": "success",
+      "jobs": {
+        "clang-tidy": {
+          "job_id": 162534649597,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52534063703/job/162534649597",
+          "conclusion": "success",
+          "duration_seconds": 405,
+          "started_at": "2026-12-29T13:47:20Z",
+          "completed_at": "2026-12-29T13:54:05Z"
+        },
+        "hardened": {
+          "job_id": 162534650207,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52534063703/job/162534650207",
+          "conclusion": "success",
+          "duration_seconds": 2899,
+          "started_at": "2026-12-29T13:47:20Z",
+          "completed_at": "2026-12-29T14:35:39Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 162534650214,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52534063703/job/162534650214",
+          "conclusion": "success",
+          "duration_seconds": 369,
+          "started_at": "2026-12-29T13:47:20Z",
+          "completed_at": "2026-12-29T13:53:29Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 162534650219,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52534063703/job/162534650219",
+          "conclusion": "success",
+          "duration_seconds": 3915,
+          "started_at": "2026-12-29T13:47:20Z",
+          "completed_at": "2026-12-29T14:52:35Z"
+        },
+        "mutation": {
+          "job_id": 162534652993,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52534063703/job/162534652993",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-29T13:47:18Z",
+          "completed_at": "2026-12-29T13:47:17Z"
+        }
+      }
+    },
+    {
+      "run_id": 52496265469,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52496265469",
+      "event": "push",
+      "head_sha": "ffbc73ad5072cf66d2dff5bb6dfe8a423d438a4f",
+      "created_at": "2026-12-29T09:59:11Z",
+      "conclusion": "success",
+      "jobs": {
+        "clang-tidy": {
+          "job_id": 162406631523,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52496265469/job/162406631523",
+          "conclusion": "success",
+          "duration_seconds": 246,
+          "started_at": "2026-12-29T09:59:14Z",
+          "completed_at": "2026-12-29T10:03:20Z"
+        },
+        "hardened": {
+          "job_id": 162406631951,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52496265469/job/162406631951",
+          "conclusion": "success",
+          "duration_seconds": 3624,
+          "started_at": "2026-12-29T09:59:15Z",
+          "completed_at": "2026-12-29T10:59:39Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 162406632139,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52496265469/job/162406632139",
+          "conclusion": "success",
+          "duration_seconds": 2836,
+          "started_at": "2026-12-29T09:59:14Z",
+          "completed_at": "2026-12-29T10:46:30Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 162406632269,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52496265469/job/162406632269",
+          "conclusion": "success",
+          "duration_seconds": 398,
+          "started_at": "2026-12-29T09:59:14Z",
+          "completed_at": "2026-12-29T10:05:52Z"
+        },
+        "mutation": {
+          "job_id": 162406633461,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52496265469/job/162406633461",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-29T09:59:12Z",
+          "completed_at": "2026-12-29T09:59:11Z"
+        }
+      }
+    },
+    {
+      "run_id": 52412526024,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52412526024",
+      "event": "push",
+      "head_sha": "11a6c508a3e55aaf8bf296d3264806ce77407615",
+      "created_at": "2026-12-28T23:56:11Z",
+      "conclusion": "success",
+      "jobs": {
+        "codeql (python, none)": {
+          "job_id": 162127834507,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52412526024/job/162127834507",
+          "conclusion": "success",
+          "duration_seconds": 495,
+          "started_at": "2026-12-29T02:21:40Z",
+          "completed_at": "2026-12-29T02:29:55Z"
+        },
+        "clang-tidy": {
+          "job_id": 162127834889,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52412526024/job/162127834889",
+          "conclusion": "success",
+          "duration_seconds": 238,
+          "started_at": "2026-12-29T02:28:01Z",
+          "completed_at": "2026-12-29T02:31:59Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 162127835043,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52412526024/job/162127835043",
+          "conclusion": "success",
+          "duration_seconds": 3822,
+          "started_at": "2026-12-29T02:44:45Z",
+          "completed_at": "2026-12-29T03:48:27Z"
+        },
+        "hardened": {
+          "job_id": 162127835046,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52412526024/job/162127835046",
+          "conclusion": "success",
+          "duration_seconds": 2664,
+          "started_at": "2026-12-29T03:39:11Z",
+          "completed_at": "2026-12-29T04:23:35Z"
+        },
+        "mutation": {
+          "job_id": 162127836735,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52412526024/job/162127836735",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T23:56:12Z",
+          "completed_at": "2026-12-28T23:56:12Z"
+        }
+      }
+    },
+    {
+      "run_id": 52366760735,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52366760735",
+      "event": "push",
+      "head_sha": "5a072ef232aca115d3bb6f254bdc7d0e029ebade",
+      "created_at": "2026-12-28T19:16:51Z",
+      "conclusion": "success",
+      "jobs": {
+        "hardened": {
+          "job_id": 161972301026,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52366760735/job/161972301026",
+          "conclusion": "success",
+          "duration_seconds": 2718,
+          "started_at": "2026-12-28T19:22:02Z",
+          "completed_at": "2026-12-28T20:07:20Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 161972301532,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52366760735/job/161972301532",
+          "conclusion": "success",
+          "duration_seconds": 426,
+          "started_at": "2026-12-28T19:24:54Z",
+          "completed_at": "2026-12-28T19:32:00Z"
+        },
+        "clang-tidy": {
+          "job_id": 161972301682,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52366760735/job/161972301682",
+          "conclusion": "success",
+          "duration_seconds": 363,
+          "started_at": "2026-12-28T19:31:05Z",
+          "completed_at": "2026-12-28T19:37:08Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 161972301845,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52366760735/job/161972301845",
+          "conclusion": "success",
+          "duration_seconds": 3438,
+          "started_at": "2026-12-28T19:31:24Z",
+          "completed_at": "2026-12-28T20:28:42Z"
+        },
+        "mutation": {
+          "job_id": 161972304370,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52366760735/job/161972304370",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T19:16:52Z",
+          "completed_at": "2026-12-28T19:16:52Z"
+        }
+      }
+    },
+    {
+      "run_id": 52331243067,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52331243067",
+      "event": "push",
+      "head_sha": "9b2e07d86bb7d82fb642c5140c8f13cab5799b10",
+      "created_at": "2026-12-28T15:56:57Z",
+      "conclusion": "success",
+      "jobs": {
+        "codeql (python, none)": {
+          "job_id": 161850601924,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52331243067/job/161850601924",
+          "conclusion": "success",
+          "duration_seconds": 396,
+          "started_at": "2026-12-28T15:57:02Z",
+          "completed_at": "2026-12-28T16:03:38Z"
+        },
+        "hardened": {
+          "job_id": 161850602301,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52331243067/job/161850602301",
+          "conclusion": "success",
+          "duration_seconds": 2318,
+          "started_at": "2026-12-28T15:57:01Z",
+          "completed_at": "2026-12-28T16:35:39Z"
+        },
+        "clang-tidy": {
+          "job_id": 161850602362,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52331243067/job/161850602362",
+          "conclusion": "success",
+          "duration_seconds": 1030,
+          "started_at": "2026-12-28T15:57:01Z",
+          "completed_at": "2026-12-28T16:14:11Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 161850602479,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52331243067/job/161850602479",
+          "conclusion": "success",
+          "duration_seconds": 3303,
+          "started_at": "2026-12-28T15:57:01Z",
+          "completed_at": "2026-12-28T16:52:04Z"
+        },
+        "mutation": {
+          "job_id": 161850604493,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52331243067/job/161850604493",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T15:56:58Z",
+          "completed_at": "2026-12-28T15:56:58Z"
+        }
+      }
+    },
+    {
+      "run_id": 52301002837,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52301002837",
+      "event": "schedule",
+      "head_sha": "930db4da9ce4a39011fdd5e6e58258bc2a6ccea4",
+      "created_at": "2026-12-28T13:05:19Z",
+      "conclusion": "failure",
+      "jobs": {
+        "mutation": {
+          "job_id": 161747589962,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52301002837/job/161747589962",
+          "conclusion": "failure",
+          "duration_seconds": 41,
+          "started_at": "2026-12-28T13:21:28Z",
+          "completed_at": "2026-12-28T13:22:09Z"
+        },
+        "codeql": {
+          "job_id": 161747591995,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52301002837/job/161747591995",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T13:05:20Z",
+          "completed_at": "2026-12-28T13:05:19Z"
+        },
+        "clang-tidy": {
+          "job_id": 161747592660,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52301002837/job/161747592660",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T13:05:20Z",
+          "completed_at": "2026-12-28T13:05:19Z"
+        },
+        "hardened": {
+          "job_id": 161747592893,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52301002837/job/161747592893",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T13:05:20Z",
+          "completed_at": "2026-12-28T13:05:19Z"
+        }
+      }
+    },
+    {
+      "run_id": 52289662135,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52289662135",
+      "event": "push",
+      "head_sha": "930db4da9ce4a39011fdd5e6e58258bc2a6ccea4",
+      "created_at": "2026-12-28T11:55:18Z",
+      "conclusion": "success",
+      "jobs": {
+        "hardened": {
+          "job_id": 161709793517,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52289662135/job/161709793517",
+          "conclusion": "success",
+          "duration_seconds": 2201,
+          "started_at": "2026-12-28T12:31:27Z",
+          "completed_at": "2026-12-28T13:08:08Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 161709793677,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52289662135/job/161709793677",
+          "conclusion": "success",
+          "duration_seconds": 401,
+          "started_at": "2026-12-28T12:27:43Z",
+          "completed_at": "2026-12-28T12:34:24Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 161709793866,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52289662135/job/161709793866",
+          "conclusion": "success",
+          "duration_seconds": 2302,
+          "started_at": "2026-12-28T12:34:26Z",
+          "completed_at": "2026-12-28T13:12:48Z"
+        },
+        "clang-tidy": {
+          "job_id": 161709793910,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52289662135/job/161709793910",
+          "conclusion": "success",
+          "duration_seconds": 55,
+          "started_at": "2026-12-28T12:37:45Z",
+          "completed_at": "2026-12-28T12:38:40Z"
+        },
+        "mutation": {
+          "job_id": 161709796406,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52289662135/job/161709796406",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T11:55:19Z",
+          "completed_at": "2026-12-28T11:55:19Z"
+        }
+      }
+    },
+    {
+      "run_id": 52275392429,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52275392429",
+      "event": "push",
+      "head_sha": "33d725382b01a7d428c26d0406d3ed078605325b",
+      "created_at": "2026-12-28T10:24:56Z",
+      "conclusion": "success",
+      "jobs": {
+        "codeql (c-cpp, manual)": {
+          "job_id": 161662256342,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52275392429/job/161662256342",
+          "conclusion": "success",
+          "duration_seconds": 2595,
+          "started_at": "2026-12-28T10:53:48Z",
+          "completed_at": "2026-12-28T11:37:03Z"
+        },
+        "hardened": {
+          "job_id": 161662256419,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52275392429/job/161662256419",
+          "conclusion": "success",
+          "duration_seconds": 2661,
+          "started_at": "2026-12-28T10:38:58Z",
+          "completed_at": "2026-12-28T11:23:19Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 161662256569,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52275392429/job/161662256569",
+          "conclusion": "success",
+          "duration_seconds": 417,
+          "started_at": "2026-12-28T10:50:19Z",
+          "completed_at": "2026-12-28T10:57:16Z"
+        },
+        "clang-tidy": {
+          "job_id": 161662256629,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52275392429/job/161662256629",
+          "conclusion": "success",
+          "duration_seconds": 341,
+          "started_at": "2026-12-28T10:53:58Z",
+          "completed_at": "2026-12-28T10:59:39Z"
+        },
+        "mutation": {
+          "job_id": 161662258602,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52275392429/job/161662258602",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T10:24:56Z",
+          "completed_at": "2026-12-28T10:24:56Z"
+        }
+      }
+    },
+    {
+      "run_id": 52262018965,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52262018965",
+      "event": "push",
+      "head_sha": "4257e46dcfbfdc5b0a95c62ee4dc4e519a0afe04",
+      "created_at": "2026-12-28T09:02:20Z",
+      "conclusion": "success",
+      "jobs": {
+        "hardened": {
+          "job_id": 161617993679,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52262018965/job/161617993679",
+          "conclusion": "success",
+          "duration_seconds": 2069,
+          "started_at": "2026-12-28T09:10:36Z",
+          "completed_at": "2026-12-28T09:45:05Z"
+        },
+        "clang-tidy": {
+          "job_id": 161617994077,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52262018965/job/161617994077",
+          "conclusion": "success",
+          "duration_seconds": 29,
+          "started_at": "2026-12-28T09:50:10Z",
+          "completed_at": "2026-12-28T09:50:39Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 161617994244,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52262018965/job/161617994244",
+          "conclusion": "success",
+          "duration_seconds": 352,
+          "started_at": "2026-12-28T09:37:58Z",
+          "completed_at": "2026-12-28T09:43:50Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 161617994411,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52262018965/job/161617994411",
+          "conclusion": "success",
+          "duration_seconds": 3030,
+          "started_at": "2026-12-28T10:05:31Z",
+          "completed_at": "2026-12-28T10:56:01Z"
+        },
+        "mutation": {
+          "job_id": 161617996167,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52262018965/job/161617996167",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T09:02:21Z",
+          "completed_at": "2026-12-28T09:02:21Z"
+        }
+      }
+    },
+    {
+      "run_id": 52206238291,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52206238291",
+      "event": "push",
+      "head_sha": "6eead8c65254081386081068c07fa86ddc65cb35",
+      "created_at": "2026-12-28T02:00:30Z",
+      "conclusion": "failure",
+      "jobs": {
+        "hardened": {
+          "job_id": 161439299207,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52206238291/job/161439299207",
+          "conclusion": "success",
+          "duration_seconds": 1878,
+          "started_at": "2026-12-28T02:00:34Z",
+          "completed_at": "2026-12-28T02:31:52Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 161439299570,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52206238291/job/161439299570",
+          "conclusion": "success",
+          "duration_seconds": 1903,
+          "started_at": "2026-12-28T02:00:33Z",
+          "completed_at": "2026-12-28T02:32:16Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 161439299578,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52206238291/job/161439299578",
+          "conclusion": "success",
+          "duration_seconds": 348,
+          "started_at": "2026-12-28T02:00:33Z",
+          "completed_at": "2026-12-28T02:06:21Z"
+        },
+        "clang-tidy": {
+          "job_id": 161439299645,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52206238291/job/161439299645",
+          "conclusion": "failure",
+          "duration_seconds": 65,
+          "started_at": "2026-12-28T02:00:34Z",
+          "completed_at": "2026-12-28T02:01:39Z"
+        },
+        "mutation": {
+          "job_id": 161439301479,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52206238291/job/161439301479",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T02:00:31Z",
+          "completed_at": "2026-12-28T02:00:30Z"
+        }
+      }
+    },
+    {
+      "run_id": 52195973229,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52195973229",
+      "event": "push",
+      "head_sha": "2b1a688af51d74edd59f6d3957ca12f200404f5f",
+      "created_at": "2026-12-28T00:35:20Z",
+      "conclusion": "success",
+      "jobs": {
+        "clang-tidy": {
+          "job_id": 161406404703,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52195973229/job/161406404703",
+          "conclusion": "success",
+          "duration_seconds": 59,
+          "started_at": "2026-12-28T00:41:40Z",
+          "completed_at": "2026-12-28T00:42:39Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 161406404781,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52195973229/job/161406404781",
+          "conclusion": "success",
+          "duration_seconds": 373,
+          "started_at": "2026-12-28T00:35:24Z",
+          "completed_at": "2026-12-28T00:41:37Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 161406404826,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52195973229/job/161406404826",
+          "conclusion": "success",
+          "duration_seconds": 2497,
+          "started_at": "2026-12-28T00:35:23Z",
+          "completed_at": "2026-12-28T01:17:00Z"
+        },
+        "hardened": {
+          "job_id": 161406404885,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52195973229/job/161406404885",
+          "conclusion": "success",
+          "duration_seconds": 2162,
+          "started_at": "2026-12-28T00:35:23Z",
+          "completed_at": "2026-12-28T01:11:25Z"
+        },
+        "mutation": {
+          "job_id": 161406406500,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52195973229/job/161406406500",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-28T00:35:21Z",
+          "completed_at": "2026-12-28T00:35:21Z"
+        }
+      }
+    },
+    {
+      "run_id": 52115320674,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52115320674",
+      "event": "push",
+      "head_sha": "59002284c6cc924c28c54bcbd0c85ea4669add48",
+      "created_at": "2026-12-27T13:25:42Z",
+      "conclusion": "success",
+      "jobs": {
+        "clang-tidy": {
+          "job_id": 161147454724,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52115320674/job/161147454724",
+          "conclusion": "success",
+          "duration_seconds": 26,
+          "started_at": "2026-12-27T13:25:45Z",
+          "completed_at": "2026-12-27T13:26:11Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 161147455051,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52115320674/job/161147455051",
+          "conclusion": "success",
+          "duration_seconds": 373,
+          "started_at": "2026-12-27T13:25:46Z",
+          "completed_at": "2026-12-27T13:31:59Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 161147455173,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52115320674/job/161147455173",
+          "conclusion": "success",
+          "duration_seconds": 2455,
+          "started_at": "2026-12-27T13:26:14Z",
+          "completed_at": "2026-12-27T14:07:09Z"
+        },
+        "hardened": {
+          "job_id": 161147455233,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52115320674/job/161147455233",
+          "conclusion": "success",
+          "duration_seconds": 1651,
+          "started_at": "2026-12-27T13:25:52Z",
+          "completed_at": "2026-12-27T13:53:23Z"
+        },
+        "mutation": {
+          "job_id": 161147456492,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52115320674/job/161147456492",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-27T13:25:43Z",
+          "completed_at": "2026-12-27T13:25:43Z"
+        }
+      }
+    },
+    {
+      "run_id": 52102620938,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/52102620938",
+      "event": "push",
+      "head_sha": "a4783c5f7966d4c3cb813297c64d8d2785596dda",
+      "created_at": "2026-12-27T11:36:39Z",
+      "conclusion": "failure",
+      "jobs": {
+        "hardened": {
+          "job_id": 161106871948,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52102620938/job/161106871948",
+          "conclusion": "success",
+          "duration_seconds": 2172,
+          "started_at": "2026-12-27T11:42:45Z",
+          "completed_at": "2026-12-27T12:18:57Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 161106872176,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52102620938/job/161106872176",
+          "conclusion": "success",
+          "duration_seconds": 369,
+          "started_at": "2026-12-27T11:49:13Z",
+          "completed_at": "2026-12-27T11:55:22Z"
+        },
+        "clang-tidy": {
+          "job_id": 161106872239,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52102620938/job/161106872239",
+          "conclusion": "failure",
+          "duration_seconds": 187,
+          "started_at": "2026-12-27T11:43:25Z",
+          "completed_at": "2026-12-27T11:46:32Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 161106872256,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52102620938/job/161106872256",
+          "conclusion": "success",
+          "duration_seconds": 2048,
+          "started_at": "2026-12-27T11:49:30Z",
+          "completed_at": "2026-12-27T12:23:38Z"
+        },
+        "mutation": {
+          "job_id": 161106873822,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/52102620938/job/161106873822",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-27T11:36:40Z",
+          "completed_at": "2026-12-27T11:36:40Z"
+        }
+      }
+    },
+    {
+      "run_id": 51768074906,
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/51768074906",
+      "event": "push",
+      "head_sha": "3d8fec02147c5ef740bfb13b3ef5c4e3e3c8a7a3",
+      "created_at": "2026-12-25T10:08:43Z",
+      "conclusion": "failure",
+      "jobs": {
+        "hardened": {
+          "job_id": 160038664331,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/51768074906/job/160038664331",
+          "conclusion": "success",
+          "duration_seconds": 1771,
+          "started_at": "2026-12-25T10:08:46Z",
+          "completed_at": "2026-12-25T10:38:17Z"
+        },
+        "codeql (python, none)": {
+          "job_id": 160038664669,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/51768074906/job/160038664669",
+          "conclusion": "success",
+          "duration_seconds": 400,
+          "started_at": "2026-12-25T10:08:47Z",
+          "completed_at": "2026-12-25T10:15:27Z"
+        },
+        "codeql (c-cpp, manual)": {
+          "job_id": 160038664676,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/51768074906/job/160038664676",
+          "conclusion": "success",
+          "duration_seconds": 2236,
+          "started_at": "2026-12-25T10:08:47Z",
+          "completed_at": "2026-12-25T10:46:03Z"
+        },
+        "clang-tidy": {
+          "job_id": 160038664762,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/51768074906/job/160038664762",
+          "conclusion": "failure",
+          "duration_seconds": 56,
+          "started_at": "2026-12-25T10:08:47Z",
+          "completed_at": "2026-12-25T10:09:43Z"
+        },
+        "mutation": {
+          "job_id": 160038666433,
+          "url": "https://github.com/lfarrand/hyperroute/actions/runs/51768074906/job/160038666433",
+          "conclusion": "skipped",
+          "duration_seconds": 0,
+          "started_at": "2026-12-25T10:08:44Z",
+          "completed_at": "2026-12-25T10:08:44Z"
+        }
+      }
+    }
+  ]
+}

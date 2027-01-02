@@ -282,7 +282,9 @@ class _Connection(http.client.HTTPConnection):
             address = str(addresses[0])
         self.sock = socket.create_connection((address, self.port), self.timeout)
         if self.tls:
-            self.sock = ssl.create_default_context().wrap_socket(self.sock, server_hostname=self.host)
+            context = ssl.create_default_context()
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
+            self.sock = context.wrap_socket(self.sock, server_hostname=self.host)
 
 
 def _read_events(response, limit):
