@@ -72,6 +72,18 @@ def extract_native_zones(pcb_text):
     return zones
 
 
+_VALID_ZONE_PAD_CONNECTIONS = ("thermal", "solid", "none", "thru_hole_only")
+
+
+def _validate_zone_pad_connection(item, *, default_if_missing=True):
+    if "pad_connection" not in item:
+        return "thermal" if default_if_missing else None
+    connection = item["pad_connection"]
+    if not isinstance(connection, str) or connection not in _VALID_ZONE_PAD_CONNECTIONS:
+        raise ValueError("Invalid zone pad connection on %s" % item["net"])
+    return connection
+
+
 def _zone_connection_styles():
     from kipy.board_types import ZoneConnectionStyle
     return {"solid": ZoneConnectionStyle.ZCS_FULL, "thermal": ZoneConnectionStyle.ZCS_THERMAL,
@@ -544,10 +556,10 @@ class LiveBoard:
             z.clearance = int(item["clearance"])
         if hasattr(z, "name") and item.get("name"):
             z.name = str(item["name"])
-        pad_conn = item.get("pad_connection")
-        if pad_conn and getattr(z, "connection", None) is not None:
+        pad_conn = _validate_zone_pad_connection(item, default_if_missing=True)
+        if getattr(z, "connection", None) is not None:
             z.connection.zone_connection = _zone_connection_styles()[pad_conn]
-        elif pad_conn and hasattr(z, "pad_connection"):
+        elif hasattr(z, "pad_connection"):
             z.pad_connection = pad_conn
         from kipy.geometry import PolyLine, PolyLineNode, PolygonWithHoles
         poly = PolyLine()
@@ -651,6 +663,11 @@ class LiveBoard:
                 if len(pts) < 3:
                     missing.append("a zone of %s with fewer than 3 outline points" % item["net"])
                     continue
+                try:
+                    _validate_zone_pad_connection(item, default_if_missing=True)
+                except ValueError as exc:
+                    missing.append(str(exc))
+                    continue
                 create.append(self._build_kipy_zone(item, net, resolved_layers, pts))
             else:
                 if item["diameter"] is None or item["drill"] is None:
@@ -689,6 +706,11 @@ class LiveBoard:
                     kinds = {(t.width, frozenset((_xy(t.start), _xy(t.end)))) for t in found}
                     where = item["start"]
                 elif item["kind"] == "zone":
+                    try:
+                        _validate_zone_pad_connection(item, default_if_missing=False)
+                    except ValueError as exc:
+                        problems.append(str(exc))
+                        continue
                     want_id = item.get("id")
                     want_layers = {
                         layer_of(ln)
@@ -709,7 +731,7 @@ class LiveBoard:
                         zlayers = set(getattr(z, "layers", ()) or ())
                         if want_layers and zlayers != want_layers:
                             continue
-                        if "name" in item and item["name"] != z.name:
+                        if "name" in item and item["name"] is not None and item["name"] != z.name:
                             continue
                         zpts = self._existing_zone_points(z)
                         if want_pts and (len(zpts) != len(want_pts)

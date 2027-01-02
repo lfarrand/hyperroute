@@ -466,6 +466,7 @@ def run(
             os.remove(stale)
 
     initial_state = controller = None
+    pareto_candidates = []
     eff_autoroute = bool(autoroute or (env.get("HYPERROUTE_AUTOROUTE") or "").strip().lower() in ("1", "true", "yes"))
     eff_plan_path = plan_path or (env.get("HYPERROUTE_PLAN") or "").strip() or None
     pcb_out = None
@@ -477,7 +478,9 @@ def run(
 
     def inputs():
         args = rt.split_command(env.get("HYPERROUTE_ARGS", ""))
-        return route_preview.routing_inputs(args, [action, sorted(nets), sorted(refs)])
+        if eff_plan_path:
+            args += ["--plan", os.fspath(eff_plan_path)]
+        return route_preview.routing_inputs(args, [action, sorted(nets), sorted(refs), eff_autoroute])
 
     try:
         step("Saving a copy of the board")
@@ -646,7 +649,6 @@ def run(
             if not progress.update("Preparing route preview (refilling zones and running DRC)") and not stopped:
                 return 2
             if pareto:
-                candidates = []
                 default = 0
                 for index, (label, session, summary) in enumerate(_portfolio_sessions(report)):
                     if summary["is_default_selection"]:
@@ -654,8 +656,8 @@ def run(
                     candidate = build_controller(session, summary, os.path.join(workdir, "preview-%d" % index))
                     if candidate is None:
                         return 2
-                    candidates.append({"label": label, "controller": candidate})
-                controller = route_preview.MultiCandidatePreviewController(candidates)
+                    pareto_candidates.append({"label": label, "controller": candidate})
+                controller = route_preview.MultiCandidatePreviewController(pareto_candidates)
                 controller.select_candidate(default)
             else:
                 controller = build_controller(ses_text, report, os.path.join(workdir, "preview"))
@@ -696,8 +698,12 @@ def run(
         return code
     finally:
         if controller is not None:
-            controller.discard()
-        elif initial_state is not None:
+            if controller.status == "open":
+                controller.discard()
+        else:
+            for entry in pareto_candidates:
+                entry["controller"].discard()
+        if initial_state is not None:
             route_preview.cancel_preview(live, initial_state)
         if progress is not None:
             progress.close()
@@ -777,14 +783,33 @@ def run_multi_candidate_preview(
     workdir = tempfile.mkdtemp(prefix="compare-", dir=workdir)
     copy_path = os.path.join(workdir, name + ".kicad_pcb")
     dsn = os.path.join(workdir, name + ".dsn")
+
+    def inputs():
+        digests = []
+        for spec in candidate_specs:
+            args = list(spec.get("extra_args") or ())
+            if spec.get("plan_path"):
+                args += ["--plan", os.fspath(spec["plan_path"])]
+            digests.append(route_preview.routing_inputs(args, [spec.get("label"), bool(spec.get("autoroute"))]))
+        return route_preview.preview_inputs(settings=[action, sorted(nets), sorted(refs), digests])
+
+    initial_state = None
+    built = []
+    multi = None
     progress = ui.progress("HyperRoute: Multi-Candidate Preview")
     try:
         if not progress.update("Saving a copy of the board"):
             raise Problem("Cancelled before routing started: nothing was changed.")
+        generation = route_preview.edit_generation(live)
         before = live.fingerprint()
         live.save_copy(copy_path)
-        initial_state = route_preview.capture_board_state(
-            live, original_path=original, copy_path=copy_path, board_fingerprint=before
+        initial_state = route_preview.begin_preview(
+            live,
+            original_path=original,
+            copy_path=copy_path,
+            board_fingerprint=before,
+            inputs=inputs,
+            initial_generation=generation,
         )
         bring_rules(original, copy_path)
         if not progress.update("Exporting the board"):
@@ -797,7 +822,6 @@ def run_multi_candidate_preview(
             dsn_text = f.read()
         rule_notes = []
         rules = rt.project_rules(copy_path, rule_notes) + [a for net in pour_nets for a in ("--skip-net", net)]
-        built = []
         for idx, spec in enumerate(candidate_specs):
             label = str(spec.get("label") or ("Candidate %d" % (idx + 1)))
             cdir = os.path.join(workdir, "cand_%d" % idx)
@@ -872,6 +896,8 @@ def run_multi_candidate_preview(
                 report=report,
             )
             built.append({"label": label, "controller": ctrl, "report": report})
+            if not progress.pump():
+                raise Problem("Cancelled during preview. The board is unchanged.")
         multi = route_preview.MultiCandidatePreviewController(
             [{"label": b["label"], "controller": b["controller"]} for b in built]
         )
@@ -883,9 +909,15 @@ def run_multi_candidate_preview(
             active_report = built[multi.active_index]["report"]
             ui.info(result_text(active_report, res["created"], res["removed"], res["notes"], live.has_pours()))
             return 0
-        multi.discard()
         return 2
     finally:
+        if multi is None:
+            for entry in built:
+                entry["controller"].discard()
+        elif multi.status == "open":
+            multi.discard()
+        if initial_state is not None:
+            route_preview.cancel_preview(live, initial_state)
         if progress is not None:
             progress.close()
 

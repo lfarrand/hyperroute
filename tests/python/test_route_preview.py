@@ -1371,6 +1371,28 @@ class DiscardStaleAndSingleUndoTest(unittest.TestCase):
         )
         return ctrl, t_new
 
+    def test_pair_tune_rechecks_unsaved_board_setup_rules(self):
+        for initial_rules in (self.pro_data, None):
+            with self.subTest(initial_rules=initial_rules), tempfile.TemporaryDirectory() as work:
+                live = StatefulMockLive(self.board_path, editor_pro_rules=initial_rules)
+                board_copy = os.path.join(work, "pair.kicad_pcb")
+                live.save_copy(board_copy)
+                state = rp.capture_board_state(live, original_path=self.board_path, copy_path=board_copy)
+                ctrl = rp.DiffPairTunePreviewController(
+                    "USB", {}, {}, {"add": [make_track("D+", "F.Cu", 1, 1, 2, 1)]},
+                    live=live, initial_state=state, original_path=self.board_path, workdir=work,
+                )
+                self.assertTrue(ctrl.check_apply_readiness()["can_apply"])
+                live.editor_pro_rules = copy.deepcopy(self.pro_data)
+                live.editor_pro_rules["board"]["design_settings"]["rules"]["min_clearance"] = 0.5
+                readiness = ctrl.check_apply_readiness()
+                self.assertTrue(readiness["stale"])
+                self.assertIn("board setup rules", " ".join(readiness["reasons"]))
+                self.assertFalse(ctrl.apply()["applied"])
+                self.assertEqual(live.commits, [])
+                ctrl.discard()
+                self.assertFalse(ctrl.check_apply_readiness()["can_apply"])
+
     def test_discard_preserves_unsaved_edits_and_never_mutates(self):
         unsaved_track = make_track("UNSAVED", "F.Cu", 1.0, 1.0, 2.0, 1.0)
         live = StatefulMockLive(self.board_path, copper=[unsaved_track], editor_pro_rules=copy.deepcopy(self.pro_data))
@@ -2325,8 +2347,12 @@ class NativePluginTest(unittest.TestCase):
         self.work.mkdir()
         self.env = {"HYPERROUTE": os.environ.get("KR_ROUTER", ""),
                     "HYPERROUTE_PREVIEW": "0", "HYPERROUTE_ARGS": "--threads 1 --time-limit-s 0"}
-        self.enterContext(mock.patch.dict(sys.modules, {"pcbnew": None}))
-        self.enterContext(mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}))
+        for patcher in (
+            mock.patch.dict(sys.modules, {"pcbnew": None}),
+            mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     @unittest.skipUnless(os.environ.get("KR_ROUTER") and KICAD_CLI, "Real router and KiCad CLI required")
     def test_tab_actions_use_the_real_router_and_check_the_private_board(self):
@@ -2532,6 +2558,105 @@ class NativePluginTest(unittest.TestCase):
         self.assertEqual(editor.undo_stack, [])
         self.assertEqual(original.read_bytes(), before)
         self.assertEqual(src.read_bytes(), before)
+
+    def test_native_zone_removal_checks_each_rule(self):
+        ns = rt._noswig()
+        base = ns.parse_board(_kicad_board_shell(["", "GND"], ""))
+        zone = _kicad_zone(1, "GND", [(1, 1), (5, 1), (5, 5)], "0001", clearance=0)
+        zone = zone.replace("(connect_pads ", "(connect_pads thru_hole_only ")
+        item, = hr_kicad.extract_native_zones(_kicad_board_shell(["", "GND"], zone))
+        self.assertEqual(item["net"], "GND")
+        self.assertEqual(item["clearance"], 0)
+        self.assertEqual(item["pad_connection"], "thru_hole_only")
+
+        # Rule areas with identical net, layers, outline, and rules are excluded.
+        rule_area_zone = zone.replace(
+            "(polygon ",
+            "(keepout (tracks not_allowed) (vias not_allowed) (pads allowed) "
+            "(copperpour not_allowed) (footprints allowed)) (polygon ",
+        )
+        rule_only = ns.parse_board(_kicad_board_shell(["", "GND"], rule_area_zone))
+        with self.assertRaisesRegex(ValueError, "Missing or ambiguous zone"):
+            rp._native_changes(rule_only, {"remove": [item]})
+        with_both = ns.parse_board(_kicad_board_shell(["", "GND"], rule_area_zone + "\n" + zone))
+        after_copper_removed = rp._native_changes(with_both, {"remove": [item]})
+        self.assertEqual(hr_kicad.extract_native_zones(after_copper_removed), [])
+        self.assertEqual(sum(z["is_rule_area"] for z in ns.parse_board(after_copper_removed)["zones"]), 1)
+
+        # Identical coincident copper zones are rejected as ambiguous.
+        coincident = ns.parse_board(rp._native_changes(base, {"add": [item, item]}))
+        with self.assertRaisesRegex(ValueError, "Missing or ambiguous zone"):
+            rp._native_changes(coincident, {"remove": [item]})
+
+        # Changing any one of the four rules (or zone name) separately blocks removal; missing field is ambiguous on a pair.
+        for key, value in (("priority", 1), ("clearance", 1), ("min_thickness", 250001),
+                           ("pad_connection", "thermal"), ("name", "GND_B")):
+            with self.subTest(rule=key):
+                other = dict(item, **{key: value})
+                one = ns.parse_board(rp._native_changes(base, {"add": [other]}))
+                with self.assertRaisesRegex(ValueError, "Missing or ambiguous zone"):
+                    rp._native_changes(one, {"remove": [item]})
+                pair = ns.parse_board(rp._native_changes(one, {"add": [item]}))
+                partial = dict(item)
+                del partial[key]
+                with self.assertRaisesRegex(ValueError, "ambiguous zone"):
+                    rp._native_changes(pair, {"remove": [partial]})
+                remaining = rp._native_changes(pair, {"remove": [item]})
+                self.assertEqual(hr_kicad.extract_native_zones(remaining), [other])
+
+        # Unknown or null pad_connection raises ValueError (never uncaught KeyError), on add and remove.
+        one_item = ns.parse_board(rp._native_changes(base, {"add": [item]}))
+        for invalid in ("unknown", None):
+            with self.subTest(invalid_pad_connection=invalid):
+                with self.assertRaisesRegex(ValueError, "Invalid zone pad connection on GND"):
+                    rp._native_changes(base, {"add": [dict(item, pad_connection=invalid)]})
+                with self.assertRaisesRegex(ValueError, "Invalid zone pad connection on GND"):
+                    rp._native_changes(one_item, {"remove": [dict(item, pad_connection=invalid)]})
+
+        # Missing layers or incomplete outline fail cleanly with ValueError.
+        no_layers = dict(item)
+        del no_layers["layers"]
+        with self.assertRaisesRegex(ValueError, "Missing zone layers on GND"):
+            rp._native_changes(one_item, {"remove": [no_layers]})
+        with self.assertRaisesRegex(ValueError, "Incomplete zone outline on GND"):
+            rp._native_changes(one_item, {"remove": [dict(item, outline=[[1, 1], [2, 2]])]})
+        with self.assertRaisesRegex(ValueError, "Incomplete zone outline on GND"):
+            rp._native_changes(base, {"add": [dict(item, outline=[[1, 1]])]})
+
+    @unittest.skipUnless(KICAD_CLI, "KiCad CLI required")
+    def test_native_preview_reports_invalid_zone_pad_connection(self):
+        src = self.root / "zones.kicad_pcb"
+        zone = _kicad_zone(1, "GND", [(1, 1), (5, 1), (5, 5)], "0001")
+        original = _kicad_board_shell(["", "GND"], zone)
+        src.write_text(original, encoding="utf-8")
+        _write_project_pro(str(src))
+        item, = hr_kicad.extract_native_zones(original)
+        for invalid in ("unknown", None):
+            with self.subTest(connection=invalid):
+                changes = {"remove": [item], "add": [dict(item, pad_connection=invalid)]}
+                art = rp.prepare_kicad_preview_artifacts(
+                    str(src), str(self.work / ("invalid_%s" % invalid)),
+                    changes=changes, kicad_cli=KICAD_CLI, refill_zones=False,
+                )
+                self.assertEqual(art["verification_errors"], ["Invalid zone pad connection on GND"])
+                self.assertEqual(Path(art["after_board_path"]).read_text(encoding="utf-8"), original)
+                self.assertEqual(src.read_text(encoding="utf-8"), original)
+                prev = rp.build_route_preview(
+                    "zones", "route_unrouted", art["before_snapshot"], art["after_snapshot"],
+                    before_drc=art["before_drc"], after_drc=art["after_drc"],
+                    reviewed_changes=changes, verification_errors=art["verification_errors"],
+                    zones_refilled=True,
+                )
+                live = StatefulMockLive(str(src))
+                ctrl = rp.RoutePreviewController(
+                    prev, live=live, action="route_unrouted",
+                    initial_state=rp.capture_board_state(live, original_path=str(src)),
+                    reviewed_changes=changes, original_path=str(src),
+                )
+                res = ctrl.apply()
+                self.assertFalse(res["applied"])
+                self.assertIn("Invalid zone pad connection on GND", res["message"])
+                self.assertEqual(live.commits, [])
 
     def test_native_delta_preserves_other_copper_and_rejects_uncertain_removal(self):
         ns = rt._noswig()
@@ -2968,6 +3093,127 @@ class LiveKiCadRoutePreviewTest(unittest.TestCase):
         ok_rem = {"add": [], "remove": [make_via("SIG", 15.0, 15.0, 0.8, 0.4)]}
         added2, removed2, errs2 = rp.apply_changes_to_pcbnew_board(pcbnew, board, ok_rem)
         self.assertEqual((added2, removed2, errs2), (0, 1, []))
+
+    def test_zone_removal_requires_one_match_with_the_same_rules(self):
+        src = Path(self.d, "zones.kicad_pcb")
+        src.write_text(_kicad_board_shell(["", "GND"], ""), encoding="utf-8")
+        zone = _kicad_zone(1, "GND", [(1, 1), (5, 1), (5, 5)], "0001", clearance=0)
+        zone = zone.replace("(connect_pads ", "(connect_pads thru_hole_only ")
+        item, = hr_kicad.extract_native_zones(_kicad_board_shell(["", "GND"], zone))
+        self.assertEqual(item["net"], "GND")
+        self.assertEqual(item["clearance"], 0)
+        self.assertEqual(item["pad_connection"], "thru_hole_only")
+
+        # Rule areas are excluded even with identical net, layers, outline, and rules.
+        rule_area_zone = zone.replace(
+            "(polygon ",
+            "(keepout (tracks not_allowed) (vias not_allowed) (pads allowed) "
+            "(copperpour not_allowed) (footprints allowed)) (polygon ",
+        )
+        ra_src = Path(self.d, "rule_area.kicad_pcb")
+        ra_src.write_text(_kicad_board_shell(["", "GND"], rule_area_zone), encoding="utf-8")
+        ra_board = pcbnew.LoadBoard(str(ra_src))
+        self.assertEqual(
+            rp.apply_changes_to_pcbnew_board(pcbnew, ra_board, {"remove": [item]}),
+            (0, 0, ["expected one matching zone for GND"]),
+        )
+        self.assertEqual(len(ra_board.Zones()), 1)
+        self.assertEqual(rp.apply_changes_to_pcbnew_board(pcbnew, ra_board, {"add": [item]}), (1, 0, []))
+        self.assertEqual(len(ra_board.Zones()), 2)
+        self.assertEqual(rp.apply_changes_to_pcbnew_board(pcbnew, ra_board, {"remove": [item]}), (0, 1, []))
+        self.assertEqual(len(ra_board.Zones()), 1)
+        self.assertTrue(ra_board.Zones()[0].GetIsRuleArea())
+
+        # Coincident identical zones are rejected as ambiguous without mutating the board.
+        dup_board = pcbnew.LoadBoard(str(src))
+        self.assertEqual(rp.apply_changes_to_pcbnew_board(pcbnew, dup_board, {"add": [item, item]}), (2, 0, []))
+        self.assertEqual(
+            rp.apply_changes_to_pcbnew_board(pcbnew, dup_board, {"remove": [item]}),
+            (0, 0, ["expected one matching zone for GND"]),
+        )
+        self.assertEqual(len(dup_board.Zones()), 2)
+
+        for key, value in (("priority", 1), ("clearance", 100000),
+                           ("min_thickness", 200000), ("pad_connection", "thermal"), ("name", "GND_B")):
+            with self.subTest(rule=key):
+                board = pcbnew.LoadBoard(str(src))
+
+                def change(**changes):
+                    return rp.apply_changes_to_pcbnew_board(pcbnew, board, changes)
+
+                other = dict(item, **{key: value})
+                self.assertEqual(change(add=[other]), (1, 0, []))
+                other_id = board.Zones()[0].m_Uuid.AsString()
+                for invalid in ("invalid", None):
+                    self.assertEqual(
+                        change(add=[dict(item, pad_connection=invalid)], remove=[other]),
+                        (0, 0, ["invalid zone pad connection for GND"]),
+                    )
+                    self.assertEqual(
+                        change(remove=[dict(item, pad_connection=invalid)]),
+                        (0, 0, ["invalid zone pad connection for GND"]),
+                    )
+                    self.assertEqual([z.m_Uuid.AsString() for z in board.Zones()], [other_id])
+                refused = (0, 0, ["expected one matching zone for GND"])
+                self.assertEqual(change(remove=[item]), refused)
+                self.assertEqual(change(add=[item]), (1, 0, []))
+                zones = board.Zones()
+                self.assertEqual(len(zones), 2)
+                added = next(z for z in zones if z.m_Uuid.AsString() != other_id)
+                self.assertEqual(added.GetPadConnection(), pcbnew.ZONE_CONNECTION_THT_THERMAL)
+                self.assertEqual(added.GetLocalClearance(), 0)
+                partial = dict(item)
+                del partial[key]
+                self.assertEqual(change(remove=[partial]), refused)
+                self.assertEqual(len(board.Zones()), 2)
+                self.assertEqual(change(remove=[item]), (0, 1, []))
+                self.assertEqual([z.m_Uuid.AsString() for z in board.Zones()], [other_id])
+
+    def test_native_zone_and_track_on_comparison_copy(self):
+        old = _kicad_zone(1, "GND", [(1, 1), (5, 1), (5, 5)], "0001")
+        new = _kicad_zone(1, "GND", [(2, 2), (8, 2), (8, 8)], "0002")
+        src = Path(self.d, "zone_track.kicad_pcb")
+        src.write_text(_kicad_board_shell(["", "GND"], old), encoding="utf-8")
+        board = pcbnew.LoadBoard(str(src))
+        old_item, = hr_kicad.extract_native_zones(_kicad_board_shell(["", "GND"], old))
+        new_item, = hr_kicad.extract_native_zones(_kicad_board_shell(["", "GND"], new))
+        changes = {
+            "add": [new_item, make_track("GND", "F.Cu", 1, 1, 5, 1)],
+            "remove": [old_item],
+        }
+
+        # Invalid zone layers/outline and invalid removal refuse with 0 mutations.
+        bad = {
+            "add": [dict(new_item, layers=["In9.Cu"])],
+            "remove": [dict(old_item, priority=9)],
+        }
+        added, removed, errors = rp.apply_changes_to_pcbnew_board(pcbnew, board, bad)
+        self.assertEqual((added, removed, len(errors)), (0, 0, 2))
+        self.assertEqual(len(board.Zones()), 1)
+        self.assertEqual(len(board.GetTracks()), 0)
+
+        # Missing layers or short outline on removal also refuse cleanly with 0 mutations.
+        no_layers = dict(old_item)
+        del no_layers["layers"]
+        self.assertEqual(
+            rp.apply_changes_to_pcbnew_board(pcbnew, board, {"remove": [no_layers]}),
+            (0, 0, ["invalid zone layers for GND"]),
+        )
+        self.assertEqual(
+            rp.apply_changes_to_pcbnew_board(pcbnew, board, {"remove": [dict(old_item, outline=[[1, 1]])]}),
+            (0, 0, ["invalid zone outline for GND"]),
+        )
+        self.assertEqual(len(board.Zones()), 1)
+
+        # The same copy accepts the exact zone and track after refusal, and cleanly removes the added zone.
+        self.assertEqual(rp.apply_changes_to_pcbnew_board(pcbnew, board, changes), (2, 1, []))
+        self.assertEqual(len(board.Zones()), 1)
+        self.assertEqual(len(board.GetTracks()), 1)
+        self.assertEqual(
+            rp.apply_changes_to_pcbnew_board(pcbnew, board, {"remove": changes["add"][:1]}),
+            (0, 1, []),
+        )
+        self.assertEqual(len(board.Zones()), 0)
 
     @unittest.skipUnless(REQUIRE_LIVE or (HAVE_KIPY and shutil.which("Xvfb") and shutil.which("pcbnew")),
                          "The editor check needs Xvfb, pcbnew and kipy")

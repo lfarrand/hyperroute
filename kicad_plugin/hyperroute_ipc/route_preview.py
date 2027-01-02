@@ -1914,9 +1914,19 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes, *, created_out=None):
     """
     exact_layers, folded_layers, cu_layers = _pcbnew_layer_map(board)
     nets = _pcbnew_net_map(board)
+    pad_connections = {
+        "thermal": pcbnew.ZONE_CONNECTION_THERMAL,
+        "solid": pcbnew.ZONE_CONNECTION_FULL,
+        "none": pcbnew.ZONE_CONNECTION_NONE,
+        "thru_hole_only": pcbnew.ZONE_CONNECTION_THT_THERMAL,
+    }
 
     def layer_of(name):
         return exact_layers.get(name, folded_layers.get(str(name).casefold()))
+
+    def zone_layer_ids(item):
+        raw = item.get("layers") or ([item["layer"]] if item.get("layer") else [])
+        return [layer_of(name) for name in raw]
 
     def net_code_of(name):
         if name in nets:
@@ -1930,7 +1940,18 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes, *, created_out=None):
         if ncode is None:
             errors.append("net %s is not on the board" % item["net"])
             continue
-        if item["kind"] == "track":
+        if item["kind"] == "zone":
+            layers = zone_layer_ids(item)
+            outline = item.get("outline") or ()
+            if not layers or None in layers or len(outline) < 3:
+                errors.append("invalid zone layers or outline for %s" % item["net"])
+                continue
+            connection = item.get("pad_connection", "thermal")
+            if not isinstance(connection, str) or connection not in pad_connections:
+                errors.append("invalid zone pad connection for %s" % item["net"])
+                continue
+            planned_adds.append(("zone", ncode, layers, item))
+        elif item["kind"] == "track":
             layer = layer_of(item["layer"])
             if layer is None:
                 errors.append("a track of %s on unknown layer %s" % (item["net"], item["layer"]))
@@ -1951,6 +1972,51 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes, *, created_out=None):
         taken = set()
         for item in removals:
             item_net = _norm_net(item["net"])
+            if item["kind"] == "zone":
+                if "pad_connection" in item:
+                    connection = item["pad_connection"]
+                    if not isinstance(connection, str) or connection not in pad_connections:
+                        errors.append("invalid zone pad connection for %s" % item["net"])
+                        continue
+                raw_layers = zone_layer_ids(item)
+                if not raw_layers or None in raw_layers:
+                    errors.append("invalid zone layers for %s" % item["net"])
+                    continue
+                layers = set(raw_layers)
+                want_outline = [[int(pt[0]), int(pt[1])] for pt in (item.get("outline") or ())]
+                if len(want_outline) < 3:
+                    errors.append("invalid zone outline for %s" % item["net"])
+                    continue
+                found = []
+                for zone in board.Zones():
+                    if (zone.GetIsRuleArea() or zone.m_Uuid.AsString() in taken
+                            or _norm_net(zone.GetNetname()) != item_net
+                            or set(zone.GetLayerSet().Seq()) != layers):
+                        continue
+                    rules = {
+                        "priority": int(zone.GetAssignedPriority()),
+                        "clearance": int(zone.GetLocalClearance()),
+                        "min_thickness": int(zone.GetMinThickness()),
+                    }
+                    if any(item.get(key) is not None and int(item[key]) != value for key, value in rules.items()):
+                        continue
+                    if item.get("name") is not None and str(item["name"]) != str(zone.GetZoneName()):
+                        continue
+                    if "pad_connection" in item and pad_connections[item["pad_connection"]] != zone.GetPadConnection():
+                        continue
+                    outline = zone.Outline()
+                    if outline.OutlineCount() != 1 or outline.HoleCount(0):
+                        continue
+                    ring = outline.Outline(0)
+                    points = [[ring.CPoint(i).x, ring.CPoint(i).y] for i in range(ring.PointCount())]
+                    if points == want_outline:
+                        found.append(zone)
+                if len(found) != 1:
+                    errors.append("expected one matching zone for %s" % item["net"])
+                    continue
+                taken.add(found[0].m_Uuid.AsString())
+                to_delete.append(found[0])
+                continue
             if item["kind"] == "track":
                 layer = layer_of(item["layer"])
                 a, b = tuple(item["start"]), tuple(item["end"])
@@ -2017,7 +2083,26 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes, *, created_out=None):
     bot_layer = cu_layers[-1] if cu_layers else pcbnew.B_Cu
     created_objects = []
     for kind, ncode, layer, item in planned_adds:
-        if kind == "track":
+        if kind == "zone":
+            zone = pcbnew.ZONE(board)
+            layers = pcbnew.LSET()
+            for lid in layer:
+                layers.AddLayer(lid)
+            zone.SetLayerSet(layers)
+            zone.SetNetCode(ncode)
+            zone.SetZoneName(str(item.get("name") or ""))
+            zone.SetAssignedPriority(int(0 if item.get("priority") is None else item["priority"]))
+            if item.get("min_thickness") is not None:
+                zone.SetMinThickness(int(item["min_thickness"]))
+            if item.get("clearance") is not None:
+                zone.SetLocalClearance(int(item["clearance"]))
+            zone.SetPadConnection(pad_connections[item.get("pad_connection", "thermal")])
+            outline = zone.Outline()
+            outline.NewOutline()
+            for x, y in item["outline"]:
+                outline.Append(int(x), int(y))
+            board.Add(zone)
+        elif kind == "track":
             t = pcbnew.PCB_TRACK(board)
             t.SetStart(pcbnew.VECTOR2I(int(item["start"][0]), int(item["start"][1])))
             t.SetEnd(pcbnew.VECTOR2I(int(item["end"][0]), int(item["end"][1])))
@@ -2065,7 +2150,34 @@ def _native_changes(board, changes):
         return mm(pt[0]) + " " + mm(pt[1])
 
     def zone_layers(item):
-        return [layer(name) for name in (item.get("layers") or [item["layer"]])]
+        raw = item.get("layers") or ([item["layer"]] if item.get("layer") else [])
+        if not raw:
+            raise ValueError("Missing zone layers on %s" % item["net"])
+        return [layer(name) for name in raw]
+
+    def pad_mode(item):
+        modes = {"thermal": "", "solid": "yes", "none": "no", "thru_hole_only": "thru_hole_only"}
+        connection = item.get("pad_connection", "thermal")
+        if not isinstance(connection, str) or connection not in modes:
+            raise ValueError("Invalid zone pad connection on %s" % item["net"])
+        return modes[connection]
+
+    def zone_rules_match(node, item):
+        priority = node.find("priority")
+        thickness = node.find("min_thickness")
+        pads = node.find("connect_pads")
+        clearance = pads.find("clearance") if pads else None
+        name_node = node.find("name")
+        rules = {
+            "priority": int(priority.atom(1)) if priority else 0,
+            "clearance": ns._mm_to_nm(clearance.atom(1)) if clearance else None,
+            "min_thickness": ns._mm_to_nm(thickness.atom(1)) if thickness else None,
+        }
+        if any(item.get(key) is not None and item[key] != value for key, value in rules.items()):
+            return False
+        if item.get("name") is not None and item["name"] != (name_node.atom(1) if name_node else ""):
+            return False
+        return "pad_connection" not in item or pad_mode(item) == (pads.atom(1) if pads else "")
 
     def matching(item):
         if item["kind"] == "track":
@@ -2088,11 +2200,17 @@ def _native_changes(board, changes):
                     continue
                 yield v, (v["size_nm"], v["drill_nm"], tuple(v["layers"]))
         elif item["kind"] == "zone":
+            if "pad_connection" in item:
+                pad_mode(item)
+            want_layers = set(zone_layers(item))
+            want_outline = list(map(tuple, item.get("outline") or ()))
+            if len(want_outline) < 3:
+                raise ValueError("Incomplete zone outline on %s" % item["net"])
             for z in board["zones"]:
-                if z["is_rule_area"] or set(z["layers"]) != set(zone_layers(item)):
+                if z["is_rule_area"] or set(z["layers"]) != want_layers:
                     continue
-                if list(map(tuple, item["outline"])) == z["outline"]:
-                    yield z, z["node"].start  # Coincident pours can have different rules.
+                if want_outline == z["outline"] and zone_rules_match(z["node"], item):
+                    yield z, z["node"].start
 
     edits = []
     taken = set()
@@ -2121,17 +2239,17 @@ def _native_changes(board, changes):
             expr = (f'via (at {xy(item["pos"])}) (size {mm(item["diameter"])}) (drill {mm(item["drill"])}) '
                     f'(layers {quote(stack[0])} {quote(stack[-1])})')
         elif item["kind"] == "zone":
-            if len(item["outline"]) < 3:
+            if len(item.get("outline") or ()) < 3:
                 raise ValueError("Incomplete zone outline on %s" % name)
             names = zone_layers(item)
             clause = "layer" if len(names) == 1 else "layers"
             pts = " ".join("(xy %s)" % xy(p) for p in item["outline"])
-            modes = {"thermal": "", "solid": "yes", "none": "no", "thru_hole_only": "thru_hole_only"}
-            mode = modes[item.get("pad_connection", "thermal")]
+            mode = pad_mode(item)
             clearance = "" if item.get("clearance") is None else "(clearance %s)" % mm(item["clearance"])
             thickness = "" if item.get("min_thickness") is None else "(min_thickness %s)" % mm(item["min_thickness"])
             zone_name = "(name %s)" % quote(item["name"]) if item.get("name") else ""
-            expr = (f'zone {zone_name} ({clause} {" ".join(map(quote, names))}) (priority {int(item.get("priority", 0))}) '
+            prio = int(0 if item.get("priority") is None else item["priority"])
+            expr = (f'zone {zone_name} ({clause} {" ".join(map(quote, names))}) (priority {prio}) '
                     f'(connect_pads {mode} {clearance}) {thickness} (fill yes) (polygon (pts {pts}))')
         else:
             raise ValueError("Unknown copper type %s" % item["kind"])
@@ -3422,7 +3540,7 @@ class DiffPairTunePreviewController:
             reasons.append("KiCad DRC evidence for pair tuning is incomplete or unknown")
         elif self.new_drc_findings:
             reasons.append("tuning introduces %d new DRC violation(s)" % len(self.new_drc_findings))
-        if recheck_live and self.live is not None and self.initial_state is not None:
+        if recheck_live and self.status == "open" and self.live is not None and self.initial_state is not None:
             is_fresh, stale_reasons, _ = _recheck_live_state(
                 self.live, self.initial_state, self.original_path, self.workdir
             )

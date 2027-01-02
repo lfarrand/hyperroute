@@ -606,10 +606,112 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                         live.plan({"remove": [partial]})
                     setattr(other, key, item[key])
 
+            for invalid in ("unknown", None):
+                with self.subTest(invalid_pad_connection=invalid):
+                    with self.assertRaisesRegex(ValueError, "Invalid zone pad connection on GND"):
+                        live.plan({"add": [dict(item, pad_connection=invalid)]})
+                    with self.assertRaisesRegex(ValueError, "Invalid zone pad connection on GND"):
+                        live.plan({"remove": [dict(item, pad_connection=invalid)]})
+
             board.supports_zone_commit = False
             with self.assertRaises(NotImplementedError):
                 live.plan({"remove": [item]})
             board.begin_commit.assert_not_called()
+
+    def test_zone_copy_and_adapter_decisions_match_across_rules(self):
+        from unittest import mock
+
+        ns = rt._noswig()
+        modules = _install_fake_kipy()
+        with mock.patch.dict(sys.modules, modules):
+            bt = modules["kipy.board_types"]
+            board = mock.Mock(supports_zone_commit=True)
+            board.get_enabled_layers.return_value = [1]
+            board.get_layer_name.return_value = "F.Cu"
+            board.get_nets.return_value = [bt.Net("GND")]
+            live = self.hr_kicad.LiveBoard(mock.Mock(get_board=lambda: board))
+
+            base_pcb = (
+                '(kicad_pcb (version 20240108)\n'
+                '  (layers (0 "F.Cu" signal))\n'
+                '  (net 1 "GND"))\n'
+            )
+            item = {
+                "kind": "zone",
+                "net": "GND",
+                "layers": ["F.Cu"],
+                "outline": [[1_000_000, 1_000_000], [5_000_000, 1_000_000], [5_000_000, 5_000_000]],
+                "priority": 0,
+                "clearance": 0,
+                "min_thickness": 250_000,
+                "pad_connection": "thru_hole_only",
+                "name": "",
+            }
+
+            def decide_copy(existing_zones, remove_item, *, rule_area=False):
+                pcb_text = base_pcb
+                if existing_zones:
+                    pcb_text = self.rp._native_changes(ns.parse_board(pcb_text), {"add": existing_zones})
+                if rule_area:
+                    ka = (
+                        '  (zone (net 1) (net_name "GND") (layer "F.Cu") (priority 0)\n'
+                        '    (connect_pads thru_hole_only (clearance 0)) (min_thickness 0.25)\n'
+                        '    (keepout (tracks not_allowed) (vias not_allowed) (pads allowed)\n'
+                        '      (copperpour not_allowed) (footprints allowed))\n'
+                        '    (polygon (pts (xy 1 1) (xy 5 1) (xy 5 5))))\n'
+                    )
+                    pcb_text = pcb_text.rstrip()[:-1] + ka + ")"
+                try:
+                    out = self.rp._native_changes(ns.parse_board(pcb_text), {"remove": [remove_item]})
+                    return True, len(self.hr_kicad.extract_native_zones(out))
+                except ValueError:
+                    return False, len(self.hr_kicad.extract_native_zones(pcb_text))
+
+            def decide_adapter(existing_zones, remove_item, *, rule_area=False):
+                created = live.plan({"add": existing_zones})[0] if existing_zones else []
+                for idx, z in enumerate(created):
+                    z.id.value = "z-%d" % idx
+                if rule_area:
+                    ra = live.plan({"add": [item]})[0][0]
+                    ra.id.value = "ra-0"
+                    ra.rule_area = True
+                    created.append(ra)
+                board.get_zones.return_value = created
+                try:
+                    _, rem, _ = live.plan({"remove": [remove_item]})
+                    return True, len(existing_zones) - len(rem)
+                except ValueError:
+                    return False, len(existing_zones)
+
+            # 1. Clean exact match (with zero clearance + thru_hole_only + coincident rule area excluded).
+            self.assertEqual(decide_copy([item], item, rule_area=True), (True, 0))
+            self.assertEqual(decide_adapter([item], item, rule_area=True), (True, 0))
+            # 2. Rule area alone is refused on both copy and adapter.
+            self.assertEqual(decide_copy([], item, rule_area=True), (False, 0))
+            self.assertEqual(decide_adapter([], item, rule_area=True), (False, 0))
+            # 3. Coincident identical copper zones are ambiguous on both copy and adapter.
+            self.assertEqual(decide_copy([item, item], item), (False, 2))
+            self.assertEqual(decide_adapter([item, item], item), (False, 2))
+            # 4. Changing each rule separately refuses removal; pair with missing field is ambiguous;
+            #    pair with full spec removes exactly the matching zone on both copy and adapter.
+            for key, value in (("priority", 1), ("clearance", 1),
+                               ("min_thickness", 250_001), ("pad_connection", "thermal")):
+                with self.subTest(rule=key):
+                    other = dict(item, **{key: value})
+                    self.assertEqual(decide_copy([other], item), (False, 1))
+                    self.assertEqual(decide_adapter([other], item), (False, 1))
+                    partial = dict(item)
+                    del partial[key]
+                    self.assertEqual(decide_copy([other, item], partial), (False, 2))
+                    self.assertEqual(decide_adapter([other, item], partial), (False, 2))
+                    self.assertEqual(decide_copy([other, item], item), (True, 1))
+                    self.assertEqual(decide_adapter([other, item], item), (True, 1))
+            # 5. Unknown or null pad_connection refused cleanly on both copy and adapter.
+            for invalid in ("unknown", None):
+                with self.subTest(invalid=invalid):
+                    bad = dict(item, pad_connection=invalid)
+                    self.assertEqual(decide_copy([item], bad), (False, 1))
+                    self.assertEqual(decide_adapter([item], bad), (False, 1))
 
     def test_live_board_native_zone_commit_single_undo_and_host_refusal(self):
         from unittest import mock
@@ -1115,12 +1217,43 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                 self.assertEqual(self.hr_core.run_with_settings_tabs(live, ui, {}, d), 0)
                 pair.assert_called_once()
 
+    def test_preview_releases_inputs_if_setup_or_export_fails(self):
+        from unittest import mock
+
+        live = mock.Mock(edit_generation=0, _preview_owner=None, _preview_generation=0)
+        live.path.return_value = None
+        live.kicad_binary.return_value = None
+        live.fingerprint.return_value = "fp-0"
+        live.rules_fingerprint.return_value = "rules-0"
+        ui = mock.Mock(supports_preview=True)
+        with tempfile.TemporaryDirectory() as work, \
+                mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                mock.patch.object(self.hr_core, "export_dsn_async", side_effect=self.hr_core.Problem("Cancelled")):
+            with self.assertRaises(FileNotFoundError):
+                self.hr_core.run("route_unrouted", live, ui, {}, work, plan_path=os.path.join(work, "missing"))
+            self.assertIsNone(live._preview_inputs)
+            with self.assertRaisesRegex(self.hr_core.Problem, "Cancelled"):
+                self.hr_core.run("route_unrouted", live, ui, {}, work)
+            self.assertIsNone(live._preview_inputs)
+            with self.assertRaises(FileNotFoundError):
+                self.hr_core.run_multi_candidate_preview(
+                    "route_unrouted", live, ui, {}, work,
+                    [{"plan_path": os.path.join(work, "missing")}],
+                )
+            self.assertIsNone(live._preview_inputs)
+            with self.assertRaisesRegex(self.hr_core.Problem, "Cancelled"):
+                self.hr_core.run_multi_candidate_preview(
+                    "route_unrouted", live, ui, {}, work, [{}],
+                )
+            self.assertIsNone(live._preview_inputs)
+        ui.preview.assert_not_called()
+        live.apply.assert_not_called()
+
     def test_candidate_cancel_and_selection(self):
         from unittest import mock
 
         core = self.hr_core
-        live = mock.Mock()
-        live.edit_generation = 0
+        live = mock.Mock(edit_generation=3, _preview_owner=None, _preview_generation=0)
         live.path.return_value = None
         live.kicad_binary.return_value = None
         live.fingerprint.return_value = "initial"
@@ -1134,6 +1267,7 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work, \
                 mock.patch.object(rt, "find_router", return_value="hyperroute"), \
                 mock.patch.object(core, "export_dsn_async", side_effect=export):
+            requests = []
             for action, option, names, cancel in (
                 ("route_selected_nets", "--only-nets", ["A,1", "B"], "update"),
                 ("reroute_selected_parts", "--only-parts", ["R1", "R2"], "pump"),
@@ -1148,6 +1282,11 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                         self.assertEqual(Path(selector[1:]).read_text(encoding="utf-8").splitlines(), names)
                         marker = Path(cmd[cmd.index("--cancel-file") + 1])
                         self.assertFalse(marker.exists())
+                        self.assertNotEqual(marker.parents[1], Path(work))
+                        self.assertNotIn(marker.parents[1], requests)
+                        requests.append(marker.parents[1])
+                        self.assertIsNotNone(live._preview_owner)
+                        self.assertTrue(callable(live._preview_inputs))
                         progress.update.return_value = cancel != "update"
                         progress.pump.return_value = cancel != "pump"
                         on_progress({"progress": "search"})
@@ -1159,6 +1298,7 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                         with self.assertRaisesRegex(core.Problem, "Cancelled"):
                             core.run_multi_candidate_preview(action, live, ui, {}, work, [{}, {}])
                         run.assert_called_once()
+                    self.assertIsNone(live._preview_inputs)
                     progress.close.assert_called_once()
                     ui.preview.assert_not_called()
             live.selection.return_value = (set(), set())
@@ -1322,8 +1462,22 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
 
             mc_live = LiveRec(board)
             mc_ui = SelectSecondApplyUi(os.path.join(d, "mc.log"), io.StringIO())
+            plan_file = os.path.join(d, "cand.plan.json")
+            Path(plan_file).write_text('{"schema_version": 1}', encoding="utf-8")
+
+            # Clean unchanged control permits exactly one write and closes the unselected candidate.
+            seen_clean = []
+
+            def select_second_and_record(ctrl):
+                seen_clean.append(ctrl)
+                ctrl.select_candidate(1)
+                res = ctrl.apply()
+                self.assertTrue(res["applied"], res)
+                return ctrl.status
+
             with mock.patch.object(self.hr_core.rt, "find_router", return_value="/bin/hyperroute"), \
-                    mock.patch.object(self.hr_core.rt, "router_command", side_effect=patched_rc):
+                    mock.patch.object(self.hr_core.rt, "router_command", side_effect=patched_rc), \
+                    mock.patch.object(mc_ui, "preview", side_effect=select_second_and_record):
                 rc_mc = self.hr_core.run_multi_candidate_preview(
                     "route_unrouted",
                     mc_live,
@@ -1331,7 +1485,7 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                     {},
                     os.path.join(d, "mc_work"),
                     [
-                        {"label": "default", "extra_args": []},
+                        {"label": "default", "plan_path": plan_file, "extra_args": []},
                         {"label": "autoroute", "autoroute": True},
                     ],
                     runner=fake_export,
@@ -1340,6 +1494,137 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                 )
             self.assertEqual(rc_mc, 0)
             self.assertEqual(len(mc_live.applied), 1)
+            self.assertEqual(seen_clean[0].status, "applied")
+            self.assertEqual([c["controller"].status for c in seen_clean[0].candidates], ["discarded", "applied"])
+            self.assertIsNone(mc_live._preview_inputs)
+
+            # Single-route dialog exception closes controller, releases inputs, and blocks late Apply.
+            live.supports_native_zone_commit = lambda: True
+            single_ui = self.hr_ui.LogUi(os.path.join(d, "single_fail.log"), io.StringIO())
+            single_ui.supports_preview = True
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "router_command", side_effect=patched_rc), \
+                    mock.patch.object(single_ui, "preview", side_effect=RuntimeError("dialog failed")) as show_single:
+                with self.assertRaisesRegex(RuntimeError, "dialog failed"):
+                    self.hr_core.run(
+                        "route_unrouted", live, single_ui, {"HYPERROUTE_PREVIEW": "1"}, work,
+                        runner=fake_export, poll_s=0, settings=s, preview_builder=preview_builder,
+                    )
+            abandoned_single = show_single.call_args.args[0]
+            self.assertEqual(abandoned_single.status, "discarded")
+            self.assertIsNone(live._preview_inputs)
+            self.assertFalse(abandoned_single.apply()["applied"])
+            self.assertEqual(len(live.applied), 1)
+
+            # Multi-candidate dialog exception closes ALL candidates, releases inputs, and blocks late Apply.
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "router_command", side_effect=patched_rc), \
+                    mock.patch.object(mc_ui, "preview", side_effect=RuntimeError("dialog failed")) as show:
+                with self.assertRaisesRegex(RuntimeError, "dialog failed"):
+                    self.hr_core.run_multi_candidate_preview(
+                        "route_unrouted", mc_live, mc_ui, {}, os.path.join(d, "mc_work"),
+                        [{"plan_path": plan_file}, {}], runner=fake_export, poll_s=0,
+                        preview_builder=preview_builder,
+                    )
+            abandoned = show.call_args.args[0]
+            self.assertEqual(abandoned.status, "discarded")
+            self.assertEqual([c["controller"].status for c in abandoned.candidates], ["discarded", "discarded"])
+            self.assertIsNone(mc_live._preview_inputs)
+            self.assertFalse(abandoned.apply()["applied"])
+            abandoned.select_candidate(1)
+            self.assertFalse(abandoned.apply()["applied"])
+            self.assertEqual(len(mc_live.applied), 1)
+
+            # Editing a candidate plan after readiness check refuses Apply (0 writes),
+            # and switching to candidate 1 after rejection also refuses Apply (0 writes).
+            def change_candidate_plan(ctrl):
+                self.assertTrue(ctrl.check_apply_readiness()["can_apply"])
+                Path(plan_file).write_text("{}", encoding="utf-8")
+                res0 = ctrl.apply()
+                self.assertFalse(res0["applied"])
+                self.assertTrue(res0["stale"])
+                ctrl.select_candidate(1)
+                res1 = ctrl.apply()
+                self.assertFalse(res1["applied"])
+                self.assertTrue(res1["stale"])
+
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "router_command", side_effect=patched_rc), \
+                    mock.patch.object(mc_ui, "preview", side_effect=change_candidate_plan) as show_edit:
+                rc = self.hr_core.run_multi_candidate_preview(
+                    "route_unrouted", mc_live, mc_ui, {}, os.path.join(d, "mc_work"),
+                    [{"plan_path": plan_file}, {}], runner=fake_export, poll_s=0,
+                    preview_builder=preview_builder,
+                )
+            self.assertEqual(rc, 2)
+            edited_multi = show_edit.call_args.args[0]
+            self.assertEqual(edited_multi.status, "discarded")
+            self.assertEqual([c["controller"].status for c in edited_multi.candidates], ["discarded", "discarded"])
+            self.assertIsNone(mc_live._preview_inputs)
+            self.assertEqual(len(mc_live.applied), 1)
+
+            # Cancelling during preview closes already-built candidates and releases input reader.
+            cancel_ui = mock.Mock()
+            built = []
+            original_controller = self.rp.RoutePreviewController
+
+            def capture_candidate(*args, **kwargs):
+                ctrl = original_controller(*args, **kwargs)
+                built.append(ctrl)
+                return ctrl
+
+            def cancel_after_route(*args):
+                cancel_ui.progress.return_value.pump.return_value = False
+                return preview_builder(*args)
+
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "router_command", side_effect=patched_rc), \
+                    mock.patch.object(self.rp, "RoutePreviewController", side_effect=capture_candidate):
+                with self.assertRaisesRegex(self.hr_core.Problem, "Cancelled during preview"):
+                    self.hr_core.run_multi_candidate_preview(
+                        "route_unrouted", mc_live, cancel_ui, {}, os.path.join(d, "mc_work"),
+                        [{}], runner=fake_export, poll_s=0, preview_builder=cancel_after_route,
+                    )
+            cancel_ui.preview.assert_not_called()
+            self.assertEqual([c.status for c in built], ["discarded"])
+            self.assertFalse(built[0].apply()["applied"])
+            self.assertIsNone(mc_live._preview_inputs)
+            self.assertEqual(len(mc_live.applied), 1)
+
+            # A late result / failing older candidate preview never clobbers a newer preview.
+            newer_state = {}
+
+            def start_newer_then_fail(older_ctrl):
+                newer_state["state"] = self.rp.begin_preview(
+                    mc_live,
+                    inputs=lambda: self.rp.preview_inputs(settings=["newer"]),
+                    original_path=board,
+                    board_fingerprint=mc_live.fingerprint(),
+                )
+                newer_state["reader"] = mc_live._preview_inputs
+                # Late Apply on the older controller is refused without harming the newer preview.
+                late = older_ctrl.apply()
+                self.assertFalse(late["applied"])
+                self.assertTrue(late["stale"])
+                raise RuntimeError("older dialog failed")
+
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "router_command", side_effect=patched_rc), \
+                    mock.patch.object(mc_ui, "preview", side_effect=start_newer_then_fail) as show_late:
+                with self.assertRaisesRegex(RuntimeError, "older dialog failed"):
+                    self.hr_core.run_multi_candidate_preview(
+                        "route_unrouted", mc_live, mc_ui, {}, os.path.join(d, "mc_work"),
+                        [{}, {}], runner=fake_export, poll_s=0, preview_builder=preview_builder,
+                    )
+            older_multi = show_late.call_args.args[0]
+            self.assertEqual(older_multi.status, "discarded")
+            self.assertEqual([c["controller"].status for c in older_multi.candidates], ["discarded", "discarded"])
+            self.assertIs(mc_live._preview_inputs, newer_state["reader"])
+            self.assertEqual(mc_live._preview_generation, newer_state["state"]["generation"])
+            self.assertFalse(older_multi.apply()["applied"])
+            self.assertEqual(len(mc_live.applied), 1)
+            self.rp.cancel_preview(mc_live, newer_state["state"])
+            self.assertIsNone(mc_live._preview_inputs)
 
             # Discard path via LogUi.
             disc_ui = self.hr_ui.LogUi(os.path.join(d, "mc_disc.log"), io.StringIO())
@@ -1350,6 +1635,8 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                     [{"label": "only"}], runner=fake_export, poll_s=0, preview_builder=preview_builder,
                 )
             self.assertEqual(rc_disc, 2)
+            self.assertIsNone(mc_live._preview_inputs)
+            self.assertEqual(len(mc_live.applied), 1)
 
             with self.assertRaisesRegex(self.hr_core.Problem, "At least one"):
                 self.hr_core.run_multi_candidate_preview("route_unrouted", mc_live, disc_ui, {}, d, [])
