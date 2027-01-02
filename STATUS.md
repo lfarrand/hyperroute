@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**2 January 2027 · Wave 102 (item 1125 open) — Publication-grade split thermal overview, hotspot inset and boundary-bracket GUI view.** Added [item 1125](docs/PLAN.md#1125-split-thermal-overview-synchronized-hotspot-inset-boundary-bracket-table-and-publication-figure-export-in-the-gui) to build a synchronized `(a) Top view` + `(b) PCB view` thermal inspector in the GUI with a draggable zoom ROI box, silkscreen-preserving translucent thermal overlays, non-overlapping leader-line temperature badges (`Q8 99 °C`, `RT1 85 °C`), paired free-air vs. insulated-underside simulated temperature brackets alongside optional user-entered bench measurements, and one-click SVG/PNG/PDF publication figure export.
+
 **2 January 2027. Item 1124 is open (Wave 101).** Re-auditing merged PR `#178` (`14817dfb3`, Step R3) with its originating owner confirmed that Screen 3 (contested-exit guarded clean-trunk retention, verdict `prototype`, `13.30%` of 8-demo expansions) was never tracked in `docs/PLAN.md` or implemented in `src/router_endgame.cpp` / `src/router_negotiate.cpp`, while `passes >= 2` negotiation still accounts for `67.5%` of 8-demo expansions in `pc/0038`. Added [item 1124](docs/PLAN.md#1124-re-screen-and-qualify-contested-exit-guarded-clean-trunk-retention-in-negotiation) with a Stage 1 re-screen kill gate on current defaults before prototyping and exclusive StudyPC M2 qualification.
 
 **2 January 2027 · Wave 100 (item 1123 open) — Opt-in remote AI model web API.** Added [item 1123](docs/PLAN.md#1123-opt-in-remote-ai-model-web-api-gateway-paid-tier-metering-and-privacy-gated-hyperroute-client) to provide an explicitly opt-in, zero-data-retention OpenAI-compatible HTTPS API gateway and privacy-gated HyperRoute client so users without sufficient local GPU VRAM can access HyperRoute's trained models on paid Cloud Starter/Pro/Hybrid/Team plans while keeping HyperRoute 100% local-only and air-gapped by default.
@@ -113,15 +115,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1124.
+- Items in the plan: 1125.
 
 - Done: 895.
 
-- Not done: 229.
+- Not done: 230.
 
 - In progress: 45.
 
-- Open: 183.
+- Open: 184.
 
 - Blocked: 1.
 
@@ -3304,6 +3306,10 @@ Beside the waves: item 7 in a separate visible editor session.
 101. **Wave 101.** Contested-exit guarded trunk retention screen and prototype.
     <!-- 1124 -->
     - **1124** Re-screen and qualify contested-exit guarded clean-trunk retention in negotiation.
+
+102. **Wave 102.** Publication-grade split thermal overview, hotspot inset and boundary-bracket GUI view.
+    <!-- 1125 -->
+    - **1125** Split thermal overview, synchronized hotspot inset, boundary-bracket table and publication figure export in the GUI (follows 725, 1048).
 
 <!-- plan_graph: end order -->
 

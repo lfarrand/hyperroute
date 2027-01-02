@@ -2967,6 +2967,7 @@ item's work can be done on a cloud machine.
 | 1122 | Harden Kelvin star-point routing audit and disclosed escalation ladder | CI | dru_rules, tests | 67, 374 | open |
 | 1123 | Opt-in remote AI model web API gateway, paid tier metering, and privacy-gated HyperRoute client | CI | ai_remote_client, tools/remote_ai_gateway.py, cli, gui_options, tests | 749, 1119 | open |
 | 1124 | Re-screen and qualify contested-exit guarded clean-trunk retention in negotiation | CI, PC | router_negotiate, router_endgame, cheap_screens, tests | 28, 64 | open |
+| 1125 | Split thermal overview, synchronized hotspot inset, boundary-bracket table and publication figure export in the GUI | CI | gui_thermal_overlay, gui_pcb, gui_png, gui_desktop, cli, tests | 45, 725, 1048 | open |
 
 ### Order of work
 
@@ -3089,6 +3090,7 @@ stays in the item table.
 | 99 | `.kicad_dru` rule engine, Kelvin audit and escalation hardening | 1121, 1122 | Close all 27 remaining unfixed PR `#214` review defects in `src/dru_rules.cpp` without changing default routing. |
 | 100 | Opt-in remote AI model web API for users without local GPU VRAM | 1123 | Keep HyperRoute 100% local-only and air-gapped by default while providing an explicitly opt-in, zero-data-retention OpenAI-compatible HTTPS API gateway and privacy-gated client for paid Cloud Starter/Pro/Hybrid/Team plans on scale-to-zero or warm GPU pools. |
 | 101 | Contested-exit guarded trunk retention screen and prototype | 1124 | Re-screen Step R3 Screen 3 on current default routing as a kill gate before prototyping guarded clean-trunk retention. |
+| 102 | Publication-grade split thermal overview, hotspot inset and boundary-bracket GUI view | 1125 | Add synchronized full-board + zoomed PCB thermal overlay view with leader-line callouts, cool/hot boundary-condition table and SVG/PNG/PDF figure export. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4326,6 +4328,10 @@ Beside the waves: item 7 in a separate visible editor session.
 101. **Wave 101.** Contested-exit guarded trunk retention screen and prototype.
     <!-- 1124 -->
     - **1124** Re-screen and qualify contested-exit guarded clean-trunk retention in negotiation.
+
+102. **Wave 102.** Publication-grade split thermal overview, hotspot inset and boundary-bracket GUI view.
+    <!-- 1125 -->
+    - **1125** Split thermal overview, synchronized hotspot inset, boundary-bracket table and publication figure export in the GUI (follows 725, 1048).
 
 <!-- plan_graph: end order -->
 
@@ -5768,6 +5774,11 @@ flowchart LR
   subgraph contested_exit_trunk_retention ["Lane: Contested-exit trunk retention"]
     %% 1124
     i1124["1124 Re-screen and qualify contested-exit guarded clean-trunk retention in negotiation"]
+  end
+  %% Lane: Split thermal hotspot figure view
+  subgraph split_thermal_hotspot_figure_view ["Lane: Split thermal hotspot figure view"]
+    %% 1125
+    i1125["1125 Split thermal overview, synchronized hotspot inset, boundary-bracket table and publication figure export in the GUI"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -8667,6 +8678,8 @@ flowchart LR
   %% 1123 follows 749
   %% 1123 follows 1119
   i1119 --> i1123
+  %% 1125 follows 725
+  %% 1125 follows 1048
 ```
 
 <!-- plan_graph: end graph -->
@@ -9215,6 +9228,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | DRU parser, resolution and mask ownership | `include/kr/dru_rules.hpp`, `src/dru_rules.cpp`, `tests/test_dru_rules.cpp` | **1121** | Keep default 29-board DSN/SES routing byte-identical and preserve Item 374 fail-closed `assertion`/`zone_connection` errors. |
 | Kelvin star audit and escalation ladder | `include/kr/dru_rules.hpp`, `src/dru_rules.cpp`, `tests/test_dru_rules.cpp` | **1122** | Enforce absolute board minimums and hard keep-away floors across every disclosed escalation step. |
 | Contested-exit trunk retention | `tools/cheap_screens.py`, `tests/python/test_cheap_screens.py`, `include/kr/router.hpp`, `src/router_endgame.cpp`, `src/router_negotiate.cpp`, `docs/NEXT_STEPS.md` | **1124** | Re-screen on current defaults first; keep default routing bit-identical unless promoted after exclusive StudyPC M2 qualification. |
+| Split thermal hotspot figure view | `include/kr/gui_thermal_overlay.hpp`, `src/gui_thermal_overlay.cpp`, `include/kr/thermal_dc.hpp`, `src/gui_pcb.cpp`, `src/gui_png.cpp`, `src/gui_desktop.cpp`, `tests/test_gui_thermal_overlay.cpp` | **1125** | Keep thermal solves deterministic and preserve mandatory `kThermalDcDisclaimer` on unvalidated simulations while separating simulated ranges from optional user-entered bench measurements. |
 
 ### Scope and dependency record
 
@@ -38802,6 +38816,28 @@ Freeze the coefficients before testing additional public board families. Exclude
 **Tests.** Extend `tests/python/test_cheap_screens.py` for any Stage 1 `--wide-batch` trace-parsing updates. If Stage 2 runs, add Catch2 tests covering: (a) clean trunk retention when clearing all foreign contested exits, (b) release and clean reroute when a clean trunk enters `R_exit` of a foreign contested pad exit (checked with `copper_connected()` and the exact verifier), (c) unchanged default golden hashes with the option off, and (d) `1t == 4t` exact `.ses` determinism.
 
 **Done when.** Either Stage 1 records a verified `< 5%` kill-gate no-go on current defaults and reconciles `docs/NEXT_STEPS.md`, or Stage 2 passes all unit, determinism, 29-board completion-floor and zero-new-KiCad-`10.0.9`-DRC gates (`>= 90%` changed-line coverage, clean GCC 13/14 `-Werror`, Clang and MSVC `/W4 /WX` builds) and records an exclusive StudyPC M2 29-board A/B timing verdict.
+
+### 1125. Split thermal overview, synchronized hotspot inset, boundary-bracket table and publication figure export in the GUI
+
+**Status:** open
+
+**Depends on.** 45, 725, 1048.
+
+**Source.** Lee request (2027-01-02) inspired by publication-grade electro-thermal board figures (such as Copperhead's two-panel Libre Solar BMS C1 thermal view combining a full-board thermal overlay with a synchronized zoomed PCB hotspot inset, leader-line component callouts, a calibrated colorbar, and a cool-end-to-hot-end simulated range vs. optional measured bench table). HyperRoute already has the coupled DC/thermal solver with independent top/bottom convection film coefficients (`ThermalDcMaterials::film_coeff_top_w_m2k` / `film_coeff_bot_w_m2k` in `include/kr/thermal_dc.hpp`), the interactive thermal RGBA overlay engine (`ThermalIrOverlayEngine` in `include/kr/gui_thermal_overlay.hpp`), and the dockable multi-window desktop GUI (`src/gui_desktop.cpp`, `src/gui_pcb.cpp`), but lacks a synchronized overview+inset thermal figure view, automatic non-overlapping leader-line temperature badges, paired underside boundary-condition bracketing, and one-click publication figure export.
+
+**Do.**
+- **Paired boundary-condition bracket (`cool end` vs `hot end`):** Add a deterministic helper on the thermal report / overlay layer (reusing `ThermalDcMaterials` in `include/kr/thermal_dc.hpp` without altering single-case defaults) that evaluates both underside convection extremes for a given load/ambient setup: **cool end** (free-air underside, `film_coeff_bot_w_m2k = film_coeff_top_w_m2k`) and **hot end** (insulated / table-resting underside, `film_coeff_bot_w_m2k = 0.0`), recording per-component and per-probe `[T_cool_c, T_hot_c]` brackets alongside the exact boundary assumptions (ambient `°C`, load current `A`, film coefficients, heatsink state).
+- **Synchronized split-pane GUI view (`Thermal Figure / Hotspot Inspector` tab/panel in `src/gui_desktop.cpp` & `src/gui_pcb.cpp`):**
+  - **Pane (a) Top view:** Full-board copper, pads, vias, drills, and crisp white silkscreen blended under/over a translucent thermal field with adjustable opacity (`0–100%`) and an interactive draggable/resizable high-contrast **ROI zoom box** (auto-centered on the hottest copper/component cluster by default).
+  - **Pane (b) PCB view (Zoomed Hotspot Inset):** Live high-resolution zoomed render of the ROI framed in Pane (a), preserving crisp pad outlines, thermal via arrays, traces, copper pours, and readable white silkscreen reference designators (`F.SilkS`/`B.SilkS`).
+  - **Calibrated continuous colorbar & colormap selector:** Continuous temperature ramp (`T_min`–`T_max`, user-lockable scale bounds, e.g., `50–100 °C`) supporting both **Thermal Classic** (green → yellow → orange → red) and perceptually uniform CVD-safe ramps (**Inferno**, **Turbo**, **Viridis**), plus a live mode toggle (**Hot end**, **Cool end**, **ΔT spread**).
+  - **Automatic & interactive leader-line temperature callouts:** Render high-contrast dark pill badges (`Q8 99 °C`, `Q2 94 °C`, `RT1 85 °C`) anchored by a precision target crosshair on the peak hotspot and white-outlined anchor dots + non-overlapping routed leader lines on secondary probed components/sensors. Support auto-seeding top hotspots/sensors, clicking any pad/component/point to add or remove a probe, and dragging badge positions with deterministic collision-avoiding initial placement.
+  - **Simulated-range vs. optional Measured comparison table:** Display a compact table under Pane (a) listing probed parts/roles (`Hottest MOSFET`, named refdes/sensors/shunts/ICs), their `Simulated` cool-to-hot range (`T_cool to T_hot °C`), and an optional editable `Measured` column (blank/hidden until user enters or imports bench readings, never fabricated; unvalidated views keep `kThermalDcDisclaimer` visible).
+- **One-click publication figure export (GUI + headless CLI):** Export the complete two-panel figure card (header bar with board/scenario title, `(a) Top view`, `(b) PCB view`, continuous colorbar, simulated/measured table, and auto-generated figure caption stating load, ambient, heatsink, and boundary assumptions) deterministically to crisp **SVG**, high-DPI **PNG**, and vector **PDF** (reusing existing `src/gui_png.cpp` / SVG vector pipeline, plus an opt-in headless CLI flag `--thermal-figure-out <path>` documented in `src/cli.cpp` and `README.md`).
+
+**Tests.** Add Catch2 unit and deterministic rendering tests in `tests/test_gui_thermal_overlay.cpp` (and CLI option coverage if added): (a) paired cool-end (`h_bot > 0`) vs. hot-end (`h_bot = 0`) bracket monotonicity (`T_hot >= T_cool` on powered components, byte-identical determinism across runs), (b) ROI zoom-box clamping and synchronized world-to-inset coordinate mapping between Pane (a) and Pane (b), (c) deterministic non-overlapping callout badge placement across dense clustered hotspots (zero badge-to-badge overlap and anchor-within-inset checks), (d) colormap & opacity blending preserving silkscreen contrast and transparent board voids, (e) table formatting with and without user-entered measured temperatures (verifying `kThermalDcDisclaimer` stays present when unvalidated), and (f) deterministic SVG and PNG figure export output checks (`valid XML/PNG header`, non-empty panels, identical SHA-256 across repeated runs).
+
+**Done when.** The GUI renders the live synchronized `(a) Top view` + `(b) PCB view` thermal hotspot inspector with draggable ROI box, leader-line callouts, colorbar, cool-to-hot simulated range table (with optional user measured column), and 1-click SVG/PNG/PDF publication export; headless `--thermal-figure-out` matches the GUI composer deterministically; all unit and rendering tests pass with `>= 90%` changed-line coverage, clean GCC 13/14 `-Werror`, Clang and MSVC `/W4 /WX` builds, `tools/check_options.py` passing, and zero changes to default routing or KiCad `10.0.9` DRC.
 
 ## 6. What the plan rests on, and what was not checked
 
