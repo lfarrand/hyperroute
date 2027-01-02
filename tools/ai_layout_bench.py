@@ -451,6 +451,467 @@ def _extract_float_match(text, patterns):
     return None
 
 
+_SAME_RULES_FILTERED_KEYS = ("filtered_violations", "violations")
+_SAME_RULES_UNCONNECTED_KEYS = ("unconnected", "open_connections", "unconnected_count", "unconnected_items")
+
+_TEXT_COUNT_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])"
+    r"(?P<key>"
+    r"(?:raw|unfiltered|total)(?:[_\s-]+drc)?[_\s-]+violations?"
+    r"|(?:excluded|ignored|waived)(?:[_\s-]+drc)?[_\s-]+violations?"
+    r"|excluded[_\s-]+(?:count|categories)"
+    r"|filtered(?:[_\s-]+drc)?[_\s-]+violations?"
+    r"|open[_\s-]+connections?"
+    r"|unconnected(?:[_\s-]+(?:items?|count|connections?))?"
+    r"|violations?"
+    r")"
+    r"[ \t]*[:=][ \t]*"
+    r"(?P<val>[^\s,;|]+)?",
+    flags=re.IGNORECASE,
+)
+
+_TEXT_EXCLUDED_CATS_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])excluded[_\s-]+categories[ \t]*[:=][ \t]*(?P<cats>[^\r\n;]+)",
+    flags=re.IGNORECASE,
+)
+
+_TEXT_NEG_INT_RE = re.compile(r"^-\d+$")
+_TEXT_NONNEG_INT_RE = re.compile(r"^\d+$")
+_TEXT_FLOAT_RE = re.compile(r"^[+-]?(?:\d+\.\d*|\.\d+|\d+(?:\.\d*)?[eE][+-]?\d+)$")
+
+
+def _is_strict_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_strict_zero(value):
+    return _is_strict_int(value) and value == 0
+
+
+def _validate_json_count(value, label):
+    """Validate a JSON count field as a strict non-negative integer."""
+    if isinstance(value, bool):
+        return None, f"{label} is a boolean ({value!r}), expected a non-negative integer"
+    if isinstance(value, float):
+        return None, f"{label} is fractional/float ({value!r}), expected a non-negative integer"
+    if not isinstance(value, int):
+        return None, f"{label} is malformed ({type(value).__name__}), expected a non-negative integer"
+    if value < 0:
+        return None, f"{label} is negative ({value}), expected a non-negative integer"
+    return value, None
+
+
+def _parse_text_count(token, label):
+    """Parse a text count token as a strict non-negative integer."""
+    if token is None or not token.strip():
+        return None, f"{label} is malformed (missing value), expected a non-negative integer"
+    tok = token.strip()
+    if tok.lower() in ("true", "false"):
+        return None, f"{label} is a boolean ({tok!r}), expected a non-negative integer"
+    if _TEXT_NEG_INT_RE.fullmatch(tok):
+        return None, f"{label} is negative ({tok}), expected a non-negative integer"
+    if _TEXT_FLOAT_RE.fullmatch(tok):
+        return None, f"{label} is fractional/float ({tok!r}), expected a non-negative integer"
+    if _TEXT_NONNEG_INT_RE.fullmatch(tok):
+        return int(tok), None
+    return None, f"{label} is malformed ({tok!r}), expected a non-negative integer"
+
+
+def _reject_json_constant(token):
+    raise ValueError(f"non-standard JSON constant: {token}")
+
+
+def _loads_strict_json(text):
+    """Parse JSON while rejecting NaN/Infinity constants and recording duplicate keys."""
+    duplicates = []
+
+    def _pairs_hook(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                duplicates.append((k, obj[k], v))
+            obj[k] = v
+        return obj
+
+    parsed = json.loads(
+        text,
+        object_pairs_hook=_pairs_hook,
+        parse_constant=_reject_json_constant,
+    )
+    return parsed, duplicates
+
+
+def _format_duplicate_json_keys(duplicates):
+    parts = []
+    for k, old, new in duplicates:
+        if old != new or type(old) is not type(new):
+            parts.append(f"conflicting duplicate JSON key '{k}' ({old!r} vs {new!r})")
+        else:
+            parts.append(f"duplicate JSON key '{k}' ({old!r})")
+    return "; ".join(parts)
+
+
+_BRACKET_LOG_PREFIX_RE = re.compile(r"^\[[A-Za-z0-9_.-]+\](?:\s|$)")
+
+
+def _extract_same_rules_json(text):
+    """Extract a single JSON object from `text` if JSON syntax is present.
+
+    Returns `(parsed_dict, residual_text, error_reason)`.
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return None, "", None
+
+    try:
+        parsed, duplicates = _loads_strict_json(raw)
+    except ValueError as exc:
+        whole_err = str(exc)
+    else:
+        if duplicates:
+            return None, "", _format_duplicate_json_keys(duplicates)
+        if not isinstance(parsed, dict):
+            return None, "", f"malformed JSON report: expected object, got {type(parsed).__name__}"
+        return parsed, "", None
+
+    objects = []
+    residual_lines = []
+    json_line_errors = []
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("{"):
+            try:
+                parsed, duplicates = _loads_strict_json(stripped)
+            except ValueError as exc:
+                json_line_errors.append(str(exc))
+                continue
+            if duplicates:
+                return None, "", _format_duplicate_json_keys(duplicates)
+            objects.append(parsed)
+        else:
+            residual_lines.append(line)
+
+    if len(objects) > 1:
+        return None, "", f"conflicting JSON report: found {len(objects)} JSON objects in output"
+    if json_line_errors:
+        return None, "", f"malformed JSON report: {json_line_errors[0]}"
+    if len(objects) == 1:
+        return objects[0], "\n".join(residual_lines), None
+    if raw.startswith("[") and not _BRACKET_LOG_PREFIX_RE.match(raw):
+        return None, "", f"malformed JSON report: {whole_err}"
+    return None, text or "", None
+
+
+def _has_bare_violation_qualifier(text, start_pos):
+    """Return True if a bare `violations` key is preceded by an unseparated qualifier word on the same line."""
+    line_start = text.rfind("\n", 0, start_pos) + 1
+    prefix = text[line_start:start_pos].rstrip()
+    if not prefix:
+        return False
+    return prefix[-1] not in ",;|:([{"
+
+
+def _classify_text_key(raw_key):
+    norm = re.sub(r"[\s-]+", "_", raw_key.strip().lower())
+    if norm == "excluded_categories":
+        return "excluded_categories"
+    if norm.startswith(("raw_", "unfiltered_", "total_")):
+        return "raw_violations"
+    if norm.startswith(("excluded_", "ignored_", "waived_")):
+        return "excluded_violations"
+    if norm.startswith("filtered_"):
+        return "filtered_violations"
+    if norm.startswith(("unconnected", "open_connection")):
+        return "unconnected"
+    return "bare_violations"
+
+
+def _scan_text_same_rules(text):
+    """Scan plain-text `same_rules_drc` output into separate raw, excluded, filtered, and open counts."""
+    buckets = {
+        "filtered_violations": [],
+        "unconnected": [],
+        "raw_violations": [],
+        "excluded_violations": [],
+    }
+    errors = []
+    for m in _TEXT_COUNT_RE.finditer(text or ""):
+        kind = _classify_text_key(m.group("key"))
+        if kind == "excluded_categories":
+            continue
+        if kind == "bare_violations":
+            if _has_bare_violation_qualifier(text, m.start()):
+                continue
+            kind = "filtered_violations"
+        val, err = _parse_text_count(m.group("val"), kind)
+        if err is not None:
+            errors.append(err)
+        else:
+            buckets[kind].append(val)
+
+    resolved = {}
+    for field, values in buckets.items():
+        if not values:
+            resolved[field] = None
+        else:
+            unique = sorted(set(values))
+            if len(unique) > 1:
+                errors.append(f"conflicting {field} counts: {' vs '.join(str(v) for v in unique)}")
+                resolved[field] = None
+            else:
+                resolved[field] = unique[0]
+
+    excluded_cats = []
+    for cm in _TEXT_EXCLUDED_CATS_RE.finditer(text or ""):
+        for item in cm.group("cats").split(","):
+            tok = item.strip()
+            if tok and tok.lower() != "none":
+                excluded_cats.append(tok)
+    resolved["excluded_categories"] = sorted(set(excluded_cats))
+    resolved["errors"] = errors
+    return resolved
+
+
+def _resolve_json_count_group(data, keys, label, *, list_ignored_if_other_present=()):
+    """Validate all present JSON keys in a synonym group and reject conflicts or invalid types."""
+    present_keys = [k for k in keys if k in data]
+    other_present = any(k not in list_ignored_if_other_present for k in present_keys)
+    found = []
+    errors = []
+    for key in present_keys:
+        raw_val = data[key]
+        if key in list_ignored_if_other_present and other_present and isinstance(raw_val, list):
+            continue
+        val, err = _validate_json_count(raw_val, key)
+        if err is not None:
+            errors.append(err)
+        else:
+            found.append((key, val))
+    if errors:
+        return None, errors
+    if not found:
+        return None, []
+    distinct_vals = sorted({v for _, v in found})
+    if len(distinct_vals) > 1:
+        detail = ", ".join(f"{k}={v}" for k, v in found)
+        return None, [f"conflicting {label} counts ({detail})"]
+    return distinct_vals[0], []
+
+
+def _format_excluded_categories(value):
+    if isinstance(value, list) and all(isinstance(x, str) for x in value):
+        return sorted(value)
+    return value
+
+
+def assess_same_rules_drc(exit_code, stdout, stderr=""):
+    """Parse and assess `same_rules_drc.py` output without conflating raw, excluded, and filtered counts.
+
+    A run passes only when `exit_code == 0` and the report yields explicit integer `0`
+    counts for both `filtered_violations` and `unconnected` (open connections), with no
+    malformed, partial, raw-only, conflicting, negative, fractional, or Boolean values.
+    """
+    raw_stdout = stdout if isinstance(stdout, str) else ("" if stdout is None else str(stdout))
+    raw_stderr = stderr if isinstance(stderr, str) else ("" if stderr is None else str(stderr))
+    exit_ok = _is_strict_zero(exit_code)
+
+    out_obj, out_residual, out_json_err = _extract_same_rules_json(raw_stdout)
+    err_obj, err_residual, err_json_err = _extract_same_rules_json(raw_stderr)
+
+    filtered_count = None
+    raw_count = None
+    excluded_count = None
+    excluded_cats = []
+    unconn = None
+    drc_parsed = None
+    errors = []
+
+    if not raw_stdout.strip() and not raw_stderr.strip():
+        report_format = "empty"
+        errors.append("empty same_rules_drc output")
+    elif out_obj is not None and err_obj is not None:
+        report_format = "malformed"
+        errors.append("conflicting JSON report: found JSON objects in both stdout and stderr")
+    elif out_json_err is not None or err_json_err is not None:
+        report_format = "malformed"
+        if out_json_err is not None:
+            errors.append(out_json_err)
+        if err_json_err is not None:
+            errors.append(err_json_err)
+    elif out_obj is not None or err_obj is not None:
+        report_format = "json"
+        drc_parsed = out_obj if out_obj is not None else err_obj
+        filtered_count, f_errs = _resolve_json_count_group(
+            drc_parsed, _SAME_RULES_FILTERED_KEYS, "filtered_violations",
+            list_ignored_if_other_present=("violations",),
+        )
+        unconn, u_errs = _resolve_json_count_group(
+            drc_parsed, _SAME_RULES_UNCONNECTED_KEYS, "unconnected",
+            list_ignored_if_other_present=("unconnected_items",),
+        )
+        errors.extend(f_errs)
+        errors.extend(u_errs)
+        if "raw_violations" in drc_parsed:
+            raw_count, r_err = _validate_json_count(drc_parsed["raw_violations"], "raw_violations")
+            if r_err is not None:
+                errors.append(r_err)
+        if "excluded_violations" in drc_parsed:
+            excluded_count, e_err = _validate_json_count(
+                drc_parsed["excluded_violations"], "excluded_violations"
+            )
+            if e_err is not None:
+                errors.append(e_err)
+        excluded_cats = _format_excluded_categories(
+            drc_parsed.get("excluded_categories", drc_parsed.get("excluded", []))
+        )
+
+        residual_text = "\n".join(s for s in (out_residual, err_residual) if s and s.strip())
+        if residual_text:
+            extra = _scan_text_same_rules(residual_text)
+            errors.extend(extra["errors"])
+            for field, json_val in (
+                ("filtered_violations", filtered_count),
+                ("unconnected", unconn),
+                ("raw_violations", raw_count),
+                ("excluded_violations", excluded_count),
+            ):
+                text_val = extra[field]
+                if text_val is not None and json_val is not None and text_val != json_val:
+                    errors.append(
+                        f"conflicting {field} between JSON ({json_val}) and text ({text_val})"
+                    )
+    else:
+        report_format = "text"
+        combined = raw_stdout + "\n" + raw_stderr
+        scanned = _scan_text_same_rules(combined)
+        filtered_count = scanned["filtered_violations"]
+        unconn = scanned["unconnected"]
+        raw_count = scanned["raw_violations"]
+        excluded_count = scanned["excluded_violations"]
+        excluded_cats = scanned["excluded_categories"]
+        errors.extend(scanned["errors"])
+
+    if (
+        raw_count is not None
+        and filtered_count is not None
+        and filtered_count > raw_count
+    ):
+        errors.append(
+            f"conflicting counts: filtered_violations ({filtered_count}) exceeds raw_violations ({raw_count})"
+        )
+
+    if not errors and (filtered_count is None or unconn is None):
+        missing = []
+        if filtered_count is None:
+            missing.append("filtered_violations")
+        if unconn is None:
+            missing.append("unconnected")
+        missing_text = " and ".join(missing)
+        if filtered_count is None and raw_count is not None:
+            errors.append(
+                f"raw-only report: raw_violations={raw_count} present, but {missing_text} count missing"
+            )
+        elif filtered_count is None and unconn is None and excluded_count is None and report_format == "text":
+            errors.append(f"malformed report: missing {missing_text} counts")
+        else:
+            errors.append(f"partial report: missing {missing_text} count")
+
+    assessed = (
+        not errors
+        and _is_strict_int(filtered_count)
+        and _is_strict_int(unconn)
+        and filtered_count >= 0
+        and unconn >= 0
+    )
+
+    reason_parts = []
+    if not exit_ok:
+        reason_parts.append(f"same_rules_drc exited with non-zero code {exit_code!r}")
+    if not assessed:
+        reason_parts.extend(errors)
+    else:
+        count_failures = []
+        if filtered_count != 0:
+            count_failures.append(f"filtered_violations={filtered_count}")
+        if unconn != 0:
+            count_failures.append(f"unconnected={unconn}")
+        if count_failures:
+            reason_parts.append(f"{', '.join(count_failures)} (expected 0)")
+
+    passed = exit_ok and assessed and _is_strict_zero(filtered_count) and _is_strict_zero(unconn)
+    if passed:
+        status = "passed"
+        reason = None
+    elif not assessed:
+        status = "unassessed"
+        reason = "; ".join(reason_parts)
+    else:
+        status = "failed"
+        reason = "; ".join(reason_parts)
+
+    return {
+        "exit_code": exit_code,
+        "passed": passed,
+        "assessed": assessed,
+        "status": status,
+        "reason": reason,
+        "report_format": report_format,
+        "filtered_violations": filtered_count,
+        "raw_violations": raw_count,
+        "excluded_violations": excluded_count,
+        "excluded_categories": excluded_cats,
+        "unconnected": unconn,
+        "parsed": drc_parsed,
+        "raw_stdout": raw_stdout,
+        "raw_stderr": raw_stderr,
+        "stdout_tail": raw_stdout.strip()[-1000:],
+        "stderr_tail": raw_stderr.strip()[-1000:],
+    }
+
+
+def summarize_runs(runs):
+    """Build the batch summary, keeping referee, same_rules_drc, and new KiCad DRC strictly independent."""
+    referee_passed = sum(1 for r in runs if r["judges"]["referee"].get("passed") is True)
+    zero_new_drc = sum(
+        1 for r in runs
+        if _is_strict_zero(r["drc"]["new_violations_by_identity"].get("count"))
+    )
+    same_rules_passed = 0
+    same_rules_failed = 0
+    same_rules_unassessed = 0
+    for r in runs:
+        sr = r["judges"]["same_rules_drc"]
+        assessed = sr.get("assessed") is True
+        passed = (
+            sr.get("passed") is True
+            and assessed
+            and _is_strict_zero(sr.get("exit_code"))
+            and _is_strict_zero(sr.get("filtered_violations"))
+            and _is_strict_zero(sr.get("unconnected"))
+        )
+        if passed:
+            same_rules_passed += 1
+        elif not assessed:
+            same_rules_unassessed += 1
+        else:
+            same_rules_failed += 1
+    return {
+        "total_runs": len(runs),
+        "referee_passed": referee_passed,
+        "same_rules_passed": same_rules_passed,
+        "same_rules_failed": same_rules_failed,
+        "same_rules_unassessed": same_rules_unassessed,
+        "zero_new_drc": zero_new_drc,
+        "all_passed": (
+            len(runs) > 0
+            and referee_passed == len(runs)
+            and same_rules_passed == len(runs)
+            and same_rules_unassessed == 0
+            and zero_new_drc == len(runs)
+        ),
+    }
+
+
 def _run_external_judges(target, routed_pcb, scratch_dir, *, checkout_dir, work_dir, router_path, kicad_cli,
                          input_hashes, stage_commands):
     """Invoke `referee.py --finished`, `same_rules_drc.py`, and `score.py` on `routed_pcb`."""
@@ -490,32 +951,10 @@ def _run_external_judges(target, routed_pcb, scratch_dir, *, checkout_dir, work_
                               router_path=router_path, kicad_cli=kicad_cli),
         "exit_code": drc_proc.returncode,
     })
-    drc_parsed = _try_parse_json(drc_proc.stdout)
-    combined = (drc_proc.stdout or "") + "\n" + (drc_proc.stderr or "")
-    if drc_parsed is not None:
-        filtered_count = drc_parsed.get("filtered_violations", drc_parsed.get("violations"))
-        raw_count = drc_parsed.get("raw_violations")
-        excluded = drc_parsed.get("excluded_categories", drc_parsed.get("excluded", []))
-        unconn = drc_parsed.get("unconnected")
-    else:
-        filtered_count = _extract_int_match(combined, [
-            r"filtered[_\s]+violations?\s*[:=]\s*(\d+)",
-            r"violations?\s*[:=]\s*(\d+)",
-        ])
-        raw_count = _extract_int_match(combined, [r"raw[_\s]+violations?\s*[:=]\s*(\d+)"])
-        excluded = []
-        unconn = _extract_int_match(combined, [r"unconnected\s*[:=]\s*(\d+)"])
+    drc_assessment = assess_same_rules_drc(drc_proc.returncode, drc_proc.stdout, drc_proc.stderr)
     results["same_rules_drc"] = {
         "script": _rel_posix(drc_script, checkout_dir),
-        "exit_code": drc_proc.returncode,
-        "passed": drc_proc.returncode == 0,
-        "filtered_violations": filtered_count,
-        "raw_violations": raw_count,
-        "excluded_categories": sorted(excluded) if isinstance(excluded, list) else excluded,
-        "unconnected": unconn,
-        "parsed": drc_parsed,
-        "stdout_tail": (drc_proc.stdout or "").strip()[-1000:],
-        "stderr_tail": (drc_proc.stderr or "").strip()[-1000:],
+        **drc_assessment,
     }
 
     # 3. score.py
@@ -814,9 +1253,13 @@ def _run_single_target(target, *, checkout_dir, work_dir, router_path, kicad_cli
             "score_vias": judges["score"]["vias"],
             "score_track_mm": judges["score"]["track_mm"],
             "referee_passed": judges["referee"]["passed"],
+            "same_rules_passed": judges["same_rules_drc"]["passed"],
+            "same_rules_assessed": judges["same_rules_drc"]["assessed"],
+            "same_rules_reason": judges["same_rules_drc"]["reason"],
             "new_drc_violations": len(new_v),
             "raw_drc_violations": raw_all_drc["violations"],
             "filtered_drc_violations": judges["same_rules_drc"]["filtered_violations"],
+            "unconnected": judges["same_rules_drc"]["unconnected"],
             "schematic_parity_issues": schematic_parity["schematic_parity_count"],
         },
     }
@@ -878,9 +1321,7 @@ def run_benchmark(*, checkout_dir, track="all", router_path=None, work_dir=None,
     if mutations:
         raise AdapterError(f"checkout was mutated during benchmark run: {mutations[0]['path']} ({mutations[0]['change']})")
 
-    referee_passed = sum(1 for r in runs if r["judges"]["referee"]["passed"])
-    zero_new_drc = sum(1 for r in runs if r["drc"]["new_violations_by_identity"]["count"] == 0)
-    same_rules_passed = sum(1 for r in runs if r["judges"]["same_rules_drc"]["passed"])
+    summary = summarize_runs(runs)
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -900,18 +1341,7 @@ def run_benchmark(*, checkout_dir, track="all", router_path=None, work_dir=None,
             "input_sha256": dict(sorted(input_hashes.items())),
         },
         "runs": runs,
-        "summary": {
-            "total_runs": len(runs),
-            "referee_passed": referee_passed,
-            "same_rules_passed": same_rules_passed,
-            "zero_new_drc": zero_new_drc,
-            "all_passed": (
-                len(runs) > 0
-                and referee_passed == len(runs)
-                and same_rules_passed == len(runs)
-                and zero_new_drc == len(runs)
-            ),
-        },
+        "summary": summary,
     }
 
 

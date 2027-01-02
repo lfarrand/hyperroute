@@ -822,5 +822,539 @@ class AiLayoutBenchTests(unittest.TestCase):
                 self.assertNotEqual((node.module or "").split(".")[0], "pcbnew")
 
 
+class SameRulesDrcAssessmentTests(unittest.TestCase):
+    """Simulated external judge tests for Plan item 1095 (strict DRC count assessment)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="hr-test-item1095-")
+        self.checkout = os.path.join(self.tmp.name, "upstream")
+        self.stubs = os.path.join(self.tmp.name, "stubs")
+        self.router = os.path.join(self.stubs, "fake_hyperroute.py")
+        self.kicad_cli = os.path.join(self.stubs, "fake_kicad_cli.py")
+        _write_exec(self.router, ROUTER_STUB)
+        _write_exec(self.kicad_cli, KICAD_CLI_STUB)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _run_cli(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = alb.main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def _make_run_record(self, *, referee_passed=True, new_drc=0, same_rules=None):
+        if same_rules is None:
+            same_rules = alb.assess_same_rules_drc(
+                0, json.dumps({"filtered_violations": 0, "unconnected": 0})
+            )
+        return {
+            "judges": {
+                "referee": {"passed": referee_passed},
+                "same_rules_drc": same_rules,
+            },
+            "drc": {
+                "new_violations_by_identity": {"count": new_drc},
+            },
+        }
+
+    def test_json_clean_and_excluded_raw_findings_pass(self):
+        cases = [
+            (
+                "clean_minimal",
+                json.dumps({"filtered_violations": 0, "unconnected": 0}),
+                "",
+                None,
+                None,
+                [],
+            ),
+            (
+                "clean_aliases_and_detail_lists",
+                json.dumps({
+                    "filtered_violations": 0,
+                    "violations": [],
+                    "open_connections": 0,
+                    "unconnected_items": [],
+                }),
+                "",
+                None,
+                None,
+                [],
+            ),
+            (
+                "violations_alias_without_filtered_key",
+                json.dumps({"violations": 0, "unconnected_count": 0}),
+                "",
+                None,
+                None,
+                [],
+            ),
+            (
+                "excluded_raw_findings_pass",
+                json.dumps({
+                    "raw_violations": 5,
+                    "excluded_violations": 5,
+                    "filtered_violations": 0,
+                    "excluded_categories": ["silk_over_copper", "lib_footprint_mismatch"],
+                    "unconnected": 0,
+                }),
+                "",
+                5,
+                5,
+                ["lib_footprint_mismatch", "silk_over_copper"],
+            ),
+            (
+                "prefix_log_and_non_string_excluded_list",
+                "Running KiCad same_rules_drc...\n" + json.dumps({
+                    "raw_violations": 2,
+                    "filtered_violations": 0,
+                    "excluded_categories": ["silk_over_copper", 1],
+                    "unconnected": 0,
+                }),
+                "[INFO] zone refill complete\n",
+                2,
+                None,
+                ["silk_over_copper", 1],
+            ),
+            (
+                "json_on_stderr_when_stdout_empty",
+                "",
+                json.dumps({"raw_violations": 3, "filtered_violations": 0, "unconnected": 0}),
+                3,
+                None,
+                [],
+            ),
+        ]
+        for name, stdout, stderr, exp_raw, exp_excl, exp_cats in cases:
+            with self.subTest(case=name):
+                res = alb.assess_same_rules_drc(0, stdout, stderr)
+                self.assertTrue(res["passed"], res)
+                self.assertTrue(res["assessed"], res)
+                self.assertEqual(res["status"], "passed")
+                self.assertIsNone(res["reason"])
+                self.assertEqual(res["report_format"], "json")
+                self.assertEqual(res["filtered_violations"], 0)
+                self.assertEqual(res["unconnected"], 0)
+                self.assertEqual(res["raw_violations"], exp_raw)
+                self.assertEqual(res["excluded_violations"], exp_excl)
+                self.assertEqual(res["excluded_categories"], exp_cats)
+                self.assertEqual(res["raw_stdout"], stdout)
+                self.assertEqual(res["raw_stderr"], stderr)
+
+    def test_text_clean_and_excluded_raw_findings_pass(self):
+        cases = [
+            (
+                "clean_basic",
+                "filtered violations: 0\nunconnected: 0\n",
+                None,
+                None,
+                [],
+            ),
+            (
+                "excluded_raw_findings",
+                (
+                    "[INFO] same_rules_drc start\n"
+                    "raw violations: 4\n"
+                    "excluded violations: 4\n"
+                    "excluded categories: silk_over_copper, lib_footprint_mismatch\n"
+                    "filtered violations: 0\n"
+                    "open connections: 0\n"
+                ),
+                4,
+                4,
+                ["lib_footprint_mismatch", "silk_over_copper"],
+            ),
+            (
+                "equals_and_underscore_syntax",
+                "raw_violations=2, filtered_violations=0, unconnected_items=0",
+                2,
+                None,
+                [],
+            ),
+            (
+                "bare_violations_at_line_start_and_after_delimiter",
+                "Summary: violations: 0; unconnected: 0\n",
+                None,
+                None,
+                [],
+            ),
+            (
+                "raw_zero_and_filtered_zero",
+                "raw violations: 0\nexcluded categories: none\nfiltered violations: 0\nunconnected: 0\n",
+                0,
+                None,
+                [],
+            ),
+        ]
+        for name, stdout, exp_raw, exp_excl, exp_cats in cases:
+            with self.subTest(case=name):
+                res = alb.assess_same_rules_drc(0, stdout)
+                self.assertTrue(res["passed"], res)
+                self.assertTrue(res["assessed"], res)
+                self.assertEqual(res["status"], "passed")
+                self.assertIsNone(res["reason"])
+                self.assertEqual(res["report_format"], "text")
+                self.assertEqual(res["filtered_violations"], 0)
+                self.assertEqual(res["unconnected"], 0)
+                self.assertEqual(res["raw_violations"], exp_raw)
+                self.assertEqual(res["excluded_violations"], exp_excl)
+                self.assertEqual(res["excluded_categories"], exp_cats)
+                self.assertEqual(res["raw_stdout"], stdout)
+
+    def test_nonzero_counts_fail_even_with_exit_zero(self):
+        cases = [
+            ("json_one_filtered", json.dumps({"raw_violations": 3, "filtered_violations": 1, "unconnected": 0}), 1, 0, "filtered_violations=1"),
+            ("json_one_open", json.dumps({"raw_violations": 0, "filtered_violations": 0, "unconnected": 1}), 0, 1, "unconnected=1"),
+            ("json_both_nonzero", json.dumps({"filtered_violations": 2, "unconnected": 1}), 2, 1, "filtered_violations=2, unconnected=1"),
+            ("text_one_filtered", "raw violations: 3\nfiltered violations: 1\nunconnected: 0\n", 1, 0, "filtered_violations=1"),
+            ("text_one_open", "filtered violations: 0\nopen connections: 1\n", 0, 1, "unconnected=1"),
+            ("text_both_nonzero", "filtered violations: 2\nunconnected: 3\n", 2, 3, "filtered_violations=2, unconnected=3"),
+        ]
+        for name, stdout, exp_f, exp_u, reason_frag in cases:
+            with self.subTest(case=name):
+                res = alb.assess_same_rules_drc(0, stdout)
+                self.assertFalse(res["passed"], res)
+                self.assertTrue(res["assessed"], res)
+                self.assertEqual(res["status"], "failed")
+                self.assertEqual(res["filtered_violations"], exp_f)
+                self.assertEqual(res["unconnected"], exp_u)
+                self.assertIn(reason_frag, res["reason"])
+                self.assertEqual(res["raw_stdout"], stdout)
+
+    def test_failed_process_with_zero_counts_is_rejected(self):
+        cases = [
+            ("json_rc1_zero_counts", 1, json.dumps({"filtered_violations": 0, "unconnected": 0}), True, "failed"),
+            ("text_rc2_zero_counts", 2, "filtered violations: 0\nunconnected: 0\n", True, "failed"),
+            ("bool_false_exit_code", False, json.dumps({"filtered_violations": 0, "unconnected": 0}), True, "failed"),
+            ("rc1_empty_output", 1, "", False, "unassessed"),
+        ]
+        for name, rc, stdout, exp_assessed, exp_status in cases:
+            with self.subTest(case=name):
+                res = alb.assess_same_rules_drc(rc, stdout, "judge failure detail")
+                self.assertFalse(res["passed"], res)
+                self.assertEqual(res["assessed"], exp_assessed)
+                self.assertEqual(res["status"], exp_status)
+                self.assertIn("non-zero code", res["reason"])
+                self.assertEqual(res["raw_stdout"], stdout)
+                self.assertEqual(res["raw_stderr"], "judge failure detail")
+
+    def test_unassessed_empty_partial_and_raw_only_reports(self):
+        cases = [
+            ("empty_strings", "", "", "empty"),
+            ("whitespace_only", "   \n\t  ", " \n ", "empty"),
+            ("json_empty_object", "{}", "", "partial"),
+            ("json_partial_missing_open", json.dumps({"filtered_violations": 0}), "", "partial"),
+            ("json_partial_missing_filtered", json.dumps({"unconnected": 0}), "", "partial"),
+            ("json_raw_only", json.dumps({"raw_violations": 0, "unconnected": 0}), "", "raw-only"),
+            ("text_partial_missing_open", "filtered violations: 0\n", "", "partial"),
+            ("text_partial_missing_filtered", "unconnected: 0\n", "", "partial"),
+            ("text_excluded_only_not_filtered", "excluded violations: 0\nunconnected: 0\n", "", "partial"),
+            ("text_qualified_unknown_not_filtered", "baseline violations: 0\nunconnected: 0\n", "", "partial"),
+            ("text_raw_only_spaces", "raw violations: 0\nunconnected: 0\n", "", "raw-only"),
+            ("text_raw_only_underscores", "raw_violations=0\nunconnected=0\n", "", "raw-only"),
+            ("text_raw_only_hyphens", "raw-violations: 0, unconnected: 0", "", "raw-only"),
+            ("text_raw_drc_only", "raw drc violations: 0\nunconnected: 0\n", "", "raw-only"),
+            ("text_unfiltered_only", "unfiltered violations: 0\nunconnected: 0\n", "", "raw-only"),
+            ("text_total_only", "total violations: 0\nunconnected: 0\n", "", "raw-only"),
+            ("text_raw_and_excluded_no_filtered", "raw violations: 3\nexcluded violations: 3\nunconnected: 0\n", "", "raw-only"),
+        ]
+        for name, stdout, stderr, reason_frag in cases:
+            with self.subTest(case=name):
+                res = alb.assess_same_rules_drc(0, stdout, stderr)
+                self.assertFalse(res["passed"], res)
+                self.assertFalse(res["assessed"], res)
+                self.assertEqual(res["status"], "unassessed")
+                self.assertIn(reason_frag, res["reason"])
+                self.assertEqual(res["raw_stdout"], stdout)
+                self.assertEqual(res["raw_stderr"], stderr)
+                if "raw" in name:
+                    self.assertIsNone(res["filtered_violations"])
+
+    def test_unassessed_malformed_reports(self):
+        cases = [
+            ("json_truncated", '{"filtered_violations": 0, "unconnected": 0', "", "malformed JSON"),
+            ("json_multiline_broken", '{\n  "filtered_violations": 0,\n  "unconnected":\n}', "", "malformed JSON"),
+            ("json_broken_array", "[0, 0", "", "malformed JSON"),
+            ("json_embedded_broken", "Running DRC...\n{broken json}\n", "", "malformed JSON"),
+            ("json_array_not_object", "[0, 0]", "", "expected object"),
+            ("json_int_not_object", "0", "", "expected object"),
+            ("json_bool_not_object", "false", "", "expected object"),
+            ("json_string_not_object", '"PASS"', "", "expected object"),
+            ("json_null_not_object", "null", "", "expected object"),
+            ("json_nan_constant", '{"filtered_violations": NaN, "unconnected": 0}', "", "malformed JSON"),
+            ("json_inf_constant", '{"filtered_violations": Infinity, "unconnected": 0}', "", "malformed JSON"),
+            ("json_string_count", json.dumps({"filtered_violations": "0", "unconnected": 0}), "", "malformed"),
+            ("json_null_count", json.dumps({"filtered_violations": None, "unconnected": 0}), "", "malformed"),
+            ("json_raw_kicad_lists", json.dumps({"violations": [], "unconnected_items": []}), "", "malformed"),
+            ("json_bad_raw_count", json.dumps({"raw_violations": "three", "filtered_violations": 0, "unconnected": 0}), "", "malformed"),
+            ("json_bad_excluded_count", json.dumps({"excluded_violations": "three", "filtered_violations": 0, "unconnected": 0}), "", "malformed"),
+            ("stderr_broken_json", "", '{"filtered_violations": 0', "malformed JSON"),
+            ("text_no_counts", "PASS: layout looks fine\n", "", "malformed report"),
+            ("text_missing_value_before_newline", "filtered violations:\nunconnected: 0\n", "", "missing value"),
+            ("text_alpha_value", "filtered violations: none\nunconnected: 0\n", "", "malformed"),
+            ("text_trailing_alpha_token", "filtered violations: 0abc\nunconnected: 0\n", "", "malformed"),
+            ("text_bad_open_token", "filtered violations: 0\nunconnected: N/A\n", "", "malformed"),
+        ]
+        for name, stdout, stderr, reason_frag in cases:
+            with self.subTest(case=name):
+                res = alb.assess_same_rules_drc(0, stdout, stderr)
+                self.assertFalse(res["passed"], res)
+                self.assertFalse(res["assessed"], res)
+                self.assertEqual(res["status"], "unassessed")
+                self.assertIn(reason_frag, res["reason"])
+                self.assertEqual(res["raw_stdout"], stdout)
+                self.assertEqual(res["raw_stderr"], stderr)
+
+    def test_unassessed_conflicting_reports(self):
+        cases = [
+            (
+                "json_filtered_vs_violations",
+                json.dumps({"filtered_violations": 0, "violations": 2, "unconnected": 0}),
+                "",
+                "conflicting",
+            ),
+            (
+                "json_unconnected_vs_open_connections",
+                json.dumps({"filtered_violations": 0, "unconnected": 0, "open_connections": 1}),
+                "",
+                "conflicting",
+            ),
+            (
+                "json_duplicate_key_different_values",
+                '{"filtered_violations": 0, "filtered_violations": 2, "unconnected": 0}',
+                "",
+                "conflicting duplicate JSON key",
+            ),
+            (
+                "json_duplicate_key_same_value",
+                '{"filtered_violations": 0, "filtered_violations": 0, "unconnected": 0}',
+                "",
+                "duplicate JSON key",
+            ),
+            (
+                "json_embedded_duplicate_key",
+                'log line\n{"filtered_violations": 0, "filtered_violations": 1, "unconnected": 0}\n',
+                "",
+                "conflicting duplicate JSON key",
+            ),
+            (
+                "json_two_objects_in_stdout",
+                '{"filtered_violations": 0, "unconnected": 0}\n{"filtered_violations": 2, "unconnected": 0}\n',
+                "",
+                "conflicting JSON report",
+            ),
+            (
+                "json_in_both_stdout_and_stderr",
+                json.dumps({"filtered_violations": 0, "unconnected": 0}),
+                json.dumps({"filtered_violations": 2, "unconnected": 0}),
+                "conflicting JSON report",
+            ),
+            (
+                "json_stdout_vs_text_stderr",
+                json.dumps({"filtered_violations": 0, "unconnected": 0}),
+                "filtered violations: 2\n",
+                "conflicting filtered_violations between JSON (0) and text (2)",
+            ),
+            (
+                "json_filtered_exceeds_raw",
+                json.dumps({"raw_violations": 1, "filtered_violations": 2, "unconnected": 0}),
+                "",
+                "exceeds raw_violations",
+            ),
+            (
+                "text_conflicting_filtered",
+                "filtered violations: 0\nfiltered violations: 2\nunconnected: 0\n",
+                "",
+                "conflicting filtered_violations",
+            ),
+            (
+                "text_conflicting_filtered_and_bare",
+                "filtered violations: 0\nviolations: 1\nunconnected: 0\n",
+                "",
+                "conflicting filtered_violations",
+            ),
+            (
+                "text_conflicting_open_connections",
+                "filtered violations: 0\nunconnected: 0\nopen connections: 1\n",
+                "",
+                "conflicting unconnected",
+            ),
+            (
+                "text_filtered_exceeds_raw",
+                "raw violations: 0\nfiltered violations: 2\nunconnected: 0\n",
+                "",
+                "exceeds raw_violations",
+            ),
+        ]
+        for name, stdout, stderr, reason_frag in cases:
+            with self.subTest(case=name):
+                res = alb.assess_same_rules_drc(0, stdout, stderr)
+                self.assertFalse(res["passed"], res)
+                self.assertFalse(res["assessed"], res)
+                self.assertEqual(res["status"], "unassessed")
+                self.assertIn(reason_frag, res["reason"])
+                self.assertEqual(res["raw_stdout"], stdout)
+                self.assertEqual(res["raw_stderr"], stderr)
+
+    def test_unassessed_negative_fractional_and_boolean_counts(self):
+        cases = [
+            ("json_negative_filtered", json.dumps({"filtered_violations": -1, "unconnected": 0}), "negative"),
+            ("json_negative_open", json.dumps({"filtered_violations": 0, "unconnected": -2}), "negative"),
+            ("json_negative_raw", json.dumps({"raw_violations": -1, "filtered_violations": 0, "unconnected": 0}), "negative"),
+            ("json_fractional_filtered_zero_float", json.dumps({"filtered_violations": 0.0, "unconnected": 0}), "fractional"),
+            ("json_fractional_filtered_half", json.dumps({"filtered_violations": 0.5, "unconnected": 0}), "fractional"),
+            ("json_fractional_open", json.dumps({"filtered_violations": 0, "unconnected": 1.5}), "fractional"),
+            ("json_bool_false_filtered", json.dumps({"filtered_violations": False, "unconnected": 0}), "boolean"),
+            ("json_bool_true_filtered", json.dumps({"filtered_violations": True, "unconnected": 0}), "boolean"),
+            ("json_bool_false_open", json.dumps({"filtered_violations": 0, "unconnected": False}), "boolean"),
+            ("json_bool_true_open", json.dumps({"filtered_violations": 0, "unconnected": True}), "boolean"),
+            ("json_bool_raw", json.dumps({"raw_violations": False, "filtered_violations": 0, "unconnected": 0}), "boolean"),
+            ("text_negative_filtered", "filtered violations: -1\nunconnected: 0\n", "negative"),
+            ("text_negative_zero", "filtered violations: -0\nunconnected: 0\n", "negative"),
+            ("text_negative_open", "filtered violations: 0\nunconnected: -1\n", "negative"),
+            ("text_fractional_zero_dot_zero", "filtered violations: 0.0\nunconnected: 0\n", "fractional"),
+            ("text_fractional_half", "filtered violations: 0.5\nunconnected: 0\n", "fractional"),
+            ("text_fractional_scientific", "filtered violations: 0e0\nunconnected: 0\n", "fractional"),
+            ("text_fractional_open", "filtered violations: 0\nunconnected: 0.5\n", "fractional"),
+            ("text_bool_false", "filtered violations: false\nunconnected: false\n", "boolean"),
+            ("text_bool_true", "filtered violations: True\nunconnected: 0\n", "boolean"),
+        ]
+        for name, stdout, reason_frag in cases:
+            with self.subTest(case=name):
+                res = alb.assess_same_rules_drc(0, stdout)
+                self.assertFalse(res["passed"], res)
+                self.assertFalse(res["assessed"], res)
+                self.assertEqual(res["status"], "unassessed")
+                self.assertIn(reason_frag, res["reason"])
+                self.assertEqual(res["raw_stdout"], stdout)
+
+    def test_summarize_runs_independence_and_defense_in_depth(self):
+        # Empty batch never passes.
+        empty_summary = alb.summarize_runs([])
+        self.assertFalse(empty_summary["all_passed"])
+        self.assertEqual(empty_summary["total_runs"], 0)
+
+        # 1 passing board + 1 failed same_rules_drc board: referee & new KiCad DRC remain 2/2.
+        failed_sr = alb.assess_same_rules_drc(0, json.dumps({"filtered_violations": 1, "unconnected": 0}))
+        s_fail = alb.summarize_runs([self._make_run_record(), self._make_run_record(same_rules=failed_sr)])
+        self.assertEqual(s_fail["total_runs"], 2)
+        self.assertEqual(s_fail["referee_passed"], 2)
+        self.assertEqual(s_fail["zero_new_drc"], 2)
+        self.assertEqual(s_fail["same_rules_passed"], 1)
+        self.assertEqual(s_fail["same_rules_failed"], 1)
+        self.assertEqual(s_fail["same_rules_unassessed"], 0)
+        self.assertFalse(s_fail["all_passed"])
+
+        # 1 passing board + 1 unassessed same_rules_drc board -> all_passed is False.
+        unassessed_sr = alb.assess_same_rules_drc(0, "raw violations: 0\nunconnected: 0\n")
+        s_un = alb.summarize_runs([self._make_run_record(), self._make_run_record(same_rules=unassessed_sr)])
+        self.assertEqual(s_un["referee_passed"], 2)
+        self.assertEqual(s_un["zero_new_drc"], 2)
+        self.assertEqual(s_un["same_rules_passed"], 1)
+        self.assertEqual(s_un["same_rules_failed"], 0)
+        self.assertEqual(s_un["same_rules_unassessed"], 1)
+        self.assertFalse(s_un["all_passed"])
+
+        # Referee failure is independent of same_rules_drc and new KiCad DRC.
+        s_ref = alb.summarize_runs([self._make_run_record(referee_passed=False, new_drc=0)])
+        self.assertEqual(s_ref["referee_passed"], 0)
+        self.assertEqual(s_ref["same_rules_passed"], 1)
+        self.assertEqual(s_ref["zero_new_drc"], 1)
+        self.assertFalse(s_ref["all_passed"])
+
+        # New KiCad DRC violation is independent of referee and same_rules_drc.
+        s_drc = alb.summarize_runs([self._make_run_record(referee_passed=True, new_drc=1)])
+        self.assertEqual(s_drc["referee_passed"], 1)
+        self.assertEqual(s_drc["same_rules_passed"], 1)
+        self.assertEqual(s_drc["zero_new_drc"], 0)
+        self.assertFalse(s_drc["all_passed"])
+
+        # Defense-in-depth: forged passed=True with boolean/nonzero counts is still rejected.
+        forged = {
+            "passed": True,
+            "assessed": True,
+            "exit_code": 0,
+            "filtered_violations": False,
+            "unconnected": 0,
+        }
+        s_forged = alb.summarize_runs([self._make_run_record(same_rules=forged)])
+        self.assertEqual(s_forged["same_rules_passed"], 0)
+        self.assertEqual(s_forged["same_rules_failed"], 1)
+        self.assertFalse(s_forged["all_passed"])
+
+    def test_end_to_end_simulated_judge_rejects_violations_opens_raw_only_empty_and_rc_nonzero(self):
+        scenarios = [
+            (
+                "exit0_two_filtered_violations",
+                "#!/usr/bin/env python3\nimport json, sys\n"
+                "print(json.dumps({'raw_violations': 4, 'filtered_violations': 2, 'unconnected': 0}))\n"
+                "sys.exit(0)\n",
+                1, 1, 0, "failed",
+            ),
+            (
+                "exit0_one_open_connection",
+                "#!/usr/bin/env python3\nimport json, sys\n"
+                "print(json.dumps({'raw_violations': 0, 'filtered_violations': 0, 'unconnected': 1}))\n"
+                "sys.exit(0)\n",
+                1, 1, 0, "failed",
+            ),
+            (
+                "exit0_raw_only_text",
+                "#!/usr/bin/env python3\nimport sys\n"
+                "print('raw violations: 0\\nunconnected: 0')\n"
+                "sys.exit(0)\n",
+                1, 0, 1, "unassessed",
+            ),
+            (
+                "exit0_empty_output",
+                "#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n",
+                1, 0, 1, "unassessed",
+            ),
+            (
+                "exit1_zero_counts",
+                "#!/usr/bin/env python3\nimport json, sys\n"
+                "print(json.dumps({'filtered_violations': 0, 'unconnected': 0}))\n"
+                "sys.exit(1)\n",
+                1, 1, 0, "failed",
+            ),
+        ]
+        for name, bad_stub, exp_passed, exp_failed, exp_unassessed, exp_status in scenarios:
+            with self.subTest(scenario=name):
+                cdir = os.path.join(self.tmp.name, f"e2e_{name}")
+                _build_synthetic_checkout(cdir, git_init=False)
+                # Keep iox32 clean (passes), replace buck's same_rules_drc.py with the bad stub.
+                _write_exec(os.path.join(cdir, "buck", "start", "judge", "same_rules_drc.py"), bad_stub)
+                rc, out, err = self._run_cli([
+                    "--checkout", cdir,
+                    "--track", "place-route-pour",
+                    "--boards", "buck,iox32",
+                    "--allow-unpinned",
+                    "--router", self.router,
+                    "--kicad-cli", self.kicad_cli,
+                ])
+                self.assertEqual(rc, 0, err)
+                data = json.loads(out)
+                summary = data["summary"]
+                self.assertEqual(summary["total_runs"], 2)
+                self.assertEqual(summary["referee_passed"], 2)
+                self.assertEqual(summary["zero_new_drc"], 2)
+                self.assertEqual(summary["same_rules_passed"], exp_passed)
+                self.assertEqual(summary["same_rules_failed"], exp_failed)
+                self.assertEqual(summary["same_rules_unassessed"], exp_unassessed)
+                self.assertFalse(summary["all_passed"])
+
+                by_id = {r["id"]: r for r in data["runs"]}
+                buck_sr = by_id["buck/start"]["judges"]["same_rules_drc"]
+                iox_sr = by_id["iox32/start"]["judges"]["same_rules_drc"]
+                self.assertFalse(buck_sr["passed"])
+                self.assertEqual(buck_sr["status"], exp_status)
+                self.assertIsNotNone(buck_sr["reason"])
+                self.assertTrue(iox_sr["passed"])
+                self.assertEqual(iox_sr["status"], "passed")
+                self.assertIsNone(iox_sr["reason"])
+                self.assertFalse(by_id["buck/start"]["comparison_summary"]["same_rules_passed"])
+                self.assertTrue(by_id["iox32/start"]["comparison_summary"]["same_rules_passed"])
+
+
 if __name__ == "__main__":
     unittest.main()
