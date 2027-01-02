@@ -168,6 +168,7 @@ public:
 private:
     GuiDesktop desktop_;
     void desktop_menu();
+    void run_place_silkscreen_action();
     void desktop_windows();
     void desktop_explorer();
     void desktop_inspector();

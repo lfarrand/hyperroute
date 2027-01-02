@@ -84,6 +84,7 @@
 #include "dc_cases.hpp"
 #include "kr/vmin_signoff.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/silkscreen_place.hpp"
 #include "kr/circuit_json_io.hpp"
 #include "kr/hr_format.hpp"
 #include "kr/schematic_writer.hpp"
@@ -914,6 +915,9 @@ Options:
                          altium or allegro (write JSON to --report or stdout).
   --text-collisions FILE Check visible text on each schematic sheet or PCB fabrication face.
                          Write JSON with SVG crops to --report or stdout.
+  --place-silkscreen     Optimize visible silkscreen reference designators on --pcb-in with zero
+                         copper/polarity mutations, writing the updated board to --pcb-out and
+                         Readable Part Names JSON metrics to --report (or '-' for stdout).
   --sch-create FILE      Create deterministic KiCad 10 .kicad_sch files from a JSON specification.
                          Write the files to --sch-out DIR and the summary to --report FILE or stdout.
   --sch-edit FILE        Apply repeatable edits from a JSON file to --sch-in without changing
@@ -4715,6 +4719,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     bool place_decoupling_set = false;
     bool place_designators = true;
     bool place_designators_set = false;
+    bool place_silkscreen = false;
     std::uint64_t place_seed = 1;
     bool place_seed_set = false;
     std::optional<double> place_gap_um, place_grid_um;
@@ -7007,6 +7012,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             text_collisions = args[++i];
             continue;
         }
+        if (a == "--place-silkscreen") {
+            place_silkscreen = true;
+            continue;
+        }
         if (a == "--sch-create") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --sch-create needs a JSON specification file\n";
@@ -7498,6 +7507,56 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             return audit.passed() ? kExitOk : kExitDrcFailed;
         } catch (const std::exception& e) {
             err << "error: --text-collisions: " << e.what() << "\n";
+            return kExitError;
+        }
+    }
+    if (place_silkscreen) {
+        if (!native_path_error.empty() || pcb_in.empty() || !native_extension(pcb_in)) {
+            err << "error: --place-silkscreen requires --pcb-in <board.kicad_pcb>\n";
+            return kExitUsage;
+        }
+        const std::vector<fs::path> inputs{pcb_in};
+        if (!pcb_out.empty()) {
+            if (!native_extension(pcb_out)) {
+                err << "error: --pcb-out must end in .kicad_pcb\n";
+                return kExitUsage;
+            }
+            if (!check_no_path_alias(pcb_out, "--pcb-out", inputs, err)) return kExitUsage;
+        }
+        if (!report.empty() && report != "-") {
+            std::vector<fs::path> report_guard = inputs;
+            if (!pcb_out.empty()) report_guard.push_back(pcb_out);
+            if (!check_no_path_alias(report, "--report", report_guard, err)) return kExitUsage;
+        }
+        try {
+            const std::string raw = read_file(pcb_in);
+            SilkscreenPlaceOptions sopt;
+            sopt.threads = opt.threads > 0 ? opt.threads : 1;
+            const auto res = optimize_silkscreen_placement(raw, sopt);
+            if (!res.ok) {
+                for (const auto& msg : res.errors) err << "error: --place-silkscreen: " << msg << "\n";
+                return kExitError;
+            }
+            if (!pcb_out.empty() &&
+                !write_atomic_bytes(pcb_out, res.pcb_text, inputs, "silkscreen-placed board", err)) {
+                return kExitError;
+            }
+            if (report == "-") {
+                out << res.report.to_json();
+            } else {
+                if (!report.empty()) {
+                    std::vector<fs::path> report_guard = inputs;
+                    if (!pcb_out.empty()) report_guard.push_back(pcb_out);
+                    if (!write_atomic_bytes(report, res.report.to_json(), report_guard,
+                                            "silkscreen legibility report", err)) {
+                        return kExitError;
+                    }
+                }
+                out << res.report.to_text_summary();
+            }
+            return res.report.gate_passed ? kExitOk : kExitDrcFailed;
+        } catch (const std::exception& e) {
+            err << "error: --place-silkscreen: " << e.what() << "\n";
             return kExitError;
         }
     }

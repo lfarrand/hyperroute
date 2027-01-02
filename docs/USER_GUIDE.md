@@ -3487,6 +3487,18 @@ Use `--place-designators off` to keep the original designator offsets. A run wit
 
 `--audit-board` also checks silkscreen text stroke width (`>= 0.15 mm`), graphic line width (`>= 0.12 mm`), at most two non-opposite reading directions per silkscreen side, and reports one line in `hygiene.board_id` (and in the HTML and console reports) when the board name or revision cannot be read on silkscreen.
 
+### Automatic silkscreen and RefDes placement optimizer (`--place-silkscreen`)
+
+Run `--place-silkscreen` on any native KiCad board (plan item 1111) to optimize visible, unlocked `F.SilkS` and `B.SilkS` reference designators without modifying any copper, via, pad, zone, courtyard, board edge, or pin-1 polarity marking:
+
+```sh
+hyperroute --pcb-in board.kicad_pcb --place-silkscreen --pcb-out board.silk.kicad_pcb --report silk.json
+```
+
+- Computes KiCad Newstroke glyph bounding boxes on `F.SilkS` and `B.SilkS` against exposed solder-mask openings, pads, untented vias, drilled/mounting holes, `Edge.Cuts` outlines and cutouts, opaque component bodies, courtyards, pin-1 polarity markings, and neighboring silkscreen text.
+- Searches deterministic cardinal, corner, and expanding ring candidates in upright `0°`/`90°` orientations with optional controlled font shrinking strictly within fab-tier minimums (`>= 0.8 mm` height, `>= 0.15 mm` stroke width, positive inter-glyph ink gap). Output is byte-identical across `--threads 1` and `--threads 4`.
+- Writes before/after **Readable Part Names** metrics (`readable_count`, `total_count`, `readable_pct`, `clipped_count`, `overlap_count`, `outside_board_count`, `max_centroid_distance_mm`, `moved_count`, `shrunk_count`, `zero_copper_mutations`, `gate_passed`) to `--report` (or `-` for stdout) and enforces the `>= 95%` legibility gate. Also available in the desktop app under **Tools → Place Silkscreen**.
+
 ### Shared and empty references during placement
 
 - The placer identifies each part by its footprint UUID and keeps the reference designator as a label. If a board has a missing UUID or two footprints share a UUID, the placer builds a deterministic key from the reference and the file order. The placement report lists this fallback in `identity_notes`, and standard error prints each note.

@@ -2,6 +2,7 @@
 // Copyright (C) 2027 Lee Farrand
 #include "gui_app.hpp"
 #include "gui_dialogs.hpp"
+#include "kr/silkscreen_place.hpp"
 #include "project_files.hpp"
 #include "imgui_internal.h"
 #include "misc/cpp/imgui_stdlib.h"
@@ -269,6 +270,10 @@ void GuiApp::desktop_menu() {
         if (ImGui::MenuItem("Quick Start")) app_mode_ = GuiAppMode::QuickStart;
         if (ImGui::MenuItem("All Options")) show_options();
         if (ImGui::MenuItem("Studio Render")) open_studio();
+        if (ImGui::MenuItem("Place Silkscreen", nullptr, false,
+                            !document_.path().empty() && !document_.view_only() && !document_.preview())) {
+            run_place_silkscreen_action();
+        }
         command("Command palette", "palette");
         ImGui::EndMenu();
     }
@@ -291,6 +296,20 @@ void GuiApp::desktop_menu() {
         ImGui::EndMenu();
     }
     ImGui::EndMainMenuBar();
+}
+
+void GuiApp::run_place_silkscreen_action() {
+    if (document_.path().empty() || document_.view_only() || document_.preview()) return;
+    document_action([&] {
+        const auto res = optimize_silkscreen_placement(pcb_.board());
+        if (!res.ok) {
+            desktop_.message = res.errors.empty() ? "Silkscreen placement failed." : res.errors.front();
+            return;
+        }
+        document_.apply_placement(res.pcb, document_.revision());
+        sync_document_view(false);
+        desktop_.message = res.report.to_text_summary();
+    });
 }
 
 void GuiApp::desktop_list(bool nets) {

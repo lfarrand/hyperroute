@@ -1266,6 +1266,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("place_designators", "--place-designators", "Place Reference Designators", C::PlacementFloorplan, "Placement Controls", T::EnumChoice)
             .choices({"on", "off"}, "on")
             .desc("Move visible silkscreen reference designators of moved parts to free positions: on (default) or off."));
+    add(SpecBuilder("place_silkscreen", "--place-silkscreen", "Optimize Silkscreen Placement", C::PlacementFloorplan, "Placement Controls", T::BoolFlag)
+            .desc("Optimize visible silkscreen reference designators on --pcb-in with zero copper or polarity mutations, emitting Readable Part Names legibility metrics."));
     add(SpecBuilder("region_switching_analog_mm", "--region-switching-analog-mm", "Switching to Analog/RF Gap", C::PlacementFloorplan, "Region Distances", T::Double)
             .unit("mm")
             .def_dbl(8.0, 0.0, 1000.0)

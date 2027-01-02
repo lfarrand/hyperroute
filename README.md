@@ -1936,6 +1936,7 @@ The terminal reads the last complete progress line in each file.
 | `--lint-schematic FILE.kicad_sch` | | Check one sheet without KiCad. The JSON report gives each code, object, related object and position in mm. |
 | `--preflight-schematic-plan FILE.json` | | Check a block plan in memory. Add `--sch-out FILE.kicad_sch` to write the sheet only if all checks pass. |
 | `--text-collisions FILE` | | Check a root `.kicad_sch` or a `.kicad_pcb` without edits. JSON on stdout or in `--report FILE` identifies each pair and includes its SVG image. A collision or unavailable data gives a nonzero exit. |
+| `--place-silkscreen` | | Optimize visible, unlocked `F.SilkS` and `B.SilkS` reference designators on `--pcb-in` (plan item 1111) with zero copper or polarity mutations. Writes the updated board to `--pcb-out` and Readable Part Names JSON metrics to `--report FILE` (or `-` for stdout). |
 | `--sch-create FILE` | | Create deterministic KiCad 10 `.kicad_sch` files from a `schema_version = 1` JSON specification (plan item 400). Writes files into `--sch-out DIR` and a JSON summary to `--report FILE` or stdout. |
 | `--sch-edit FILE` | | Apply repeatable byte-span edits from a `schema_version = 1` JSON file to `--sch-in FILE.kicad_sch` while keeping untouched UUIDs, coordinates and formatting unchanged. |
 | `--sch-in FILE` | | Root `.kicad_sch` input file for `--sch-edit` or `--sch-sync`. |

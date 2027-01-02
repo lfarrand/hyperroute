@@ -325,6 +325,7 @@ add_library(kr_core STATIC
   src/layout_template.cpp
   src/designator_placement.cpp
   src/silk_refdes_placer.cpp
+  src/silkscreen_place.cpp
   src/floorplan_svg.cpp
   src/ai_routability.cpp
   src/ai_routing_guidance.cpp
@@ -1929,6 +1930,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_tooling_fixture_replay.cpp)
   target_sources(kr_tests PRIVATE tests/test_constraint_workbook.cpp)
   target_sources(kr_tests PRIVATE tests/test_silk_refdes_placer.cpp)
+  target_sources(kr_tests PRIVATE tests/test_silkscreen_place.cpp)
   target_sources(kr_tests PRIVATE tests/test_smt_feeder_planner.cpp)
   target_sources(kr_tests PRIVATE tests/test_gerber_x3.cpp)
   if(MSVC)
