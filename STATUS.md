@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**2 January 2027 · KouRoute v0.7.0 + PR #5 clean-room refresh (Wave 94, items 1103 to 1108 open).** Reviewed [`kouhei1970/KouRoute`](https://github.com/kouhei1970/KouRoute) from `0.2.0` (`10170372f`) through `v0.7.0` (`fe06d8e1f`) and open PR `#5` (`a2cf9da48`) with Parallel CLI (`trun_a9856c0370424028921e3273bf7c7cf7`) against items `1` to `1102` ([notes](docs/research/kouroute-refresh-2027-01-02/NOTES.md)). Added six deduplicated clean-room items in Wave 94: post-route starved-thermal spoke straightening and targeted blocker rip-up (`1103`), oriented IPC-2152 via arrays on large exposed plane pads (`1104`), general variable-width dual-side high-current copper corridors with phase-optimized overlap stitching (`1105`), pre-routed differential-pair escape-trap detection and guard-halo re-routing (`1106`), board-level global-fiducial corner placement and unpulled-part outline containment (`1107`), and a KouRoute `v0.7.0`+ router refresh with a neutral multi-placer KiCad `10.0.9` referee (`1108`).
+
 **2 January 2027 · Merge Train 32 Wave 11 candidate (items 847, 963, 964, and 1048 done, plus PR-steward plan updates for items 1061 and 1085–1097).** Closed reopened item **847** with the `Board` fixed-cut pre-check before subdivision and SQP legalization (`include/kr/copper_legalize.hpp`, `include/kr/cut_capacity.hpp`, `src/copper_legalize.cpp`, `src/cut_capacity.cpp`, `src/router_repair.cpp`, `src/cli.cpp`, `tests/test_copper_legalize.cpp`, including item 846 optional `cut_overfull_count` telemetry and first-stop/deadline handling); completed Phase DE items **963** signed offline `.hrcrate` archives, deterministic `hr.lock` resolution, and 5-domain pre-layout composition proofs (`include/kr/circuit_crate.hpp`, `src/circuit_crate.cpp`, `tests/test_circuit_crate.cpp`, `tests/test_hw_fw_fpga_cosynth.cpp`, `.github/scripts/offline.py`) and **964** deterministic offline `hyperroute merge-driver` 3-way KiCad AST/copper merging and physical regression bisection (`include/kr/semantic_merge_driver.hpp`, `src/semantic_merge_driver.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `tests/test_semantic_merge_driver.cpp`); and completed Phase DV item **1048** unified dockable multi-window desktop workspace on Dear ImGui `v1.91.9-docking` with split Schematic/2D/3D tabs, searchable multi-project sidebar, consolidated right inspector, and Altium-style default menus, hotkeys, and saturated layer palette (`src/gui_desktop.hpp`, `src/gui_desktop.cpp`, `src/gui_app.cpp`, `src/gui_keymap.cpp`, `src/gui_main.cpp`, `src/gui_schematic_view.cpp`, `src/gui_theme.cpp`, `tests/test_gui_workspace.cpp`).
 
 **2 January 2027. Items 1095 to 1097 are open.** In simulated runs, the [layout adapter](docs/PLAN.md#1095-check-the-reported-drc-counts-before-accepting-a-layout) accepted two filtered violations. The [gpuroute report](docs/PLAN.md#1096-verify-the-backend-and-library-used-by-gpuroute) kept a HIP library hash after CPU fallback. The [connector review](docs/PLAN.md#1097-review-polarity-labels-on-fine-pitch-connectors) keeps the 0.5 mm limit.
@@ -99,15 +101,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1102.
+- Items in the plan: 1108.
 
 - Done: 895.
 
-- Not done: 207.
+- Not done: 213.
 
 - In progress: 45.
 
-- Open: 161.
+- Open: 167.
 
 - Blocked: 1.
 
@@ -3230,6 +3232,20 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1101** 2-layer/THT via minimization, via-in-SMD-pad elimination, and global layer-flip cleanup (follows 395).
     <!-- 1102 -->
     - **1102** Branch-current power-trunk tapering, `--auto-power-widths`, and pour-spoke thermal protection (follows 533, 534).
+
+94. **Wave 94.** KouRoute v0.7.0+ clean-room synthesis: thermal spoke repair, pad via arrays, dual-side wide copper, pair escape guards, fiducials, and multi-placer referee.
+    <!-- 1103 -->
+    - **1103** Post-route starved-thermal spoke straightening, radial stub synthesis, and DRC-guided blocker rip-up (follows 548, 848, 1102).
+    <!-- 1104 -->
+    - **1104** Oriented thermal and current via-array synthesis on large exposed plane pads with IPC-2152 sizing (follows 533, 611).
+    <!-- 1105 -->
+    - **1105** General variable-width and dual-side high-current copper corridors with phase-optimized overlap via stitching (follows 237, 533).
+    <!-- 1106 -->
+    - **1106** Pre-routed differential-pair escape-trap detection, guard-halo pair re-routing, and reload length invariance (follows 851).
+    <!-- 1107 -->
+    - **1107** Automatic board-level global-fiducial corner placement, unpulled-part outline containment, and fiducial clearance enforcement.
+    <!-- 1108 -->
+    - **1108** KouRoute v0.7.0+ router refresh and neutral multi-placer KiCad 10.0.9 referee benchmark (follows 547, 1107).
 
 <!-- plan_graph: end order -->
 

@@ -2945,6 +2945,12 @@ item's work can be done on a cloud machine.
 | 1100 | Restore candidate approval and native zone checks | CI | IPC preview, plugin tests | 63, 86 | open |
 | 1101 | 2-layer/THT via minimization, via-in-SMD-pad elimination, and global layer-flip cleanup | CI, VM, PC | router_grid, router_search, router_cleanup, verify, CLI, tests | 87, 138, 139, 395 | open |
 | 1102 | Branch-current power-trunk tapering, `--auto-power-widths`, and pour-spoke thermal protection | CI, VM, PC | current_sizing, current_infer, power_planes, widen_kept, router_grid, CLI, tests | 71, 118, 533, 534 | open |
+| 1103 | Post-route starved-thermal spoke straightening, radial stub synthesis, and DRC-guided blocker rip-up | CI, PC | zone_refiller, drc_refill_repair, CLI, tests | 548, 848, 1102 | open |
+| 1104 | Oriented thermal and current via-array synthesis on large exposed plane pads with IPC-2152 sizing | CI, PC | power_planes, via_current, board_audit, CLI, tests | 66, 68, 533, 611 | open |
+| 1105 | General variable-width and dual-side high-current copper corridors with phase-optimized overlap via stitching | CI, PC | power_stage_pours, placer, via_current, CLI, tests | 68, 192, 237, 533 | open |
+| 1106 | Pre-routed differential-pair escape-trap detection, guard-halo pair re-routing, and reload length invariance | CI, PC | diff_pair_router, diff_pair_tuner, tests | 57, 69, 851 | open |
+| 1107 | Automatic board-level global-fiducial corner placement, unpulled-part outline containment, and fiducial clearance enforcement | CI, PC | placer, placement_io, board_audit, tests | 46, 268, 332 | open |
+| 1108 | KouRoute v0.7.0+ router refresh and neutral multi-placer KiCad 10.0.9 referee benchmark | CI, PC | external routers, placement benchmark, tests | 238, 547, 1107 | open |
 
 ### Order of work
 
@@ -3059,6 +3065,7 @@ stays in the item table.
 | 91 | Benchmark reports and connector markings | 1095, 1096, 1097 | Check the evidence for each reported result. |
 | 92 | Fabrication limits, quality checks and preview approval | 1098, 1099, 1100 | Verify each decision against its source and controls. |
 | 93 | 2-layer/THT via minimization and branch-current power-trunk sizing | 1101, 1102 | Measure via count, power trunk widths, and zero new KiCad 10.0.9 DRC violations on 2-layer/THT and benchmark boards. |
+| 94 | KouRoute v0.7.0+ clean-room synthesis: thermal spoke repair, pad via arrays, dual-side wide copper, pair escape guards, fiducials, and multi-placer referee | 1103, 1104, 1105, 1106, 1107, 1108 | Verify each pass with deterministic expansion/iteration budgets, IPC-2152 checks, and zero new KiCad 10.0.9 DRC violations. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4236,6 +4243,20 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1101** 2-layer/THT via minimization, via-in-SMD-pad elimination, and global layer-flip cleanup (follows 395).
     <!-- 1102 -->
     - **1102** Branch-current power-trunk tapering, `--auto-power-widths`, and pour-spoke thermal protection (follows 533, 534).
+
+94. **Wave 94.** KouRoute v0.7.0+ clean-room synthesis: thermal spoke repair, pad via arrays, dual-side wide copper, pair escape guards, fiducials, and multi-placer referee.
+    <!-- 1103 -->
+    - **1103** Post-route starved-thermal spoke straightening, radial stub synthesis, and DRC-guided blocker rip-up (follows 548, 848, 1102).
+    <!-- 1104 -->
+    - **1104** Oriented thermal and current via-array synthesis on large exposed plane pads with IPC-2152 sizing (follows 533, 611).
+    <!-- 1105 -->
+    - **1105** General variable-width and dual-side high-current copper corridors with phase-optimized overlap via stitching (follows 237, 533).
+    <!-- 1106 -->
+    - **1106** Pre-routed differential-pair escape-trap detection, guard-halo pair re-routing, and reload length invariance (follows 851).
+    <!-- 1107 -->
+    - **1107** Automatic board-level global-fiducial corner placement, unpulled-part outline containment, and fiducial clearance enforcement.
+    <!-- 1108 -->
+    - **1108** KouRoute v0.7.0+ router refresh and neutral multi-placer KiCad 10.0.9 referee benchmark (follows 547, 1107).
 
 <!-- plan_graph: end order -->
 
@@ -5608,6 +5629,36 @@ flowchart LR
   subgraph candidate_and_native_zone_checks ["Lane: Candidate and native zone checks"]
     %% 1100
     i1100["1100 Restore candidate approval and native zone checks"]
+  end
+  %% Lane: Starved-thermal spoke repair
+  subgraph starved_thermal_spoke_repair ["Lane: Starved-thermal spoke repair"]
+    %% 1103
+    i1103["1103 Post-route starved-thermal spoke straightening, radial stub synthesis, and DRC-guided blocker rip-up"]
+  end
+  %% Lane: Exposed-pad via arrays
+  subgraph exposed_pad_via_arrays ["Lane: Exposed-pad via arrays"]
+    %% 1104
+    i1104["1104 Oriented thermal and current via-array synthesis on large exposed plane pads with IPC-2152 sizing"]
+  end
+  %% Lane: Dual-side wide copper corridors
+  subgraph dual_side_wide_copper_corridors ["Lane: Dual-side wide copper corridors"]
+    %% 1105
+    i1105["1105 General variable-width and dual-side high-current copper corridors with phase-optimized overlap via stitching"]
+  end
+  %% Lane: Differential-pair escape repulsion
+  subgraph differential_pair_escape_repulsion ["Lane: Differential-pair escape repulsion"]
+    %% 1106
+    i1106["1106 Pre-routed differential-pair escape-trap detection, guard-halo pair re-routing, and reload length invariance"]
+  end
+  %% Lane: Board fiducial placement and clearance
+  subgraph board_fiducial_placement_and_clearance ["Lane: Board fiducial placement and clearance"]
+    %% 1107
+    i1107["1107 Automatic board-level global-fiducial corner placement, unpulled-part outline containment, and fiducial clearance enforcement"]
+  end
+  %% Lane: KouRoute v0.7.0 and multi-placer referee
+  subgraph kouroute_v0_7_0_and_multi_placer_referee ["Lane: KouRoute v0.7.0 and multi-placer referee"]
+    %% 1108
+    i1108["1108 KouRoute v0.7.0+ router refresh and neutral multi-placer KiCad 10.0.9 referee benchmark"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -8442,6 +8493,18 @@ flowchart LR
   %% 1101 follows 395
   %% 1102 follows 533
   %% 1102 follows 534
+  %% 1103 follows 548
+  %% 1103 follows 848
+  %% 1103 follows 1102
+  i1102 --> i1103
+  %% 1104 follows 533
+  %% 1104 follows 611
+  %% 1105 follows 237
+  %% 1105 follows 533
+  %% 1106 follows 851
+  %% 1108 follows 547
+  %% 1108 follows 1107
+  i1107 --> i1108
 ```
 
 <!-- plan_graph: end graph -->
@@ -8976,6 +9039,12 @@ file before the next writer starts. File order does not add a technical prerequi
 | Fabrication limits and reports | `include/kr/fab_profile_audit.hpp`, `src/fab_profile_audit.cpp`, `src/process_profile_provenance.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/teardrops.cpp`, `src/audit_report.cpp`, `tests/test_fab_profile_audit.cpp`, `tests/test_audit_report.cpp` | **1098** | Keep a confirmed failure visible if the command line gives a weaker limit. |
 | Hosted quality checks | `.github/workflows/quality.yml`, `tests/mutation.py`, `tests/python/test_mutation.py` | **1099** | Record hosted results separately from local tests. |
 | Candidate and native zone checks | `kicad_plugin/hyperroute_ipc/hr_core.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_plugin.py`, `tests/python/test_route_preview.py` | **1100** | Keep the visible editor checks in items 92 and 171. |
+| Starved-thermal spoke repair | `include/kr/zone_refiller.hpp`, `src/zone_refiller.cpp`, `include/kr/drc_refill_repair.hpp`, `src/drc_refill_repair.cpp`, `tests/test_zone_refiller.cpp` | **1103** | Verify typed KiCad DRC identities and exact connectivity before accepting any spoke repair. |
+| Exposed-pad via arrays | `include/kr/power_planes.hpp`, `src/power_planes.cpp`, `include/kr/via_current.hpp`, `src/via_current.cpp`, `tests/test_power_planes.cpp` | **1104** | Report IPC-2152 ampacity and VIPPO or solder-wicking disclosure on every populated pad. |
+| Dual-side wide copper corridors | `include/kr/power_stage_pours.hpp`, `src/power_stage_pours.cpp`, `src/placer.cpp`, `tests/test_power_stage_pours.cpp` | **1105** | Enforce declared minimum-neck and transfer-via ampacity floors; never accept silent narrowing. |
+| Differential-pair escape repulsion | `include/kr/diff_pair_router.hpp`, `src/diff_pair_router.cpp`, `include/kr/diff_pair_tuner.hpp`, `src/diff_pair_tuner.cpp`, `tests/test_diff_pair_router.cpp` | **1106** | Keep atomic pair invariants and save/reload length invariance across every guard iteration. |
+| Board fiducial placement and clearance | `src/placer.cpp`, `src/placement_io.cpp`, `src/board_audit.cpp`, `tests/test_placer.cpp` | **1107** | Keep global fiducials distinct from IC-local fiducials and preserve custom clearances. |
+| KouRoute v0.7.0 and multi-placer referee | `tools/kouroute_bench.py`, `tools/other_routers.py`, `tools/placement_eval.py`, `tests/python/test_kouroute_bench.py` | **1108** | Keep every external router and placer behind one symmetric KiCad 10.0.9 referee. |
 
 ### Scope and dependency record
 
@@ -38069,6 +38138,131 @@ Use an explicit command-line value for the requested check. Otherwise use the ap
 **Done when.** Main power trunks widen to their IPC-2152 target while leaf branches taper cleanly without losing connections, `--auto-power-widths` keeps verified vs default rail currents strictly separated in reports, Redox Rev 1 routes `117/117` with widened `VCC` and `0` new KiCad `10.0.9` DRC violations (`0` `starved_thermal`), and default-off runs remain byte-identical across all 29 benchmark boards.
 
 **Kill criterion.** Stop if an assumed default rail current is ever reported as a verified part rating, if widening introduces any `starved_thermal` or clearance DRC violation, or if default-off sessions change by a single byte.
+
+### 1103. Post-route starved-thermal spoke straightening, radial stub synthesis, and DRC-guided blocker rip-up
+
+**Status:** open
+
+**Priority / Source.** `P1` (2027-01-02, [KouRoute v0.7.0 clean-room refresh](research/kouroute-refresh-2027-01-02/NOTES.md) — Wave 94 #1; Parallel CLI run `trun_a9856c0370424028921e3273bf7c7cf7`).
+
+**Depends on.** 548, 848, 1102.
+
+**Why.** Pre-route thermal-spoke corridor reservation (item `848`) and power-widening keepouts (item `1102`) prevent most spoke loss, while item `548` deletes copper implicated in clearance errors after refill. On crowded 2-signal-layer and 4-layer boards, pads can still end up with `starved_thermal` findings because a multi-segment grid exit jogs before reaching a via (so KiCad does not count it as a radial spoke) or because foreign tracks encircle the relief gap. KouRoute PRs `#3` and `#4` drove `starved_thermal` from `25` and `13` down to `0` on a 340-connection 2-signal-layer board using a staged post-route spoke-repair loop.
+
+**Scope.** Add an opt-in deterministic post-route starved-thermal repair stage (`--repair-starved-thermals`) composed on top of item `848`'s in-memory integer-nm zone refiller and item `548`'s transactional rollback:
+- **Stage 1 (exit straightening):** For each `starved_thermal` pad, detect a multi-segment same-net exit chain from the pad to a same-net via outside the relief gap and replace it with a single straight radial segment when exact clearances pass.
+- **Stage 2 (radial stub insertion):** Search deterministic radial angles (preferring angles aligned with an existing same-net via outside the relief gap) and insert the shortest DRC-clean spoke stub into adjacent live zone copper without overlapping existing spokes.
+- **Stage 3 (minimum-blocker rip-up):** For still-starved pads, score candidate radial spoke-to-via corridors outside the thermal relief gap by the number of distinct movable non-plane blocking nets, reserve the chosen spoke and via halo, rip up only those blocking nets, re-route them under a fixed expansion budget, and commit **only** if typed KiCad-parity DRC strictly improves (fewer `starved_thermal` identities, zero new errors of any type, zero lost connected pad groups); otherwise roll back atomically. All limits are counted in deterministic attempts and expansions, never wall-clock seconds.
+
+**Tests.** Catch2 tests (with `copper_connected()` and verifier) covering bent pad-to-via straightening, radial stub insertion avoiding foreign pads/tracks/keepouts, minimum-blocker rip-up around an encircled thermal pad, rejection of a trial that trades one `starved_thermal` for a different violation identity, byte-identical rollback on failure, `1t == 4t` determinism, and live KiCad `10.0.9` DRC verification (`0` new errors, `starved_thermal` reduced to `0` on synthetic and dense 2-signal-layer fixtures).
+
+**Done when.** `--repair-starved-thermals` eliminates planted bent-exit, open-corridor, and encircled-pad `starved_thermal` errors with `0` new KiCad `10.0.9` DRC violations and `1t == 4t` identical outputs, while default-off sessions across all 29 benchmark boards remain byte-identical.
+
+**Kill criterion.** Reject any candidate accepted by raw error-count totals alone without typed identity verification, any wall-clock stopping rule, or any repair that introduces a new DRC violation or loses a connected pad group.
+
+### 1104. Oriented thermal and current via-array synthesis on large exposed plane pads with IPC-2152 sizing
+
+**Status:** open
+
+**Priority / Source.** `P1` (2027-01-02, [KouRoute v0.7.0 clean-room refresh](research/kouroute-refresh-2027-01-02/NOTES.md) — Wave 94 #2; Parallel CLI run `trun_a9856c0370424028921e3273bf7c7cf7`).
+
+**Depends on.** 66, 68, 533, 611.
+
+**Why.** HyperRoute provides board-wide stitching grids (`611`), buck transfer clusters (`192`), and manual HDI via templates (`882`), but has no automatic exposed-pad via-array synthesizer for large QFN thermal pads or MOSFET drain pads tied to an inner plane. Without explicit pad vias, a large ground or power pad can pass DRC on one thin spoke while failing thermally or electrically. KouRoute PR `#3` (`pad_vias`) showed the value of oriented pad-local via arrays stamped before routing, while highlighting the danger of stamping open holes without current sizing or solder-wicking/VIPPO disclosure.
+
+**Scope.** Add an opt-in pre-route exposed-pad via-array synthesizer (`--pad-vias` / declarative `pad_vias` rule in the routing plan):
+- Select eligible undrilled single-side pads on configured plane or high-current nets meeting a minimum short-side floor (default `2.0 mm`), honoring per-pad/net overrides (`pitch`, `via_diameter`, `drill`, `span`).
+- Transform each pad polygon into its own principal `(u, v)` axes (supporting arbitrary footprint rotations), generate a centered deterministic grid clipped strictly inside the pad polygon (full annular ring inside pad boundary), and filter every site for full-stackup clearance against opposite-side pads, drills, keepouts, rule areas, and target-plane copper contact.
+- Pair every generated array with item `533`'s IPC-2152 via-barrel ampacity and thermal-resistance estimate, plus an explicit JSON/audit manufacturing disclosure flagging open-hole solder wicking versus filled-and-capped VIPPO requirements (requiring explicit opt-in and refusing silent via-in-pad insertion when disabled).
+
+**Tests.** Catch2 tests (using `copper_connected()` and verifier) covering 0°/45°/90° rotated exposed pads, opposite-side pad and drill collision exclusion, target-plane fill verification, IPC-2152 via count and ampacity reporting, VIPPO/solder-wicking disclosure emission, `1t == 4t` determinism, and live KiCad `10.0.9` DRC (`0` violations) on a synthetic QFN + MOSFET board.
+
+**Done when.** Rotated and orthogonal exposed plane pads receive deterministic, DRC-clean, plane-contacting via arrays with verified IPC-2152 current/thermal reports and explicit VIPPO/wicking disclosures, `0` new KiCad `10.0.9` DRC violations, and byte-identical default-off behavior.
+
+**Kill criterion.** Reject any array that places a via outside the pad polygon, violates opposite-side or hole-to-hole clearance, omits VIPPO/solder-wicking disclosure, or activates when the option is off.
+
+### 1105. General variable-width and dual-side high-current copper corridors with phase-optimized overlap via stitching
+
+**Status:** open
+
+**Priority / Source.** `P1` (2027-01-02, [KouRoute v0.7.0 clean-room refresh](research/kouroute-refresh-2027-01-02/NOTES.md) — Wave 94 #3; Parallel CLI run `trun_a9856c0370424028921e3273bf7c7cf7`).
+
+**Depends on.** 68, 192, 237, 533.
+
+**Why.** Item `192` synthesizes priority-nested zones for fixed synchronous-buck roles (`SW`, `VIN`, `VOUT`, `GND`) with a single anchor-pad transfer cluster, and item `237` bridges disconnected pour islands. Multi-channel motor drives, ESCs, and battery distribution boards need general declarative high-current copper strips joining arbitrary part groups (such as top-side MOSFETs to bottom-side current-sense shunts) that stay at target width where open, avoid obstacles, cross between `F.Cu` and `B.Cu` with dense stitching via arrays in the overlap patch, and reserve corridor space during placement. KouRoute `0.4.0` and PR `#4` demonstrated variable-width dual-side copper corridors and 9-phase overlap via stitching, but silently narrowed `2 mm` strips down to `0.6 mm` without checking electrical current adequacy.
+
+**Scope.** Extend `power_stage_pours` and `placer` with an opt-in general high-current corridor engine (`--wide-corridors` / declarative `wide_corridors` plan rules):
+- **Obstacle-avoiding variable-width pathfinder:** Precompute multi-radius clearance grids from `target_width` down to a mandatory `min_width` floor (derived from declared IPC-2152 current when supplied), run deterministic width-preferring Dijkstra across `F.Cu`, `B.Cu`, or `"both"` sides with a configurable side-transition cost, convert rasterized strips to clean simplified KiCad zones, avoid previously synthesized wide corridors sequentially, and retry up to a fixed deterministic pass cap putting pinched nets first.
+- **Phase-optimized overlap via stitching:** For every same-net `F.Cu` / `B.Cu` overlap polygon, evaluate deterministic `3 × 3` sub-pitch `(x, y)` grid phase offsets to maximize legal stitching via count while respecting `via_in_pad=false` (unless explicitly enabled), drill spacing, and all inner-layer clearances.
+- **Placement corridor reservation and electrical sign-off:** Optionally score unobstructed corridor capacity in `placer.cpp` (for both single-side and dual-side transition zones) and audit achieved minimum neck width and transfer-via count against IPC-2152 (`533`), explicitly failing or reporting any corridor that narrows below its declared ampacity floor.
+
+**Tests.** Catch2 tests (with `copper_connected()` and verifier) covering obstacle-avoiding variable-width narrowing, sequential multi-rule avoidance, pinched-net reordering, dual-side `F.Cu`/`B.Cu` overlap stitching maximizing via count across the `3 × 3` phase grid while excluding SMD pads when `via_in_pad=false`, IPC-2152 minimum-neck/via-count refusal when current exceeds achieved geometry, placement corridor preservation, `1t == 4t` determinism, and live KiCad `10.0.9` refill + DRC (`0` violations) on a multi-channel FET-to-shunt power fixture.
+
+**Done when.** General single-side and dual-side high-current corridors route cleanly around obstacles with phase-maximized overlap stitching vias, verified IPC-2152 achieved-vs-required width/via reporting, `0` new KiCad `10.0.9` DRC violations, and byte-identical default-off runs.
+
+**Kill criterion.** Reject silent narrowing below an electrical current floor without an explicit failure/report, any unrequested via-in-pad insertion, or any KiCad `10.0.9` DRC violation after refill.
+
+### 1106. Pre-routed differential-pair escape-trap detection, guard-halo pair re-routing, and reload length invariance
+
+**Status:** open
+
+**Priority / Source.** `P1` (2027-01-02, [KouRoute v0.7.0 clean-room refresh](research/kouroute-refresh-2027-01-02/NOTES.md) — Wave 94 #4; Parallel CLI run `trun_a9856c0370424028921e3273bf7c7cf7`).
+
+**Depends on.** 57, 69, 851.
+
+**Why.** Differential pairs are routed first and locked before general nets so their coupling and skew stay intact. On dense 2-signal-layer and 4-layer boards, an early frozen pair can sweep tightly across neighbouring IC pads and seal off their only escape path, causing avoidable open connections during subsequent general routing. KouRoute PR `#5` (`3027efe98`, `a2cf9da48`) caught both this escape-trap failure mode and a post-reload pair-length measurement drift on saved `.kicad_pcb` files.
+
+**Scope.** Extend `diff_pair_router` and `diff_pair_tuner` with an opt-in deterministic escape-guard loop (`--diff-escape-guard`) and save/reload length invariance checks:
+- **Post-pair escape-trap probe:** After coupled pair routing completes, run a fast bounded reachability/escape probe from every unrouted non-pair pad adjacent to newly placed pair copper to detect pads whose escape is newly blocked (`shut-in`) solely by the frozen pairs.
+- **Guard-halo iterative re-routing:** Add newly trapped non-pair pads to a deterministic guard list (sorted by stable pad ID) with a configurable standoff radius, re-route the affected pairs outside those guard halos (up to a fixed deterministic outer pass limit, default `3`), and retain the candidate with the fewest trapped non-pair pads (breaking ties deterministically by pair coupling fraction, via count, and total length) while preserving atomic pair invariants and exact clearance.
+- **Reload length-invariance check:** Verify that pad-center-to-pad-center + via-barrel lengths reported in memory before write-back match the lengths re-measured after reloading the written `.kicad_pcb` within `< 1 µm` across coupled runs, meanders, and paired vias.
+
+**Tests.** Catch2 tests (using `copper_connected()` and verifier) on a synthetic dense IC-escape fixture where naive first-pass pair routing seals off 2+ neighbouring single-ended pads, confirming the guard loop frees those pads so full-board routing reaches `100%` completion with `0` new KiCad `10.0.9` DRC violations; plus save/reload length invariance tests (`< 1 µm` delta), atomic pair rollback tests, and `1t == 4t` determinism.
+
+**Done when.** The escape-trap fixture goes from trapped non-pair opens to `0` trapped pads and `100%` DRC-clean completion under `--diff-escape-guard`, reloaded `.kicad_pcb` pair/matched lengths agree with pre-save measurements within `< 1 µm`, and default-off pair routes stay byte-identical.
+
+**Kill criterion.** Reject any guard pass that breaks atomic pair coupling/polarity, degrades DRC or skew targets silently, or changes pair routes when no non-pair pad is trapped.
+
+### 1107. Automatic board-level global-fiducial corner placement, unpulled-part outline containment, and fiducial clearance enforcement
+
+**Status:** open
+
+**Priority / Source.** `P1` (2027-01-02, [KouRoute v0.7.0 clean-room refresh](research/kouroute-refresh-2027-01-02/NOTES.md) — Wave 94 #5; Parallel CLI run `trun_a9856c0370424028921e3273bf7c7cf7`).
+
+**Depends on.** 46, 268, 332.
+
+**Why.** Item `268` reserves explicit *panel* rails and *panel* fiducials from a panel profile, but during full-board placement starting from an unplaced heap, board-level global fiducials and mechanical/zero-net footprints have no electrical net pulling them inside `Edge.Cuts`. KouRoute's 8-tool placement study showed an open placer leaving all 3 fiducials outside the board on every run, and uncovered 55 copper-clearance DRC violations around fiducial pads when custom pad clearances failed to propagate into routing.
+
+**Scope.** Extend `placer`, `placement_io`, and `board_audit` with deterministic board-level fiducial and zero-net part handling:
+- **Global fiducial classification & corner seeding:** Detect board-level global fiducials via KiCad `pad_prop_fiducial_glob` (or explicit pattern/flag while strictly excluding IC-local `pad_prop_fiducial_loc` and locked/anchored parts). Before general placement, deterministically place 2 unlocked global fiducials on opposite board diagonals or 3 at non-collinear corners (configurable rail inset, default `4.0 mm` from `Edge.Cuts`), with an opt-out mode (`--fiducials stay`) for frame-mounted marks.
+- **Unpulled-part outline containment:** Ensure zero-net movable footprints (mechanical pads, test points, logos) remain legally inside `Edge.Cuts` with hard courtyard/edge clearances during analytical and SA placement rather than drifting off-board.
+- **Fiducial clearance preservation:** Propagate custom pad-level copper and solder-mask clearances on unnetted fiducial pads into both native routing and Specctra DSN export, and verify them in `board_audit`.
+
+**Tests.** Catch2 tests covering 2-fiducial diagonal and 3-fiducial asymmetric-corner placement, exclusion of locked and `pad_prop_fiducial_loc` marks, `--fiducials stay` preservation, zero-net part containment from an off-board heap, custom unnetted fiducial clearance enforcement in both native and DSN routing, `1t == 4t` determinism, and live KiCad `10.0.9` DRC (`0` fiducial clearance or off-board errors).
+
+**Done when.** Full-board placement from a heap places global fiducials at legal corner/diagonal sites and keeps all movable zero-net parts inside `Edge.Cuts`, custom fiducial pad clearances survive both native and DSN routing with `0` KiCad `10.0.9` DRC violations, and locked placements remain untouched.
+
+**Kill criterion.** Reject any heuristic that moves a locked fiducial or IC-local fiducial, leaves a movable zero-net part outside the board outline, or drops custom fiducial pad clearance during routing.
+
+### 1108. KouRoute v0.7.0+ router refresh and neutral multi-placer KiCad 10.0.9 referee benchmark
+
+**Status:** open
+
+**Priority / Source.** `P2` (2027-01-02, [KouRoute v0.7.0 clean-room refresh](research/kouroute-refresh-2027-01-02/NOTES.md) — Wave 94 #6; Parallel CLI run `trun_a9856c0370424028921e3273bf7c7cf7`).
+
+**Depends on.** 238, 547, 1107.
+
+**Why.** Item `547` benchmarked KouRoute `0.6.0` (`0f4182337`) on 48 public boards before `v0.7.0` (`fe06d8e1f`, PRs `#1–#4`) introduced deterministic net-order tie-breaking, `neck_mm`, `history=1.0`, `patience`, and `spokes`/`respoke`, and before PR `#5` added experimental differential pairs. Separately, KouRoute's `0f4182337` README published the first 9-tool open-source placement comparison, but with asymmetric seeds, KouRoute-created boards, and 55 excluded fiducial-clearance errors. HyperRoute currently has no neutral external multi-placer benchmark referee.
+
+**Scope.**
+- **KouRoute `v0.7.0`+ refresh:** Update `tools/kouroute_bench.py` and `tools/other_routers.py` to record KouRoute's tagged `v0.7.0` (and latest mainline SHA) across the public demos, KRT suite, and eligible complex boards under the strict item `547` KiCad `10.0.9` referee (checking protected objects, zero new typed DRC violations, `starved_thermal`, vias in pads, and repeatability across repeats; never letting exit-0 hide non-routing DRC errors or missed constraints).
+- **Neutral multi-placer referee (`tools/placement_eval.py`):** Add a clean-room external placer harness comparing HyperRoute's placer against open placers (`PCBCraft`, `KouRoute place`, `KiCadRoutingTools`) on neutral public KiCad boards (such as `Tigard` and selected KiCad demos) with identical locked connectors/mounting holes, identical fiducial and off-board containment checks, matched attempt budgets, and downstream routing scored by **both** HyperRoute and an independent router under KiCad `10.0.9` DRC (counting fiducial-clearance errors rather than excluding them).
+
+**Tests.** Unit tests in `tests/python/test_kouroute_bench.py` covering `v0.7.0` output/result parsing, non-routing DRC error rejection on exit-0, symmetric multi-placer anchor/lock verification, off-board fiducial failure classification, and deterministic JSON/Markdown summary generation; plus a live StudyPC record (explicitly labelled `in use` for functional counts or exclusive slot per the PC timing protocol for any speed claim).
+
+**Done when.** Both the KouRoute `v0.7.0`+ router refresh and the neutral multi-placer referee record are archived under `bench/sweeps/` with exact commits, input/output hashes, full KiCad `10.0.9` typed DRC counts, and `docs/OTHER_ROUTERS.md` updated accordingly.
+
+**Kill criterion.** Keep any external tool out of required CI workflows if it modifies locked parts/copper, drops fiducial clearances, or fails deterministic repeatability; reject any placement comparison that uses asymmetric routing referees or hides DRC errors.
 
 ## 5. Findings for later stages, and left out on purpose
 

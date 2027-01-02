@@ -7,6 +7,7 @@ It is reference material only — nothing here is built or shipped.
 
 | Folder | Contents |
 |--------|----------|
+| `kouroute-refresh-2027-01-02/` | [KouRoute refresh review](kouroute-refresh-2027-01-02/NOTES.md), [prompt](kouroute-refresh-2027-01-02/PROMPT.txt) and [verbatim report](kouroute-refresh-2027-01-02/REPORT.md) from Parallel CLI `ultra-fast` run `trun_a9856c0370424028921e3273bf7c7cf7`. Covers `kouhei1970/KouRoute` `0.4.0` through `v0.7.0` (`fe06d8e1f`) and open PR `#5` (`a2cf9da48`) against HyperRoute items `1` to `1102`, adding Wave 94 (items `1103` to `1108`). |
 | `pr-followup-audit-2026-12-31/` | [Pull request follow-up audit](pr-followup-audit-2026-12-31/NOTES.md). Audits PRs `#400` to `#496` against `2e1df13e7` and items `1` to `1042`, adding Phase DU (items `1043` to `1046`). |
 | `hyperroute-parallel-cli-blindspots-2026-12-31/` | [Parallel CLI blind spots](hyperroute-parallel-cli-blindspots-2026-12-31/NOTES.md). Four research runs, 14 open items in Phase DT (1029–1042) and 24 refinements to existing tests. |
 | `hyperroute-local-ai-ux-audit-2026-12-31/` | [Local AI in the installed product](hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md). Source census, five trust defects, Round 5 scores and the 15 actions mapped to Phase DS (1021–1028) and items 813 and 968. |

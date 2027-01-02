@@ -1,0 +1,17 @@
+Perform a deep, clean-room technical review of KouRoute (https://github.com/kouhei1970/KouRoute) as of 2 January 2027, focusing specifically on EVERYTHING new or changed since commit 10170372f (KouRoute 0.2.0, 27 December 2026) through release v0.7.0 (commit fe06d8e1f, 31 December 2026) AND open PR #5 (commit a2cf9da48, 1 January 2027, differential pairs and length matching), plus any algorithmic or architectural ideas missed in the initial 27 December 2026 review.
+
+Cover with exact GitHub commit SHAs, PR numbers, file names, and symbol-level conceptual descriptions (strictly clean-room — do NOT reproduce source code):
+1. Release timeline & distribution: 0.4.0, 0.5.0, 0.5.1, 0.6.0 (v0.6.0), v0.7.0, PRs #1-#5, cross-platform CI (Linux KiCad 8/9/10/11-rc1, macOS Apple/Intel, Windows KiCad 10.0.9), uv/uvx + ziglang zero-compiler packaging (`hatch_build.py`), and any external articles, forum threads, or Japanese/English reviews published since 27 December 2026.
+2. Routing engine upgrades (`src/pfr.c`, `kouroute/export_grid.py`, `kouroute/cli.py`):
+   - Deterministic net ordering fix (PR #1, qsort tie-breaking across OS/libc).
+   - Large 2-signal-layer board completion (PR #2): automatic local pin necking (`neck_mm`), unreachable-terminal caching/pruning, history increment shift (0.3 -> 1.0), stagnation patience (`router.patience`), and wall-clock limit changes.
+   - Starved thermal relief / plane-spoke mitigation (PR #3 & PR #4): via placement outside zone clearance gaps, plane-pad halo cost penalty (`cost.bin`), post-route spoke injection/straightening (`spokes.py`), and DRC-guided targeted blocker rip-up & re-route (`respoke.py`) to drive `starved_thermal` to zero.
+   - Large plane-pad via arrays (`pad_vias`, `padvias.py`).
+   - Dual-side wide copper power polygons (`wide.py`, `"side": "both"`) with automatic overlap via stitching and sequential wide-polygon avoidance.
+   - Open PR #5 (`pairs.py`, `tune.py`, `src/pfr.c`): coupled differential pair routing before general nets, paired layer transitions, pin-order reversal fallback, post-pair escape-blocking detection & repelling reroute, intra-pair & inter-net meander length matching (`match`), and KiCad `.kicad_dru` skew verification.
+3. Placement upgrades (`kouroute/place.py`, `src/kpl.c`):
+   - Large component (IC/transistor) placement and wide-copper corridor reservation (0.4.0).
+   - From-scratch AI-guided placement workflow (`at`, `kouroute parts`, annotated placement SVGs, `AGENTS.md`) (0.5.0).
+   - Automatic fiducial / alignment-mark corner placement and unpulled-part board-containment rules (0.5.1).
+   - Published 8-tool open-source placement benchmark comparison in README (methods, metrics, caveats, and tools compared).
+4. Evaluate each mechanism's engineering strengths, failure modes, scaling limits (including large high-layer boards), determinism/repeatability hazards, and clean-room applicability to a deterministic C++ KiCad autorouter & EDA suite (HyperRoute, https://github.com/lfarrand/hyperroute).
