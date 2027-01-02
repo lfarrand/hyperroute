@@ -165,8 +165,11 @@ struct KiCadPad {
     bool drill_is_oval = false;
     Vec2 drill_offset_um;                 // pad-local copper offset from (drill ... (offset ox oy))
     std::optional<double> roundrect_rratio;
-    std::optional<double> clearance_um;   // positive local pad (clearance <mm>) override in um
+    std::optional<double> clearance_um;          // positive local pad (clearance <mm>) override in um
+    std::optional<double> solder_mask_margin_um; // local pad (solder_mask_margin <mm>) override in um
+    std::string pad_property;                    // e.g. "pad_prop_fiducial_glob", "pad_prop_fiducial_loc"
     std::vector<std::string> copper_layers;
+    std::vector<std::string> mask_layers;        // "F.Mask", "B.Mask" expanded from (layers ...)
     bool has_layer_list = false;          // the file names the layers, so an empty copper_layers means no copper
     std::optional<double> package_length_um;  // from (die_length <mm>)
     std::optional<double> package_delay_ps;   // from (die_delay <ps>)
@@ -186,9 +189,13 @@ struct KiCadPad {
     std::size_t thermal_bridge_end = 0;
 
     bool on_layer(std::string_view layer) const;
+    bool has_mask_layer(std::string_view layer) const;
+    bool is_global_fiducial() const { return pad_property == "pad_prop_fiducial_glob"; }
+    bool is_local_fiducial() const { return pad_property == "pad_prop_fiducial_loc"; }
     Shape copper_shape_world() const;
     std::optional<Shape> hole_shape_world() const;
     std::optional<double> effective_clearance_um(const KiCadFootprint& fp) const;
+    std::optional<double> effective_solder_mask_margin_um(const KiCadFootprint& fp) const;
 };
 
 struct KiCadFootprint {
@@ -203,7 +210,9 @@ struct KiCadFootprint {
     bool locked = false;
     bool dnp = false;
     bool exclude_from_bom = false;
-    std::optional<double> clearance_um;   // positive local footprint (clearance <mm>) override in um
+    bool allow_soldermask_bridges = false;
+    std::optional<double> clearance_um;          // positive local footprint (clearance <mm>) override in um
+    std::optional<double> solder_mask_margin_um; // local footprint (solder_mask_margin <mm>) override in um
     std::vector<KiCadPad> pads;
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
@@ -426,6 +435,9 @@ struct KiCadPcb {
     // across all .kicad_pcb versions (4..20260206).
     ViaProtection via_defaults{ViaFeature::Yes, ViaFeature::Yes, ViaFeature::No, ViaFeature::No,
                                ViaFeature::No,  ViaFeature::No,  ViaFeature::No, ViaFeature::No};
+    double pad_to_mask_clearance_um = 0.0;
+    double solder_mask_min_width_um = 0.0;
+    double solder_mask_to_copper_clearance_um = 0.0;
 
     std::vector<KiCadLayer> layers;
     KiCadStackup stackup;

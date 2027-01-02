@@ -1512,7 +1512,31 @@ def _is_bare_hole(pcbnew, pad):
     return size.x <= drill.x and size.y <= drill.y
 
 
-def _pad_mask_keepouts(pcbnew, board, mask_to_cu):
+def _is_fiducial_pcbnew_pad(pcbnew, fp, pad):
+    """True for board-level or local fiducial pads (plan item 1107)."""
+    if hasattr(pad, "GetProperty"):
+        prop = pad.GetProperty()
+        glob_prop = getattr(pcbnew, "PAD_PROP_FIDUCIAL_GLOB", None)
+        loc_prop = getattr(pcbnew, "PAD_PROP_FIDUCIAL_LOC", None)
+        if prop in (glob_prop, loc_prop) and prop is not None:
+            return True
+    if _net_name(pad):
+        return False
+    if hasattr(fp, "GetFPIDAsString"):
+        lib_low = str(fp.GetFPIDAsString()).lower()
+    elif hasattr(fp, "GetFPID"):
+        lib_low = str(fp.GetFPID().GetUniStringLibItemName()).lower()
+    else:
+        lib_low = ""
+    ref_low = fp.GetReference().lower()
+    if "fiducial" in lib_low:
+        return True
+    return ref_low.startswith("fid") and (
+        len(ref_low) == 3 or ref_low[3].isdigit() or ref_low[3] in ("_", "-")
+    )
+
+
+def _pad_mask_keepouts(pcbnew, board, mask_to_cu, bridges_ignored=False):
     """Mask openings of pads that expose more than the copper clearance keeps free.
 
     KiCad reports a mask bridge when an opening shows copper of two nets. The pad's own copper
@@ -1526,6 +1550,17 @@ def _pad_mask_keepouts(pcbnew, board, mask_to_cu):
         for pad in fp.Pads():
             on = pad.GetLayerSet().Seq()
             floor = max(_copper_floor(ds), _pad_local_clearance_nm(pad))
+            pad_sm = pad.GetLocalSolderMaskMargin() if hasattr(pad, "GetLocalSolderMaskMargin") else None
+            fp_sm = fp.GetLocalSolderMaskMargin() if hasattr(fp, "GetLocalSolderMaskMargin") else None
+            eff_sm = pad_sm if pad_sm is not None else fp_sm
+            is_fid_custom_sm = (
+                not _net_name(pad)
+                and _is_fiducial_pcbnew_pad(pcbnew, fp, pad)
+                and eff_sm is not None
+                and eff_sm > 0
+            )
+            if bridges_ignored and not is_fid_custom_sm:
+                continue
             if _is_bare_hole(pcbnew, pad):
                 # A bare hole shows no copper, so a track can be in its opening. But KiCad reports a bridge
                 # when the opening of a via that is not tented touches it, also if the pad has no mask layer.
@@ -1552,7 +1587,7 @@ def _pad_mask_keepouts(pcbnew, board, mask_to_cu):
                 expansion = pad.GetSolderMaskExpansion(cu_layer)
                 reach = max(0, ds.m_SolderMaskToCopperClearance + expansion)
                 via_reach = _via_mask_reach(pcbnew, ds, cu_layer, expansion, reach)
-                if via_reach <= floor:
+                if via_reach <= floor and reach <= floor:
                     continue
                 entries.append({
                     "layer": cu_layer,
@@ -1582,9 +1617,9 @@ def graphic_keepouts(pcbnew, board):
     - The mask opening of a pad is added when it is larger than the pad's copper clearance.
     - No mask opening is added when the project tells KiCad to ignore solder mask bridges.
     - Non-copper, non-mask layers (silkscreen, fab, courtyard, paste, user) are ignored."""
-    mask_to_cu = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}
-    if _noswig().mask_bridges_ignored(_noswig()._read_project_json(board.GetFileName())):
-        mask_to_cu = {}
+    all_mask_to_cu = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}
+    bridges_ignored = _noswig().mask_bridges_ignored(_noswig()._read_project_json(board.GetFileName()))
+    mask_to_cu = {} if bridges_ignored else all_mask_to_cu
     entries = []
     graphics = list(_graphic_items(pcbnew, board))
     copper = {}
@@ -1652,7 +1687,7 @@ def graphic_keepouts(pcbnew, board):
                 allowed_net = _net_name(item)
             entries.append(dict(location, kind=kind, polygons=polys, clearance_um=clearance_um,
                                 via_clearance_um=via_clearance_um, allowed_net=allowed_net, claimable=claimable))
-    return entries + _pad_mask_keepouts(pcbnew, board, mask_to_cu)
+    return entries + _pad_mask_keepouts(pcbnew, board, all_mask_to_cu, bridges_ignored=bridges_ignored)
 
 
 def _graphic_keepout_id(entry):

@@ -76,7 +76,11 @@ struct PlacementPad {
     Vec2 size_um;
     double drill_um = 0.0;
     std::optional<int> zone_connect;
+    std::optional<double> clearance_um;
+    std::optional<double> solder_mask_margin_um;
+    std::string pad_property;               // e.g. "pad_prop_fiducial_glob", "pad_prop_fiducial_loc"
     std::vector<std::string> copper_layers;
+    std::vector<std::string> mask_layers;
     bool has_layer_list = false;            // the file names the layers, so an empty copper_layers means no copper
     std::string pin_type;
     std::vector<Shape> copper_shapes_world; // world-space copper shape(s)
@@ -150,6 +154,9 @@ struct PlacementPart {
 bool is_mounting_hole_placement_pad(const PlacementPart& part,
                                     const PlacementPad& pad,
                                     double min_drill_um = 2000.0);
+
+// Identify board-level global fiducials (excluding IC-local pad_prop_fiducial_loc marks).
+bool is_global_fiducial_placement_part(const PlacementPart& part);
 
 struct PlacementGroup {
     std::string name;
@@ -313,8 +320,10 @@ struct PlacementLegalityReport {
 };
 
 // Give the rules to also check courtyard_clearance and physical_clearance (plan item 332).
+// Set allow_offboard_global_fiducials=true under --fiducials stay for frame-mounted marks.
 PlacementLegalityReport check_placement_legality(const PlacementBoard& board,
-                                                 const KiCadDesignRules* rules = nullptr);
+                                                 const KiCadDesignRules* rules = nullptr,
+                                                 bool allow_offboard_global_fiducials = false);
 
 // ---------------------------------------------------------------------------
 // Lossless .kicad_pcb pose / rotation / side write-back

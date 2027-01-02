@@ -3694,3 +3694,64 @@ TEST_CASE("board_audit: a KiCad 7 text position can contain the word unlocked", 
         }
     }
 }
+
+TEST_CASE("board_audit: item1107 detects custom fiducial copper and solder-mask clearance violations",
+          "[board_audit][fiducials][item1107]") {
+    auto build_fid_board = [](double track_y_mm, double cu_clr_mm, double mask_margin_mm) {
+        std::ostringstream os;
+        os << "(kicad_pcb (version 20241229) (generator \"pcbnew\")\n"
+              "  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (38 \"F.Mask\" user) (44 \"Edge.Cuts\" user))\n"
+              "  (setup (pad_to_mask_clearance 0))\n"
+              "  (net 0 \"\") (net 1 \"SIG\")\n"
+              "  (gr_rect (start 0 0) (end 40 30) (stroke (width 0.1) (type solid)) (fill no) (layer \"Edge.Cuts\"))\n"
+              "  (footprint \"Fiducial:Fiducial_1mm_Mask2mm\" (layer \"F.Cu\") (at 20 15)\n"
+              "    (uuid \"1107a000-0000-4000-8000-000000000001\")\n"
+              "    (property \"Reference\" \"FID1\" (at 0 -2) (layer \"F.SilkS\"))\n"
+              "    (pad \"\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\" \"F.Mask\") (property pad_prop_fiducial_glob)";
+        if (cu_clr_mm > 0.0) os << " (clearance " << cu_clr_mm << ")";
+        if (mask_margin_mm > 0.0) os << " (solder_mask_margin " << mask_margin_mm << ")";
+        os << " (uuid \"1107a000-0000-4000-8000-000000000002\"))\n"
+              "  )\n"
+              "  (segment (start 10 " << track_y_mm << ") (end 30 " << track_y_mm
+           << ") (width 0.2) (layer \"F.Cu\") (net 1) (uuid \"1107a000-0000-4000-8000-000000000003\"))\n"
+              ")\n";
+        return os.str();
+    };
+
+    SECTION("Detects copper clearance violation on unnetted fiducial with custom 1.2 mm clearance") {
+        // Track at y=16.2 mm -> center dist 1.2 mm, pad r=0.5 mm, track hw=0.1 mm -> edge gap 0.6 mm < 1.2 mm.
+        const KiCadPcb pcb = read_kicad_pcb(build_fid_board(16.2, 1.2, 0.0));
+        const HygieneAuditReport rep = audit_board_hygiene(pcb);
+        REQUIRE(rep.counts.fiducial_clearance_hazards == 1);
+        const auto it = std::find_if(rep.findings.begin(), rep.findings.end(), [](const HygieneFinding& f) {
+            return f.kind == HygieneKind::FiducialClearance;
+        });
+        REQUIRE(it != rep.findings.end());
+        CHECK(it->severity == "error");
+        CHECK(it->measured_value.value_or(0.0) == Approx(600.0).margin(1.0));
+        CHECK(it->threshold_value.value_or(0.0) == Approx(1200.0).margin(1.0));
+        CHECK_THAT(it->reason, ContainsSubstring("copper clearance to fiducial FID1"));
+    }
+
+    SECTION("Detects solder-mask clearance violation on unnetted fiducial with custom 1.0 mm mask margin") {
+        // Track at y=16.3 mm -> edge gap 0.7 mm < 1.0 mm solder-mask margin.
+        const KiCadPcb pcb = read_kicad_pcb(build_fid_board(16.3, 0.0, 1.0));
+        const HygieneAuditReport rep = audit_board_hygiene(pcb);
+        REQUIRE(rep.counts.fiducial_clearance_hazards == 1);
+        const auto it = std::find_if(rep.findings.begin(), rep.findings.end(), [](const HygieneFinding& f) {
+            return f.kind == HygieneKind::FiducialClearance;
+        });
+        REQUIRE(it != rep.findings.end());
+        CHECK(it->measured_value.value_or(0.0) == Approx(700.0).margin(1.0));
+        CHECK(it->threshold_value.value_or(0.0) == Approx(1000.0).margin(1.0));
+        CHECK_THAT(it->reason, ContainsSubstring("solder-mask clearance to fiducial FID1"));
+    }
+
+    SECTION("Passes cleanly when track respects both copper and solder-mask fiducial clearances") {
+        // Track at y=17.5 mm -> edge gap 1.9 mm >= 1.2 mm and >= 1.0 mm.
+        const KiCadPcb pcb = read_kicad_pcb(build_fid_board(17.5, 1.2, 1.0));
+        const BoardAuditReport full = audit_board(pcb);
+        CHECK(full.hygiene.counts.fiducial_clearance_hazards == 0);
+        CHECK_THAT(format_board_audit_json(full), ContainsSubstring("\"fiducial_clearance_hazards\":0"));
+    }
+}

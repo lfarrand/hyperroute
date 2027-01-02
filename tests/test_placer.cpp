@@ -16,6 +16,10 @@
 
 #include "apple_vector.hpp"
 #include "../src/strict_json.hpp"
+#include "kr/board_audit.hpp"
+#include "kr/cli.hpp"
+#include "kr/dru_rules.hpp"
+#include "kr/dsn_reader.hpp"
 #include "kr/layout_checks.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placer.hpp"
@@ -3222,4 +3226,595 @@ TEST_CASE("Item 352: shared refs, empty ref, graphics without pads, locked dupli
         CHECK_THAT(j, ContainsSubstring("has no UUID"));
         CHECK_THAT(j, ContainsSubstring("shares duplicate UUID 'dup-uuid-99'"));
     }
+}
+
+// ---------------------------------------------------------------------------
+// Wave 94 Plan Item 1107: Global fiducial corner seeding, unpulled-part
+// outline containment, and fiducial clearance enforcement.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+PlacerPart make_fiducial_part(const std::string& ref, Vec2 pos,
+                              const std::string& pad_prop,
+                              bool locked = false,
+                              double pad_radius_um = 500.0,
+                              double cy_half_um = 1500.0,
+                              PlacerSide side = PlacerSide::Front) {
+    PlacerPart p;
+    p.ref = ref;
+    p.footprint = (pad_prop == "pad_prop_fiducial_loc")
+                      ? "Fiducial:Fiducial_0.5mm_Local"
+                      : "Fiducial:Fiducial_1mm_Mask2mm";
+    p.value = "Fiducial";
+    p.local_courtyard_um = {-cy_half_um, -cy_half_um, cy_half_um, cy_half_um};
+    p.pos_um = pos;
+    p.locked = locked;
+    p.side = side;
+    PlacerPin pin;
+    pin.name = "";
+    pin.net_name = "";
+    pin.local_pos_um = {0.0, 0.0};
+    pin.pad_radius_um = pad_radius_um;
+    pin.pad_side = side;
+    pin.pad_property = pad_prop;
+    p.pins.push_back(std::move(pin));
+    return p;
+}
+
+std::string make_fiducial_kicad_pcb(bool custom_cu_clr, double cu_clr_mm,
+                                    bool custom_mask_margin, double mask_margin_mm,
+                                    bool unplaced_heap = false,
+                                    int global_fid_count = 2,
+                                    bool include_local_and_locked = false) {
+    std::ostringstream os;
+    os << "(kicad_pcb (version 20241229) (generator \"pcbnew\")\n"
+          "  (layers\n"
+          "    (0 \"F.Cu\" signal)\n"
+          "    (2 \"B.Cu\" signal)\n"
+          "    (31 \"F.CrtYd\" user)\n"
+          "    (32 \"B.CrtYd\" user)\n"
+          "    (37 \"F.SilkS\" user)\n"
+          "    (38 \"F.Mask\" user)\n"
+          "    (39 \"B.Mask\" user)\n"
+          "    (44 \"Edge.Cuts\" user)\n"
+          "  )\n"
+          "  (setup\n"
+          "    (pad_to_mask_clearance 0)\n"
+          "  )\n"
+          "  (net 0 \"\")\n"
+          "  (net 1 \"SIG_A\")\n"
+          "  (net 2 \"GND\")\n"
+          "  (gr_rect (start 0 0) (end 60 40) (stroke (width 0.1) (type solid)) (fill no) (layer \"Edge.Cuts\"))\n";
+
+    // Two locked endpoints for SIG_A / GND on opposite sides of the board.
+    os << "  (footprint \"Resistor_SMD:R_0603\" (locked yes) (layer \"F.Cu\") (at 10 20)\n"
+          "    (uuid \"11070000-0000-4000-8000-000000000001\")\n"
+          "    (property \"Reference\" \"R1\" (at 0 -1.5) (layer \"F.SilkS\"))\n"
+          "    (property \"Value\" \"10k\" (at 0 1.5) (layer \"F.Fab\"))\n"
+          "    (fp_rect (start -1.5 -0.8) (end 1.5 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer \"F.CrtYd\"))\n"
+          "    (pad \"1\" smd rect (at -0.8 0) (size 0.8 0.8) (layers \"F.Cu\" \"F.Mask\") (net 1 \"SIG_A\") (uuid \"11070000-0000-4000-8000-000000000101\"))\n"
+          "    (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.8) (layers \"F.Cu\" \"F.Mask\") (net 2 \"GND\") (uuid \"11070000-0000-4000-8000-000000000102\"))\n"
+          "  )\n";
+    os << "  (footprint \"Resistor_SMD:R_0603\" (locked yes) (layer \"F.Cu\") (at 50 20)\n"
+          "    (uuid \"11070000-0000-4000-8000-000000000002\")\n"
+          "    (property \"Reference\" \"R2\" (at 0 -1.5) (layer \"F.SilkS\"))\n"
+          "    (property \"Value\" \"10k\" (at 0 1.5) (layer \"F.Fab\"))\n"
+          "    (fp_rect (start -1.5 -0.8) (end 1.5 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer \"F.CrtYd\"))\n"
+          "    (pad \"1\" smd rect (at -0.8 0) (size 0.8 0.8) (layers \"F.Cu\" \"F.Mask\") (net 1 \"SIG_A\") (uuid \"11070000-0000-4000-8000-000000000201\"))\n"
+          "    (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.8) (layers \"F.Cu\" \"F.Mask\") (net 2 \"GND\") (uuid \"11070000-0000-4000-8000-000000000202\"))\n"
+          "  )\n";
+
+    auto emit_fid = [&](const std::string& ref, const std::string& uuid_suffix, double x, double y,
+                        const std::string& prop, bool locked) {
+        os << "  (footprint \"Fiducial:Fiducial_1mm_Mask2mm\" " << (locked ? "(locked yes) " : "")
+           << "(layer \"F.Cu\") (at " << x << " " << y << ")\n"
+           << "    (uuid \"11070000-0000-4000-8000-00000000" << uuid_suffix << "\")\n"
+           << "    (property \"Reference\" \"" << ref << "\" (at 0 -2) (layer \"F.SilkS\"))\n"
+           << "    (property \"Value\" \"Fiducial\" (at 0 2) (layer \"F.Fab\"))\n"
+           << "    (fp_rect (start -1.5 -1.5) (end 1.5 1.5) (stroke (width 0.05) (type solid)) (fill no) (layer \"F.CrtYd\"))\n"
+           << "    (pad \"\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\" \"F.Mask\")"
+           << " (property " << prop << ")";
+        if (custom_cu_clr) os << " (clearance " << cu_clr_mm << ")";
+        if (custom_mask_margin) os << " (solder_mask_margin " << mask_margin_mm << ")";
+        os << " (uuid \"11070000-0000-4000-8000-00000001" << uuid_suffix << "\"))\n"
+           << "  )\n";
+    };
+
+    if (unplaced_heap) {
+        for (int i = 0; i < global_fid_count; ++i) {
+            emit_fid("FID" + std::to_string(i + 1), "100" + std::to_string(i),
+                     80.0 + 5.0 * i, 10.0, "pad_prop_fiducial_glob", false);
+        }
+        // Zero-net movable mechanical pad and logo in off-board heap.
+        os << "  (footprint \"TestPoint:TestPoint_Pad_1.0mm\" (layer \"F.Cu\") (at 85 20)\n"
+              "    (uuid \"11070000-0000-4000-8000-000000002001\")\n"
+              "    (property \"Reference\" \"TP1\" (at 0 -1.5) (layer \"F.SilkS\"))\n"
+              "    (property \"Value\" \"TP\" (at 0 1.5) (layer \"F.Fab\"))\n"
+              "    (fp_rect (start -1.0 -1.0) (end 1.0 1.0) (stroke (width 0.05) (type solid)) (fill no) (layer \"F.CrtYd\"))\n"
+              "    (pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\" \"F.Mask\") (uuid \"11070000-0000-4000-8000-000000012001\"))\n"
+              "  )\n";
+        os << "  (footprint \"Symbol:Logo_Small\" (layer \"F.Cu\") (at 92 20)\n"
+              "    (uuid \"11070000-0000-4000-8000-000000002002\")\n"
+              "    (property \"Reference\" \"LOGO1\" (at 0 -2) (layer \"F.SilkS\"))\n"
+              "    (property \"Value\" \"Logo\" (at 0 2) (layer \"F.Fab\"))\n"
+              "    (fp_rect (start -1.5 -1.5) (end 1.5 1.5) (stroke (width 0.05) (type solid)) (fill no) (layer \"F.CrtYd\"))\n"
+              "  )\n";
+    } else {
+        // Place FID1 directly on the straight path between R1(10,20) and R2(50,20) at (30,20).
+        emit_fid("FID1", "1000", 30.0, 20.0, "pad_prop_fiducial_glob", true);
+    }
+
+    if (include_local_and_locked) {
+        emit_fid("FID_LOCKED", "3001", 18.0, 12.0, "pad_prop_fiducial_glob", true);
+        emit_fid("FID_LOC", "3002", 24.0, 26.0, "pad_prop_fiducial_loc", false);
+    }
+
+    os << ")\n";
+    return os.str();
+}
+
+}  // namespace
+
+TEST_CASE("item1107: 2-fiducial opposite-diagonal and 3-fiducial non-collinear corner seeding",
+          "[placer][fiducials][item1107]") {
+    SECTION("2 unlocked global fiducials from off-board heap land on opposite diagonals at 4 mm inset") {
+        PlacerBoard b;
+        b.outline_um = rect_outline(0.0, 0.0, 60000.0, 40000.0);
+        b.parts.push_back(make_two_pin_part("R1", 3000.0, 1600.0, "N1", "GND", {80000.0, 5000.0}));
+        b.parts.push_back(make_two_pin_part("R2", 3000.0, 1600.0, "N1", "GND", {85000.0, 5000.0}));
+        b.parts.push_back(make_fiducial_part("FID1", {80000.0, 20000.0}, "pad_prop_fiducial_glob"));
+        b.parts.push_back(make_fiducial_part("FID2", {86000.0, 20000.0}, "pad_prop_fiducial_glob"));
+
+        PlacerOptions opts;
+        opts.mode = PlacerMode::All;
+        opts.seed = 7;
+        const PlacerResult res = place_board(b, {}, opts);
+        INFO(res.report.to_json());
+        REQUIRE(res.ok);
+        REQUIRE(res.report.legality.ok);
+
+        const PlacerPart* f1 = nullptr;
+        const PlacerPart* f2 = nullptr;
+        for (const auto& p : res.board.parts) {
+            if (p.ref == "FID1") f1 = &p;
+            if (p.ref == "FID2") f2 = &p;
+        }
+        REQUIRE(f1 != nullptr);
+        REQUIRE(f2 != nullptr);
+
+        // Opposite corners (4 mm, 4 mm) and (56 mm, 36 mm) within grid step.
+        CHECK(f1->pos_um.x == Approx(4000.0).margin(500.0));
+        CHECK(f1->pos_um.y == Approx(4000.0).margin(500.0));
+        CHECK(f2->pos_um.x == Approx(56000.0).margin(500.0));
+        CHECK(f2->pos_um.y == Approx(36000.0).margin(500.0));
+        CHECK(norm(f2->pos_um - f1->pos_um) > 55000.0);
+
+        REQUIRE(res.report.fiducials.size() == 2);
+        CHECK(res.report.fiducials[0].action == "placed_corner");
+        CHECK(res.report.fiducials[1].action == "placed_corner");
+        CHECK(res.report.fiducials[0].corner == "bottom_left");
+        CHECK(res.report.fiducials[1].corner == "top_right");
+        CHECK_THAT(res.report.to_json(), ContainsSubstring("\"fiducials\""));
+    }
+
+    SECTION("3 unlocked global fiducials land at 3 asymmetric non-collinear corners with configurable inset") {
+        PlacerBoard b;
+        b.outline_um = rect_outline(0.0, 0.0, 80000.0, 50000.0);
+        // Place a locked mounting hole near (6 mm, 6 mm) to verify obstacle avoidance at corners.
+        PlacerPart mh;
+        mh.ref = "MH1";
+        mh.locked = true;
+        mh.pos_um = {6000.0, 6000.0};
+        mh.local_courtyard_um = {-3000.0, -3000.0, 3000.0, 3000.0};
+        b.parts.push_back(mh);
+        b.parts.push_back(make_two_pin_part("R1", 3000.0, 1600.0, "N1", "GND", {95000.0, 5000.0}));
+        b.parts.push_back(make_two_pin_part("R2", 3000.0, 1600.0, "N1", "GND", {100000.0, 5000.0}));
+        b.parts.push_back(make_fiducial_part("FID1", {95000.0, 15000.0}, "pad_prop_fiducial_glob"));
+        b.parts.push_back(make_fiducial_part("FID2", {100000.0, 15000.0}, "pad_prop_fiducial_glob"));
+        b.parts.push_back(make_fiducial_part("FID3", {105000.0, 15000.0}, "pad_prop_fiducial_glob"));
+
+        PlacerOptions opts;
+        opts.mode = PlacerMode::All;
+        opts.fiducial_rail_inset_um = 6000.0;
+        const PlacerResult res = place_board(b, {}, opts);
+        INFO(res.report.to_json());
+        REQUIRE(res.ok);
+        REQUIRE(res.report.legality.ok);
+
+        std::vector<Vec2> fpos;
+        for (const auto& p : res.board.parts) {
+            if (p.ref == "FID1" || p.ref == "FID2" || p.ref == "FID3") fpos.push_back(p.pos_um);
+        }
+        REQUIRE(fpos.size() == 3);
+        const double tri_area_um2 = 0.5 * std::abs(cross(fpos[1] - fpos[0], fpos[2] - fpos[0]));
+        // Non-collinear triangle spanning the board corners (~0.5 * 68mm * 38mm = 1292 mm^2).
+        CHECK(tri_area_um2 > 800e6);
+        // Must pick the 3 unobstructed corners (top_right, top_left, bottom_right) avoiding MH1 at bottom_left!
+        std::set<std::string> corners;
+        for (const auto& d : res.report.fiducials) {
+            CHECK(d.action == "placed_corner");
+            corners.insert(d.corner);
+        }
+        CHECK(corners == std::set<std::string>{"top_right", "top_left", "bottom_right"});
+    }
+}
+
+TEST_CASE("item1107: locked fiducials, pad_prop_fiducial_loc marks, and --fiducials stay are never moved",
+          "[placer][fiducials][item1107]") {
+    SECTION("Locked fiducials and unlocked IC-local pad_prop_fiducial_loc marks stay untouched") {
+        PlacerBoard b;
+        b.outline_um = rect_outline(0.0, 0.0, 60000.0, 40000.0);
+        b.parts.push_back(make_two_pin_part("R1", 3000.0, 1600.0, "N1", "GND", {80000.0, 5000.0}));
+        b.parts.push_back(make_two_pin_part("R2", 3000.0, 1600.0, "N1", "GND", {86000.0, 5000.0}));
+        b.parts.push_back(make_fiducial_part("FID_LOCKED", {14000.0, 12000.0}, "pad_prop_fiducial_glob", true));
+        b.parts.push_back(make_fiducial_part("FID_LOCAL", {28000.0, 22000.0}, "pad_prop_fiducial_loc", false));
+        b.parts.push_back(make_fiducial_part("FID1", {82000.0, 20000.0}, "pad_prop_fiducial_glob", false));
+        b.parts.push_back(make_fiducial_part("FID2", {88000.0, 20000.0}, "pad_prop_fiducial_glob", false));
+
+        CHECK(is_local_fiducial_part(b.parts[3]));
+        CHECK_FALSE(is_global_fiducial_part(b.parts[3]));
+        CHECK(is_global_fiducial_part(b.parts[2]));
+        CHECK(is_global_fiducial_part(b.parts[4]));
+
+        PlacerOptions opts;
+        opts.mode = PlacerMode::All;
+        const PlacerResult res = place_board(b, {}, opts);
+        INFO(res.report.to_json());
+        REQUIRE(res.ok);
+        REQUIRE(res.report.legality.ok);
+
+        for (const auto& p : res.board.parts) {
+            if (p.ref == "FID_LOCKED") {
+                CHECK(p.pos_um.x == 14000.0);
+                CHECK(p.pos_um.y == 12000.0);
+            } else if (p.ref == "FID_LOCAL") {
+                CHECK(p.pos_um.x == 28000.0);
+                CHECK(p.pos_um.y == 22000.0);
+            }
+        }
+        bool saw_locked = false, saw_local = false;
+        for (const auto& d : res.report.fiducials) {
+            if (d.ref == "FID_LOCKED") {
+                CHECK(d.action == "skipped_locked");
+                saw_locked = true;
+            } else if (d.ref == "FID_LOCAL") {
+                CHECK(d.action == "excluded_local");
+                saw_local = true;
+            }
+        }
+        CHECK(saw_locked);
+        CHECK(saw_local);
+    }
+
+    SECTION("FiducialPlacementMode::Stay preserves off-board frame-mounted global fiducials") {
+        PlacerBoard b;
+        b.outline_um = rect_outline(0.0, 0.0, 60000.0, 40000.0);
+        b.parts.push_back(make_two_pin_part("R1", 3000.0, 1600.0, "N1", "GND", {80000.0, 5000.0}));
+        b.parts.push_back(make_two_pin_part("R2", 3000.0, 1600.0, "N1", "GND", {86000.0, 5000.0}));
+        // Frame-mounted fiducials outside Edge.Cuts on panel rails.
+        b.parts.push_back(make_fiducial_part("FID1", {-5000.0, 5000.0}, "pad_prop_fiducial_glob", false));
+        b.parts.push_back(make_fiducial_part("FID2", {65000.0, 35000.0}, "pad_prop_fiducial_glob", false));
+
+        PlacerOptions opts;
+        opts.mode = PlacerMode::All;
+        opts.fiducials_mode = FiducialPlacementMode::Stay;
+        const PlacerResult res = place_board(b, {}, opts);
+        INFO(res.report.to_json());
+        REQUIRE(res.ok);
+        REQUIRE(res.report.legality.ok);
+
+        for (const auto& p : res.board.parts) {
+            if (p.ref == "FID1") {
+                CHECK(p.pos_um.x == -5000.0);
+                CHECK(p.pos_um.y == 5000.0);
+            } else if (p.ref == "FID2") {
+                CHECK(p.pos_um.x == 65000.0);
+                CHECK(p.pos_um.y == 35000.0);
+            } else {
+                CHECK(is_part_on_board(res.board, p));
+            }
+        }
+        REQUIRE(res.report.fiducials.size() == 2);
+        CHECK(res.report.fiducials[0].action == "stay");
+        CHECK(res.report.fiducials[1].action == "stay");
+    }
+
+    SECTION("CLI --fiducials stay preserves global fiducials and rejects invalid values") {
+        std::ostringstream out, err;
+        CHECK(run_cli({"--fiducials", "invalid"}, out, err) == 64);
+        CHECK_THAT(err.str(), ContainsSubstring("--fiducials must be auto or stay"));
+
+        out.str("");
+        err.str("");
+        CHECK(run_cli({"--fiducials", "stay", "--pcb-in", "dummy.kicad_pcb"}, out, err) == 64);
+        CHECK_THAT(err.str(), ContainsSubstring("--fiducials"));
+    }
+}
+
+TEST_CASE("item1107: zero-net movable parts stay legally contained inside Edge.Cuts from an off-board heap",
+          "[placer][fiducials][item1107]") {
+    // Concave L-shaped outline with a cutout: bbox centroid falls near notch/cutout.
+    PlacerBoard b;
+    b.outline_um = {
+        {0.0, 0.0},
+        {60000.0, 0.0},
+        {60000.0, 20000.0},
+        {30000.0, 20000.0},
+        {30000.0, 50000.0},
+        {0.0, 50000.0},
+    };
+    b.cutouts_um.push_back(rect_outline(10000.0, 10000.0, 15000.0, 15000.0));
+
+    // Connected components in off-board heap.
+    b.parts.push_back(make_two_pin_part("R1", 3000.0, 1600.0, "NET1", "GND", {80000.0, 5000.0}));
+    b.parts.push_back(make_two_pin_part("R2", 3000.0, 1600.0, "NET1", "GND", {86000.0, 5000.0}));
+
+    // Zero-net movable parts in off-board heap: test point, mechanical pad, logo, unlocked MH, shared-ref mech.
+    {
+        PlacerPart tp;
+        tp.ref = "TP1";
+        tp.local_courtyard_um = {-1000.0, -1000.0, 1000.0, 1000.0};
+        tp.pos_um = {82000.0, 15000.0};
+        tp.pins.push_back({"1", "", {0.0, 0.0}, 500.0, false});
+        b.parts.push_back(std::move(tp));
+    }
+    {
+        PlacerPart logo;
+        logo.ref = "LOGO1";
+        logo.local_courtyard_um = {-2000.0, -1500.0, 2000.0, 1500.0};
+        logo.pos_um = {88000.0, 15000.0};
+        b.parts.push_back(std::move(logo));
+    }
+    {
+        PlacerPart mh;
+        mh.ref = "MH1";
+        mh.local_courtyard_um = {-2000.0, -2000.0, 2000.0, 2000.0};
+        mh.pos_um = {95000.0, 15000.0};
+        mh.pins.push_back({"1", "", {0.0, 0.0}, 1500.0, true});
+        b.parts.push_back(std::move(mh));
+    }
+    for (int k = 0; k < 2; ++k) {
+        PlacerPart dup;
+        dup.ref = "H?";
+        dup.uuid = "1107-dup-mech-" + std::to_string(k);
+        dup.local_courtyard_um = {-1200.0, -1200.0, 1200.0, 1200.0};
+        dup.pos_um = {82000.0 + 5000.0 * k, 25000.0};
+        b.parts.push_back(std::move(dup));
+    }
+
+    PlacerOptions opts;
+    opts.mode = PlacerMode::All;
+    opts.outline_margin_um = 500.0;
+
+    // Verify Stage 1 analytical global placement keeps every zero-net part inside Edge.Cuts.
+    PlacerBoard gp = b;
+    std::string err;
+    REQUIRE(run_global_placement(gp, {}, opts, nullptr, &err));
+    for (const auto& p : gp.parts) {
+        INFO("Stage 1 part " << p.ref << " at (" << p.pos_um.x << ", " << p.pos_um.y << ")");
+        CHECK(point_in_polygon(p.pos_um, gp.outline_um));
+    }
+
+    // Verify full placement legally places every zero-net part inside L-shaped Edge.Cuts with margin.
+    const PlacerResult res = place_board(b, {}, opts);
+    INFO(res.report.to_json());
+    REQUIRE(res.ok);
+    REQUIRE(res.report.legality.ok);
+    CHECK(res.report.unplaced_parts.empty());
+    for (const auto& p : res.board.parts) {
+        INFO("Final part " << p.ref << " at (" << p.pos_um.x << ", " << p.pos_um.y << ")");
+        CHECK(is_part_on_board(res.board, p));
+    }
+}
+
+TEST_CASE("item1107: custom unnetted fiducial copper & solder-mask clearances survive native, DRU, and DSN routing",
+          "[placer][fiducials][item1107]") {
+    SECTION("Native routing and DRU NetlessPadObstacle enforce custom fiducial copper clearance (1.5 mm)") {
+        const std::string pcb_txt = make_fiducial_kicad_pcb(true, 1.5, false, 0.0, false);
+        const KiCadPcb pcb = read_kicad_pcb(pcb_txt);
+        const PlacementBoard pb = extract_placement_board(pcb);
+
+        // Verify KiCadPad parsed pad_prop_fiducial_glob and clearance_um.
+        const KiCadFootprint* fid_fp = pcb.find_footprint("FID1");
+        REQUIRE(fid_fp != nullptr);
+        REQUIRE(fid_fp->pads.size() == 1);
+        CHECK(fid_fp->pads[0].is_global_fiducial());
+        REQUIRE(fid_fp->pads[0].clearance_um.has_value());
+        CHECK(*fid_fp->pads[0].clearance_um == Approx(1500.0));
+
+        // Verify DRU NetlessPadObstacle propagates fiducial copper clearance.
+        KiCadDesignRules rules;
+        const DruRuleEngine eng = DruRuleEngine::compile(pcb, rules);
+        REQUIRE(eng.ok());
+        bool found_fid_obs = false;
+        for (const auto& obs : eng.netless_pad_obstacles()) {
+            if (obs.footprint_ref == "FID1") {
+                found_fid_obs = true;
+                CHECK(obs.is_fiducial);
+                CHECK(obs.pad_property == "pad_prop_fiducial_glob");
+                CHECK(obs.copper_clearance_um == Approx(1500.0));
+            }
+        }
+        REQUIRE(found_fid_obs);
+        // Track at y=20 mm passing 1.0 mm from copper rim (center dist 1.6 mm -> edge gap 1.0 mm < 1.5 mm) must fail.
+        const auto bad = eng.check_netless_pad_and_hole_clearance({28000.0, 21600.0}, {32000.0, 21600.0},
+                                                                  100.0, eng.layer_index("F.Cu"), eng.net_index("SIG_A"));
+        CHECK_FALSE(bad.clear);
+        const auto good = eng.check_netless_pad_and_hole_clearance({28000.0, 22200.0}, {32000.0, 22200.0},
+                                                                   100.0, eng.layer_index("F.Cu"), eng.net_index("SIG_A"));
+        CHECK(good.clear);
+
+        // Verify native routing (build_router_board_from_kicad_pcb + route_board) honors 1.5 mm copper clearance.
+        Board board = build_router_board_from_kicad_pcb(pcb, pb, nullptr, 250.0, 200.0, 600.0, 300.0);
+        REQUIRE_FALSE(board.pad_clearances.empty());
+        RouterOptions ropt;
+        ropt.grid_um = 250.0;
+        ropt.verify = true;
+        const RouteResult rr = route_board(board, ropt);
+        REQUIRE(rr.connections_routed == rr.connections);
+        CHECK(verify_routes(board, rr, ropt).empty());
+        for (int ni = 0; ni < static_cast<int>(board.nets.size()); ++ni) {
+            CHECK(copper_connected(board, rr, ni));
+        }
+        // Check exact distance from every F.Cu routed wire to FID1 center (30000, -20000) in Y-up board coords.
+        const Vec2 fid_center{30000.0, -20000.0};
+        for (const auto& nr : rr.nets) {
+            for (const auto& w : nr.wires) {
+                if (w.layer != 0) continue;
+                for (std::size_t i = 0; i + 1 < w.pts.size(); ++i) {
+                    const double edge_gap = dist_point_segment(fid_center, w.pts[i], w.pts[i + 1]) - 500.0 - 0.5 * w.width;
+                    CHECK(edge_gap >= 1500.0 - 1.0);
+                }
+            }
+        }
+    }
+
+    SECTION("Native routing and DRU NetlessPadObstacle enforce custom fiducial solder-mask margin (1.2 mm)") {
+        const std::string pcb_txt = make_fiducial_kicad_pcb(false, 0.0, true, 1.2, false);
+        const KiCadPcb pcb = read_kicad_pcb(pcb_txt);
+        const PlacementBoard pb = extract_placement_board(pcb);
+
+        const KiCadFootprint* fid_fp = pcb.find_footprint("FID1");
+        REQUIRE(fid_fp != nullptr);
+        REQUIRE(fid_fp->pads[0].solder_mask_margin_um.has_value());
+        CHECK(*fid_fp->pads[0].solder_mask_margin_um == Approx(1200.0));
+
+        KiCadDesignRules rules;
+        const DruRuleEngine eng = DruRuleEngine::compile(pcb, rules);
+        REQUIRE(eng.ok());
+        const auto bad = eng.check_netless_pad_and_hole_clearance({28000.0, 21300.0}, {32000.0, 21300.0},
+                                                                  100.0, eng.layer_index("F.Cu"), eng.net_index("SIG_A"));
+        CHECK_FALSE(bad.clear);
+        const auto good = eng.check_netless_pad_and_hole_clearance({28000.0, 22000.0}, {32000.0, 22000.0},
+                                                                   100.0, eng.layer_index("F.Cu"), eng.net_index("SIG_A"));
+        CHECK(good.clear);
+
+        Board board = build_router_board_from_kicad_pcb(pcb, pb, nullptr, 250.0, 200.0, 600.0, 300.0);
+        RouterOptions ropt;
+        ropt.grid_um = 250.0;
+        ropt.verify = true;
+        const RouteResult rr = route_board(board, ropt);
+        REQUIRE(rr.connections_routed == rr.connections);
+        CHECK(verify_routes(board, rr, ropt).empty());
+        for (int ni = 0; ni < static_cast<int>(board.nets.size()); ++ni) {
+            CHECK(copper_connected(board, rr, ni));
+        }
+        const Vec2 fid_center{30000.0, -20000.0};
+        for (const auto& nr : rr.nets) {
+            for (const auto& w : nr.wires) {
+                if (w.layer != 0) continue;
+                for (std::size_t i = 0; i + 1 < w.pts.size(); ++i) {
+                    const double edge_gap = dist_point_segment(fid_center, w.pts[i], w.pts[i + 1]) - 500.0 - 0.5 * w.width;
+                    CHECK(edge_gap >= 1200.0 - 1.0);
+                }
+            }
+        }
+    }
+
+    SECTION("Specctra DSN routing enforces unnetted fiducial HR_PAD_V1 clearance and mask keepout") {
+        const std::string dsn = R"DSN((pcb fid_test.dsn
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "HyperRoute")
+    (host_version "noswig")
+    (constant HR_PAD_V1_fid1-uuid "(1500 - (circle 0 1000 30000 -20000))")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (keepout "kr_graphic|mask|FID1|F.Mask" (polygon F.Cu 0 29500 -20500 30500 -20500 30500 -19500 29500 -19500) (rule (clearance 1800) (clearance 1800 (type via_via))))
+    (layer F.Cu (type signal) (property (index 0)))
+    (layer B.Cu (type signal) (property (index 1)))
+    (boundary (path pcb 0 0 0 60000 0 60000 -40000 0 -40000 0 0))
+    (via Via_600_300)
+    (rule (width 250) (clearance 200))
+  )
+  (placement
+    (component Img_R (place R1 10000 -20000 front 0) (place R2 50000 -20000 front 0))
+    (component Img_FID (place FID1 30000 -20000 front 0))
+  )
+  (library
+    (image Img_R (pin Pad_SMD 1 0 0))
+    (image Img_FID (pin Pad_FID __nonum_0 0 0))
+    (padstack Pad_SMD (shape (rect F.Cu -400 -400 400 400)) (attach off))
+    (padstack Pad_FID (shape (circle F.Cu 1000)) (attach off))
+    (padstack Via_600_300 (shape (circle F.Cu 600)) (shape (circle B.Cu 600)) (attach off))
+  )
+  (network
+    (net SIG_A (pins R1-1 R2-1))
+    (class kicad_default SIG_A (circuit (use_via Via_600_300)) (rule (width 250) (clearance 200)))
+  )
+))DSN";
+        const Board board = read_dsn(dsn);
+        REQUIRE(board.pad_clearances.size() == 1);
+        CHECK(board.pad_clearances[0].net == -1);
+        CHECK(board.pad_clearances[0].floor == Approx(1500.0));
+        REQUIRE(board.keepouts.size() == 1);
+        CHECK(board.keepouts[0].kind == Keepout::Kind::Mask);
+        CHECK(board.keepouts[0].clearance == Approx(1800.0));
+
+        RouterOptions ropt;
+        ropt.grid_um = 250.0;
+        ropt.verify = true;
+        const RouteResult rr = route_board(board, ropt);
+        REQUIRE(rr.connections_routed == rr.connections);
+        CHECK(verify_routes(board, rr, ropt).empty());
+        CHECK(copper_connected(board, rr, 0));
+
+        const Vec2 fid_center{30000.0, -20000.0};
+        for (const auto& nr : rr.nets) {
+            for (const auto& w : nr.wires) {
+                if (w.layer != 0) continue;
+                for (std::size_t i = 0; i + 1 < w.pts.size(); ++i) {
+                    const double edge_gap = dist_point_segment(fid_center, w.pts[i], w.pts[i + 1]) - 500.0 - 0.5 * w.width;
+                    CHECK(edge_gap >= 1800.0 - 1.0);
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("item1107: full place+route from unplaced heap is 1t == 4t bit-identical with zero audit hazards",
+          "[placer][fiducials][item1107]") {
+    const std::string pcb_txt = make_fiducial_kicad_pcb(true, 1.0, true, 0.5, true, 3, true);
+    const KiCadPcb pcb = read_kicad_pcb(pcb_txt);
+
+    PlaceRouteLoopOptions opt1;
+    opt1.placement_mode = PlacementMode::All;
+    opt1.max_rounds = 1;
+    opt1.threads = 1;
+    opt1.router_options.grid_um = 250.0;
+
+    PlaceRouteLoopOptions opt4 = opt1;
+    opt4.threads = 4;
+
+    const PlaceRouteLoopResult r1 = run_place_route_verify_loop(pcb, opt1);
+    const PlaceRouteLoopResult r4 = run_place_route_verify_loop(pcb, opt4);
+
+    REQUIRE(r1.error.empty());
+    REQUIRE(r4.error.empty());
+    REQUIRE_FALSE(r1.final_pcb_text.empty());
+    CHECK(r1.final_pcb_text == r4.final_pcb_text);
+    CHECK(format_place_route_loop_json(r1) == format_place_route_loop_json(r4));
+
+    const KiCadPcb placed = read_kicad_pcb(r1.final_pcb_text);
+    // Locked and local fiducials never moved.
+    const auto* f_locked = placed.find_footprint("FID_LOCKED");
+    const auto* f_local = placed.find_footprint("FID_LOC");
+    REQUIRE(f_locked != nullptr);
+    REQUIRE(f_local != nullptr);
+    CHECK(f_locked->position_um.x == Approx(18000.0).margin(1.0));
+    CHECK(f_locked->position_um.y == Approx(12000.0).margin(1.0));
+    CHECK(f_local->position_um.x == Approx(24000.0).margin(1.0));
+    CHECK(f_local->position_um.y == Approx(26000.0).margin(1.0));
+
+    // All 3 global fiducials and zero-net parts (TP1, LOGO1) placed legally on-board.
+    const PlacementBoard placed_pb = extract_placement_board(placed);
+    CHECK(check_placement_legality(placed_pb).legal);
+
+    // Zero fiducial clearance hazards in board_audit.
+    const HygieneAuditReport hyg = audit_board_hygiene(placed);
+    CHECK(hyg.counts.fiducial_clearance_hazards == 0);
 }

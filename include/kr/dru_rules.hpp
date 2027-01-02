@@ -320,10 +320,15 @@ struct NetlessPadObstacle {
     Shape hole_shape;         // exact circle or rotated capsule for oval/slotted drills
     Box hole_bbox_um;
     std::uint64_t layer_mask = 0;
+    std::uint64_t mask_layer_mask = 0;  // Outer copper layer mask corresponding to F.Mask / B.Mask openings.
     bool has_copper = false;
     bool is_mounting_hole = false;
+    bool is_fiducial = false;
+    std::string pad_property;           // e.g. "pad_prop_fiducial_glob", "pad_prop_fiducial_loc"
     double copper_clearance_um = 0.0;
     double hole_clearance_um = 0.0;
+    double solder_mask_margin_um = 0.0;
+    double solder_mask_clearance_um = 0.0;
 };
 
 struct HoleClearanceCheck {

@@ -1766,6 +1766,7 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
         if (w.measured_value && w.limit_value) {
             const bool lower_bound = (h.kind == HygieneKind::AcuteAcidTrap ||
                                       h.kind == HygieneKind::MountingHoleClearance ||
+                                      h.kind == HygieneKind::FiducialClearance ||
                                       h.kind == HygieneKind::SolderMaskHazard ||
                                       h.kind == HygieneKind::SilkscreenHazard);
             w.exceedance_q6 = lower_bound ? quantize_q6(*w.limit_value - *w.measured_value)

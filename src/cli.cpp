@@ -767,6 +767,8 @@ Options:
                          place their supporting parts as the datasheet suggests. The report gives the source,
                          the deviations and the reasons. tools/part_data_fetch.py makes the file from the PDFs.
   --place-designators V  place reference designators of moved parts on free silkscreen: on (default) or off
+  --fiducials MODE       global board fiducial placement during --place: auto (default, place at board
+                         corners/diagonals) or stay (keep input poses, e.g. frame-mounted marks)
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
   --place-gap-um N       minimum gap between two courtyards for --place (0..10000, default 250).
                          A larger courtyard_clearance or physical_clearance rule of the board applies.
@@ -4715,6 +4717,8 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     bool place_decoupling_set = false;
     bool place_designators = true;
     bool place_designators_set = false;
+    FiducialPlacementMode fiducials_mode = FiducialPlacementMode::Auto;
+    bool fiducials_set = false;
     std::uint64_t place_seed = 1;
     bool place_seed_set = false;
     std::optional<double> place_gap_um, place_grid_um;
@@ -4909,7 +4913,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             a != "--threads" && a != "--place" && a != "--place-only" && a != "--placer-gpu" && a != "--rule-areas" &&
             a != "--place-crystals" && a != "--place-protection" && a != "--place-series" &&
             a != "--place-parallel" && a != "--place-feedback" &&
-            a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--place-seed" &&
+            a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--fiducials" && a != "--place-seed" &&
             a != "--place-gap-um" && a != "--place-grid-um" && a != "--placer-fast-legalize" && a != "--place-heights" &&
             a != "--region-switching-analog-mm" && a != "--region-linear-analog-mm" &&
             a != "--region-switching-clock-mm" && a != "--region-digital-analog-mm" &&
@@ -6609,6 +6613,17 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             }
             place_designators = value == "on";
             place_designators_set = true;
+            continue;
+        }
+        if (a == "--fiducials") {
+            const std::string value = i + 1 < args.size() ? to_lower_ascii(args[++i]) : std::string();
+            const auto parsed = parse_fiducial_placement_mode(value);
+            if (!parsed) {
+                err << "error: --fiducials must be auto or stay (got '" << detail::single_line(value) << "')\n";
+                return kExitUsage;
+            }
+            fiducials_mode = *parsed;
+            fiducials_set = true;
             continue;
         }
         if (a == "--place-seed") {
@@ -9364,10 +9379,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     }
     if (!place_active &&
         (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set ||
-         place_decoupling_set || place_designators_set || place_gap_um || place_grid_um ||
+         place_decoupling_set || place_designators_set || fiducials_set || place_gap_um || place_grid_um ||
          fast_legalize || (rule_areas_set && !preview_only))) {
         err << "error: --place-rounds, --place-report, --place-only, --place-weights, --place-decoupling, "
-               "--place-designators, --place-seed, --place-gap-um, --place-grid-um, --placer-fast-legalize, and --rule-areas "
+               "--place-designators, --fiducials, --place-seed, --place-gap-um, --place-grid-um, --placer-fast-legalize, and --rule-areas "
                "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
@@ -9602,6 +9617,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         lopt.pin_classes = pin_classes;
         lopt.place_decoupling = place_decoupling;
         lopt.place_designators = place_designators;
+        lopt.placer_options.fiducials_mode = fiducials_mode;
         lopt.placer_options.seed = place_seed;
         if (!height_file.empty()) {
             try {

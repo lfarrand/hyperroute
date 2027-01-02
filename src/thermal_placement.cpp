@@ -1689,7 +1689,7 @@ ThermalPlacementResult refine_from_start_board(
     out.report.initial_thermal_penalty = init_eval.thermal_penalty;
 
     const std::vector<std::uint8_t> movable_mask =
-        classify_movable_mask(reference_board, placer_options.mode, &floorplan);
+        classify_movable_mask(reference_board, placer_options.mode, &floorplan, placer_options.fiducials_mode);
     // The parts of a datasheet layout keep their positions.
     std::set<std::string> layout_refs;
     if (const auto& layout = out.report.placer_report.layout; layout && !layout->released) {
@@ -1703,6 +1703,7 @@ ThermalPlacementResult refine_from_start_board(
         const std::size_t oi = canon_to_orig[ci];
         const auto& part = reference_board.parts[oi];
         if (oi < movable_mask.size() && movable_mask[oi] &&
+            !is_global_fiducial_part(part) &&
             (part.ref.empty() || !layout_refs.contains(part.ref))) {
             movable_canon.push_back(ci);
         }
@@ -2506,12 +2507,12 @@ ThermalRankingCorrelationResult evaluate_kernel_ranking_correlation(
     const std::vector<const ThermalPartSpec*> matched =
         match_specs_canonical(baseline, canon_to_orig, part_specs);
     const std::vector<std::uint8_t> movable_mask =
-        classify_movable_mask(board, placer_options.mode, &floorplan);
+        classify_movable_mask(board, placer_options.mode, &floorplan, placer_options.fiducials_mode);
 
     std::vector<std::size_t> movable_orig;
     for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
         const std::size_t oi = canon_to_orig[ci];
-        if (oi < movable_mask.size() && movable_mask[oi]) {
+        if (oi < movable_mask.size() && movable_mask[oi] && !is_global_fiducial_part(board.parts[oi])) {
             movable_orig.push_back(oi);
         }
     }

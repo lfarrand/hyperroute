@@ -57,6 +57,7 @@ const char* hygiene_kind_name(HygieneKind kind) {
         case HygieneKind::LongOffGridSegment: return "long_off_grid_segment";
         case HygieneKind::AwkwardPadEntry: return "awkward_pad_entry";
         case HygieneKind::MountingHoleClearance: return "mounting_hole_clearance";
+        case HygieneKind::FiducialClearance: return "fiducial_clearance";
         case HygieneKind::SolderMaskHazard: return "solder_mask_hazard";
         case HygieneKind::PourIntrusion: return "pour_intrusion";
         case HygieneKind::SilkscreenHazard: return "silkscreen_hazard";
@@ -3388,6 +3389,7 @@ void record_finding(HygieneAuditReport& report, HygieneFinding f) {
         case HygieneKind::LongOffGridSegment: ++report.counts.long_off_grid_segments; break;
         case HygieneKind::AwkwardPadEntry: ++report.counts.awkward_pad_entries; break;
         case HygieneKind::MountingHoleClearance: ++report.counts.mounting_hole_hazards; break;
+        case HygieneKind::FiducialClearance: ++report.counts.fiducial_clearance_hazards; break;
         case HygieneKind::SolderMaskHazard: ++report.counts.solder_mask_hazards; break;
         case HygieneKind::PourIntrusion: ++report.counts.pour_intrusions; break;
         case HygieneKind::SilkscreenHazard: ++report.counts.silkscreen_hazards; break;
@@ -4449,6 +4451,145 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                                    format_num(edge_dist, 1) + " um (required >= " +
                                    format_num(req_mh_clr, 1) + " um)";
                         record_finding(report, std::move(f));
+                    }
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // E2. Fiducial pad copper & solder-mask clearance hazards (Plan item 1107)
+    // -----------------------------------------------------------------------
+    {
+        double board_min_cu_clr = 0.0;
+        if (rules) {
+            if (rules->board_rules.min_clearance_um && *rules->board_rules.min_clearance_um > 0.0) {
+                board_min_cu_clr = std::max(board_min_cu_clr, *rules->board_rules.min_clearance_um);
+            }
+            if (const auto* def_nc = rules->find_net_class("Default");
+                def_nc && def_nc->clearance_um && *def_nc->clearance_um > 0.0) {
+                board_min_cu_clr = std::max(board_min_cu_clr, *def_nc->clearance_um);
+            }
+        }
+        const double board_sm_to_cu = pcb.solder_mask_to_copper_clearance_um;
+
+        auto is_fiducial_audit_pad = [](const KiCadFootprint& fp, const KiCadPad& pad) -> bool {
+            if (pad.pad_type == "np_thru_hole") return false;
+            if (pad.is_global_fiducial() || pad.is_local_fiducial()) return true;
+            if (!pad.net_name.empty()) return false;
+            const std::string fp_low = to_lower_ascii(fp.library_id);
+            const std::string ref_low = to_lower_ascii(fp.reference);
+            if (fp_low.find("fiducial") != std::string::npos) return true;
+            return ref_low.rfind("fid", 0) == 0 &&
+                   (ref_low.size() == 3 || std::isdigit(static_cast<unsigned char>(ref_low[3])) ||
+                    ref_low[3] == '_' || ref_low[3] == '-');
+        };
+
+        std::optional<std::vector<KiCadSegment>> cached_arc_segs;
+        for (const auto& fp : pcb.footprints) {
+            for (const auto& pad : fp.pads) {
+                if (!is_fiducial_audit_pad(fp, pad)) continue;
+                if (pad.copper_layers.empty()) continue;
+                if (!cached_arc_segs) {
+                    cached_arc_segs = extract_routed_copper_arc_segments(pcb, true);
+                }
+
+                const double custom_cu_clr = pad.effective_clearance_um(fp).value_or(0.0);
+                const double req_cu_clr = std::max(board_min_cu_clr, custom_cu_clr);
+                const std::optional<double> custom_sm = pad.effective_solder_mask_margin_um(fp);
+                const double sm_margin = custom_sm.value_or(pcb.pad_to_mask_clearance_um);
+                const bool check_f_mask = !fp.allow_soldermask_bridges && pad.has_mask_layer("F.Mask") &&
+                                          (sm_margin > 0.0 || board_sm_to_cu > 0.0);
+                const bool check_b_mask = !fp.allow_soldermask_bridges && pad.has_mask_layer("B.Mask") &&
+                                          (sm_margin > 0.0 || board_sm_to_cu > 0.0);
+                const double req_mask_clr = std::max(0.0, sm_margin + board_sm_to_cu);
+                if (req_cu_clr <= kEpsUm && !(req_mask_clr > kEpsUm && (check_f_mask || check_b_mask))) {
+                    continue;
+                }
+
+                const Shape pad_shape = pad.copper_shape_world();
+                const std::string ref_label =
+                    pad.pad_number.empty() ? fp.reference : (fp.reference + "." + pad.pad_number);
+
+                auto check_item = [&](const std::string& kind_name, const std::string& net_name,
+                                      const std::string& layer, const Shape& item_shape, Vec2 pos_um,
+                                      std::optional<Vec2> start_um, std::optional<Vec2> end_um,
+                                      std::size_t elem_idx, const std::string& elem_uuid) {
+                    if (!pad.on_layer(layer)) return;
+                    if (!pad.net_name.empty() && net_name == pad.net_name) return;
+                    const double edge_dist = dist_shape_shape(pad_shape, item_shape);
+                    const bool mask_applies =
+                        (layer == "F.Cu" && check_f_mask) || (layer == "B.Cu" && check_b_mask);
+                    const double eff_mask_req = mask_applies ? req_mask_clr : 0.0;
+                    const bool cu_bad = req_cu_clr > kEpsUm && edge_dist < req_cu_clr - kEpsUm;
+                    const bool mask_bad = eff_mask_req > kEpsUm && edge_dist < eff_mask_req - kEpsUm;
+                    if (!cu_bad && !mask_bad) return;
+
+                    const bool report_cu = cu_bad && (req_cu_clr >= eff_mask_req || !mask_bad);
+                    const double req = report_cu ? req_cu_clr : eff_mask_req;
+                    HygieneFinding f;
+                    f.kind = HygieneKind::FiducialClearance;
+                    f.severity = "error";
+                    f.net_name = net_name;
+                    f.layer = layer;
+                    f.pos_um = pos_um;
+                    f.start_um = start_um;
+                    f.end_um = end_um;
+                    f.measured_value = edge_dist;
+                    f.threshold_value = req;
+                    f.reference = ref_label;
+                    f.element_index = elem_idx;
+                    f.element_uuid = elem_uuid;
+                    f.partner_uuid = pad.uuid;
+                    f.reason = kind_name + (report_cu ? " copper clearance to fiducial "
+                                                      : " solder-mask clearance to fiducial ") +
+                               ref_label + " on " + layer + " is " + format_num(edge_dist, 1) +
+                               " um (required >= " + format_num(req, 1) + " um)";
+                    record_finding(report, std::move(f));
+                };
+
+                for (std::size_t i = 0; i < pcb.segments.size(); ++i) {
+                    const auto& seg = pcb.segments[i];
+                    check_item("track", seg.net_name, seg.layer,
+                               Shape::capsule(seg.start_um, seg.end_um, 0.5 * seg.width_um),
+                               (seg.start_um + seg.end_um) * 0.5, seg.start_um, seg.end_um, i, seg.uuid);
+                }
+                for (const auto& aseg : *cached_arc_segs) {
+                    check_item("arc", aseg.net_name, aseg.layer,
+                               Shape::capsule(aseg.start_um, aseg.end_um, 0.5 * aseg.width_um),
+                               (aseg.start_um + aseg.end_um) * 0.5, aseg.start_um, aseg.end_um,
+                               aseg.top_level_index, aseg.uuid);
+                }
+                for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
+                    const auto& via = pcb.vias[vi];
+                    const Shape vsh = Shape::circle(via.position_um, 0.5 * via.size_um);
+                    for (const auto& cl : pad.copper_layers) {
+                        if (!via.spans_layer(cl)) continue;
+                        check_item("via", via.net_name, cl, vsh, via.position_um, std::nullopt,
+                                   std::nullopt, vi, via.uuid);
+                    }
+                }
+                std::size_t other_pad_seq = 0;
+                for (const auto& ofp : pcb.footprints) {
+                    for (const auto& opad : ofp.pads) {
+                        const std::size_t pidx = other_pad_seq++;
+                        if (&opad == &pad || opad.pad_type == "np_thru_hole") continue;
+                        const Shape osh = opad.copper_shape_world();
+                        for (const auto& cl : pad.copper_layers) {
+                            if (!opad.on_layer(cl)) continue;
+                            check_item("pad " + ofp.reference + "." + opad.pad_number, opad.net_name, cl,
+                                       osh, opad.position_um, std::nullopt, std::nullopt, pidx, opad.uuid);
+                        }
+                    }
+                }
+                std::size_t zone_seq = 0;
+                for (const auto& z : pcb.zones) {
+                    if (z.is_keepout) continue;
+                    for (const auto& poly : z.filled_polygons) {
+                        const std::size_t zidx = zone_seq++;
+                        if (poly.pts_um.size() < 3) continue;
+                        check_item("zone", poly.net_name, poly.layer, Shape::polygon(poly.pts_um),
+                                   pad.position_um, std::nullopt, std::nullopt, zidx, z.uuid);
                     }
                 }
             }
@@ -7333,6 +7474,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
       << "\"long_off_grid_segments\":" << c.long_off_grid_segments << ","
       << "\"awkward_pad_entries\":" << c.awkward_pad_entries << ","
       << "\"mounting_hole_hazards\":" << c.mounting_hole_hazards << ","
+      << "\"fiducial_clearance_hazards\":" << c.fiducial_clearance_hazards << ","
       << "\"solder_mask_hazards\":" << c.solder_mask_hazards << ","
       << "\"pour_intrusions\":" << c.pour_intrusions << ","
       << "\"silkscreen_hazards\":" << c.silkscreen_hazards

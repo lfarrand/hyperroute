@@ -657,7 +657,10 @@ TEST_CASE("item388: preserve the clearance of a fiducial away from the IC", "[la
     options.max_rounds = 1;
     const auto plain = run_place_route_verify_loop(pcb, options);
     REQUIRE_FALSE(plain.final_router_board.pads.empty());
-    CHECK(plain.final_router_board.pad_clearances.empty());
+    // Item 1107: native routing always preserves custom pad clearances on unnetted fiducials.
+    REQUIRE(plain.final_router_board.pad_clearances.size() == 1);
+    CHECK(plain.final_router_board.pad_clearances.front().floor == 250.0);
+    CHECK(plain.final_router_board.pad_clearances.front().net == -1);
     options.layout_templates = {ldo({})};
     const auto placed = run_place_route_verify_loop(pcb, options);
     const auto& floors = placed.final_router_board.pad_clearances;
@@ -667,11 +670,20 @@ TEST_CASE("item388: preserve the clearance of a fiducial away from the IC", "[la
     REQUIRE(floors.front().copper.size() == 1);
     CHECK(floors.front().copper.front().layer == 0);
 
-    // The larger local floor now blocks the supply connector. The copper-only
-    // comparison cannot see the loss because its control already has the floor.
+    // Unlock C1 and add a template placement putting C1 inside FID1's enlarged clearance zone;
+    // the layout trial then routes fewer connections than the free control and releases cleanly.
+    const auto c1_pos = text.find("(at 16.5 13)");
+    REQUIRE(c1_pos != std::string::npos);
+    const auto c1_lock = text.rfind("(locked yes) ", c1_pos);
+    REQUIRE(c1_lock != std::string::npos);
+    text.erase(c1_lock, std::string("(locked yes) ").size());
     const auto at = text.find("(clearance 0.25)");
     REQUIRE(at != std::string::npos);
-    text.replace(at, std::string("(clearance 0.25)").size(), "(clearance 11)");
+    text.replace(at, std::string("(clearance 0.25)").size(), "(clearance 4.5)");
+    auto trapped = ldo({});
+    trapped.parts[0].position_mm = Vec2{-10.0, 5.0};  // (10, 10) in KiCad Y-down: inside FID1(8, 8) 4.5 mm halo
+    trapped.parts[0].angle_deg = 0.0;
+    options.layout_templates = {trapped};
     const auto blocked = read_kicad_pcb(text);
     const auto fallback = run_place_route_verify_loop(blocked, options);
     options.layout_templates.reset();

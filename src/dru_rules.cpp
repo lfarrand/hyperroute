@@ -4598,6 +4598,29 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             obs.hole_clearance_um = obs.is_mounting_hole
                                         ? std::max({board_hole_clr, d.fallback_mounting_hole_ring_um, pad_clr})
                                         : std::max(board_hole_clr, pad_clr);
+            obs.pad_property = pad.pad_property;
+            {
+                const std::string fp_low = to_lower_ascii(fp.library_id);
+                const std::string ref_low = to_lower_ascii(fp.reference);
+                const bool name_fid =
+                    fp_low.find("fiducial") != std::string::npos ||
+                    (ref_low.rfind("fid", 0) == 0 &&
+                     (ref_low.size() == 3 || std::isdigit(static_cast<unsigned char>(ref_low[3])) ||
+                      ref_low[3] == '_' || ref_low[3] == '-'));
+                obs.is_fiducial = pad.is_global_fiducial() || pad.is_local_fiducial() || (is_netless && name_fid);
+            }
+            if (obs.has_copper && !fp.allow_soldermask_bridges) {
+                if (pad.has_mask_layer("F.Mask")) obs.mask_layer_mask |= d.match_layer_mask("F.Cu");
+                if (pad.has_mask_layer("B.Mask")) obs.mask_layer_mask |= d.match_layer_mask("B.Cu");
+                const std::optional<double> custom_sm = pad.effective_solder_mask_margin_um(fp);
+                const double sm_margin = custom_sm.value_or(pcb.pad_to_mask_clearance_um);
+                obs.solder_mask_margin_um = sm_margin;
+                if (obs.mask_layer_mask != 0 &&
+                    ((obs.is_fiducial && (sm_margin > 0.0 || mask_to_copper_clearance_um > 0.0)) ||
+                     (custom_sm.has_value() && *custom_sm > 0.0))) {
+                    obs.solder_mask_clearance_um = std::max(0.0, sm_margin + mask_to_copper_clearance_um);
+                }
+            }
             d.netless_obstacles.push_back(std::move(obs));
         }
     }
@@ -4882,8 +4905,11 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     constexpr double kSlackUm = 1.0;  // more than the rounding of the box tests
     for (const auto& obs : d.netless_obstacles) {
         Impl::ObstacleReach r;
-        if (obs.has_copper && !obs.copper_bbox_um.empty())
-            r.copper = obs.copper_bbox_um.inflated(std::max(clearance_bound, obs.copper_clearance_um) + kSlackUm);
+        if (obs.has_copper && !obs.copper_bbox_um.empty()) {
+            const double max_cu_clr =
+                std::max({clearance_bound, obs.copper_clearance_um, obs.solder_mask_clearance_um});
+            r.copper = obs.copper_bbox_um.inflated(max_cu_clr + kSlackUm);
+        }
         const Box hole = obs.hole_bbox_um.empty() ? obs.hole_shape.bbox() : obs.hole_bbox_um;
         if (obs.drill_um > 0.0 && !hole.empty())
             r.hole = hole.inflated(std::max(hole_bound, obs.hole_clearance_um) + kSlackUm);
@@ -5776,7 +5802,11 @@ HoleClearanceCheck DruRuleEngine::check_netless_pad_and_hole_clearance(Vec2 a, V
             cq.pad_uuid_b = obs.uuid;
             const double custom_clr = d.resolve_clearance_impl(cq, /*apply_local_overrides=*/false).effective_um;
             ++res.rule_queries;
-            const double req = std::max(obs.copper_clearance_um, custom_clr);
+            const double mask_req =
+                (obs.solder_mask_clearance_um > 0.0 && (lbit == 0 || (obs.mask_layer_mask & lbit) != 0))
+                    ? obs.solder_mask_clearance_um
+                    : 0.0;
+            const double req = std::max({obs.copper_clearance_um, custom_clr, mask_req});
 
             if (boxes_overlap(segment_bbox(a, b).inflated(hw + req + kEpsUm), obs.copper_bbox_um)) {
                 double gap = dist_segment_shape(a, b, obs.copper_shape) - hw;
@@ -5785,7 +5815,12 @@ HoleClearanceCheck DruRuleEngine::check_netless_pad_and_hole_clearance(Vec2 a, V
                 if (gap < req - kZeroGap) {
                     res.clear = false;
                     res.required_um = req;
-                    res.obstacle_label = "netless_pad:" + obs.footprint_ref + "." + obs.pad_number;
+                    const char* prefix = obs.is_fiducial
+                                             ? (mask_req > std::max(obs.copper_clearance_um, custom_clr)
+                                                    ? "fiducial_mask:"
+                                                    : "fiducial_pad:")
+                                             : "netless_pad:";
+                    res.obstacle_label = std::string(prefix) + obs.footprint_ref + "." + obs.pad_number;
                     return res;
                 }
             }

@@ -1539,7 +1539,11 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             pp.size_um = kpad.size_um;
             pp.drill_um = kpad.drill_um;
             pp.zone_connect = kpad.zone_connect;
+            pp.clearance_um = kpad.effective_clearance_um(fp);
+            pp.solder_mask_margin_um = kpad.effective_solder_mask_margin_um(fp);
+            pp.pad_property = kpad.pad_property;
             pp.copper_layers = kpad.copper_layers;
+            pp.mask_layers = kpad.mask_layers;
             pp.has_layer_list = kpad.has_layer_list;
             pp.pin_type = kpad.pin_type;
             pp.copper_shapes_world = extract_pad_copper_shapes(kpad, matched_ast, pp.copper_bounds_complete);
@@ -1781,6 +1785,36 @@ bool is_mounting_hole_placement_pad(const PlacementPart& part,
     }
     if (electrical_non_mh_pads > 0) return false;
     return part.pads.size() == 1 || pad.net_name.empty();
+}
+
+bool is_global_fiducial_placement_part(const PlacementPart& part) {
+    bool has_connected = false;
+    bool has_glob = false;
+    for (const auto& pad : part.pads) {
+        if (pad.pad_property == "pad_prop_fiducial_loc") return false;
+        if (pad.pad_property == "pad_prop_fiducial_glob") has_glob = true;
+        if (!pad.net_name.empty()) has_connected = true;
+    }
+    if (has_glob) return !has_connected || part.pads.size() <= 1;
+    if (has_connected || part.pads.size() > 1) return false;
+    const std::string fp_low = to_lower_ascii(part.footprint);
+    const std::string ref_low = to_lower_ascii(part.reference);
+    const std::string val_low = to_lower_ascii(part.value);
+    auto has_local_tag = [](const std::string& s) {
+        return s.find("local") != std::string::npos || s.find("_loc") != std::string::npos ||
+               s.find("-loc") != std::string::npos || s.find("ic_fid") != std::string::npos ||
+               s.find("bga_fid") != std::string::npos;
+    };
+    if (has_local_tag(fp_low) || has_local_tag(ref_low) || has_local_tag(val_low)) return false;
+    if (fp_low.find("fiducial") != std::string::npos || val_low.find("fiducial") != std::string::npos) {
+        return true;
+    }
+    if (ref_low.rfind("fid", 0) == 0 &&
+        (ref_low.size() == 3 || std::isdigit(static_cast<unsigned char>(ref_low[3])) ||
+         ref_low[3] == '_' || ref_low[3] == '-')) {
+        return true;
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -2102,7 +2136,8 @@ private:
 
 }  // namespace
 
-PlacementLegalityReport check_placement_legality(const PlacementBoard& board, const KiCadDesignRules* rules) {
+PlacementLegalityReport check_placement_legality(const PlacementBoard& board, const KiCadDesignRules* rules,
+                                                 bool allow_offboard_global_fiducials) {
     PlacementLegalityReport report;
     GapRuleCheck gaps(board, rules, report);
 
@@ -2120,9 +2155,14 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board, co
         });
     } else {
         const auto cls = classify_placement_parts(board, PlacementMode::Missing);
-        for (const auto& p : cls.parts) {
+        for (std::size_t idx = 0; idx < cls.parts.size(); ++idx) {
+            const auto& p = cls.parts[idx];
             if (p.classification == PlacementClass::OffBoard ||
                 p.classification == PlacementClass::LockedOffBoard) {
+                if (allow_offboard_global_fiducials && idx < board.parts.size() &&
+                    is_global_fiducial_placement_part(board.parts[idx])) {
+                    continue;
+                }
                 report.legal = false;
                 report.violations.push_back({
                     PlacementViolationKind::OutsideBoardOutline,

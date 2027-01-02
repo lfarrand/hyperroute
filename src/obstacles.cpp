@@ -530,6 +530,72 @@ void apply_native_pad_clearances(Board& board, const KiCadPcb& pcb, double hole_
                 pc.holes.push_back(kicad_shape_to_dsn(*hole_kicad));
                 upsert(std::move(pc));
             }
+
+            // Plan item 1107: preserve custom pad/footprint solder-mask opening clearance on
+            // unnetted fiducial pads (and unnetted pads with explicit custom solder_mask_margin)
+            // in native routing so foreign copper cannot enter the fiducial's mask aperture.
+            if (!is_npth && !fp.allow_soldermask_bridges && !pad_board_layers.empty() &&
+                pad.net_name.empty()) {
+                auto lower_ascii = [](std::string_view s) {
+                    std::string out;
+                    out.reserve(s.size());
+                    for (unsigned char c : s) out.push_back(static_cast<char>(std::tolower(c)));
+                    return out;
+                };
+                const std::string fp_low = lower_ascii(fp.library_id);
+                const std::string ref_low = lower_ascii(fp.reference);
+                const bool is_fid =
+                    pad.is_global_fiducial() || pad.is_local_fiducial() ||
+                    fp_low.find("fiducial") != std::string::npos ||
+                    (ref_low.rfind("fid", 0) == 0 &&
+                     (ref_low.size() == 3 || std::isdigit(static_cast<unsigned char>(ref_low[3])) ||
+                      ref_low[3] == '_' || ref_low[3] == '-'));
+                const std::optional<double> custom_sm = pad.effective_solder_mask_margin_um(fp);
+                if (is_fid || (custom_sm.has_value() && *custom_sm > 0.0)) {
+                    const double sm_margin = custom_sm.value_or(pcb.pad_to_mask_clearance_um);
+                    const double mask_reach = std::max(0.0, sm_margin + pcb.solder_mask_to_copper_clearance_um);
+                    const double cu_floor = std::max(copper_floor, local_clr);
+                    const std::array<std::pair<const char*, const char*>, 2> faces = {{
+                        {"F.Mask", "F.Cu"},
+                        {"B.Mask", "B.Cu"},
+                    }};
+                    for (const auto& [mask_l, cu_l] : faces) {
+                        if (!pad.has_mask_layer(mask_l)) continue;
+                        const int li = resolve_board_copper_layer(board, pcb, cu_l);
+                        if (li < 0 || std::find(pad_board_layers.begin(), pad_board_layers.end(), li) ==
+                                          pad_board_layers.end()) {
+                            continue;
+                        }
+                        const bool tented = (std::string_view(cu_l) == "F.Cu")
+                                                ? (pcb.via_defaults.tent_front == ViaFeature::Yes)
+                                                : (pcb.via_defaults.tent_back == ViaFeature::Yes);
+                        double via_reach = mask_reach;
+                        if (!tented) {
+                            via_reach = std::max(
+                                via_reach,
+                                std::max(pcb.solder_mask_min_width_um, pcb.solder_mask_to_copper_clearance_um) +
+                                    sm_margin + pcb.pad_to_mask_clearance_um);
+                        }
+                        if (via_reach <= cu_floor + kZeroGap && mask_reach <= cu_floor + kZeroGap) continue;
+                        const std::string ko_name = "hr_fid_mask:" + base_uuid + ":" + cu_l;
+                        const bool already_present = std::any_of(
+                            board.keepouts.begin(), board.keepouts.end(), [&](const Keepout& k) {
+                                return k.kind == Keepout::Kind::Mask && k.layer == li && k.name == ko_name;
+                            });
+                        if (already_present) continue;
+                        Keepout ko;
+                        ko.layer = li;
+                        ko.kind = Keepout::Kind::Mask;
+                        ko.shape = kicad_shape_to_dsn(pad.copper_shape_world());
+                        ko.name = ko_name;
+                        ko.clearance = mask_reach;
+                        ko.via_clearance = via_reach;
+                        ko.allowed_net = -1;
+                        ko.claimable = false;
+                        board.keepouts.push_back(std::move(ko));
+                    }
+                }
+            }
         }
     }
 }

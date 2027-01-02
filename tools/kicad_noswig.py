@@ -2166,6 +2166,8 @@ def parse_board(text, board_path=None):
             local_clr_nm = pad_clr_nm if pad_clr_nm > 0 else fp_clr_nm
             sm_exp_n = pnode.find("solder_mask_margin")
             pad_sm_exp_nm = _mm_to_nm(sm_exp_n.num(1, 0.0)) if sm_exp_n is not None else fp_sm_exp_nm
+            prop_n = pnode.find("property")
+            pad_prop = prop_n.atom(1, "") if prop_n is not None else ""
             shape_info = _parse_pad_shapes(pnode, wx, wy, prot, dsn_err_nm=max_error_nm)
 
             round_keepout = _is_round_keepout(shape_info["shape_kind"], shape_info["size_nm"],
@@ -2195,6 +2197,8 @@ def parse_board(text, board_path=None):
                 "uuid": uid,
                 "local_clearance_nm": local_clr_nm,
                 "solder_mask_expansion_nm": pad_sm_exp_nm,
+                "has_custom_sm_margin": (sm_exp_n is not None or fp_sm_n is not None),
+                "property": pad_prop,
                 "shape": shape_info,
             }
             fp_pads.append(pad_rec)
@@ -2427,16 +2431,38 @@ def _via_mask_reach_nm(ds, cu_layer, expansion, reach):
                + expansion + ds["solder_mask_expansion_nm"])
 
 
+def _is_fiducial_pad_rec(fp, pad):
+    """True for board-level or local fiducial pads (plan item 1107)."""
+    prop = pad.get("property", "")
+    if prop in ("pad_prop_fiducial_glob", "pad_prop_fiducial_loc"):
+        return True
+    if pad.get("net"):
+        return False
+    lib_low = (fp.get("lib_id") or "").lower()
+    ref_low = (fp.get("ref") or "").lower()
+    if "fiducial" in lib_low:
+        return True
+    return ref_low.startswith("fid") and (
+        len(ref_low) == 3 or ref_low[3].isdigit() or ref_low[3] in ("_", "-")
+    )
+
+
 def _pad_mask_keepouts(board):
     """Pure-Python equivalent of `kicad_roundtrip._pad_mask_keepouts`."""
     ds = board["design_settings"]
     entries = []
-    if ds["mask_bridges_ignored"]:
-        return entries
     for fp in board["footprints"]:
         if fp["allow_sm_bridges"]:
             continue
         for pad in fp["pads"]:
+            is_fid_custom_sm = (
+                not pad["net"]
+                and _is_fiducial_pad_rec(fp, pad)
+                and pad.get("has_custom_sm_margin", False)
+                and pad["solder_mask_expansion_nm"] > 0
+            )
+            if ds["mask_bridges_ignored"] and not is_fid_custom_sm:
+                continue
             size, drill = pad["shape"]["size_nm"], pad["shape"]["drill_nm"]
             if pad["type"] == "np_thru_hole" and size[0] <= drill[0] and size[1] <= drill[1]:
                 # A bare hole shows no copper, so a track can be in its opening. But KiCad reports a bridge
@@ -2465,7 +2491,7 @@ def _pad_mask_keepouts(board):
                 if mask_layer not in pad["mask_layers"] or cu_layer not in pad["cu_layers"]:
                     continue
                 via_reach = _via_mask_reach_nm(ds, cu_layer, expansion, reach)
-                if via_reach <= floor:
+                if via_reach <= floor and reach <= floor:
                     continue
                 entries.append({
                     "layer": cu_layer,

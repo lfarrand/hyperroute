@@ -1266,6 +1266,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("place_designators", "--place-designators", "Place Reference Designators", C::PlacementFloorplan, "Placement Controls", T::EnumChoice)
             .choices({"on", "off"}, "on")
             .desc("Move visible silkscreen reference designators of moved parts to free positions: on (default) or off."));
+    add(SpecBuilder("fiducials", "--fiducials", "Global Fiducial Placement", C::PlacementFloorplan, "Placement Controls", T::EnumChoice)
+            .choices({"auto", "stay"}, "auto")
+            .desc("Place unlocked board-level global fiducials at board corners/diagonals (auto, default) or leave them in place (stay, e.g. frame-mounted marks)."));
     add(SpecBuilder("region_switching_analog_mm", "--region-switching-analog-mm", "Switching to Analog/RF Gap", C::PlacementFloorplan, "Region Distances", T::Double)
             .unit("mm")
             .def_dbl(8.0, 0.0, 1000.0)

@@ -1578,6 +1578,10 @@ bool KiCadPad::on_layer(std::string_view layer) const {
     return std::find(copper_layers.begin(), copper_layers.end(), layer) != copper_layers.end();
 }
 
+bool KiCadPad::has_mask_layer(std::string_view layer) const {
+    return std::find(mask_layers.begin(), mask_layers.end(), layer) != mask_layers.end();
+}
+
 Shape KiCadPad::copper_shape_world() const {
     const Vec2 center = position_um + kicad_rotate_point(drill_offset_um, rotation_deg);
     const double hx = std::max(0.0, size_um.x * 0.5);
@@ -1622,6 +1626,12 @@ std::optional<Shape> KiCadPad::hole_shape_world() const {
 std::optional<double> KiCadPad::effective_clearance_um(const KiCadFootprint& fp) const {
     if (clearance_um && *clearance_um > 0.0) return clearance_um;
     if (fp.clearance_um && *fp.clearance_um > 0.0) return fp.clearance_um;
+    return std::nullopt;
+}
+
+std::optional<double> KiCadPad::effective_solder_mask_margin_um(const KiCadFootprint& fp) const {
+    if (solder_mask_margin_um) return solder_mask_margin_um;
+    if (fp.solder_mask_margin_um) return fp.solder_mask_margin_um;
     return std::nullopt;
 }
 
@@ -2219,9 +2229,30 @@ KiCadPcb detail::board_from_records(KiCadPcb pcb, UnknownBoardToken policy) {
     }
     const std::vector<std::string> board_copper = pcb.copper_layer_names();
 
-    // Parse stackup
+    // Parse stackup and solder-mask setup defaults
     if (const auto* setup = pcb.root.find("setup")) {
         read_board_via_defaults(*setup, pcb.format_version, pcb.via_defaults);
+        if (const auto* ptm = setup->find("pad_to_mask_clearance");
+            ptm && ptm->size() >= 2 && !ptm->items[1].is_list) {
+            double mm = 0.0;
+            if (parse_number(ptm->items[1].atom, mm) && std::isfinite(mm)) {
+                pcb.pad_to_mask_clearance_um = mm * 1000.0;
+            }
+        }
+        if (const auto* smw = setup->find("solder_mask_min_width");
+            smw && smw->size() >= 2 && !smw->items[1].is_list) {
+            double mm = 0.0;
+            if (parse_number(smw->items[1].atom, mm) && std::isfinite(mm) && mm >= 0.0) {
+                pcb.solder_mask_min_width_um = mm * 1000.0;
+            }
+        }
+        if (const auto* smc = setup->find("solder_mask_to_copper_clearance");
+            smc && smc->size() >= 2 && !smc->items[1].is_list) {
+            double mm = 0.0;
+            if (parse_number(smc->items[1].atom, mm) && std::isfinite(mm) && mm >= 0.0) {
+                pcb.solder_mask_to_copper_clearance_um = mm * 1000.0;
+            }
+        }
         if (const auto* st = setup->find("stackup")) {
             pcb.stackup.has_stackup = true;
             if (const auto* cf = st->find("copper_finish"); cf && cf->size() >= 2 && !cf->items[1].is_list) {
@@ -2440,14 +2471,20 @@ KiCadPcb detail::board_from_records(KiCadPcb pcb, UnknownBoardToken policy) {
                 double mm = 0.0;
                 if (parse_number(clr->items[1].atom, mm) && mm > 0.0) fp.clearance_um = mm * 1000.0;
             }
+            if (const auto* smm = item.find("solder_mask_margin"); smm && smm->size() >= 2 && !smm->items[1].is_list) {
+                double mm = 0.0;
+                if (parse_number(smm->items[1].atom, mm) && std::isfinite(mm)) fp.solder_mask_margin_um = mm * 1000.0;
+            }
             if (const auto* attr = item.find("attr")) {
                 for (std::size_t ai = 1; ai < attr->size(); ++ai) {
                     if (attr->items[ai].is_list) continue;
                     const std::string& tok = attr->items[ai].atom;
                     if (tok == "dnp") fp.dnp = true;
                     else if (tok == "exclude_from_bom") fp.exclude_from_bom = true;
+                    else if (tok == "allow_soldermask_bridges") fp.allow_soldermask_bridges = true;
                 }
             }
+            if (node_has_flag(item, "allow_soldermask_bridges")) fp.allow_soldermask_bridges = true;
             // Reference, Value, MPN, and DNP: KiCad 8-10 (property ...) or KiCad 6-7 (fp_text ...)
             std::string fallback_mpn;
             for (const auto* pn : item.find_all("property")) {
@@ -2540,6 +2577,13 @@ KiCadPcb detail::board_from_records(KiCadPcb pcb, UnknownBoardToken policy) {
                     double mm = 0.0;
                     if (parse_number(clr->items[1].atom, mm) && mm > 0.0) pad.clearance_um = mm * 1000.0;
                 }
+                if (const auto* smm = padn->find("solder_mask_margin"); smm && smm->size() >= 2 && !smm->items[1].is_list) {
+                    double mm = 0.0;
+                    if (parse_number(smm->items[1].atom, mm) && std::isfinite(mm)) pad.solder_mask_margin_um = mm * 1000.0;
+                }
+                if (const auto* prop = padn->find("property"); prop && prop->size() >= 2 && !prop->items[1].is_list) {
+                    pad.pad_property = prop->items[1].atom;
+                }
                 if (const auto* dr = padn->find("drill"); dr && dr->size() >= 2) {
                     std::vector<double> dims;
                     for (std::size_t k = 1; k < dr->size(); ++k) {
@@ -2567,6 +2611,22 @@ KiCadPcb detail::board_from_records(KiCadPcb pcb, UnknownBoardToken policy) {
                 const auto* pad_layers = padn->find("layers");
                 pad.has_layer_list = pad_layers != nullptr;
                 pad.copper_layers = expand_pad_copper_layers(pad_layers, board_copper);
+                if (pad_layers) {
+                    bool f_mask = false;
+                    bool b_mask = false;
+                    for (std::size_t li = 1; li < pad_layers->size(); ++li) {
+                        if (pad_layers->items[li].is_list) continue;
+                        const std::string& tok = pad_layers->items[li].atom;
+                        if (tok == "F.Mask") f_mask = true;
+                        else if (tok == "B.Mask") b_mask = true;
+                        else if (tok == "*.Mask" || tok == "F&B.Mask") {
+                            f_mask = true;
+                            b_mask = true;
+                        }
+                    }
+                    if (f_mask) pad.mask_layers.push_back("F.Mask");
+                    if (b_mask) pad.mask_layers.push_back("B.Mask");
+                }
                 resolve_net_ref(padn->find("net"), nullptr, id_to_name, name_to_id,
                                 pad.net_id, pad.net_name, saw_named_only);
                 ensure_net(pad.net_id, pad.net_name);

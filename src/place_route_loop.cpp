@@ -26,6 +26,7 @@
 #include "kr/floorplan_check.hpp"
 #include "kr/thermal_validation.hpp"
 #include "kr/via_spans.hpp"
+#include "obstacles.hpp"
 
 namespace kr {
 
@@ -1411,6 +1412,9 @@ PlacerBoard build_placer_board_from_placement(
             pin.drill_um = pad.drill_um;
             pin.exposed = pad.exposed;
             pin.pad_side = dst.side;
+            pin.pad_property = pad.pad_property;
+            pin.clearance_um = pad.clearance_um;
+            pin.solder_mask_margin_um = pad.solder_mask_margin_um;
             int last = -1;
             for (const auto& name : pad.copper_layers) {
                 const auto it = std::find(layer_names.begin(), layer_names.end(), name);
@@ -1805,17 +1809,6 @@ static Board build_native_board(
                       [](const LayerShape& a, const LayerShape& b) { return a.layer < b.layer; });
             if (pad.copper.empty()) continue;
 
-            // The new placement can change routes even far from the IC. Keep local pad
-            // clearance floors there too, including on fiducials without a net.
-            if (layout_clearances) {
-                const auto* clearance = nodes.at(i)->find("clearance");
-                if (clearance && clearance->size() == 2) {
-                    const double floor_um = clearance->number_at(1) * 1000.0;
-                    if (floor_um > 0.0) {
-                        board.pad_clearances.push_back({kpad.uuid, pad.net, floor_um, pad.copper, {}});
-                    }
-                }
-            }
             const int pad_idx = static_cast<int>(board.pads.size());
             board.pads.push_back(std::move(pad));
             if (pad.net >= 0) {
@@ -1823,6 +1816,11 @@ static Board build_native_board(
             }
         }
     }
+
+    // Plan item 1107: always preserve pad/footprint local copper clearances and custom
+    // fiducial solder-mask clearances in native routing boards (including unnetted fiducials).
+    (void)layout_clearances;
+    detail::apply_native_pad_clearances(board, pcb, br.hole_clearance_um, br.default_clearance_um);
 
     return board;
 }
@@ -3805,7 +3803,10 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
                 cls.parts[*pp.source_order].movable;
             const bool static_unc =
                 is_static_unconnected_part(initial_placer_board, placer_ids, pi, &options.floorplan);
-            if (!cls_movable || static_unc) {
+            const bool fixed_fid =
+                is_local_fiducial_part(pp) ||
+                (base_placer_opt.fiducials_mode == FiducialPlacementMode::Stay && is_global_fiducial_part(pp));
+            if (!cls_movable || static_unc || fixed_fid) {
                 pp.locked = true;
             } else {
                 any_movable = true;
@@ -3894,7 +3895,8 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         res.placed_pcb_text = placed_text;
         const KiCadPcb placed_pcb = read_kicad_pcb(placed_text);
         const PlacementBoard placed_board = extract_placement_board(placed_pcb);
-        res.kicad_legality = check_placement_legality(placed_board, rules_ptr);
+        const bool allow_stayed_fids = base_placer_opt.fiducials_mode == FiducialPlacementMode::Stay;
+        res.kicad_legality = check_placement_legality(placed_board, rules_ptr, allow_stayed_fids);
         for (const auto& v : res.kicad_legality.violations) {
             if (!v.rule.empty()) res.placer.report.spacing.board_rule_findings.push_back(v.detail);
         }
@@ -4074,7 +4076,10 @@ static PlaceRouteLoopResult run_loop(const KiCadPcb& pcb, const PlaceRouteLoopOp
                 cls.parts[*pp.source_order].movable;
             const bool static_unc =
                 is_static_unconnected_part(initial_placer_board, placer_ids, pi, &options.floorplan);
-            if (!cls_movable || static_unc) {
+            const bool fixed_fid =
+                is_local_fiducial_part(pp) ||
+                (base_placer_opt.fiducials_mode == FiducialPlacementMode::Stay && is_global_fiducial_part(pp));
+            if (!cls_movable || static_unc || fixed_fid) {
                 pp.locked = true;
             } else {
                 any_movable = true;
@@ -4307,7 +4312,9 @@ static PlaceRouteLoopResult run_loop(const KiCadPcb& pcb, const PlaceRouteLoopOp
                                      "board", perr, 1.0, 0.0, 1.0, "count"});
             }
 
-            const PlacementLegalityReport kleg = check_placement_legality(current_placement, rules_ptr);
+            const bool allow_stayed_fids = base_placer_opt.fiducials_mode == FiducialPlacementMode::Stay;
+            const PlacementLegalityReport kleg =
+                check_placement_legality(current_placement, rules_ptr, allow_stayed_fids);
             placement_legal = pwr.ok && tpr.ok && tpr.report.legality.ok && kleg.legal;
             placement_violations = static_cast<int>(tpr.report.legality.violations.size()) +
                                    kleg.error_count() + (pwr.ok ? 0 : 1);
@@ -4330,7 +4337,9 @@ static PlaceRouteLoopResult run_loop(const KiCadPcb& pcb, const PlaceRouteLoopOp
                 predicted_rise_by_key[pk] = pe.predicted_rise_c;
             }
         } else {
-            const PlacementLegalityReport kleg = check_placement_legality(current_placement, rules_ptr);
+            const bool allow_stayed_fids = base_placer_opt.fiducials_mode == FiducialPlacementMode::Stay;
+            const PlacementLegalityReport kleg =
+                check_placement_legality(current_placement, rules_ptr, allow_stayed_fids);
             placement_legal = kleg.legal;
             placement_violations = kleg.error_count();
         }

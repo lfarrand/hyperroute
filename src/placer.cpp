@@ -450,6 +450,40 @@ Vec2 region_poly_interior_point(const std::vector<Vec2>& poly,
     return poly.empty() ? center : poly.front();
 }
 
+Vec2 board_outline_interior_point(const std::vector<Vec2>& poly,
+                                  const std::vector<std::vector<Vec2>>& cutouts) {
+    const Box bb = polygon_bbox(poly);
+    const Vec2 center{0.5 * (bb.x0 + bb.x1), 0.5 * (bb.y0 + bb.y1)};
+    if (point_in_region_poly(center, poly, cutouts)) {
+        double clear = dist_point_polyline_closed(center, poly);
+        for (const auto& cut : cutouts) {
+            if (cut.size() >= 3) clear = std::min(clear, dist_point_polyline_closed(center, cut));
+        }
+        if (clear > kCoordEps) return center;
+    }
+    Vec2 best = center;
+    double best_clear = -1.0;
+    constexpr int kGrid = 17;
+    for (int iy = 1; iy < kGrid; ++iy) {
+        const double y = bb.y0 + (bb.y1 - bb.y0) * (static_cast<double>(iy) / kGrid);
+        for (int ix = 1; ix < kGrid; ++ix) {
+            const double x = bb.x0 + (bb.x1 - bb.x0) * (static_cast<double>(ix) / kGrid);
+            const Vec2 cand{x, y};
+            if (!point_in_region_poly(cand, poly, cutouts)) continue;
+            double clear = dist_point_polyline_closed(cand, poly);
+            for (const auto& cut : cutouts) {
+                if (cut.size() >= 3) clear = std::min(clear, dist_point_polyline_closed(cand, cut));
+            }
+            if (clear > best_clear) {
+                best_clear = clear;
+                best = cand;
+            }
+        }
+    }
+    if (best_clear > kCoordEps) return best;
+    return poly.empty() ? center : poly.front();
+}
+
 double region_box_overhang_um(const Box& b, const std::vector<Vec2>& poly,
                               const std::vector<std::vector<Vec2>>& cutouts) {
     if (poly.size() < 3 || b.empty()) return 0.0;
@@ -1149,6 +1183,8 @@ struct CanonicalProblem {
     std::vector<int> orig_to_canon;
     std::vector<std::uint8_t> movable;
     std::vector<std::uint8_t> static_unconnected;
+    std::vector<std::uint8_t> stayed_fiducial;
+    std::vector<std::uint8_t> local_fiducial;
     std::vector<CanonicalNet> nets;
     std::vector<std::vector<int>> part_nets;
     std::vector<CanonicalBlock> blocks;
@@ -1157,6 +1193,7 @@ struct CanonicalProblem {
     std::map<std::string, int> block_name_to_idx;
     Box outline_bbox;
     Vec2 outline_centroid{0.0, 0.0};
+    Vec2 outline_interior{0.0, 0.0};
     double board_span = 1000.0;
     std::map<std::string, double> clearance;
     double collision_margin = 0.0;
@@ -1567,19 +1604,44 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
     }
 
     std::map<std::string, const PlacerPart*> ref_parts;
+    std::map<std::string, std::size_t> ref_part_indices;
+    PlacerIdentityTable ref_ids;
     if (reference_board != nullptr) {
-        const PlacerIdentityTable ref_ids = resolve_placer_identities(*reference_board);
+        ref_ids = resolve_placer_identities(*reference_board);
         for (std::size_t i = 0; i < reference_board->parts.size(); ++i) {
             ref_parts[ref_ids.parts[i].key] = &reference_board->parts[i];
+            ref_part_indices[ref_ids.parts[i].key] = i;
         }
     }
 
     cp.movable.assign(static_cast<std::size_t>(n), std::uint8_t{0});
     cp.static_unconnected.assign(static_cast<std::size_t>(n), std::uint8_t{0});
+    cp.stayed_fiducial.assign(static_cast<std::size_t>(n), std::uint8_t{0});
+    cp.local_fiducial.assign(static_cast<std::size_t>(n), std::uint8_t{0});
     for (int ci = 0; ci < n; ++ci) {
         const auto orig_idx = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
         const auto& part = board.parts[orig_idx];
-        const bool static_unc = is_static_unconnected_part(board, cp.ids, orig_idx, &floorplan);
+        const bool is_local_fid = is_local_fiducial_part(part);
+        const bool is_stayed_fid =
+            !is_local_fid && options.fiducials_mode == FiducialPlacementMode::Stay &&
+            is_global_fiducial_part(part);
+        cp.local_fiducial[static_cast<std::size_t>(ci)] = static_cast<std::uint8_t>(is_local_fid);
+        cp.stayed_fiducial[static_cast<std::size_t>(ci)] = static_cast<std::uint8_t>(is_stayed_fid);
+        if (is_local_fid || is_stayed_fid) {
+            cp.movable[static_cast<std::size_t>(ci)] = std::uint8_t{0};
+            continue;
+        }
+        bool static_unc = false;
+        if (reference_board != nullptr) {
+            const auto rit = ref_part_indices.find(cp.ids.parts[orig_idx].key);
+            if (rit != ref_part_indices.end()) {
+                static_unc = is_static_unconnected_part(*reference_board, ref_ids, rit->second, &floorplan);
+            } else {
+                static_unc = is_static_unconnected_part(board, cp.ids, orig_idx, &floorplan);
+            }
+        } else {
+            static_unc = is_static_unconnected_part(board, cp.ids, orig_idx, &floorplan);
+        }
         cp.static_unconnected[static_cast<std::size_t>(ci)] = static_cast<std::uint8_t>(static_unc);
         if (static_unc) {
             cp.movable[static_cast<std::size_t>(ci)] = std::uint8_t{0};
@@ -1690,6 +1752,7 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
     if (!cp.outline_bbox.empty()) {
         cp.outline_centroid = {0.5 * (cp.outline_bbox.x0 + cp.outline_bbox.x1),
                                0.5 * (cp.outline_bbox.y0 + cp.outline_bbox.y1)};
+        cp.outline_interior = board_outline_interior_point(board.outline_um, board.cutouts_um);
         cp.board_span = std::max({1000.0, cp.outline_bbox.x1 - cp.outline_bbox.x0,
                                   cp.outline_bbox.y1 - cp.outline_bbox.y0});
     }
@@ -3703,6 +3766,20 @@ std::optional<RuleAreasMode> parse_rule_areas_mode(std::string_view text) {
     return std::nullopt;
 }
 
+const char* fiducial_placement_mode_name(FiducialPlacementMode mode) {
+    switch (mode) {
+        case FiducialPlacementMode::Auto: return "auto";
+        case FiducialPlacementMode::Stay: return "stay";
+    }
+    return "auto";
+}
+
+std::optional<FiducialPlacementMode> parse_fiducial_placement_mode(std::string_view text) {
+    if (text == "auto") return FiducialPlacementMode::Auto;
+    if (text == "stay") return FiducialPlacementMode::Stay;
+    return std::nullopt;
+}
+
 const char* placer_keepout_kind_name(PlacerKeepoutKind kind) {
     switch (kind) {
         case PlacerKeepoutKind::FootprintForbid: return "footprint_forbid";
@@ -3946,6 +4023,82 @@ bool is_part_explicitly_requested_by_floorplan(const PlacerBoard& /*board*/,
     return false;
 }
 
+bool is_local_fiducial_part(const PlacerPart& part) {
+    if (part.fiducial_role == PlacerFiducialRole::Local) return true;
+    if (part.fiducial_role == PlacerFiducialRole::Global ||
+        part.fiducial_role == PlacerFiducialRole::None) {
+        return false;
+    }
+    if (placer_part_has_connected_pad(part)) return false;
+    for (const auto& pin : part.pins) {
+        if (pin.pad_property == "pad_prop_fiducial_loc") return true;
+    }
+    const auto lower_str = [](std::string_view s) {
+        std::string out;
+        out.reserve(s.size());
+        for (unsigned char c : s) out.push_back(static_cast<char>(std::tolower(c)));
+        return out;
+    };
+    const std::string fp_low = lower_str(part.footprint);
+    const std::string ref_low = lower_str(part.ref);
+    const std::string val_low = lower_str(part.value);
+    const auto is_local_tag = [](const std::string& s) {
+        return s.find("fiducial_loc") != std::string::npos ||
+               s.find("local_fiducial") != std::string::npos ||
+               s.find("localfiducial") != std::string::npos ||
+               s.find("ic_fid") != std::string::npos ||
+               s.find("bga_fid") != std::string::npos ||
+               (s.find("fiducial") != std::string::npos &&
+                (s.find("local") != std::string::npos || s.find("_loc") != std::string::npos ||
+                 s.find("-loc") != std::string::npos));
+    };
+    return is_local_tag(fp_low) || is_local_tag(ref_low) || is_local_tag(val_low);
+}
+
+bool is_global_fiducial_part(const PlacerPart& part) {
+    if (part.fiducial_role == PlacerFiducialRole::None ||
+        part.fiducial_role == PlacerFiducialRole::Local) {
+        return false;
+    }
+    for (const auto& pin : part.pins) {
+        if (pin.pad_property == "pad_prop_fiducial_loc") return false;
+    }
+    if (is_local_fiducial_part(part)) return false;
+    if (part.fiducial_role == PlacerFiducialRole::Global) return true;
+    bool has_glob_prop = false;
+    for (const auto& pin : part.pins) {
+        if (pin.pad_property == "pad_prop_fiducial_glob") has_glob_prop = true;
+    }
+    if (has_glob_prop) {
+        return !placer_part_has_connected_pad(part) || part.pins.size() <= 1;
+    }
+    if (placer_part_has_connected_pad(part) || part.pins.size() > 1) return false;
+    const auto lower_str = [](std::string_view s) {
+        std::string out;
+        out.reserve(s.size());
+        for (unsigned char c : s) out.push_back(static_cast<char>(std::tolower(c)));
+        return out;
+    };
+    const std::string fp_low = lower_str(part.footprint);
+    const std::string ref_low = lower_str(part.ref);
+    const std::string val_low = lower_str(part.value);
+    const auto has_local_hint = [](const std::string& s) {
+        return s.find("local") != std::string::npos || s.find("_loc") != std::string::npos ||
+               s.find("-loc") != std::string::npos || s.find("ic_fid") != std::string::npos ||
+               s.find("bga_fid") != std::string::npos;
+    };
+    if (has_local_hint(fp_low) || has_local_hint(ref_low) || has_local_hint(val_low)) return false;
+    if (fp_low.find("fiducial") != std::string::npos || val_low.find("fiducial") != std::string::npos) {
+        return true;
+    }
+    if (ref_low.rfind("fid", 0) == 0 &&
+        (ref_low.size() == 3 || std::isdigit(static_cast<unsigned char>(ref_low[3])) ||
+         ref_low[3] == '_' || ref_low[3] == '-')) {
+        return true;
+    }
+    return false;
+}
+
 bool is_static_unconnected_part(const PlacerBoard& board,
                                 const PlacerIdentityTable& ids,
                                 std::size_t part_idx,
@@ -3957,11 +4110,17 @@ bool is_static_unconnected_part(const PlacerBoard& board,
         is_part_explicitly_requested_by_floorplan(board, ids, part_idx, *floorplan)) {
         return false;
     }
+    // An unlocked shared/empty-ref zero-net part starting off-board (unplaced heap)
+    // must be pulled inside Edge.Cuts rather than left stranded outside the board.
+    if (board.has_valid_outline() && !is_part_on_board(board, board.parts[part_idx])) {
+        return false;
+    }
     return true;
 }
 
 std::vector<std::uint8_t> classify_movable_mask(const PlacerBoard& board, PlacerMode mode,
-                                                const FloorplanSpec* floorplan) {
+                                                const FloorplanSpec* floorplan,
+                                                FiducialPlacementMode fiducials_mode) {
     const std::size_t n = board.parts.size();
     std::vector<std::uint8_t> mask(n, std::uint8_t{0});
     if (mode == PlacerMode::Off) return mask;
@@ -3969,6 +4128,8 @@ std::vector<std::uint8_t> classify_movable_mask(const PlacerBoard& board, Placer
     for (std::size_t i = 0; i < n; ++i) {
         const auto& part = board.parts[i];
         if (part.locked) continue;
+        if (is_local_fiducial_part(part)) continue;
+        if (fiducials_mode == FiducialPlacementMode::Stay && is_global_fiducial_part(part)) continue;
         if (is_static_unconnected_part(board, ids, i, floorplan)) continue;
         if (mode == PlacerMode::All || !is_part_on_board(board, part)) {
             mask[i] = std::uint8_t{1};
@@ -5912,6 +6073,8 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
             const PlacerPart& rp = *it->second;
             const bool must_stay_fixed =
                 rp.locked || cp.static_unconnected[static_cast<std::size_t>(ci)] != 0 ||
+                cp.stayed_fiducial[static_cast<std::size_t>(ci)] != 0 ||
+                cp.local_fiducial[static_cast<std::size_t>(ci)] != 0 ||
                 (options.mode == PlacerMode::Off) ||
                 (options.mode == PlacerMode::Missing && is_part_on_board(*reference_board, rp));
             if (must_stay_fixed) {
@@ -5958,6 +6121,8 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
         const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
         const bool at_edge = connector != cp.connectors.end() && !connector->second.report.edge.empty();
         const bool fixed_connector = cp.fixed_connectors.contains(static_cast<std::size_t>(ci));
+        // Frame-mounted global fiducials kept via --fiducials stay are allowed to remain outside Edge.Cuts.
+        const bool allow_stayed_offboard = cp.stayed_fiducial[static_cast<std::size_t>(ci)] != 0;
         // As in is_part_on_board, complete copper bounds can prove a long pad fits.
         // Only a recognized connector gets the separate body-overhang allowance.
         const bool fixed_copper_inside = !cp.movable[static_cast<std::size_t>(ci)] &&
@@ -5965,7 +6130,7 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                                          copper_bounds_inside(board, part, 2 * kCoordEps);
         bool pad_oob = false;
         bool pad_cut = false;
-        if (!at_edge && !fixed_copper_inside) {
+        if (!at_edge && !fixed_copper_inside && !allow_stayed_offboard) {
             for (const auto& pin : part.pins) {
                 const Vec2 wp = placer_part_pin_world(part, pin);
                 if (!pad_oob && !pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) {
@@ -6000,7 +6165,8 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                       ? "connector violates the required edge, angle or copper clearance"
                       : "unsupported pad geometry prevents the connector clearance check");
         }
-        if (!pad_oob && (edge_rule > 0.0 || (!at_edge && !fixed_connector && !part.allow_body_overhang &&
+        if (!pad_oob && !allow_stayed_offboard &&
+            (edge_rule > 0.0 || (!at_edge && !fixed_connector && !part.allow_body_overhang &&
             (part.pins.empty() || options.require_courtyard_in_outline)))) {
             if (!box_inside_polygon(cw, board.outline_um, edge_margin)) {
                 add_v(PlacerViolationKind::OutOfBounds, label, "",
@@ -6264,8 +6430,8 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         const auto rots = effective_allowed_rotations(part);
         part.angle_deg = static_cast<double>(rots.front());
 
-        // Pick deterministic seed center: hard fence -> soft target region -> fixed neighbors -> board centroid.
-        Vec2 init_pos = cp.outline_centroid;
+        // Pick deterministic seed center: hard fence -> soft target region -> fixed neighbors -> board interior.
+        Vec2 init_pos = cp.outline_interior;
         bool anchored = false;
         for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
             const auto& blk = floorplan.blocks[static_cast<std::size_t>(
@@ -6351,6 +6517,34 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         const Box bounds = feasible_search_bounds(board, floorplan, cp, ci);
         part.pos_um.x = std::clamp(init_pos.x, bounds.x0, bounds.x1);
         part.pos_um.y = std::clamp(init_pos.y, bounds.y0, bounds.y1);
+        const bool is_edge_conn_init =
+            cp.connectors.find(static_cast<std::size_t>(ci)) != cp.connectors.end() &&
+            !cp.connectors.at(static_cast<std::size_t>(ci)).report.edge.empty();
+        const bool is_unpulled_init = cp.part_nets[static_cast<std::size_t>(ci)].empty();
+        if (!is_edge_conn_init && !part.allow_body_overhang &&
+            (is_unpulled_init || !point_in_polygon(part.pos_um, board.outline_um))) {
+            const double init_edge_m =
+                is_unpulled_init ? std::max(options.outline_margin_um, placer_edge_rule_um(board, part)) : 0.0;
+            if (!box_inside_polygon(placer_part_courtyard_world(part), board.outline_um, init_edge_m)) {
+                const Vec2 start_p = part.pos_um;
+                part.pos_um = cp.outline_interior;
+                if (box_inside_polygon(placer_part_courtyard_world(part), board.outline_um, init_edge_m)) {
+                    double lo = 0.0, hi = 1.0;
+                    for (int bs = 0; bs < 14; ++bs) {
+                        const double mid = 0.5 * (lo + hi);
+                        part.pos_um = start_p + (cp.outline_interior - start_p) * mid;
+                        if (box_inside_polygon(placer_part_courtyard_world(part), board.outline_um, init_edge_m)) {
+                            hi = mid;
+                        } else {
+                            lo = mid;
+                        }
+                    }
+                    part.pos_um = start_p + (cp.outline_interior - start_p) * hi;
+                } else {
+                    part.pos_um = cp.outline_interior;
+                }
+            }
+        }
     }
 
     // Seed explicit-origin Soft/Hard channel arrays at their nominal slots so connected
@@ -6809,11 +7003,22 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                 if (b.y0 < ob.y0 + m) grad[static_cast<std::size_t>(ci)].y += (b.y0 - (ob.y0 + m)) * ow;
                 if (b.y1 > ob.y1 - m) grad[static_cast<std::size_t>(ci)].y += (b.y1 - (ob.y1 - m)) * ow;
                 if (!point_in_polygon(bc, board.outline_um)) {
-                    const Vec2 to_c = cp.outline_centroid - bc;
+                    const Vec2 to_c = cp.outline_interior - bc;
                     const double d = norm(to_c);
                     if (d > kCoordEps) {
                         grad[static_cast<std::size_t>(ci)].x -= options.outline_weight * to_c.x / d;
                         grad[static_cast<std::size_t>(ci)].y -= options.outline_weight * to_c.y / d;
+                    }
+                }
+                // Unpulled (zero-net) movable parts have no wirelength gradient, so add a gentle
+                // inward containment pull if density pushes their courtyard against Edge.Cuts.
+                if (cp.part_nets[static_cast<std::size_t>(ci)].empty() &&
+                    !part.allow_body_overhang && !box_inside_polygon(b, board.outline_um, m)) {
+                    const Vec2 to_c = cp.outline_interior - bc;
+                    const double d = norm(to_c);
+                    if (d > kCoordEps) {
+                        grad[static_cast<std::size_t>(ci)].x -= (options.outline_weight * 1.5) * to_c.x / d;
+                        grad[static_cast<std::size_t>(ci)].y -= (options.outline_weight * 1.5) * to_c.y / d;
                     }
                 }
             }
@@ -6852,10 +7057,15 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             const double right_ext = cur_cw.x1 - part.pos_um.x;
             const double bot_ext = part.pos_um.y - cur_cw.y0;
             const double top_ext = cur_cw.y1 - part.pos_um.y;
-            const double min_x = bounds.x0 + left_ext;
-            const double max_x = bounds.x1 - right_ext;
-            const double min_y = bounds.y0 + bot_ext;
-            const double max_y = bounds.y1 - top_ext;
+            const auto conn_it = cp.connectors.find(static_cast<std::size_t>(ci));
+            const bool is_edge_conn = conn_it != cp.connectors.end() && !conn_it->second.report.edge.empty();
+            const bool is_unpulled = cp.part_nets[static_cast<std::size_t>(ci)].empty();
+            const double edge_m = is_edge_conn ? 0.0 : std::max(options.outline_margin_um, placer_edge_rule_um(board, part));
+            const double inset_m = (is_unpulled && !is_edge_conn && !part.allow_body_overhang) ? edge_m : 0.0;
+            const double min_x = bounds.x0 + inset_m + left_ext;
+            const double max_x = bounds.x1 - inset_m - right_ext;
+            const double min_y = bounds.y0 + inset_m + bot_ext;
+            const double max_y = bounds.y1 - inset_m - top_ext;
             if (min_x <= max_x) {
                 part.pos_um.x = std::clamp(part.pos_um.x, min_x, max_x);
             } else {
@@ -6865,6 +7075,30 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                 part.pos_um.y = std::clamp(part.pos_um.y, min_y, max_y);
             } else {
                 part.pos_um.y = 0.5 * (bounds.y0 + bounds.y1);
+            }
+            if (!is_edge_conn && !part.allow_body_overhang &&
+                (is_unpulled || !point_in_polygon(part.pos_um, board.outline_um))) {
+                const double proj_m = is_unpulled ? edge_m : 0.0;
+                if (!box_inside_polygon(placer_part_courtyard_world(part), board.outline_um, proj_m)) {
+                    const Vec2 start_p = part.pos_um;
+                    part.pos_um = cp.outline_interior;
+                    if (box_inside_polygon(placer_part_courtyard_world(part), board.outline_um, proj_m)) {
+                        double lo = 0.0, hi = 1.0;
+                        for (int bs = 0; bs < 14; ++bs) {
+                            const double mid = 0.5 * (lo + hi);
+                            part.pos_um = start_p + (cp.outline_interior - start_p) * mid;
+                            if (box_inside_polygon(placer_part_courtyard_world(part), board.outline_um, proj_m)) {
+                                hi = mid;
+                            } else {
+                                lo = mid;
+                            }
+                        }
+                        part.pos_um = start_p + (cp.outline_interior - start_p) * hi;
+                    } else {
+                        part.pos_um = cp.outline_interior;
+                    }
+                    vel[static_cast<std::size_t>(ci)] = {0.0, 0.0};
+                }
             }
             for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
                 const auto& blk = floorplan.blocks[static_cast<std::size_t>(
@@ -8259,6 +8493,349 @@ LayoutPlacementReport evaluate_layout(const PlacerBoard& board, const FloorplanS
     return rep;
 }
 
+namespace {
+
+// Deterministic board-level global-fiducial corner/diagonal placement (Plan Item 1107).
+// Strictly excludes IC-local fiducials (pad_prop_fiducial_loc) and locked/anchored parts.
+void seed_global_fiducials(PlacerBoard& board, const FloorplanSpec& floorplan,
+                           const PlacerOptions& options, const CanonicalProblem& cp,
+                           std::vector<std::size_t>& pinned_orig_indices,
+                           std::vector<FiducialPlacementDecision>& decisions) {
+    pinned_orig_indices.clear();
+    decisions.clear();
+    if (!board.has_valid_outline()) return;
+
+    const int n = static_cast<int>(board.parts.size());
+    std::vector<int> front_mov;
+    std::vector<int> back_mov;
+
+    for (int ci = 0; ci < n; ++ci) {
+        const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+        const PlacerPart& part = board.parts[orig_i];
+        const std::string& label = cp.ids.parts[orig_i].display;
+
+        if (is_local_fiducial_part(part)) {
+            decisions.push_back({label, part.side, "local", "excluded_local", "", part.pos_um, 0.0});
+            continue;
+        }
+        if (!is_global_fiducial_part(part)) continue;
+
+        if (part.locked) {
+            decisions.push_back({label, part.side, "global", "skipped_locked", "", part.pos_um, 0.0});
+            continue;
+        }
+        if (options.mode == PlacerMode::Off || options.fiducials_mode == FiducialPlacementMode::Stay) {
+            decisions.push_back({label, part.side, "global", "stay", "", part.pos_um, 0.0});
+            continue;
+        }
+        if (!cp.movable[static_cast<std::size_t>(ci)]) {
+            decisions.push_back({label, part.side, "global", "stay", "", part.pos_um, 0.0});
+            continue;
+        }
+        if (part.side == PlacerSide::Back) back_mov.push_back(ci);
+        else front_mov.push_back(ci);
+    }
+
+    if (front_mov.empty() && back_mov.empty()) return;
+
+    // Build obstacle mask of all fixed / non-movable parts (plus already-pinned fiducials).
+    std::vector<std::uint8_t> base_active(static_cast<std::size_t>(n), std::uint8_t{0});
+    PlacementGrid base_grid(cp);
+    for (int ci = 0; ci < n; ++ci) {
+        if (!cp.movable[static_cast<std::size_t>(ci)]) {
+            base_active[static_cast<std::size_t>(ci)] = std::uint8_t{1};
+            const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+            base_grid.update(ci, collision_bounds(board.parts[orig_i]));
+        }
+    }
+
+    const Box ob = cp.outline_bbox;
+    const double W = ob.x1 - ob.x0;
+    const double H = ob.y1 - ob.y0;
+    const double grid = (options.placement_grid_um > kCoordEps) ? options.placement_grid_um : 250.0;
+
+    auto fiducial_pose_legal = [&](int ci, const std::vector<std::uint8_t>& active_mask,
+                                   PlacementGrid& grid_idx) -> bool {
+        if (!is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, &grid_idx)) {
+            return false;
+        }
+        const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+        const PlacerPart& part = board.parts[orig_i];
+        const double cu_edge = std::max({options.copper_to_edge_um, options.outline_margin_um,
+                                         placer_edge_rule_um(board, part)});
+        for (const auto& pin : part.pins) {
+            const Vec2 wp = placer_part_pin_world(part, pin);
+            const double pad_r = pin.pad_radius_um + cu_edge;
+            if (!pad_inside_polygon(wp, pad_r, board.outline_um)) return false;
+            for (const auto& cut : board.cutouts_um) {
+                if (pad_hits_polygon(wp, pad_r, cut)) return false;
+            }
+        }
+        return true;
+    };
+
+    struct CornerSite {
+        bool found = false;
+        Vec2 pos{0.0, 0.0};
+        double angle = 0.0;
+        double shift_um = std::numeric_limits<double>::infinity();
+        double edge_dist_um = 0.0;
+    };
+
+    auto find_corner_site = [&](int ci, Vec2 target, const std::vector<std::uint8_t>& active_mask,
+                                PlacementGrid& grid_idx) -> CornerSite {
+        const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+        PlacerPart& part = board.parts[orig_i];
+        const PoseGuard guard(part);
+        const auto rots = effective_allowed_rotations(part);
+        part.angle_deg = static_cast<double>(rots.front());
+
+        CornerSite best;
+        auto consider = [&](Vec2 p) {
+            if (p.x < ob.x0 - kCoordEps || p.x > ob.x1 + kCoordEps ||
+                p.y < ob.y0 - kCoordEps || p.y > ob.y1 + kCoordEps) {
+                return;
+            }
+            part.pos_um = p;
+            if (!fiducial_pose_legal(ci, active_mask, grid_idx)) return;
+            const double shift = norm(p - target);
+            const double ed = dist_point_polyline_closed(p, board.outline_um);
+            if (!best.found || shift + 1e-6 < best.shift_um ||
+                (std::abs(shift - best.shift_um) <= 1e-6 &&
+                 std::tuple(p.y, p.x) < std::tuple(best.pos.y, best.pos.x))) {
+                best.found = true;
+                best.pos = p;
+                best.angle = part.angle_deg;
+                best.shift_um = shift;
+                best.edge_dist_um = ed;
+            }
+        };
+
+        const Vec2 snapped{snap_to_grid(target.x, grid), snap_to_grid(target.y, grid)};
+        consider(snapped);
+        consider(target);
+        if (best.found) return best;
+
+        const double max_rad = 0.48 * std::max(W, H);
+        const int fine_rings = std::min(32, std::max(8, static_cast<int>(std::ceil(max_rad / grid))));
+        bool stop_after_next = false;
+        for (int ring = 1; ring <= fine_rings; ++ring) {
+            const double d = static_cast<double>(ring) * grid;
+            if (d > max_rad + grid) break;
+            for (int i = -ring; i <= ring; ++i) {
+                const double off = static_cast<double>(i) * grid;
+                consider({snapped.x + off, snapped.y - d});
+                consider({snapped.x + off, snapped.y + d});
+            }
+            for (int j = -ring + 1; j <= ring - 1; ++j) {
+                const double off = static_cast<double>(j) * grid;
+                consider({snapped.x - d, snapped.y + off});
+                consider({snapped.x + d, snapped.y + off});
+            }
+            if (stop_after_next) break;
+            if (best.found) stop_after_next = true;
+        }
+        if (best.found) return best;
+
+        // Coarse fallback scan across the full board bounding box for highly constrained/concave boards.
+        const double coarse = std::max(grid * 2.0, std::max(W, H) / 48.0);
+        const int nx = std::max(1, static_cast<int>(std::ceil(W / coarse)));
+        const int ny = std::max(1, static_cast<int>(std::ceil(H / coarse)));
+        for (int iy = 0; iy <= ny; ++iy) {
+            const double y = ob.y0 + static_cast<double>(iy) * coarse;
+            for (int ix = 0; ix <= nx; ++ix) {
+                const double x = ob.x0 + static_cast<double>(ix) * coarse;
+                consider({x, y});
+            }
+        }
+        return best;
+    };
+
+    struct CornerTarget {
+        const char* name;
+        Vec2 pos;
+    };
+
+    auto make_corners_for = [&](const std::vector<int>& side_fids) -> std::array<CornerTarget, 4> {
+        double max_hw = 500.0;
+        double max_hh = 500.0;
+        double max_edge = std::max(options.outline_margin_um, options.copper_to_edge_um);
+        for (int ci : side_fids) {
+            const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+            const PlacerPart& p = board.parts[orig_i];
+            PlacerPart tmp = p;
+            tmp.pos_um = {0.0, 0.0};
+            tmp.angle_deg = static_cast<double>(effective_allowed_rotations(p).front());
+            const Box cw = placer_part_courtyard_world(tmp);
+            max_hw = std::max(max_hw, std::max(-cw.x0, cw.x1));
+            max_hh = std::max(max_hh, std::max(-cw.y0, cw.y1));
+            max_edge = std::max(max_edge, placer_edge_rule_um(board, p));
+            for (const auto& pin : p.pins) {
+                max_hw = std::max(max_hw, std::abs(pin.local_pos_um.x) + pin.pad_radius_um);
+                max_hh = std::max(max_hh, std::abs(pin.local_pos_um.y) + pin.pad_radius_um);
+            }
+        }
+        const double req_inset = std::max(0.0, options.fiducial_rail_inset_um);
+        const double min_ix = max_hw + max_edge;
+        const double min_iy = max_hh + max_edge;
+        const double ix = std::clamp(std::max(req_inset, min_ix), min_ix, std::max(min_ix, 0.35 * W));
+        const double iy = std::clamp(std::max(req_inset, min_iy), min_iy, std::max(min_iy, 0.35 * H));
+        return {{
+            {"bottom_left",  {ob.x0 + ix, ob.y0 + iy}},
+            {"top_right",    {ob.x1 - ix, ob.y1 - iy}},
+            {"top_left",     {ob.x0 + ix, ob.y1 - iy}},
+            {"bottom_right", {ob.x1 - ix, ob.y0 + iy}},
+        }};
+    };
+
+    auto place_side = [&](const std::vector<int>& side_fids) {
+        if (side_fids.empty()) return;
+        const auto corners = make_corners_for(side_fids);
+        const std::size_t k = side_fids.size();
+
+        struct PlanTrial {
+            bool valid = false;
+            std::vector<CornerSite> sites;
+            std::vector<std::string> corner_names;
+            double total_shift = std::numeric_limits<double>::infinity();
+            double metric = -1.0;  // diagonal length (k==2) or triangle area (k==3)
+        };
+
+        auto evaluate_sequence = [&](const std::vector<std::pair<std::string, Vec2>>& seq) -> PlanTrial {
+            PlanTrial tr;
+            tr.sites.resize(k);
+            tr.corner_names.resize(k);
+            std::vector<std::uint8_t> act = base_active;
+            PlacementGrid g = base_grid;
+            std::vector<std::pair<std::size_t, PlacerPart>> saved;
+            saved.reserve(k);
+            double shift_sum = 0.0;
+            bool all_ok = true;
+            for (std::size_t i = 0; i < k; ++i) {
+                const int ci = side_fids[i];
+                const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+                saved.emplace_back(orig_i, board.parts[orig_i]);
+                CornerSite site = find_corner_site(ci, seq[i].second, act, g);
+                if (!site.found) {
+                    all_ok = false;
+                    break;
+                }
+                board.parts[orig_i].pos_um = site.pos;
+                board.parts[orig_i].angle_deg = site.angle;
+                act[static_cast<std::size_t>(ci)] = std::uint8_t{1};
+                g.update(ci, collision_bounds(board.parts[orig_i]));
+                tr.sites[i] = site;
+                tr.corner_names[i] = seq[i].first;
+                shift_sum += site.shift_um;
+            }
+            for (const auto& [oi, orig_part] : saved) {
+                board.parts[oi] = orig_part;
+            }
+            if (!all_ok) return tr;
+            tr.valid = true;
+            tr.total_shift = shift_sum;
+            if (k == 2) {
+                tr.metric = norm(tr.sites[1].pos - tr.sites[0].pos);
+            } else if (k == 3) {
+                tr.metric = 0.5 * std::abs(cross(tr.sites[1].pos - tr.sites[0].pos,
+                                                 tr.sites[2].pos - tr.sites[0].pos));
+                if (tr.metric <= 1e5) tr.valid = false;  // reject collinear triples (< 0.1 mm^2)
+            } else {
+                tr.metric = 0.0;
+            }
+            return tr;
+        };
+
+        PlanTrial best_trial;
+        auto consider_trial = [&](PlanTrial&& cand) {
+            if (!cand.valid) return;
+            if (!best_trial.valid) {
+                best_trial = std::move(cand);
+                return;
+            }
+            // Prefer minimal shift from ideal corners (within 500 um), then larger diagonal/area.
+            if (cand.total_shift + 500.0 < best_trial.total_shift) {
+                best_trial = std::move(cand);
+            } else if (std::abs(cand.total_shift - best_trial.total_shift) <= 500.0 &&
+                       cand.metric > best_trial.metric + 1e-3) {
+                best_trial = std::move(cand);
+            }
+        };
+
+        if (k == 1) {
+            for (int c = 0; c < 4; ++c) {
+                consider_trial(evaluate_sequence({{corners[static_cast<std::size_t>(c)].name,
+                                                   corners[static_cast<std::size_t>(c)].pos}}));
+            }
+        } else if (k == 2) {
+            // Opposite board diagonals: (BL, TR) and (TL, BR).
+            const std::array<std::array<int, 2>, 2> diags = {{{0, 1}, {2, 3}}};
+            for (const auto& d : diags) {
+                consider_trial(evaluate_sequence({
+                    {corners[static_cast<std::size_t>(d[0])].name, corners[static_cast<std::size_t>(d[0])].pos},
+                    {corners[static_cast<std::size_t>(d[1])].name, corners[static_cast<std::size_t>(d[1])].pos},
+                }));
+            }
+        } else if (k == 3) {
+            // 3 non-collinear corners (asymmetric L-triples, breaking 180-deg symmetry).
+            const std::array<std::array<int, 3>, 4> triples = {{
+                {0, 1, 2}, {0, 1, 3}, {0, 2, 3}, {1, 2, 3},
+            }};
+            for (const auto& t : triples) {
+                consider_trial(evaluate_sequence({
+                    {corners[static_cast<std::size_t>(t[0])].name, corners[static_cast<std::size_t>(t[0])].pos},
+                    {corners[static_cast<std::size_t>(t[1])].name, corners[static_cast<std::size_t>(t[1])].pos},
+                    {corners[static_cast<std::size_t>(t[2])].name, corners[static_cast<std::size_t>(t[2])].pos},
+                }));
+            }
+        } else {
+            const double cx = 0.5 * (ob.x0 + ob.x1);
+            const double cy = 0.5 * (ob.y0 + ob.y1);
+            const std::array<CornerTarget, 4> mids = {{
+                {"bottom_mid", {cx, corners[0].pos.y}},
+                {"top_mid",    {cx, corners[1].pos.y}},
+                {"left_mid",   {corners[0].pos.x, cy}},
+                {"right_mid",  {corners[1].pos.x, cy}},
+            }};
+            std::vector<std::pair<std::string, Vec2>> seq;
+            seq.reserve(k);
+            for (std::size_t i = 0; i < k; ++i) {
+                if (i < 4) seq.emplace_back(corners[i].name, corners[i].pos);
+                else seq.emplace_back(mids[(i - 4) % 4].name, mids[(i - 4) % 4].pos);
+            }
+            consider_trial(evaluate_sequence(seq));
+        }
+
+        if (best_trial.valid) {
+            for (std::size_t i = 0; i < k; ++i) {
+                const int ci = side_fids[i];
+                const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+                PlacerPart& part = board.parts[orig_i];
+                part.pos_um = best_trial.sites[i].pos;
+                part.angle_deg = best_trial.sites[i].angle;
+                base_active[static_cast<std::size_t>(ci)] = std::uint8_t{1};
+                base_grid.update(ci, collision_bounds(part));
+                pinned_orig_indices.push_back(orig_i);
+                decisions.push_back({cp.ids.parts[orig_i].display, part.side, "global", "placed_corner",
+                                     best_trial.corner_names[i], part.pos_um,
+                                     best_trial.sites[i].edge_dist_um});
+            }
+        } else {
+            for (int ci : side_fids) {
+                const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+                const PlacerPart& part = board.parts[orig_i];
+                decisions.push_back({cp.ids.parts[orig_i].display, part.side, "global", "fallback_general",
+                                     "", part.pos_um, 0.0});
+            }
+        }
+    };
+
+    place_side(front_mov);
+    place_side(back_mov);
+}
+
+}  // namespace
+
 PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorplan,
                          const PlacerOptions& options) {
     return place_board_with_refinement(board, floorplan, options, {});
@@ -8325,6 +8902,11 @@ PlacerResult place_board_with_refinement(const PlacerBoard& board, const Floorpl
     }
     res.report.movable_parts = movable_cnt;
 
+    // Plan item 1107: deterministically place unlocked board-level global fiducials at
+    // board corners/diagonals BEFORE general placement, strictly excluding locked and IC-local marks.
+    std::vector<std::size_t> pinned_fiducials;
+    seed_global_fiducials(res.board, floorplan, options, cp, pinned_fiducials, res.report.fiducials);
+
     if (options.mode == PlacerMode::Off || movable_cnt == 0) {
         if (refine && options.mode != PlacerMode::Off) refine(res.board);
         res.report.bus_airline_crossings = crossing_report(placement_buses(res.board, cp));
@@ -8343,9 +8925,26 @@ PlacerResult place_board_with_refinement(const PlacerBoard& board, const Floorpl
         return res;
     }
 
+    // Temporarily pin corner-seeded global fiducials during Stages 1-3 so general placement
+    // works cleanly around their courtyards without displacing them, then restore locked=false.
+    struct FiducialPinGuard {
+        PlacerBoard& b;
+        const std::vector<std::size_t>& indices;
+        bool active = true;
+        void release() {
+            if (!active) return;
+            for (std::size_t oi : indices) b.parts[oi].locked = false;
+            active = false;
+        }
+        ~FiducialPinGuard() { release(); }
+    };
+    for (std::size_t oi : pinned_fiducials) res.board.parts[oi].locked = true;
+    FiducialPinGuard fid_pin_guard{res.board, pinned_fiducials};
+
     // Stage 1: Global placement.
     int iters = 0;
     if (!run_global_placement(res.board, floorplan, options, &iters, &err)) {
+        fid_pin_guard.release();
         return stop(err);
     }
     res.report.global_iters = iters;
@@ -8383,6 +8982,7 @@ PlacerResult place_board_with_refinement(const PlacerBoard& board, const Floorpl
         res.report.bus_airline_crossings = std::move(rstats.bus_airline_crossings);
         res.report.bus_swap_eco = std::move(rstats.bus_swap_eco);
     }
+    fid_pin_guard.release();
     if (all_legalized && refine) refine(res.board);
     if (all_legalized && !options.bus_swap_pairs && res.report.bus_airline_crossings.empty())
         res.report.bus_airline_crossings = crossing_report(placement_buses(res.board, cp));
@@ -8771,6 +9371,26 @@ std::string PlacerReport::to_json() const {
     os << "  \"movable_parts\": " << movable_parts << ",\n";
     os << "  \"placed_parts\": " << placed_parts << ",\n";
     os << "  \"connectors\": " << connector_placements_json(connectors) << ",\n";
+    if (!fiducials.empty()) {
+        os << "  \"fiducials\": [";
+        for (std::size_t i = 0; i < fiducials.size(); ++i) {
+            const auto& f = fiducials[i];
+            if (i > 0) os << ", ";
+            os << "{\"ref\": " << json_escape(f.ref)
+               << ", \"side\": " << json_escape(placer_side_name(f.side))
+               << ", \"role\": " << json_escape(f.role)
+               << ", \"action\": " << json_escape(f.action)
+               << ", \"corner\": " << json_escape(f.corner)
+               << ", \"x_um\": ";
+            write_json_double(os, f.pos_um.x);
+            os << ", \"y_um\": ";
+            write_json_double(os, f.pos_um.y);
+            os << ", \"inset_um\": ";
+            write_json_double(os, f.inset_um);
+            os << "}";
+        }
+        os << "],\n";
+    }
     if (decoupling) os << "  \"decoupling\": " << decoupling->to_json() << ",\n";
     if (layout) os << "  \"datasheet_layout\": " << layout->to_json() << ",\n";
     if (designators) os << "  \"designators\": " << designators->to_json() << ",\n";

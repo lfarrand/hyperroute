@@ -397,6 +397,7 @@ enum class HygieneKind {
     LongOffGridSegment,
     AwkwardPadEntry,
     MountingHoleClearance,
+    FiducialClearance,
     SolderMaskHazard,
     SilkscreenHazard,
     PourIntrusion,
@@ -430,6 +431,7 @@ struct HygieneCounts {
     int long_off_grid_segments = 0;
     int awkward_pad_entries = 0;
     int mounting_hole_hazards = 0;
+    int fiducial_clearance_hazards = 0;
     int solder_mask_hazards = 0;
     int silkscreen_hazards = 0;
     int pour_intrusions = 0;
@@ -437,7 +439,8 @@ struct HygieneCounts {
     int total() const {
         return orphan_stubs + redundant_loops + acute_acid_traps + soft_sliver_joints +
                dangling_vias + long_off_grid_segments + awkward_pad_entries +
-               mounting_hole_hazards + solder_mask_hazards + silkscreen_hazards + pour_intrusions;
+               mounting_hole_hazards + fiducial_clearance_hazards +
+               solder_mask_hazards + silkscreen_hazards + pour_intrusions;
     }
 };
 

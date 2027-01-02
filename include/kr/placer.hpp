@@ -58,6 +58,20 @@ enum class PlacerMode {
 };
 const char* placer_mode_name(PlacerMode mode);
 
+enum class FiducialPlacementMode {
+    Auto,
+    Stay,
+};
+const char* fiducial_placement_mode_name(FiducialPlacementMode mode);
+std::optional<FiducialPlacementMode> parse_fiducial_placement_mode(std::string_view text);
+
+enum class PlacerFiducialRole {
+    Auto,
+    Global,
+    Local,
+    None,
+};
+
 enum class RuleAreasMode {
     Off,
     Soft,
@@ -100,6 +114,9 @@ struct PlacerPin {
     double drill_um = 0.0;
     bool exposed = false;
     PlacerSide pad_side = PlacerSide::Front;
+    std::string pad_property;  // e.g. "pad_prop_fiducial_glob", "pad_prop_fiducial_loc"
+    std::optional<double> clearance_um;
+    std::optional<double> solder_mask_margin_um;
     std::optional<Shape> local_shape_um{};
 };
 
@@ -136,6 +153,7 @@ struct PlacerPart {
     int rule_class = 0;  // class in PlacerBoard::rules
     std::string uuid{};    // Footprint UUID from KiCad (empty if absent).
     std::optional<std::size_t> source_order{};  // 0-based file order when read from a board file.
+    PlacerFiducialRole fiducial_role = PlacerFiducialRole::Auto;
 };
 
 struct PlacerNet {
@@ -213,12 +231,16 @@ bool is_part_explicitly_requested_by_floorplan(const PlacerBoard& board,
                                                const PlacerIdentityTable& ids,
                                                std::size_t part_idx,
                                                const struct FloorplanSpec& floorplan);
+bool is_local_fiducial_part(const PlacerPart& part);
+bool is_global_fiducial_part(const PlacerPart& part);
 bool is_static_unconnected_part(const PlacerBoard& board,
                                 const PlacerIdentityTable& ids,
                                 std::size_t part_idx,
                                 const struct FloorplanSpec* floorplan = nullptr);
-std::vector<std::uint8_t> classify_movable_mask(const PlacerBoard& board, PlacerMode mode,
-                                                const struct FloorplanSpec* floorplan = nullptr);
+std::vector<std::uint8_t> classify_movable_mask(
+    const PlacerBoard& board, PlacerMode mode,
+    const struct FloorplanSpec* floorplan = nullptr,
+    FiducialPlacementMode fiducials_mode = FiducialPlacementMode::Auto);
 std::string format_uuid_list(const std::vector<std::string>& uuids);
 
 struct PlacerSwapPair {
@@ -278,6 +300,10 @@ struct PlacerOptions {
 
     // Skip covered sites and stage trial moves in private storage.
     bool fast_legalize = false;
+
+    // Plan item 1107: automatic board-level global-fiducial corner seeding vs opt-out stay.
+    FiducialPlacementMode fiducials_mode = FiducialPlacementMode::Auto;
+    double fiducial_rail_inset_um = 4000.0;  // Default 4.0 mm inset from Edge.Cuts.
 
     // Keep the request active until the solver stops. Discard the trial board on cancel.
     std::function<bool()> cancel_requested{};
@@ -743,6 +769,16 @@ struct PlacementRuleAreaReport {
     std::string to_json() const;
 };
 
+struct FiducialPlacementDecision {
+    std::string ref;
+    PlacerSide side = PlacerSide::Front;
+    std::string role;    // "global" or "local"
+    std::string action;  // "placed_corner", "stay", "skipped_locked", "excluded_local", "fallback_general"
+    std::string corner;  // "bottom_left", "top_right", "top_left", "bottom_right", or ""
+    Vec2 pos_um{0.0, 0.0};
+    double inset_um = 0.0;
+};
+
 struct PlacerReport {
     int schema_version = kPlacerReportSchemaVersion;
     bool ok = true;
@@ -781,6 +817,7 @@ struct PlacerReport {
     FloorplanRuleReport floorplan_rules;
     std::optional<FloorplanSignals> input_signals;
     std::vector<ConnectorPlacement> connectors;
+    std::vector<FiducialPlacementDecision> fiducials;
     std::optional<DecouplingReport> decoupling;  // set only if the rule is on
     std::optional<LayoutPlacementReport> layout;  // set only with datasheet layout templates
     std::optional<DesignatorPlacementReport> designators;  // set by the caller after placement write-back
