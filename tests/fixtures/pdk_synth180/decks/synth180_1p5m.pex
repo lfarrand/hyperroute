@@ -1,0 +1,4 @@
+# Synthetic clean-room PEX deck stub (1P5M, um)
+UNIT um
+LAYER met1 R_SHEET_OHM_SQ 0.090 C_AREA_AF_UM2 28.0
+LAYER met2 R_SHEET_OHM_SQ 0.075 C_AREA_AF_UM2 18.0

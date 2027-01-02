@@ -82,6 +82,7 @@
 #include "kr/live_view.hpp"
 #include "scene_export.hpp"
 #include "kr/part_data.hpp"
+#include "kr/pdk_registry.hpp"
 #include "kr/pex_extract.hpp"
 #include "kr/spice_sim.hpp"
 #include "kr/part_heights.hpp"
@@ -817,6 +818,7 @@ Options:
   --spice-schematic FILE Read the circuit from a KiCad schematic.
   --spice-pex FILE       Connect the .subckt ports to the schematic pins.
   --spice-ibis FILE      Read local input and output buffers for native .tran with PEX.
+  --validate-pdk FILE    Validate a local foundry PDK manifest offline and write redacted JSON to stdout.
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -4098,6 +4100,20 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 const auto report = verify_intervals(read_file(args.back()));
                 out << report.json;
                 return report.passed ? kExitOk : kExitDrcFailed;
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
+        if (a == "--validate-pdk") {
+            if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
+                err << "error: use --validate-pdk FILE alone\n";
+                return kExitUsage;
+            }
+            try {
+                const auto report = pdk::validate_pdk_manifest(args.back());
+                out << report.json() << '\n';
+                return report.valid ? kExitOk : kExitDrcFailed;
             } catch (const std::exception& e) {
                 err << "error: " << e.what() << '\n';
                 return kExitError;

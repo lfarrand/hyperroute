@@ -1,0 +1,5 @@
+* Synthetic clean-room textbook Level-1 SPICE corner (TT) - NOT real foundry silicon
+.lib tt_1v8
+.model nmos_1v8 nmos (level=1 vto=0.45 kp=180u gamma=0.4 phi=0.7 lambda=0.05)
+.model pmos_1v8 pmos (level=1 vto=-0.45 kp=75u gamma=0.4 phi=0.7 lambda=0.06)
+.endl tt_1v8

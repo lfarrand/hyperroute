@@ -1,0 +1,5 @@
+# Synthetic clean-room symbol table for HyperRoute Item 1073 tests
+SYMBOL synth180_nmos_1v8 DEVICE nmos_1v8 PINS D G S B
+SYMBOL synth180_pmos_1v8 DEVICE pmos_1v8 PINS D G S B
+SYMBOL synth180_res_poly DEVICE res_poly PINS P N B
+SYMBOL synth180_cap_mim DEVICE cap_mim PINS TOP BOT

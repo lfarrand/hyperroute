@@ -1,0 +1,6 @@
+# Synthetic clean-room DRC deck stub (1P5M, um, grid 0.005)
+UNIT um
+GRID 0.005
+RULE poly.min_width 0.180
+RULE met1.min_width 0.230
+RULE met1.min_space 0.230

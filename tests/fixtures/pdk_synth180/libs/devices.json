@@ -1,0 +1,10 @@
+{
+  "library": "synth180_core",
+  "synthetic": true,
+  "devices": [
+    {"name": "nmos_1v8", "type": "mosfet_n", "terminals": ["D", "G", "S", "B"]},
+    {"name": "pmos_1v8", "type": "mosfet_p", "terminals": ["D", "G", "S", "B"]},
+    {"name": "res_poly", "type": "resistor", "terminals": ["P", "N", "B"]},
+    {"name": "cap_mim", "type": "capacitor", "terminals": ["TOP", "BOT"]}
+  ]
+}

@@ -1,0 +1,338 @@
+{
+  "schema": "kr.pdk.v1",
+  "pdk_id": "synthfoundry-open180-1.0.0-1p5m",
+  "foundry": "SynthFoundry",
+  "process": "OPEN180",
+  "revision": "1.0.0",
+  "metal_stack": "1P5M",
+  "permitted_use": "redistributable",
+  "confidentiality": "public",
+  "local_only": true,
+  "license_id": "AGPL-3.0-or-later-Synthetic-Fixture",
+  "notice": "100% synthetic clean-room redistributable test PDK for HyperRoute Item 1073.",
+  "grid": {
+    "length_unit": "um",
+    "manufacturing_grid": 0.005,
+    "dbu_per_um": 1000
+  },
+  "assets": [
+    {
+      "id": "doc_readme",
+      "kind": "documentation",
+      "path": "README.txt",
+      "sha256": "7f86c7798cfafc4e2a9642401e162e73e2eac7b7872e87ce7c0db10e69ee4792",
+      "bytes": 389,
+      "revision": "1.0.0",
+      "confidentiality": "public",
+      "required": false
+    },
+    {
+      "id": "dev_lib_core",
+      "kind": "device_library",
+      "path": "libs/devices.json",
+      "sha256": "a477aaeebbbdb20d88f4b70e6ab88083a6988633521e22971b1e8522e321a50f",
+      "bytes": 386,
+      "revision": "1.0.0",
+      "metal_stack": "1P5M",
+      "confidentiality": "public",
+      "required": true
+    },
+    {
+      "id": "sym_core",
+      "kind": "symbol_library",
+      "path": "symbols/synth180_symbols.sym",
+      "sha256": "b5946dec67a902f62a3e970448cd08f46ab36f9b0fee3816b3168384459a0425",
+      "bytes": 279,
+      "revision": "1.0.0",
+      "confidentiality": "public",
+      "required": true
+    },
+    {
+      "id": "pcell_mos",
+      "kind": "pcell_script",
+      "path": "pcells/mos_pcell.py",
+      "sha256": "679431e85e759158c8dfc27826ee07608481b7483fc488e878bec0e35694ecbf",
+      "bytes": 190,
+      "revision": "1.0.0",
+      "metal_stack": "1P5M",
+      "unit": "um",
+      "confidentiality": "public",
+      "required": true
+    },
+    {
+      "id": "models_tt",
+      "kind": "model_card",
+      "path": "models/tt.spice",
+      "sha256": "a4d648f41c7acf59884388cca33efbbff7e7917199816ea93fbd80fb3771a987",
+      "bytes": 266,
+      "revision": "1.0.0",
+      "confidentiality": "public",
+      "required": true
+    },
+    {
+      "id": "models_ss",
+      "kind": "model_card",
+      "path": "models/ss.spice",
+      "sha256": "3438cd61dd428f45f7248265f3880f82ce2155d1e82b0a4bad3d039faa8bc4e8",
+      "bytes": 268,
+      "revision": "1.0.0",
+      "confidentiality": "public",
+      "required": true
+    },
+    {
+      "id": "models_ff",
+      "kind": "model_card",
+      "path": "models/ff.spice",
+      "sha256": "e7d4ddb13fe0c2bd1e95f986c1a84b4c6ff5732c61c1c0a85550c645e9028172",
+      "bytes": 268,
+      "revision": "1.0.0",
+      "confidentiality": "public",
+      "required": true
+    },
+    {
+      "id": "layer_map_1p5m",
+      "kind": "layer_map",
+      "path": "tech/layers.map",
+      "sha256": "e72464470122ac67df46596db419d802c786cc0df42e471e1461e0e99806ee16",
+      "bytes": 183,
+      "revision": "1.0.0",
+      "metal_stack": "1P5M",
+      "unit": "um",
+      "confidentiality": "public",
+      "required": true
+    },
+    {
+      "id": "drc_deck_1p5m",
+      "kind": "drc_deck",
+      "path": "decks/synth180_1p5m.drc",
+      "sha256": "6a5a2f64ee752b1e5c3d0101b6ba7719737b85a2ff51bd245e195b7082847898",
+      "bytes": 157,
+      "revision": "1.0.0",
+      "metal_stack": "1P5M",
+      "unit": "um",
+      "confidentiality": "public",
+      "required": true
+    },
+    {
+      "id": "lvs_deck_1p5m",
+      "kind": "lvs_deck",
+      "path": "decks/synth180_1p5m.lvs",
+      "sha256": "5e650944fe2ec45658da85a6b4ff6f88c38cd4b1b8a0e9806ba9132a240cb178",
+      "bytes": 128,
+      "revision": "1.0.0",
+      "metal_stack": "1P5M",
+      "unit": "um",
+      "confidentiality": "public",
+      "required": true
+    },
+    {
+      "id": "pex_deck_1p5m",
+      "kind": "pex_deck",
+      "path": "decks/synth180_1p5m.pex",
+      "sha256": "52448fd23235b0c5d5575428d9b77ef6e1726644818c1dbe287ba291cc0d7b96",
+      "bytes": 158,
+      "revision": "1.0.0",
+      "metal_stack": "1P5M",
+      "unit": "um",
+      "confidentiality": "public",
+      "required": true
+    }
+  ],
+  "device_libraries": [
+    {
+      "name": "synth180_core",
+      "asset_id": "dev_lib_core",
+      "revision": "1.0.0",
+      "devices": ["nmos_1v8", "pmos_1v8", "res_poly", "cap_mim"]
+    }
+  ],
+  "symbols": [
+    {
+      "device": "nmos_1v8",
+      "symbol_name": "synth180_nmos_1v8",
+      "asset_id": "sym_core",
+      "pins": ["D", "G", "S", "B"]
+    },
+    {
+      "device": "pmos_1v8",
+      "symbol_name": "synth180_pmos_1v8",
+      "asset_id": "sym_core",
+      "pins": ["D", "G", "S", "B"]
+    },
+    {
+      "device": "res_poly",
+      "symbol_name": "synth180_res_poly",
+      "asset_id": "sym_core",
+      "pins": ["P", "N", "B"]
+    },
+    {
+      "device": "cap_mim",
+      "symbol_name": "synth180_cap_mim",
+      "asset_id": "sym_core",
+      "pins": ["TOP", "BOT"]
+    }
+  ],
+  "pcells": [
+    {
+      "name": "pcell_nmos_1v8",
+      "device": "nmos_1v8",
+      "asset_id": "pcell_mos",
+      "parameters": ["w_um", "l_um", "nf", "m"],
+      "grid_snap_nm": 5
+    },
+    {
+      "name": "pcell_pmos_1v8",
+      "device": "pmos_1v8",
+      "asset_id": "pcell_mos",
+      "parameters": ["w_um", "l_um", "nf", "m"],
+      "grid_snap_nm": 5
+    }
+  ],
+  "model_corners": [
+    {
+      "name": "tt",
+      "section": "tt_1v8",
+      "asset_id": "models_tt",
+      "simulator": "ngspice",
+      "temp_c": 27.0,
+      "vdd_v": 1.8
+    },
+    {
+      "name": "ss",
+      "section": "ss_1v8",
+      "asset_id": "models_ss",
+      "simulator": "ngspice",
+      "temp_c": 125.0,
+      "vdd_v": 1.62
+    },
+    {
+      "name": "ff",
+      "section": "ff_1v8",
+      "asset_id": "models_ff",
+      "simulator": "ngspice",
+      "temp_c": -40.0,
+      "vdd_v": 1.98
+    }
+  ],
+  "layer_purposes": [
+    {
+      "name": "poly",
+      "purpose": "drawing",
+      "gds_layer": 10,
+      "gds_datatype": 0,
+      "min_width_nm": 180,
+      "min_spacing_nm": 220
+    },
+    {
+      "name": "met1",
+      "purpose": "drawing",
+      "gds_layer": 20,
+      "gds_datatype": 0,
+      "metal_level": 1,
+      "min_width_nm": 230,
+      "min_spacing_nm": 230
+    },
+    {
+      "name": "met2",
+      "purpose": "drawing",
+      "gds_layer": 30,
+      "gds_datatype": 0,
+      "metal_level": 2,
+      "min_width_nm": 280,
+      "min_spacing_nm": 280
+    },
+    {
+      "name": "met3",
+      "purpose": "drawing",
+      "gds_layer": 40,
+      "gds_datatype": 0,
+      "metal_level": 3,
+      "min_width_nm": 280,
+      "min_spacing_nm": 280
+    },
+    {
+      "name": "met4",
+      "purpose": "drawing",
+      "gds_layer": 50,
+      "gds_datatype": 0,
+      "metal_level": 4,
+      "min_width_nm": 400,
+      "min_spacing_nm": 400
+    },
+    {
+      "name": "met5",
+      "purpose": "drawing",
+      "gds_layer": 60,
+      "gds_datatype": 0,
+      "metal_level": 5,
+      "min_width_nm": 800,
+      "min_spacing_nm": 800
+    }
+  ],
+  "rule_decks": [
+    {
+      "name": "synth180_drc_1p5m",
+      "kind": "drc",
+      "asset_id": "drc_deck_1p5m",
+      "revision": "1.0.0",
+      "metal_stack": "1P5M",
+      "tool": "klayout",
+      "unit": "um"
+    },
+    {
+      "name": "synth180_lvs_1p5m",
+      "kind": "lvs",
+      "asset_id": "lvs_deck_1p5m",
+      "revision": "1.0.0",
+      "metal_stack": "1P5M",
+      "tool": "netgen",
+      "unit": "um"
+    },
+    {
+      "name": "synth180_pex_1p5m",
+      "kind": "pex",
+      "asset_id": "pex_deck_1p5m",
+      "revision": "1.0.0",
+      "metal_stack": "1P5M",
+      "tool": "magic",
+      "unit": "um"
+    }
+  ],
+  "supported_tools": [
+    {
+      "tool": "hyperroute",
+      "min_version": "0.1.0",
+      "max_version": "0.9.9",
+      "stages": ["schematic", "layout", "tapeout"],
+      "authorized": true
+    },
+    {
+      "tool": "ngspice",
+      "min_version": "40.0.0",
+      "max_version": "49.9.9",
+      "stages": ["simulation"],
+      "authorized": true
+    },
+    {
+      "tool": "klayout",
+      "min_version": "0.28.0",
+      "max_version": "0.35.9",
+      "stages": ["layout", "drc", "tapeout"],
+      "authorized": true
+    },
+    {
+      "tool": "netgen",
+      "min_version": "1.5.0",
+      "max_version": "1.9.9",
+      "stages": ["lvs"],
+      "authorized": true
+    },
+    {
+      "tool": "magic",
+      "min_version": "8.3.0",
+      "max_version": "8.9.9",
+      "stages": ["layout", "drc", "pex"],
+      "authorized": true
+    }
+  ]
+}

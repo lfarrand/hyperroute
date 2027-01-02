@@ -1,0 +1,4 @@
+# Synthetic clean-room LVS deck stub (1P5M, um)
+UNIT um
+EXTRACT_DEVICE nmos_1v8 poly diff_n
+EXTRACT_DEVICE pmos_1v8 poly diff_p
