@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 280" width="880" height="280" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803d"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+    </marker>
+  </defs>
+  <rect width="880" height="280" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="24" y="32" font-size="15" font-weight="700" fill="#0f172a">Annual Perpetual Fallback (JetBrains Model) — Deterministic, Clock-Independent Rule</text>
+  <text x="24" y="50" font-size="11.5" fill="#475569">Validation checks only pack.release_utc &lt;= license.updates_until_utc (zero dependency on system clock or network).</text>
+
+  <!-- Purchase Box -->
+  <rect x="24" y="96" width="210" height="92" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <text x="129" y="120" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">2027-01-15: Annual Pro</text>
+  <text x="129" y="140" text-anchor="middle" font-size="11" fill="#1e40af">perpetual_fallback = true</text>
+  <text x="129" y="157" text-anchor="middle" font-size="11" fill="#1e40af">updates_until = 2028-01-15</text>
+  <text x="129" y="174" text-anchor="middle" font-size="11" fill="#1e40af">expires_utc = null</text>
+
+  <!-- Upper Branch: Covered Rounds -->
+  <path d="M 234 126 C 266 126, 268 106, 298 106" fill="none" stroke="#15803d" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <rect x="304" y="68" width="250" height="76" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.8"/>
+  <text x="429" y="92" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">Round 6 (2027-02) &amp; Round 7 (2027-09)</text>
+  <text x="429" y="111" text-anchor="middle" font-size="11" fill="#166534">release_utc &lt;= 2028-01-15</text>
+  <text x="429" y="129" text-anchor="middle" font-size="10.5" fill="#15803d">All models released during active year</text>
+
+  <line x1="554" y1="106" x2="600" y2="106" stroke="#15803d" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <rect x="606" y="68" width="250" height="76" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+  <text x="731" y="92" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14532d">Licensed OFFLINE FOREVER</text>
+  <text x="731" y="111" text-anchor="middle" font-size="11" fill="#166534">Works in 2032+ with no renewal</text>
+  <text x="731" y="129" text-anchor="middle" font-size="10.5" fill="#15803d">Safe for air-gapped &amp; archived projects</text>
+
+  <!-- Lower Branch: Post-Term Rounds -->
+  <path d="M 234 162 C 266 162, 268 206, 298 206" fill="none" stroke="#b45309" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <rect x="304" y="168" width="250" height="76" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.8"/>
+  <text x="429" y="192" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">Round 8 (2028-04) — After Lapse</text>
+  <text x="429" y="211" text-anchor="middle" font-size="11" fill="#92400e">release_utc &gt; 2028-01-15</text>
+  <text x="429" y="229" text-anchor="middle" font-size="10.5" fill="#b45309">Released after paid update window</text>
+
+  <line x1="554" y1="206" x2="600" y2="206" stroke="#b45309" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <rect x="606" y="168" width="250" height="76" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
+  <text x="731" y="192" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">Renewal Required for Round 8</text>
+  <text x="731" y="211" text-anchor="middle" font-size="11" fill="#92400e">Rounds 6 &amp; 7 stay unlocked</text>
+  <text x="731" y="229" text-anchor="middle" font-size="10.5" fill="#b45309">Core EDA, BYOM &amp; Lite always free</text>
+</svg>
