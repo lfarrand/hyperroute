@@ -607,7 +607,8 @@ bool GridRouter::prepare(RouteResult& res) {
         prepare_stopped_early_ = true;
         return false;
     };
-    if (opt_.auto_planes || !opt_.plane_specs.empty() || opt_.power_stage_pours || !opt_.zone_families.empty()) {
+    if (opt_.auto_planes || !opt_.plane_specs.empty() || opt_.power_stage_pours || !opt_.zone_families.empty() ||
+        opt_.wide_corridors || !opt_.wide_corridor_rules.empty()) {
         phase("power planes");
         if (deadline_expired()) {
             finish_setup_counts();
@@ -1220,7 +1221,7 @@ RouteResult GridRouter::run(long long test_budget) {
         res.sense_tap_violations = st_rep.total_tap_violations();
         res.quiet_zone_violations = st_rep.total_quiet_violations();
     }
-    if (plane_plan_.enabled) finalize_power_plane_report(res);
+    if (plane_plan_.enabled || wide_corridor_report_.enabled) finalize_power_plane_report(res);
     if (opt_.allow_partial_vias) tally_partial_vias(res);
     if (opt_.escape_lanes) finalize_escape_lanes_report(res);
     for (const auto& note : obstacle_zone_notes_) res.notes.push_back(note);
@@ -3094,6 +3095,8 @@ RouteResult route_board_with_gate_loops(const Board& board, const RouterOptions&
     phase.plane_specs.clear();
     phase.power_stage_pours = false;
     phase.zone_families.clear();
+    phase.wide_corridors = false;
+    phase.wide_corridor_rules.clear();
     for (const GateLoopNetTarget& tgt : gl_plan.targets) {
         if (exhausted()) {
             combined.stopped_early = true;

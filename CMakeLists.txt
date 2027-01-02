@@ -389,6 +389,7 @@ add_library(kr_core STATIC
   src/object_electrical_class.cpp
   src/layer_impedance_preview.cpp
   src/power_stage_pours.cpp
+  src/wide_corridors.cpp
   src/routing_plan.cpp
   src/native_plan.cpp
   src/native_checkpoint.cpp

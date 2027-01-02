@@ -226,6 +226,40 @@ struct PlacerSwapPair {
     std::string ref_b;
 };
 
+// Item 1105: opt-in unobstructed high-current copper corridor reservation rule for placement.
+struct PlacerCorridorSpec {
+    std::string id;
+    std::string net;
+    std::vector<std::string> parts;     // optional part ref filter (empty = all parts with pads on net)
+    std::string side = "front";         // "front", "back", or "both"
+    double target_width_um = 2000.0;    // desired unobstructed corridor width (um)
+    double min_width_um = 600.0;        // minimum acceptable corridor width (um)
+    double clearance_um = 250.0;        // clearance around foreign part courtyards/pads (um)
+    double transition_zone_um = 2000.0; // required open F.Cu/B.Cu overlap width for dual-side ("both")
+    double weight = 25.0;               // objective penalty weight per um of blockage/deficit
+
+    bool operator==(const PlacerCorridorSpec&) const = default;
+};
+
+struct PlacerCorridorScore {
+    std::string id;
+    std::string net;
+    std::string side;
+    double target_width_um = 0.0;
+    double min_width_um = 0.0;
+    double estimated_capacity_um = 0.0;
+    double blockage_overlap_um = 0.0;
+    bool dual_side = false;
+    bool transition_zone_clear = true;
+    double penalty_um = 0.0;
+    bool satisfied = true;
+};
+
+// Deterministically evaluate unobstructed single-side and dual-side corridor capacity for `board`.
+std::vector<PlacerCorridorScore> evaluate_placement_corridors(
+    const PlacerBoard& board,
+    const std::vector<PlacerCorridorSpec>& corridors);
+
 struct PlacerOptions {
     PlacerMode mode = PlacerMode::All;
     bool allow_side_flip = false;
@@ -278,6 +312,9 @@ struct PlacerOptions {
 
     // Skip covered sites and stage trial moves in private storage.
     bool fast_legalize = false;
+
+    // Item 1105: opt-in unobstructed high-current corridor reservation scoring (empty = off).
+    std::vector<PlacerCorridorSpec> wide_corridors;
 
     // Keep the request active until the solver stops. Discard the trial board on cancel.
     std::function<bool()> cancel_requested{};
@@ -793,6 +830,7 @@ struct PlacerReport {
     std::vector<std::string> identity_notes;     // non-empty when missing or duplicate UUIDs used fallback keys
     std::vector<std::string> ambiguous_rules;    // non-empty when rules named a shared reference
     std::optional<PlacementRuleAreaReport> rule_areas;  // set when the board has active placement rule areas
+    std::vector<PlacerCorridorScore> wide_corridors;    // populated only when options.wide_corridors is non-empty
 
     std::string to_json() const;
 };

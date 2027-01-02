@@ -647,6 +647,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Auto-detect 4+ layer inner planes and island-verified 2-layer B.Cu GND pours."));
     add(SpecBuilder("power_stage_pours", "--power-stage-pours", "Power-Stage Polygon Bridges", C::PowerPlanes, "Plane Synthesis", T::BoolFlag)
             .desc("Synthesize priority-nested switching power-stage pours (SW, VIN, VOUT, GND)."));
+    add(SpecBuilder("wide_corridors", "--wide-corridors", "Variable-Width Copper Corridors", C::PowerPlanes, "Plane Synthesis", T::BoolFlag)
+            .desc("Synthesize obstacle-avoiding variable-width and dual-side high-current copper corridors with 3x3 phase-optimized overlap via stitching and IPC-2152 sign-off."));
     add(SpecBuilder("plane", "--plane", "Explicit Plane Assignments", C::PowerPlanes, "Plane Synthesis", T::RepeatableList)
             .hint("GND:In1.Cu")
             .desc("Assign NET:LAYER power planes explicitly (repeatable or comma-separated; overrides --auto-planes)."));

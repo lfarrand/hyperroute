@@ -221,7 +221,9 @@ void GridRouter::apply_power_planes(RouteResult& res) {
         work_.keepouts.resize(orig_keepouts);
         soft_plane_layer_.clear();
         plane_plan_ = {};
+        wide_corridor_report_ = {};
         res.power_planes = {};
+        res.wide_corridors = {};
     };
     planes_requested_ = true;
     preexisting_plane_count_ = work_.planes.size();
@@ -233,6 +235,29 @@ void GridRouter::apply_power_planes(RouteResult& res) {
     if (deadline_expired()) {
         rollback_planes();
         return;
+    }
+    if (raw_opt_.wide_corridors || !raw_opt_.wide_corridor_rules.empty()) {
+        WideCorridorSynthesisResult wc = synthesize_wide_corridors(work_, raw_opt_, raw_opt_.wide_corridor_rules);
+        wide_corridor_report_ = std::move(wc.report);
+        for (const auto& msg : wide_corridor_report_.notes) plane_plan_.notes.push_back(msg);
+        for (const auto& ref : wide_corridor_report_.refusals) {
+            plane_plan_.notes.push_back("wide corridor refusal: " + ref);
+        }
+        if (!wc.zones.empty()) {
+            plane_plan_.enabled = true;
+            std::set<std::pair<int, int>> covered;
+            for (const auto& pz : wc.zones) {
+                covered.insert({pz.net, pz.layer});
+            }
+            plane_plan_.zones.erase(
+                std::remove_if(plane_plan_.zones.begin(), plane_plan_.zones.end(), [&](const PlannedPlaneZone& ez) {
+                    return ez.family_id.empty() && covered.count({ez.net, ez.layer}) > 0;
+                }),
+                plane_plan_.zones.end());
+            for (auto& pz : wc.zones) plane_plan_.zones.push_back(std::move(pz));
+            for (auto& cl : wc.transfer_clusters) plane_plan_.transfer_clusters.push_back(std::move(cl));
+        }
+        res.wide_corridors = wide_corridor_report_;
     }
     for (const auto& msg : plane_plan_.notes) note(res, msg);
     if (plane_plan_.zones.empty()) return;
@@ -320,6 +345,15 @@ void GridRouter::apply_power_planes(RouteResult& res) {
                 ko.shape = Shape::polygon(pz.outline_dsn);
                 ko.name = "power_plane_" + work_.layers[static_cast<std::size_t>(pz_li)].name + "_" + pz.net_name;
                 work_.keepouts.push_back(std::move(ko));
+            } else if (!is_inner && pz.family_id.rfind("wide_corridor_", 0) == 0 && pz.outline_dsn.size() >= 3) {
+                // Keep foreign tracks from slicing through synthesized wide copper corridors on F.Cu / B.Cu.
+                Keepout ko;
+                ko.kind = Keepout::Kind::Wire;
+                ko.layer = pz_li;
+                ko.allowed_net = pz.net;
+                ko.shape = Shape::polygon(pz.outline_dsn);
+                ko.name = pz.zone_name.empty() ? ("wide_corridor_" + pz.net_name) : pz.zone_name;
+                work_.keepouts.push_back(std::move(ko));
             }
         }
 
@@ -400,7 +434,23 @@ void GridRouter::apply_power_planes(RouteResult& res) {
             }
         }
     }
+    // Reserve wide-corridor overlap stitching via sites against foreign inner/outer tracks so
+    // signal routing does not knock out required IPC-2152 transfer vias.
+    for (const auto& cl : plane_plan_.transfer_clusters) {
+        if (cl.family_id.rfind("wide_corridor_", 0) != 0) continue;
+        const double vr = 0.5 * cl.via_diameter_um;
+        for (const Vec2& pos : cl.via_positions_dsn) {
+            Keepout ko;
+            ko.kind = Keepout::Kind::All;
+            ko.layer = -1;
+            ko.allowed_net = cl.net;
+            ko.shape = Shape::circle(pos, vr);
+            ko.name = cl.family_id + "_stitch_via";
+            work_.keepouts.push_back(std::move(ko));
+        }
+    }
     res.power_planes = plane_plan_;
+    if (wide_corridor_report_.enabled) res.wide_corridors = wide_corridor_report_;
 }
 
 void GridRouter::apply_obstacle_zones() {
@@ -1159,7 +1209,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
         }
     }
 
-    // 2b2. Place deterministic power-stage parallel output transfer via clusters (Item 192).
+    // 2b2. Place deterministic power-stage & wide-corridor transfer via clusters (Items 192 & 1105).
     for (auto& cl : out.transfer_clusters) {
         if (cl.net < 0 || static_cast<std::size_t>(cl.net) >= res.nets.size()) continue;
         const NetPlan& np = plans_[static_cast<std::size_t>(cl.net)];
@@ -1181,6 +1231,36 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
         }
         cl.via_positions_dsn = std::move(accepted);
         cl.placed_vias = static_cast<int>(cl.via_positions_dsn.size());
+        if (wide_corridor_report_.enabled && cl.family_id.rfind("wide_corridor_", 0) == 0) {
+            const std::string cid = cl.family_id.substr(14);
+            for (auto& cr : wide_corridor_report_.corridors) {
+                if (cr.id != cid) continue;
+                const int prev_vias = cr.achieved_transfer_vias;
+                cr.via_positions_dsn = cl.via_positions_dsn;
+                cr.achieved_transfer_vias = cl.placed_vias;
+                if (cl.placed_vias != prev_vias) {
+                    if (prev_vias > 0 && cr.achieved_via_ampacity_a > 0.0) {
+                        cr.achieved_via_ampacity_a *=
+                            static_cast<double>(cl.placed_vias) / static_cast<double>(prev_vias);
+                    } else if (cr.ipc_per_via_ampacity_a > 0.0) {
+                        cr.achieved_via_ampacity_a =
+                            static_cast<double>(cl.placed_vias) * cr.ipc_per_via_ampacity_a * 0.85;
+                    }
+                }
+                if (cr.achieved_transfer_vias < cr.required_transfer_vias) {
+                    cr.passed = false;
+                    cr.refusal_code = WideCorridorRefusalCode::TransferViaShortfall;
+                    cr.refusal_reason =
+                        "corridor '" + cr.id + "' surviving verified transfer vias (" +
+                        std::to_string(cr.achieved_transfer_vias) + ") < required (" +
+                        std::to_string(cr.required_transfer_vias) + ")";
+                    wide_corridor_report_.passed = false;
+                    wide_corridor_report_.refusals.push_back(
+                        std::string(wide_corridor_refusal_code_name(cr.refusal_code)) + ": " + cr.refusal_reason);
+                }
+                break;
+            }
+        }
     }
 
     // 2c. Post-route pour-island flood-fill verification, starved-thermal detection/upgrade (P1-4),
@@ -1234,6 +1314,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
         pz.served_pads = std::min(pz.total_pads, total_direct + existing_taps + new_fanout_routed);
     }
     res.power_planes = std::move(out);
+    if (wide_corridor_report_.enabled) res.wide_corridors = wide_corridor_report_;
 
     // 4. Finalize deterministic CurrentSizingReport from actual routed + surviving fixed copper and tap vias.
     CurrentSizingReport cs;

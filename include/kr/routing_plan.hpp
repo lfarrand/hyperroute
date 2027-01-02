@@ -101,6 +101,7 @@ struct AutoPlanesStageParams {
     bool allow_split_planes = true;        // allow multi-net inner split planes
     bool auto_detect = true;               // auto-detect GND/power rails when plane_specs is empty
     bool power_stage_pours = false;        // opt-in switching power-stage polygon bridges & nested zone families
+    bool wide_corridors = false;           // opt-in general variable-width / dual-side high-current copper corridors
 
     bool operator==(const AutoPlanesStageParams&) const = default;
 };
@@ -289,6 +290,7 @@ struct RoutingPlan {
     std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels;
     std::vector<ZoneFamilySpec> zone_families;
+    std::vector<WideCorridorRuleSpec> wide_corridors;
     std::vector<GateLoopSpec> gate_loops;
     std::vector<ProtectionCheckSpec> protection_checks;
     std::map<std::string, PassiveRailVoltage> rail_voltages;

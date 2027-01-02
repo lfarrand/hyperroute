@@ -30,6 +30,7 @@
 #include "kr/learned_potential.hpp"
 #include "kr/page_alloc.hpp"
 #include "kr/power_planes.hpp"
+#include "kr/wide_corridors.hpp"
 #include "kr/escape_lanes.hpp"
 #include "kr/widen_kept.hpp"
 #include "kr/sense_tap.hpp"
@@ -228,6 +229,8 @@ struct RouterOptions {
     std::vector<std::string> current_planes;  // Continuous planes that can cool adjacent traces.
     bool power_stage_pours = false;              // opt-in switching power-stage polygon bridges & nested zone families (Item 192)
     std::vector<ZoneFamilySpec> zone_families;   // declarative priority-nested power-stage zone families (Item 192)
+    bool wide_corridors = false;                 // opt-in general variable-width / dual-side high-current corridors (Item 1105)
+    std::vector<WideCorridorRuleSpec> wide_corridor_rules;  // declarative wide_corridors rules (Item 1105)
     bool allow_split_planes = true;
     bool edge_pad_windows = false;
     bool protect_outer_power_layers = false;  // Always protect inner power layers.
@@ -1442,6 +1445,7 @@ struct RouteResult {
     CopperAudit audit;
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
+    WideCorridorReport wide_corridors;
     CurrentSizingReport current_sizing;
     // Plan item 87 (Step C12): negotiation pruning and pass-rollback telemetry counters.
     int pruned_unroutable_nets = 0;

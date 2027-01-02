@@ -8795,6 +8795,33 @@ After zone refill, the audit measures surviving copper neck width between requir
 terminals against `min_neck_um` and rolls back to the pre-pour board on failure.
 Default routes do not change when `--power-stage-pours` is off and `zone_families` is empty.
 
+## Variable-width and dual-side high-current copper corridors
+
+Use `--wide-corridors` or top-level `wide_corridors` rules in `--plan` to synthesize
+general obstacle-avoiding variable-width copper strips across `F.Cu`, `B.Cu`, or
+`both` sides (Plan Item 1105).
+
+- **Multi-radius width-preferring pathfinder:** Precomputes an 8-level clearance ladder
+  from `target_width_mm` down to a mandatory `min_width_mm` floor (automatically raised
+  to the IPC-2152 electrical width floor whenever `target_current_a > 0`), runs
+  deterministic width-preferring Dijkstra across single or dual sides with configurable
+  `side_transition_cost`, and simplifies each rasterized strip into clearance-checked
+  KiCad zones. Multiple rules run sequentially so later corridors avoid earlier ones,
+  retrying up to `max_passes` (default `4`) putting pinched nets first.
+- **Phase-optimized `3 × 3` overlap via stitching:** On dual-side (`"side": "both"`)
+  corridors, every same-net `F.Cu ∩ B.Cu` overlap patch evaluates all 9 sub-pitch
+  `(px/3, py/3)` grid phase offsets (`px, py in {0, 1, 2}`) to maximize legal stitching
+  via count while honoring `via_in_pad=false` by default, drill spacing, keepouts, and
+  foreign copper across all inner and outer layers.
+- **Placement corridor reservation & IPC-2152 sign-off:** `PlacerOptions::wide_corridors`
+  adds opt-in unobstructed single-side and dual-side corridor capacity scoring during
+  placement without changing default placement when empty. Any corridor that cannot meet
+  its declared IPC-2152 minimum neck width (`wide_corridor.neck_below_ampacity`) or
+  required transfer-via count (`wide_corridor.transfer_via_shortfall`) is explicitly
+  refused and reported under `wide_corridors` in `--report` JSON — HyperRoute never
+  silently narrows below an electrical current floor. Default routes remain byte-identical
+  when `--wide-corridors` is off and `wide_corridors` is empty.
+
 ## Rated heatsinks and explicit chassis contacts
 
 HyperRoute supports opt-in case-top (`CaseTop`) and outer-face board (`BoardRegion`) contacts

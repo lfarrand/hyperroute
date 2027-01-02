@@ -1776,7 +1776,8 @@ double compute_incident_hpwl(const PlacerBoard& board, const CanonicalProblem& c
 
 double evaluate_full_objective(
     const PlacerBoard& board, const FloorplanSpec& floorplan, const CanonicalProblem& cp,
-    const std::vector<ResolvedChannelArray>* resolved_arrays = nullptr) {
+    const std::vector<ResolvedChannelArray>* resolved_arrays = nullptr,
+    const std::vector<PlacerCorridorSpec>* wide_corridors = nullptr) {
     double obj = compute_weighted_hpwl_canon(board, cp);
     for (const DecouplingTerm& term : cp.decoupling) obj += decoupling_cost(board, term);
 
@@ -1878,6 +1879,12 @@ double evaluate_full_objective(
                 }
             }
         }
+    }
+
+    // Opt-in high-current corridor reservation capacity penalty (plan item 1105).
+    if (wide_corridors && !wide_corridors->empty()) {
+        const auto scores = evaluate_placement_corridors(board, *wide_corridors);
+        for (const auto& sc : scores) obj += sc.penalty_um;
     }
 
     return obj;
@@ -6640,6 +6647,98 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             }
         }
 
+        // 4a2. Opt-in high-current wide-corridor reservation repulsion (plan item 1105).
+        if (!options.wide_corridors.empty()) {
+            for (const auto& cor : options.wide_corridors) {
+                if (cor.net.empty() || !(cor.weight > 0.0)) continue;
+                std::set<std::string> part_filter(cor.parts.begin(), cor.parts.end());
+                std::vector<std::pair<int, Vec2>> terms;
+                for (int ci = 0; ci < n; ++ci) {
+                    const auto& p = board.parts[static_cast<std::size_t>(
+                        cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+                    if (!part_filter.empty() && !part_filter.count(p.ref)) continue;
+                    for (const auto& pin : p.pins) {
+                        if (pin.net_name == cor.net) {
+                            terms.emplace_back(ci, placer_part_pin_world(p, pin));
+                        }
+                    }
+                }
+                if (terms.size() < 2) continue;
+                std::set<int> term_parts;
+                for (const auto& [ci, pt] : terms) {
+                    (void)pt;
+                    term_parts.insert(ci);
+                }
+                // Build deterministic Prim MST edges over terminal positions.
+                std::vector<std::uint8_t> in_tree(terms.size(), 0);
+                in_tree[0] = 1;
+                std::vector<std::pair<Vec2, Vec2>> edges;
+                for (std::size_t step = 1; step < terms.size(); ++step) {
+                    double best_d = std::numeric_limits<double>::infinity();
+                    std::size_t bi = 0, bj = 0;
+                    for (std::size_t i = 0; i < terms.size(); ++i) {
+                        if (!in_tree[i]) continue;
+                        for (std::size_t j = 0; j < terms.size(); ++j) {
+                            if (in_tree[j]) continue;
+                            const double d = norm(terms[i].second - terms[j].second);
+                            if (d < best_d - 1e-6) {
+                                best_d = d;
+                                bi = i;
+                                bj = j;
+                            }
+                        }
+                    }
+                    in_tree[bj] = 1;
+                    edges.emplace_back(terms[bi].second, terms[bj].second);
+                }
+
+                const bool want_front = (cor.side == "front" || cor.side == "F.Cu" || cor.side == "both");
+                const bool want_back = (cor.side == "back" || cor.side == "B.Cu" || cor.side == "both");
+                const double half_band = 0.5 * std::max(cor.target_width_um, cor.min_width_um) + cor.clearance_um;
+                for (const auto& [ea, eb] : edges) {
+                    const Vec2 dvec = eb - ea;
+                    const double elen = norm(dvec);
+                    if (elen <= kCoordEps) continue;
+                    const Vec2 u = dvec * (1.0 / elen);
+                    const Vec2 v{-u.y, u.x};
+                    for (int ci = 0; ci < n; ++ci) {
+                        if (!cp.movable[static_cast<std::size_t>(ci)] || term_parts.count(ci)) continue;
+                        const auto& p = board.parts[static_cast<std::size_t>(
+                            cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+                        bool has_th = false;
+                        for (const auto& pin : p.pins) {
+                            if (pin.through_hole) {
+                                has_th = true;
+                                break;
+                            }
+                        }
+                        const bool blocks_front = (p.side == PlacerSide::Front || has_th);
+                        const bool blocks_back = (p.side == PlacerSide::Back || has_th);
+                        if (!((want_front && blocks_front) || (want_back && blocks_back))) continue;
+                        const Box& b = cw[static_cast<std::size_t>(ci)];
+                        const Vec2 c{0.5 * (b.x0 + b.x1), 0.5 * (b.y0 + b.y1)};
+                        const double hx = 0.5 * (b.x1 - b.x0);
+                        const double hy = 0.5 * (b.y1 - b.y0);
+                        const double part_r_u = hx * std::abs(u.x) + hy * std::abs(u.y);
+                        const double part_r_v = hx * std::abs(v.x) + hy * std::abs(v.y);
+                        const Vec2 rel = c - ea;
+                        const double s_proj = dot(rel, u);
+                        if (s_proj + part_r_u < 0.0 || s_proj - part_r_u > elen) continue;
+                        const double t_proj = dot(rel, v);
+                        const double req_t = half_band + part_r_v;
+                        const double intrusion = req_t - std::abs(t_proj);
+                        if (intrusion <= 0.0) continue;
+                        const double sign = (t_proj >= 0.0) ? 1.0 : -1.0;
+                        const double push =
+                            cor.weight * (1.2 + 2.5 * (intrusion / std::max(req_t, 200.0))) *
+                            (0.6 + 0.8 * progress);
+                        grad[static_cast<std::size_t>(ci)].x -= sign * v.x * push;
+                        grad[static_cast<std::size_t>(ci)].y -= sign * v.y * push;
+                    }
+                }
+            }
+        }
+
         // 4b. Opt-in channel-array soft slot attraction and hard-macro relative cohesion.
         for (const auto& arr : resolved_arrays) {
             if (arr.mode == ChannelArrayMode::Free || arr.slots.empty()) continue;
@@ -7707,8 +7806,9 @@ PlacerRefineStats refine_placement_impl(
         bus_cost.emplace(board, cp.ids, plan);
         stats.bus_airline_crossings = crossing_report(plan);
     }
+    const auto* active_corridors = options.wide_corridors.empty() ? nullptr : &options.wide_corridors;
     const auto objective = [&](std::vector<PlacerBusCrossings>* report = nullptr) {
-        const double base = evaluate_full_objective(board, floorplan, cp, active_arrays);
+        const double base = evaluate_full_objective(board, floorplan, cp, active_arrays, active_corridors);
         return bus_cost ? bus_cost->evaluate(board, options, report).cost(base, options) : base;
     };
     double cur_obj = objective(&stats.bus_airline_crossings);
@@ -7808,6 +7908,24 @@ PlacerRefineStats refine_placement_impl(
                     const Vec2 p{orig_pos.x + d[0] * sc, orig_pos.y + d[1] * sc};
                     if (p.x >= bounds.x0 - kCoordEps && p.x <= bounds.x1 + kCoordEps &&
                         p.y >= bounds.y0 - kCoordEps && p.y <= bounds.y1 + kCoordEps) {
+                        probes.push_back(p);
+                    }
+                }
+            }
+
+            if (active_corridors) {
+                const Box part_bb = placer_part_courtyard_world(part);
+                const double clear_step =
+                    std::max(4.0 * grid, 0.5 * ((part_bb.x1 - part_bb.x0) + (part_bb.y1 - part_bb.y0)));
+                for (const auto& cor : *active_corridors) {
+                    const double shift =
+                        snap_to_grid(0.5 * std::max(cor.target_width_um, cor.min_width_um) +
+                                         cor.clearance_um + clear_step,
+                                     grid);
+                    for (const auto& d : dirs) {
+                        const Vec2 p{
+                            snap_to_grid(std::clamp(orig_pos.x + d[0] * shift, bounds.x0, bounds.x1), grid),
+                            snap_to_grid(std::clamp(orig_pos.y + d[1] * shift, bounds.y0, bounds.y1), grid)};
                         probes.push_back(p);
                     }
                 }
@@ -8316,8 +8434,9 @@ PlacerResult place_board_with_refinement(const PlacerBoard& board, const Floorpl
     const CanonicalProblem cp = build_canonical_problem(board, floorplan, options);
     res.report.identity_notes = cp.ids.identity_notes;
     for (const auto& entry : cp.connectors) res.report.connectors.push_back(entry.second.report);
+    const auto* opt_corridors = options.wide_corridors.empty() ? nullptr : &options.wide_corridors;
     res.report.initial_weighted_hpwl_um = compute_weighted_hpwl_canon(board, cp);
-    res.report.initial_objective = evaluate_full_objective(board, floorplan, cp);
+    res.report.initial_objective = evaluate_full_objective(board, floorplan, cp, nullptr, opt_corridors);
 
     int movable_cnt = 0;
     for (std::uint8_t m : cp.movable) {
@@ -8337,6 +8456,7 @@ PlacerResult place_board_with_refinement(const PlacerBoard& board, const Floorpl
             res.report.decoupling = evaluate_decoupling(res.board, floorplan, options, {}, &board);
         }
         if (floorplan.layout.enabled) res.report.layout = evaluate_layout(res.board, floorplan, options, {}, &board);
+        if (opt_corridors) res.report.wide_corridors = evaluate_placement_corridors(res.board, *opt_corridors);
         res.report.placed_parts = movable_cnt;
         res.report.ok = (options.mode == PlacerMode::Off) ? true : res.report.legality.ok;
         res.ok = res.report.ok;
@@ -8390,7 +8510,10 @@ PlacerResult place_board_with_refinement(const PlacerBoard& board, const Floorpl
     // Compute final metrics, displacement, legality, and block diagnostics.
     res.report.final_weighted_hpwl_um = compute_weighted_hpwl_canon(res.board, cp);
     res.report.final_objective = evaluate_full_objective(
-        res.board, floorplan, cp, resolved_arrays.empty() ? nullptr : &resolved_arrays);
+        res.board, floorplan, cp, resolved_arrays.empty() ? nullptr : &resolved_arrays, opt_corridors);
+    if (opt_corridors) {
+        res.report.wide_corridors = evaluate_placement_corridors(res.board, *opt_corridors);
+    }
     if (!resolved_arrays.empty()) {
         res.report.channel_arrays = evaluate_channel_array_reports(res.board, resolved_arrays);
     }
@@ -8996,8 +9119,236 @@ std::string PlacerReport::to_json() const {
         }
         os << "]";
     }
+    if (!wide_corridors.empty()) {
+        os << ",\n  \"wide_corridors\": [";
+        for (std::size_t i = 0; i < wide_corridors.size(); ++i) {
+            const auto& wc = wide_corridors[i];
+            if (i > 0) os << ", ";
+            os << "{\"id\": " << json_escape(wc.id)
+               << ", \"net\": " << json_escape(wc.net)
+               << ", \"side\": " << json_escape(wc.side)
+               << ", \"target_width_um\": ";
+            write_json_double(os, wc.target_width_um);
+            os << ", \"min_width_um\": ";
+            write_json_double(os, wc.min_width_um);
+            os << ", \"estimated_capacity_um\": ";
+            write_json_double(os, wc.estimated_capacity_um);
+            os << ", \"blockage_overlap_um\": ";
+            write_json_double(os, wc.blockage_overlap_um);
+            os << ", \"dual_side\": " << (wc.dual_side ? "true" : "false")
+               << ", \"transition_zone_clear\": " << (wc.transition_zone_clear ? "true" : "false")
+               << ", \"penalty_um\": ";
+            write_json_double(os, wc.penalty_um);
+            os << ", \"satisfied\": " << (wc.satisfied ? "true" : "false") << "}";
+        }
+        os << "]";
+    }
     os << "\n}\n";
     return os.str();
+}
+
+std::vector<PlacerCorridorScore> evaluate_placement_corridors(
+    const PlacerBoard& board,
+    const std::vector<PlacerCorridorSpec>& corridors) {
+    std::vector<PlacerCorridorScore> out;
+    out.reserve(corridors.size());
+    if (corridors.empty()) return out;
+
+    // Canonical part order by (ref, index) so evaluation is independent of input part order.
+    std::vector<std::size_t> part_order(board.parts.size());
+    for (std::size_t i = 0; i < board.parts.size(); ++i) part_order[i] = i;
+    std::sort(part_order.begin(), part_order.end(), [&](std::size_t a, std::size_t b) {
+        if (board.parts[a].ref != board.parts[b].ref) return board.parts[a].ref < board.parts[b].ref;
+        return a < b;
+    });
+
+    for (std::size_t ci = 0; ci < corridors.size(); ++ci) {
+        const PlacerCorridorSpec& spec = corridors[ci];
+        PlacerCorridorScore sc;
+        sc.id = spec.id.empty() ? ("corridor_" + std::to_string(ci) + "_" + spec.net) : spec.id;
+        sc.net = spec.net;
+        sc.side = spec.side.empty() ? "front" : spec.side;
+        sc.target_width_um = std::max(0.0, spec.target_width_um);
+        sc.min_width_um = std::max(0.0, spec.min_width_um);
+        sc.dual_side = (sc.side == "both");
+        sc.estimated_capacity_um = sc.target_width_um;
+        sc.transition_zone_clear = true;
+        sc.satisfied = true;
+
+        std::set<std::string> part_filter(spec.parts.begin(), spec.parts.end());
+        struct TermPt {
+            std::size_t part_idx;
+            std::string label;
+            Vec2 pos;
+        };
+        std::vector<TermPt> terms;
+        std::set<std::size_t> term_part_indices;
+        for (std::size_t pi : part_order) {
+            const PlacerPart& p = board.parts[pi];
+            if (!part_filter.empty() && !part_filter.count(p.ref)) continue;
+            for (const PlacerPin& pin : p.pins) {
+                if (pin.net_name == spec.net) {
+                    terms.push_back({pi, p.ref + "-" + pin.name, placer_part_pin_world(p, pin)});
+                    term_part_indices.insert(pi);
+                }
+            }
+        }
+        if (terms.size() < 2) {
+            out.push_back(std::move(sc));
+            continue;
+        }
+        std::sort(terms.begin(), terms.end(), [](const TermPt& a, const TermPt& b) {
+            return a.label < b.label;
+        });
+
+        // Prim MST edges over terminal pad positions.
+        std::vector<std::uint8_t> in_tree(terms.size(), 0);
+        in_tree[0] = 1;
+        std::vector<std::pair<Vec2, Vec2>> edges;
+        for (std::size_t step = 1; step < terms.size(); ++step) {
+            double best_d = std::numeric_limits<double>::infinity();
+            std::size_t bi = 0, bj = 0;
+            for (std::size_t i = 0; i < terms.size(); ++i) {
+                if (!in_tree[i]) continue;
+                for (std::size_t j = 0; j < terms.size(); ++j) {
+                    if (in_tree[j]) continue;
+                    const double d = norm(terms[i].pos - terms[j].pos);
+                    if (d < best_d - 1e-6) {
+                        best_d = d;
+                        bi = i;
+                        bj = j;
+                    }
+                }
+            }
+            in_tree[bj] = 1;
+            edges.emplace_back(terms[bi].pos, terms[bj].pos);
+        }
+
+        const bool use_front = (sc.side == "front" || sc.side == "F.Cu" || sc.dual_side);
+        const bool use_back = (sc.side == "back" || sc.side == "B.Cu" || sc.dual_side);
+        const double half_band = 0.5 * std::max(sc.target_width_um, sc.min_width_um);
+        const double clr = std::max(0.0, spec.clearance_um);
+        const double req_trans = std::max(500.0, spec.transition_zone_um);
+
+        // Precompute foreign part courtyards and side occupancy.
+        struct ObsPart {
+            Box bb;
+            bool on_front = false;
+            bool on_back = false;
+        };
+        std::vector<ObsPart> obs_parts;
+        for (std::size_t pi : part_order) {
+            if (term_part_indices.count(pi)) continue;
+            const PlacerPart& p = board.parts[pi];
+            bool has_th = false;
+            for (const PlacerPin& pin : p.pins) {
+                if (pin.through_hole) {
+                    has_th = true;
+                    break;
+                }
+            }
+            ObsPart op;
+            op.bb = placer_part_courtyard_world(p).inflated(clr);
+            op.on_front = (p.side == PlacerSide::Front || has_th);
+            op.on_back = (p.side == PlacerSide::Back || has_th);
+            if ((use_front && op.on_front) || (use_back && op.on_back)) {
+                obs_parts.push_back(op);
+            }
+        }
+
+        auto max_open_width = [&](const std::vector<std::pair<double, double>>& blocked,
+                                  double lo, double hi) -> double {
+            if (hi <= lo) return 0.0;
+            if (blocked.empty()) return hi - lo;
+            std::vector<std::pair<double, double>> ivs = blocked;
+            std::sort(ivs.begin(), ivs.end());
+            double best = 0.0;
+            double cur = lo;
+            for (const auto& [a, b] : ivs) {
+                if (b <= lo || a >= hi) continue;
+                const double ca = std::max(lo, a);
+                const double cb = std::min(hi, b);
+                if (ca > cur) best = std::max(best, ca - cur);
+                cur = std::max(cur, cb);
+            }
+            if (hi > cur) best = std::max(best, hi - cur);
+            return best;
+        };
+
+        double min_capacity = sc.target_width_um;
+        double total_blockage = 0.0;
+        bool any_clear_trans = !sc.dual_side;
+
+        for (const auto& [ea, eb] : edges) {
+            const Vec2 dvec = eb - ea;
+            const double elen = norm(dvec);
+            if (elen <= kCoordEps) continue;
+            const Vec2 u = dvec * (1.0 / elen);
+            const Vec2 v{-u.y, u.x};
+            const int samples = std::clamp(static_cast<int>(std::ceil(elen / 500.0)), 5, 41);
+
+            for (int si = 0; si < samples; ++si) {
+                const double t = 0.1 + 0.8 * (static_cast<double>(si) / static_cast<double>(samples - 1));
+                const double s_q = t * elen;
+                std::vector<std::pair<double, double>> blk_front;
+                std::vector<std::pair<double, double>> blk_back;
+                std::vector<std::pair<double, double>> blk_both;
+
+                for (const ObsPart& op : obs_parts) {
+                    const Vec2 c{0.5 * (op.bb.x0 + op.bb.x1), 0.5 * (op.bb.y0 + op.bb.y1)};
+                    const double hx = 0.5 * (op.bb.x1 - op.bb.x0);
+                    const double hy = 0.5 * (op.bb.y1 - op.bb.y0);
+                    const double ru = hx * std::abs(u.x) + hy * std::abs(u.y);
+                    const double rv = hx * std::abs(v.x) + hy * std::abs(v.y);
+                    const Vec2 rel = c - ea;
+                    const double sc_u = dot(rel, u);
+                    if (s_q < sc_u - ru || s_q > sc_u + ru) continue;
+                    const double tc_v = dot(rel, v);
+                    const double iv_a = tc_v - rv;
+                    const double iv_b = tc_v + rv;
+                    if (iv_b <= -half_band || iv_a >= half_band) continue;
+
+                    const double ov = std::min(half_band, iv_b) - std::max(-half_band, iv_a);
+                    if (ov > 0.0) {
+                        if (op.on_front) blk_front.emplace_back(iv_a, iv_b);
+                        if (op.on_back) blk_back.emplace_back(iv_a, iv_b);
+                        if (op.on_front || op.on_back) blk_both.emplace_back(iv_a, iv_b);
+                        // Smooth per-sample intrusion penalty normalized by sample count.
+                        if (!sc.dual_side || (op.on_front && op.on_back)) {
+                            total_blockage += ov / static_cast<double>(samples);
+                        } else {
+                            total_blockage += 0.35 * ov / static_cast<double>(samples);
+                        }
+                    }
+                }
+
+                const double cap_f = use_front ? max_open_width(blk_front, -half_band, half_band) : 0.0;
+                const double cap_b = use_back ? max_open_width(blk_back, -half_band, half_band) : 0.0;
+                const double cap = sc.dual_side ? std::max(cap_f, cap_b) : (use_front ? cap_f : cap_b);
+                min_capacity = std::min(min_capacity, cap);
+
+                if (sc.dual_side) {
+                    const double trans_cap = max_open_width(blk_both, -0.5 * req_trans, 0.5 * req_trans);
+                    if (trans_cap + 1e-6 >= req_trans) {
+                        any_clear_trans = true;
+                    }
+                }
+            }
+        }
+
+        sc.estimated_capacity_um = std::clamp(min_capacity, 0.0, sc.target_width_um);
+        sc.blockage_overlap_um = total_blockage;
+        sc.transition_zone_clear = any_clear_trans;
+
+        const double target_deficit = std::max(0.0, sc.target_width_um - sc.estimated_capacity_um);
+        const double min_deficit = std::max(0.0, sc.min_width_um - sc.estimated_capacity_um);
+        const double trans_penalty = (sc.dual_side && !sc.transition_zone_clear) ? req_trans : 0.0;
+        sc.penalty_um = std::max(0.0, spec.weight) *
+                        (target_deficit + 4.0 * min_deficit + 1.5 * total_blockage + 3.0 * trans_penalty);
+        sc.satisfied = (sc.estimated_capacity_um + 1e-6 >= sc.min_width_um) && sc.transition_zone_clear;
+        out.push_back(std::move(sc));
+    }
+    return out;
 }
 
 }  // namespace kr

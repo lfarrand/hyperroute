@@ -1135,6 +1135,153 @@ void validate_channels(const std::vector<DiffChannelSpec>& channels, std::vector
     }
 }
 
+void parse_wide_corridors(const JsonValue& array, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    using Kind = JsonValue::Kind;
+    if (array.kind != Kind::Array) {
+        push_err(errors, "wide_corridors", "expected an array", &array);
+        return;
+    }
+    for (const auto& obj : array.arr_val) {
+        const auto rpath = index_path("wide_corridors", plan.wide_corridors.size());
+        auto& rule = plan.wide_corridors.emplace_back();
+        if (obj.kind != Kind::Object) {
+            push_err(errors, rpath, "expected a wide corridor rule object", &obj);
+            continue;
+        }
+        for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+            const auto& k = obj.obj_keys[i];
+            const auto& v = obj.obj_vals[i];
+            const auto kp = join_path(rpath, k);
+            if (k == "id") {
+                read_string(v, kp, rule.id, errors);
+            } else if (k == "net") {
+                read_string(v, kp, rule.net, errors);
+            } else if (k == "parts") {
+                read_string_array(v, kp, rule.parts, errors);
+            } else if (k == "pads") {
+                read_string_array(v, kp, rule.pads, errors);
+            } else if (k == "side") {
+                std::string s;
+                if (read_string(v, kp, s, errors)) {
+                    if (auto parsed = parse_wide_corridor_side(s)) {
+                        rule.side = *parsed;
+                    } else {
+                        push_err(errors, kp, "side must be 'front', 'back', or 'both'", &v);
+                    }
+                }
+            } else if (k == "target_width_mm") {
+                read_double(v, kp, rule.target_width_mm, errors);
+            } else if (k == "min_width_mm") {
+                read_double(v, kp, rule.min_width_mm, errors);
+            } else if (k == "clearance_mm") {
+                read_double(v, kp, rule.clearance_mm, errors);
+            } else if (k == "target_current_a") {
+                read_double(v, kp, rule.target_current_a, errors);
+            } else if (k == "temp_rise_c") {
+                read_double(v, kp, rule.temp_rise_c, errors);
+            } else if (k == "ambient_temp_c") {
+                read_double(v, kp, rule.ambient_temp_c, errors);
+            } else if (k == "side_transition_cost") {
+                read_double(v, kp, rule.side_transition_cost, errors);
+            } else if (k == "via_in_pad") {
+                read_bool(v, kp, rule.via_in_pad, errors);
+            } else if (k == "stitch_via_diameter_mm") {
+                read_double(v, kp, rule.stitch_via_diameter_mm, errors);
+            } else if (k == "stitch_via_drill_mm") {
+                read_double(v, kp, rule.stitch_via_drill_mm, errors);
+            } else if (k == "stitch_via_pitch_mm") {
+                read_double(v, kp, rule.stitch_via_pitch_mm, errors);
+            } else if (k == "via_plating_um") {
+                read_double(v, kp, rule.via_plating_um, errors);
+            } else if (k == "parallel_sharing_factor") {
+                read_double(v, kp, rule.parallel_sharing_factor, errors);
+            } else if (k == "min_transfer_vias") {
+                read_int(v, kp, rule.min_transfer_vias, errors);
+            } else if (k == "priority") {
+                read_int(v, kp, rule.priority, errors);
+            } else if (k == "connect_pads") {
+                read_string(v, kp, rule.connect_pads_mode, errors);
+            } else if (k == "max_passes") {
+                read_int(v, kp, rule.max_passes, errors);
+            } else {
+                push_unknown_key(errors, kp, v, "wide_corridors field", k,
+                                 {"id", "net", "parts", "pads", "side", "target_width_mm", "min_width_mm",
+                                  "clearance_mm", "target_current_a", "temp_rise_c", "ambient_temp_c",
+                                  "side_transition_cost", "via_in_pad", "stitch_via_diameter_mm",
+                                  "stitch_via_drill_mm", "stitch_via_pitch_mm", "via_plating_um",
+                                  "parallel_sharing_factor", "min_transfer_vias", "priority", "connect_pads",
+                                  "max_passes"});
+            }
+        }
+    }
+}
+
+void validate_wide_corridors(const RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    std::set<std::string> seen_ids;
+    for (std::size_t i = 0; i < plan.wide_corridors.size(); ++i) {
+        const auto& r = plan.wide_corridors[i];
+        const auto rpath = index_path("wide_corridors", i);
+        if (!r.id.empty() && !seen_ids.insert(r.id).second) {
+            push_err(errors, join_path(rpath, "id"), "duplicate wide corridor id '" + r.id + "'");
+        }
+        if (r.net.empty()) {
+            push_err(errors, join_path(rpath, "net"), "net must not be empty");
+        }
+        if (!std::isfinite(r.target_width_mm) || r.target_width_mm <= 0.0 || r.target_width_mm > 100.0) {
+            push_err(errors, join_path(rpath, "target_width_mm"), "target_width_mm must be in (0, 100]");
+        }
+        if (!std::isfinite(r.min_width_mm) || r.min_width_mm < 0.0 ||
+            (std::isfinite(r.target_width_mm) && r.min_width_mm > r.target_width_mm)) {
+            push_err(errors, join_path(rpath, "min_width_mm"), "min_width_mm must be in [0, target_width_mm]");
+        }
+        if (!std::isfinite(r.clearance_mm) || r.clearance_mm < 0.0 || r.clearance_mm > 20.0) {
+            push_err(errors, join_path(rpath, "clearance_mm"), "clearance_mm must be in [0, 20]");
+        }
+        if (!std::isfinite(r.target_current_a) || r.target_current_a < 0.0 || r.target_current_a > 500.0) {
+            push_err(errors, join_path(rpath, "target_current_a"), "target_current_a must be in [0, 500]");
+        }
+        if (!std::isfinite(r.temp_rise_c) || r.temp_rise_c <= 0.0 || r.temp_rise_c > 100.0) {
+            push_err(errors, join_path(rpath, "temp_rise_c"), "temp_rise_c must be in (0, 100]");
+        }
+        if (!std::isfinite(r.ambient_temp_c) || r.ambient_temp_c < -40.0 || r.ambient_temp_c > 125.0) {
+            push_err(errors, join_path(rpath, "ambient_temp_c"), "ambient_temp_c must be in [-40, 125]");
+        }
+        if (!std::isfinite(r.side_transition_cost) || r.side_transition_cost < 0.0 || r.side_transition_cost > 1000.0) {
+            push_err(errors, join_path(rpath, "side_transition_cost"), "side_transition_cost must be in [0, 1000]");
+        }
+        if (!std::isfinite(r.stitch_via_drill_mm) || r.stitch_via_drill_mm <= 0.0 ||
+            !std::isfinite(r.stitch_via_diameter_mm) || r.stitch_via_diameter_mm <= r.stitch_via_drill_mm) {
+            push_err(errors, join_path(rpath, "stitch_via_diameter_mm"),
+                     "stitch_via_diameter_mm must exceed stitch_via_drill_mm > 0");
+        }
+        if (!std::isfinite(r.stitch_via_pitch_mm) || r.stitch_via_pitch_mm <= 0.0 || r.stitch_via_pitch_mm > 50.0) {
+            push_err(errors, join_path(rpath, "stitch_via_pitch_mm"), "stitch_via_pitch_mm must be in (0, 50]");
+        }
+        if (!std::isfinite(r.via_plating_um) || r.via_plating_um <= 0.0 || r.via_plating_um > 200.0) {
+            push_err(errors, join_path(rpath, "via_plating_um"), "via_plating_um must be in (0, 200]");
+        }
+        if (!std::isfinite(r.parallel_sharing_factor) || r.parallel_sharing_factor <= 0.0 ||
+            r.parallel_sharing_factor > 1.0) {
+            push_err(errors, join_path(rpath, "parallel_sharing_factor"),
+                     "parallel_sharing_factor must be in (0, 1]");
+        }
+        if (r.min_transfer_vias < 0 || r.min_transfer_vias > 1000) {
+            push_err(errors, join_path(rpath, "min_transfer_vias"), "min_transfer_vias must be in [0, 1000]");
+        }
+        if (r.priority < 0 || r.priority > 100) {
+            push_err(errors, join_path(rpath, "priority"), "priority must be in [0, 100]");
+        }
+        if (r.connect_pads_mode != "yes" && r.connect_pads_mode != "thermal" &&
+            r.connect_pads_mode != "thru_hole_only") {
+            push_err(errors, join_path(rpath, "connect_pads"),
+                     "connect_pads must be 'yes', 'thermal', or 'thru_hole_only'");
+        }
+        if (r.max_passes < 1 || r.max_passes > 8) {
+            push_err(errors, join_path(rpath, "max_passes"), "max_passes must be in [1, 8]");
+        }
+    }
+}
+
 void parse_zone_families(const JsonValue& array, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
     using Kind = JsonValue::Kind;
     if (array.kind != Kind::Array) {
@@ -2504,10 +2651,12 @@ void parse_auto_planes_params(const JsonValue& obj, const std::string& path, Aut
             read_bool(v, kp, out.auto_detect, errors);
         } else if (k == "power_stage_pours") {
             read_bool(v, kp, out.power_stage_pours, errors);
+        } else if (k == "wide_corridors") {
+            read_bool(v, kp, out.wide_corridors, errors);
         } else {
             push_unknown_key(errors, kp, v, "auto_planes parameter", k,
                              {"plane_specs", "plane_share_um", "solid_nets", "allow_split_planes", "auto_detect",
-                              "power_stage_pours"});
+                              "power_stage_pours", "wide_corridors"});
         }
     }
 }
@@ -4292,7 +4441,16 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             ctx.options.allow_split_planes = p.allow_split_planes;
             ctx.options.auto_planes = p.auto_detect && p.plane_specs.empty();
             ctx.options.power_stage_pours = ctx.options.power_stage_pours || p.power_stage_pours;
+            ctx.options.wide_corridors = ctx.options.wide_corridors || p.wide_corridors;
             PowerPlanePlanReport plan_report = plan_power_planes(ctx.board, ctx.options);
+            if (ctx.options.wide_corridors || !ctx.options.wide_corridor_rules.empty()) {
+                WideCorridorSynthesisResult wc =
+                    synthesize_wide_corridors(ctx.board, ctx.options, ctx.options.wide_corridor_rules);
+                ctx.result.wide_corridors = std::move(wc.report);
+                for (auto& z : wc.zones) plan_report.zones.push_back(std::move(z));
+                for (auto& cl : wc.transfer_clusters) plan_report.transfer_clusters.push_back(std::move(cl));
+                if (!plan_report.zones.empty()) plan_report.enabled = true;
+            }
             std::ostringstream note;
             note << "planned " << plan_report.zones.size() << " power plane zone(s)";
             if (!plan_report.notes.empty()) {
@@ -4855,6 +5013,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     validate_parallel_runs(plan.parallel_runs, errors);
     validate_xsignals(plan, errors);
     validate_zone_families(plan, errors);
+    validate_wide_corridors(plan, errors);
     validate_protected_areas(plan.protected_areas, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
@@ -5877,6 +6036,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_xsignal_discoveries_array(v, res.plan.xsignal_discoveries, res.errors);
         } else if (k == "zone_families") {
             parse_zone_families(v, res.plan, res.errors);
+        } else if (k == "wide_corridors") {
+            parse_wide_corridors(v, res.plan, res.errors);
         } else if (k == "protect_outer_power_layers") {
             read_bool(v, k, res.plan.protect_outer_power_layers, res.errors);
         } else if (k == "power_layer_allowlist") {
@@ -5895,7 +6056,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
         } else {
             push_unknown_key(res.errors, k, v, "top-level key", k,
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
-                              "sense_taps", "decoupling_loops", "channels", "zone_families",
+                              "sense_taps", "decoupling_loops", "channels", "zone_families", "wide_corridors",
                               "protect_outer_power_layers", "power_layer_allowlist",
                               "no_neckdown_classes", "protected_areas", "gate_loops", "protection_checks", "ground_joins",
                               "copper_overlap", "parallel_runs", "xsignals", "xsignal_groups", "xsignal_discoveries",
@@ -6650,6 +6811,45 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         }
         os << "  ],\n";
     }
+    if (!plan.wide_corridors.empty()) {
+        os << "  \"wide_corridors\": [\n";
+        for (std::size_t wi = 0; wi < plan.wide_corridors.size(); ++wi) {
+            const auto& r = plan.wide_corridors[wi];
+            os << "    {\n";
+            if (!r.id.empty()) os << "      \"id\": " << json_escape(r.id) << ",\n";
+            os << "      \"net\": " << json_escape(r.net) << ",\n";
+            if (!r.parts.empty()) {
+                os << "      \"parts\": ";
+                write_string_array(os, r.parts);
+                os << ",\n";
+            }
+            if (!r.pads.empty()) {
+                os << "      \"pads\": ";
+                write_string_array(os, r.pads);
+                os << ",\n";
+            }
+            os << "      \"side\": " << json_escape(wide_corridor_side_name(r.side)) << ",\n";
+            os << "      \"target_width_mm\": " << json_double(r.target_width_mm) << ",\n";
+            os << "      \"min_width_mm\": " << json_double(r.min_width_mm) << ",\n";
+            os << "      \"clearance_mm\": " << json_double(r.clearance_mm) << ",\n";
+            os << "      \"target_current_a\": " << json_double(r.target_current_a) << ",\n";
+            os << "      \"temp_rise_c\": " << json_double(r.temp_rise_c) << ",\n";
+            os << "      \"ambient_temp_c\": " << json_double(r.ambient_temp_c) << ",\n";
+            os << "      \"side_transition_cost\": " << json_double(r.side_transition_cost) << ",\n";
+            os << "      \"via_in_pad\": " << (r.via_in_pad ? "true" : "false") << ",\n";
+            os << "      \"stitch_via_diameter_mm\": " << json_double(r.stitch_via_diameter_mm) << ",\n";
+            os << "      \"stitch_via_drill_mm\": " << json_double(r.stitch_via_drill_mm) << ",\n";
+            os << "      \"stitch_via_pitch_mm\": " << json_double(r.stitch_via_pitch_mm) << ",\n";
+            os << "      \"via_plating_um\": " << json_double(r.via_plating_um) << ",\n";
+            os << "      \"parallel_sharing_factor\": " << json_double(r.parallel_sharing_factor) << ",\n";
+            os << "      \"min_transfer_vias\": " << r.min_transfer_vias << ",\n";
+            os << "      \"priority\": " << r.priority << ",\n";
+            os << "      \"connect_pads\": " << json_escape(r.connect_pads_mode) << ",\n";
+            os << "      \"max_passes\": " << r.max_passes << "\n";
+            os << "    }" << (wi + 1 < plan.wide_corridors.size() ? ",\n" : "\n");
+        }
+        os << "  ],\n";
+    }
     os << "  \"stages\": [";
     if (!plan.stages.empty()) os << "\n";
     for (std::size_t i = 0; i < plan.stages.size(); ++i) {
@@ -6672,9 +6872,16 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                 write_string_array(os, p.solid_nets);
                 os << ",\n";
                 os << "        \"allow_split_planes\": " << (p.allow_split_planes ? "true" : "false") << ",\n";
-                if (p.power_stage_pours) {
+                if (p.power_stage_pours || p.wide_corridors) {
                     os << "        \"auto_detect\": " << (p.auto_detect ? "true" : "false") << ",\n";
-                    os << "        \"power_stage_pours\": true\n";
+                    if (p.power_stage_pours && p.wide_corridors) {
+                        os << "        \"power_stage_pours\": true,\n";
+                        os << "        \"wide_corridors\": true\n";
+                    } else if (p.power_stage_pours) {
+                        os << "        \"power_stage_pours\": true\n";
+                    } else {
+                        os << "        \"wide_corridors\": true\n";
+                    }
                 } else {
                     os << "        \"auto_detect\": " << (p.auto_detect ? "true" : "false") << "\n";
                 }
@@ -6870,6 +7077,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
         throw std::invalid_argument("the plugin plan cannot represent parallel_runs");
     if (!plan.zone_families.empty())
         throw std::invalid_argument("the plugin plan cannot represent zone_families");
+    if (!plan.wide_corridors.empty())
+        throw std::invalid_argument("the plugin plan cannot represent wide_corridors");
     if (!plan.protected_areas.empty())
         throw std::invalid_argument("the plugin plan cannot represent protected_areas");
     AutoPlanesStageParams ap;
@@ -7435,6 +7644,9 @@ void add_plan_rules(const RoutingPlan& plan, RouterOptions& options) {
     }
     for (const auto& fam : plan.zone_families) {
         options.zone_families.push_back(fam);
+    }
+    for (const auto& rule : plan.wide_corridors) {
+        options.wide_corridor_rules.push_back(rule);
     }
     for (const auto& pattern : plan.no_neckdown_classes) {
         auto& classes = options.no_neckdown_classes;

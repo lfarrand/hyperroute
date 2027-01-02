@@ -219,6 +219,7 @@ add_executable(kr_tests
   test_layer_impedance_preview.cpp
   test_dc_drop_bottleneck.cpp
   test_power_stage_pours.cpp
+  test_wide_corridors.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp
   test_hdi_via_templates.cpp

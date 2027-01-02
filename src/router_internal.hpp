@@ -632,6 +632,7 @@ private:
     std::vector<NetPlan> plans_;
     std::vector<NetState> states_;
     PowerPlanePlanReport plane_plan_;
+    WideCorridorReport wide_corridor_report_;
     bool planes_requested_ = false;
     std::vector<uint8_t> soft_plane_layer_;
     std::size_t preexisting_plane_count_ = 0;

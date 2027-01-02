@@ -308,6 +308,9 @@ Options:
                          and safe island-verified 2-layer B.Cu GND pours; default off)
   --power-stage-pours    Synthesize priority-nested switching power-stage polygon bridges
                          (SW, VIN, VOUT, GND) and linked parallel output zones (default off).
+  --wide-corridors       Synthesize obstacle-avoiding variable-width and dual-side high-current
+                         copper corridors with 3x3 phase-optimized overlap via stitching and
+                         IPC-2152 minimum-neck/via sign-off (default off).
   --plane SPEC           explicit plane assignment NET:LAYER (repeatable or comma-separated,
                          e.g. GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu); overrides --auto-planes
   --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
@@ -1131,7 +1134,8 @@ bool load_currents_json_into_options(const std::string& currents_file,
 RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
     RoutingPlan plan;
     plan.schema_version = kRoutingPlanSchemaVersion;
-    const bool has_planes = opt.auto_planes || !opt.plane_specs.empty() || opt.power_stage_pours || !opt.zone_families.empty();
+    const bool has_planes = opt.auto_planes || !opt.plane_specs.empty() || opt.power_stage_pours ||
+                            !opt.zone_families.empty() || opt.wide_corridors || !opt.wide_corridor_rules.empty();
     plan.router_profile = opt.router_profile;
     plan.protect_outer_power_layers = opt.protect_outer_power_layers;
     plan.name = has_planes ? "power-plane-autoroute" : "default-autoroute";
@@ -1146,8 +1150,11 @@ RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
         ap.plane_share_um = opt.plane_share_um;
         ap.solid_nets = opt.plane_solid_nets;
         ap.allow_split_planes = opt.allow_split_planes;
-        ap.auto_detect = opt.auto_planes || (opt.plane_specs.empty() && !opt.power_stage_pours && opt.zone_families.empty());
+        ap.auto_detect = opt.auto_planes || (opt.plane_specs.empty() && !opt.power_stage_pours &&
+                                             opt.zone_families.empty() && !opt.wide_corridors &&
+                                             opt.wide_corridor_rules.empty());
         ap.power_stage_pours = opt.power_stage_pours;
+        ap.wide_corridors = opt.wide_corridors;
         PlanStage st;
         st.id = "auto_planes";
         st.kind = PlanStageKind::AutoPlanes;
@@ -5560,6 +5567,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             opt.power_stage_pours = true;
             continue;
         }
+        if (a == "--wide-corridors") {
+            opt.wide_corridors = true;
+            continue;
+        }
         if (a == "--plane") {
             if (i + 1 >= args.size()) {
                 err << "error: --plane needs NET:LAYER (e.g. GND:In1.Cu,+3V3:In2.Cu)\n";
@@ -7868,7 +7879,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
                 return kExitUsage;
             }
             if (!opt.only_nets.empty() || !opt.only_parts.empty() || !opt.skip_nets.empty() ||
-                opt.auto_planes || opt.power_stage_pours || !opt.plane_specs.empty() || !opt.plane_solid_nets.empty() ||
+                opt.auto_planes || opt.power_stage_pours || opt.wide_corridors || !opt.plane_specs.empty() || !opt.plane_solid_nets.empty() ||
                 opt.plane_share_um > 0 || opt.auto_stitch_pitch || opt.stitch_spacing_mm > 0 || protection.net_protected(net)) {
                 err << "error: --reroute-box needs one unprotected net and no other net selection or plane options.\n";
                 return kExitUsage;
@@ -11338,8 +11349,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     const auto select_session_checkpoint = [&](RouteResult& res) {
         const int final_viols = static_cast<int>(verify_routes(board, res, opt).size());
         const CheckpointScore final_score = score_route_result(res, final_viols, /*finalized=*/!res.stopped_early);
-        const bool needs_finalized_extras = res.power_planes.enabled || res.current_sizing.enabled || opt.auto_planes ||
+        const bool needs_finalized_extras = res.power_planes.enabled || res.wide_corridors.enabled ||
+                                            res.current_sizing.enabled || opt.auto_planes ||
                                             opt.power_stage_pours || !opt.zone_families.empty() ||
+                                            opt.wide_corridors || !opt.wide_corridor_rules.empty() ||
                                             !opt.plane_specs.empty() || !opt.net_currents.empty() ||
                                             !opt.widen_kept.empty();
         // A session with planes or current limits needs the data from a complete pass.
@@ -11361,6 +11374,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         res.fixed_via_removed = std::move(best->fixed_via_removed);
         res.fixed_wire_kept_parts = std::move(best->fixed_wire_kept_parts);
         res.power_planes = std::move(best->power_planes);
+        res.wide_corridors = std::move(best->wide_corridors);
         res.current_sizing = std::move(best->current_sizing);
         res.widen_kept = std::move(best->widen_kept);
         res.notes.push_back("checkpoint: kept better earlier checkpoint from " + stage);
@@ -12199,6 +12213,8 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             r << ",\n  \"bus_lane_orders\": " << bus_lane_orders_json(res.bus_lane_orders);
         if (res.power_planes.enabled)
             r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
+        if (res.wide_corridors.enabled)
+            r << ",\n  \"wide_corridors\": " << format_wide_corridor_report_json(res.wide_corridors);
         const auto clearance = detail::clearance_metrics(board, res, opt);
         const auto old_precision = r.precision(17);
         r << ",\n  \"clearance_min_ratio\": ";
