@@ -2965,6 +2965,7 @@ item's work can be done on a cloud machine.
 | 1120 | Hybrid post-quantum signing (`Ed25519 + ML-DSA-65` FIPS 204) for `.hrpack` bundles and `.hrlic` licenses | CI | pqc_mldsa65, ai_license, ai_hrpack_bundle, tools/hrpack_registry.py, tests | 749, 1119 | open |
 | 1121 | Harden `.kicad_dru` parser, rule resolution, keepouts, mask ownership and fingerprint | CI | dru_rules, tests | 67, 326, 353, 374 | open |
 | 1122 | Harden Kelvin star-point routing audit and disclosed escalation ladder | CI | dru_rules, tests | 67, 374 | open |
+| 1123 | Opt-in remote AI model web API gateway, paid tier metering, and privacy-gated HyperRoute client | CI | ai_remote_client, tools/remote_ai_gateway.py, cli, gui_options, tests | 749, 1119 | open |
 
 ### Order of work
 
@@ -3085,6 +3086,7 @@ stays in the item table.
 | 97 | GPU escape macro qualification, thermal phase profiling, and motor classification | 1116, 1117, 1118 | Qualify the shipped BGA escape flag, measure solver phases and small-grid threading, and close motor-driver inference separately. |
 | 98 | Offline Ed25519 Local AI model licensing, `.hrpack` tier gating, and hybrid post-quantum signing | 1119, 1120 | Keep HyperRoute AGPL-3.0 core, unrestricted BYOM, and free prior-round Community Lite (1.7B/4B) unencumbered while enforcing offline Ed25519 `.hrlic` entitlements with JetBrains-style annual perpetual fallback (`1119`) and CNSA 2.0-ready Hybrid `Ed25519 + ML-DSA-65` (FIPS 204) signing (`1120`). |
 | 99 | `.kicad_dru` rule engine, Kelvin audit and escalation hardening | 1121, 1122 | Close all 27 remaining unfixed PR `#214` review defects in `src/dru_rules.cpp` without changing default routing. |
+| 100 | Opt-in remote AI model web API for users without local GPU VRAM | 1123 | Keep HyperRoute 100% local-only and air-gapped by default while providing an explicitly opt-in, zero-data-retention OpenAI-compatible HTTPS API gateway and privacy-gated client for paid Cloud Starter/Pro/Hybrid/Team plans on scale-to-zero or warm GPU pools. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4314,6 +4316,10 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1121** Harden `.kicad_dru` parser, rule resolution, keepouts, mask ownership and fingerprint.
     <!-- 1122 -->
     - **1122** Harden Kelvin star-point routing audit and disclosed escalation ladder.
+
+100. **Wave 100.** Opt-in remote AI model web API for users without local GPU VRAM.
+    <!-- 1123 -->
+    - **1123** Opt-in remote AI model web API gateway, paid tier metering, and privacy-gated HyperRoute client (follows 749, 1119).
 
 <!-- plan_graph: end order -->
 
@@ -5849,6 +5855,8 @@ flowchart LR
     i1119["1119 Offline Ed25519 Local AI model licensing (kr::ai_license), .hrpack tier gating, Community Lite / BYOM freedom, and perpetual fallback"]
     %% 1120
     i1120["1120 Hybrid post-quantum signing (Ed25519 + ML-DSA-65 FIPS 204) for .hrpack bundles and .hrlic licenses"]
+    %% 1123
+    i1123["1123 Opt-in remote AI model web API gateway, paid tier metering, and privacy-gated HyperRoute client"]
   end
   %% 20 follows 7
   i7 --> i20
@@ -8645,6 +8653,9 @@ flowchart LR
   %% 1120 follows 749
   %% 1120 follows 1119
   i1119 --> i1120
+  %% 1123 follows 749
+  %% 1123 follows 1119
+  i1119 --> i1123
 ```
 
 <!-- plan_graph: end graph -->
@@ -38646,6 +38657,38 @@ Freeze the coefficients before testing additional public board families. Exclude
 **Done when.** Both `.hrpack` and `.hrlic` verify Hybrid `Ed25519 + ML-DSA-65` (FIPS 204) offline with strict `AND` semantics, NIST KATs pass across Windows/Linux/macOS, v1 backwards compatibility and enterprise `--require-pqc-signatures` strict mode both pass all tests, and zero FOSS/BYOM/Community Lite paths are ever gated.
 
 **Kill criterion.** Reject any `OR` fallback that accepts a single valid signature when hybrid is declared, any non-FIPS-204 draft Dilithium encoding, any runtime network call, or any third-party crypto dependency with a non-permissive or GPL-incompatible license.
+
+### 1123. Opt-in remote AI model web API gateway, paid tier metering, and privacy-gated HyperRoute client
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2027-01-02 — enable users without sufficient local GPU VRAM to access HyperRoute's trained Local AI models remotely on paid plans while keeping HyperRoute strictly air-gapped and local-only by default).
+
+**Depends on.** 749, 1119.
+
+**Why.** HyperRoute's primary AI promise is 100% local, offline, air-gapped execution. However, many hobbyists, students, and travelling engineers work on thin laptops or 8–16 GB machines without enough VRAM to run `Pro (14B)`, `MoE (30B-A3B)`, or `Workstation (32B)` models locally. Providing an explicitly opt-in, zero-data-retention HTTPS web API served over scale-to-zero or warm GPU compute (`Google Cloud Run GPU L4/RTX PRO 6000`, `Fireworks AI Serverless LoRA`, `Modal`, or `RunPod Secure Cloud`) unlocks paid Cloud Starter/Pro/Hybrid/Team plans without compromising the default air-gapped workflow.
+
+**Scope.**
+- **Zero-data-retention OpenAI-compatible API gateway (`tools/remote_ai_gateway.py` + deployable container/worker manifest for `vLLM` / `SGLang` / Fireworks / Cloud Run GPU):**
+  - Expose `/v1/models`, `/v1/chat/completions` (SSE streaming + non-streaming), and `/v1/usage` behind TLS 1.3 and Bearer API-key / JWT authentication linked to paid plan entitlements (`cloud_starter`, `cloud_pro`, `local_hybrid`, `cloud_team`, `payg`).
+  - Enforce per-key rate limits, weighted-token monthly credit quotas, hard spend caps (fail-closed `402`/`429` with clear retry/upgrade metadata), model-tier routing (`lite-4b`, `fast-8b`, `pro-14b`, `moe-30b-a3b`, `workstation-32b`), prompt-cache accounting, and grammar/JSON-schema constrained decoding parity with local `llama.cpp`/MLX.
+  - Enforce **strict zero-data-retention logging**: persist only `(request_id, org_id, model_id, prompt_tokens, cached_tokens, completion_tokens, latency_ms, http_status)` for billing — never log, cache to disk, or train on prompts, board netlists, or completions.
+- **Privacy-gated HyperRoute remote client (`include/kr/ai_remote_client.hpp`, `src/ai_remote_client.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `README.md`, `docs/USER_GUIDE.md`, `docs/AI_MODEL_LICENSING.md`, `docs/ARCHITECTURE.md`):**
+  - Disabled by default (`0` network calls unless explicitly enabled via `--remote-ai-opt-in` plus `--remote-ai-endpoint` / API key from env `HYPERROUTE_API_KEY` or secure credential store, or explicit GUI toggle under **Settings -> Local AI -> Remote API**).
+  - **Never silently fall back from local to remote** on local OOM or missing `.hrpack`.
+  - Apply pre-send secret and local absolute-path redaction (`assert_no_secret_leaks`) plus `--remote-ai-dry-run` payload preview so users can inspect every byte before anything leaves the machine.
+  - Refuse non-HTTPS remote endpoints (except `127.0.0.1`/`::1` localhost test harnesses) and verify structured tool/JSON responses locally against the board before applying any action.
+
+**Tests.**
+- Unit and loopback mock integration tests (`tests/test_ai_remote_client.cpp` and `tests/python/test_remote_ai_gateway.py`):
+  - Default-off air-gap proof: zero outbound socket calls when `--remote-ai-opt-in` is unset, and zero silent fallback when local inference fails.
+  - TLS enforcement (refuses plain `http://` to non-loopback hosts), secret/home-path pre-send redaction, `--remote-ai-dry-run` preview.
+  - Gateway auth (`401`), tier enforcement (`403` when `cloud_starter` requests `workstation-32b`), quota & hard spend-cap refusal (`402`/`429`), SSE streaming parity, weighted-token metering accuracy, and audit-log verification proving zero prompt/board text is written to logs.
+  - `1t == 4t` deterministic client payload formatting, `tools/check_options.py`, `tests/python/test_briefs.py`, and `>= 90%` line coverage on all new code.
+
+**Done when.** Engineers without local GPU VRAM can explicitly opt in to run HyperRoute's trained models over the authenticated, metered, zero-data-retention HTTPS API with streaming and schema parity, while default HyperRoute sessions remain strictly air-gapped with zero network calls and zero silent cloud fallback.
+
+**Kill criterion.** Reject any default-on network call, any silent fallback from local to remote, any prompt/board content persisted in gateway logs, or any unencrypted non-loopback transmission of board context or API keys.
 
 ## 5. Findings for later stages, and left out on purpose
 

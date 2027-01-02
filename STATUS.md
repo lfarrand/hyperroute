@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**2 January 2027 · Wave 100 (item 1123 open) — Opt-in remote AI model web API.** Added [item 1123](docs/PLAN.md#1123-opt-in-remote-ai-model-web-api-gateway-paid-tier-metering-and-privacy-gated-hyperroute-client) to provide an explicitly opt-in, zero-data-retention OpenAI-compatible HTTPS API gateway and privacy-gated HyperRoute client so users without sufficient local GPU VRAM can access HyperRoute's trained models on paid Cloud Starter/Pro/Hybrid/Team plans while keeping HyperRoute 100% local-only and air-gapped by default.
+
 **2 January 2027. Items 1121 and 1122 are open.** Re-auditing merged PR `#214` (`d42d1d19`, item 67 PR 1) with its originating owner confirmed 27 live unfixed review defects in `src/dru_rules.cpp` omitted from the 2026-12-28 audit. Added [item 1121](docs/PLAN.md#1121-harden-kicad_dru-parser-rule-resolution-keepouts-mask-ownership-and-fingerprint) for the 18 parser, rule-resolution, keepout, mask-ownership and fingerprint defects and [item 1122](docs/PLAN.md#1122-harden-kelvin-star-point-routing-audit-and-disclosed-escalation-ladder) for the 9 Kelvin star-point audit and disclosed escalation ladder defects.
 
 **2 January 2027 · Wave 98 (items 1119 and 1120 open) — Local AI commercial model licensing & hybrid post-quantum signing.** Lee approved keeping HyperRoute's engine, GUI, and KiCad plugin 100% FOSS (`AGPL-3.0-or-later`) with unrestricted BYOM, shipping one free prior-round Community Lite (`1.7B`/`4B`) model, and licensing commercial HyperRoute Local AI model packs (`.hrpack` GGUF/MLX/ONNX) with JetBrains-style annual perpetual fallback plus an optional monthly tier. Added [item 1119](docs/PLAN.md#1119-offline-ed25519-local-ai-model-licensing-krai_license-hrpack-tier-gating-community-lite--byom-freedom-and-perpetual-fallback) for `kr::ai_license` offline Ed25519 `.hrlic` validation and `.hrpack` tier gating, and [item 1120](docs/PLAN.md#1120-hybrid-post-quantum-signing-ed25519--ml-dsa-65-fips-204-for-hrpack-bundles-and-hrlic-licenses) for Hybrid `Ed25519 + ML-DSA-65` (NIST FIPS 204) post-quantum signing on `.hrpack` and `.hrlic`.
@@ -109,15 +111,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1122.
+- Items in the plan: 1123.
 
 - Done: 895.
 
-- Not done: 227.
+- Not done: 228.
 
 - In progress: 45.
 
-- Open: 181.
+- Open: 182.
 
 - Blocked: 1.
 
@@ -3292,6 +3294,10 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1121** Harden `.kicad_dru` parser, rule resolution, keepouts, mask ownership and fingerprint.
     <!-- 1122 -->
     - **1122** Harden Kelvin star-point routing audit and disclosed escalation ladder.
+
+100. **Wave 100.** Opt-in remote AI model web API for users without local GPU VRAM.
+    <!-- 1123 -->
+    - **1123** Opt-in remote AI model web API gateway, paid tier metering, and privacy-gated HyperRoute client (follows 749, 1119).
 
 <!-- plan_graph: end order -->
 
