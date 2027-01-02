@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**2 January 2027. Wave 103, [item 1126](docs/PLAN.md#1126-check-exclusive-resumes-and-every-worker-report-in-the-ray-query-benchmark) is open.** The experimental ray-query benchmark can reuse rows without process checks and miss a later worker failure. The review of [PR #133](https://github.com/lfarrand/hyperroute/pull/133) identified both cases. Offline tests reproduced them at `7a7d54835`.
+
 **2 January 2027 · Wave 102 (item 1125 open) — Publication-grade split thermal overview, hotspot inset and boundary-bracket GUI view.** Added [item 1125](docs/PLAN.md#1125-split-thermal-overview-synchronized-hotspot-inset-boundary-bracket-table-and-publication-figure-export-in-the-gui) to build a synchronized `(a) Top view` + `(b) PCB view` thermal inspector in the GUI with a draggable zoom ROI box, silkscreen-preserving translucent thermal overlays, non-overlapping leader-line temperature badges (`Q8 99 °C`, `RT1 85 °C`), paired free-air vs. insulated-underside simulated temperature brackets alongside optional user-entered bench measurements, and one-click SVG/PNG/PDF publication figure export.
 
 **2 January 2027. Item 1124 is open (Wave 101).** Re-auditing merged PR `#178` (`14817dfb3`, Step R3) with its originating owner confirmed that Screen 3 (contested-exit guarded clean-trunk retention, verdict `prototype`, `13.30%` of 8-demo expansions) was never tracked in `docs/PLAN.md` or implemented in `src/router_endgame.cpp` / `src/router_negotiate.cpp`, while `passes >= 2` negotiation still accounts for `67.5%` of 8-demo expansions in `pc/0038`. Added [item 1124](docs/PLAN.md#1124-re-screen-and-qualify-contested-exit-guarded-clean-trunk-retention-in-negotiation) with a Stage 1 re-screen kill gate on current defaults before prototyping and exclusive StudyPC M2 qualification.
@@ -115,15 +117,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1125.
+- Items in the plan: 1126.
 
 - Done: 895.
 
-- Not done: 230.
+- Not done: 231.
 
 - In progress: 45.
 
-- Open: 184.
+- Open: 185.
 
 - Blocked: 1.
 
@@ -3310,6 +3312,10 @@ Beside the waves: item 7 in a separate visible editor session.
 102. **Wave 102.** Publication-grade split thermal overview, hotspot inset and boundary-bracket GUI view.
     <!-- 1125 -->
     - **1125** Split thermal overview, synchronized hotspot inset, boundary-bracket table and publication figure export in the GUI (follows 725, 1048).
+
+103. **Wave 103.** Ray-query benchmark validation.
+    <!-- 1126 -->
+    - **1126** Check exclusive resumes and every worker report in the ray-query benchmark.
 
 <!-- plan_graph: end order -->
 

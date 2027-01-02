@@ -2968,6 +2968,7 @@ item's work can be done on a cloud machine.
 | 1123 | Opt-in remote AI model web API gateway, paid tier metering, and privacy-gated HyperRoute client | CI | ai_remote_client, tools/remote_ai_gateway.py, cli, gui_options, tests | 749, 1119 | open |
 | 1124 | Re-screen and qualify contested-exit guarded clean-trunk retention in negotiation | CI, PC | router_negotiate, router_endgame, cheap_screens, tests | 28, 64 | open |
 | 1125 | Split thermal overview, synchronized hotspot inset, boundary-bracket table and publication figure export in the GUI | CI | gui_thermal_overlay, gui_pcb, gui_png, gui_desktop, cli, tests | 45, 725, 1048 | open |
+| 1126 | Check exclusive resumes and every worker report in the ray-query benchmark | CI, PC | time_board, router_guard, tests | 19 | open |
 
 ### Order of work
 
@@ -3091,6 +3092,7 @@ stays in the item table.
 | 100 | Opt-in remote AI model web API for users without local GPU VRAM | 1123 | Keep HyperRoute 100% local-only and air-gapped by default while providing an explicitly opt-in, zero-data-retention OpenAI-compatible HTTPS API gateway and privacy-gated client for paid Cloud Starter/Pro/Hybrid/Team plans on scale-to-zero or warm GPU pools. |
 | 101 | Contested-exit guarded trunk retention screen and prototype | 1124 | Re-screen Step R3 Screen 3 on current default routing as a kill gate before prototyping guarded clean-trunk retention. |
 | 102 | Publication-grade split thermal overview, hotspot inset and boundary-bracket GUI view | 1125 | Add synchronized full-board + zoomed PCB thermal overlay view with leader-line callouts, cool/hot boundary-condition table and SVG/PNG/PDF figure export. |
+| 103 | Ray-query benchmark validation | 1126 | Check saved process evidence and all worker reports before accepting measurements. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4332,6 +4334,10 @@ Beside the waves: item 7 in a separate visible editor session.
 102. **Wave 102.** Publication-grade split thermal overview, hotspot inset and boundary-bracket GUI view.
     <!-- 1125 -->
     - **1125** Split thermal overview, synchronized hotspot inset, boundary-bracket table and publication figure export in the GUI (follows 725, 1048).
+
+103. **Wave 103.** Ray-query benchmark validation.
+    <!-- 1126 -->
+    - **1126** Check exclusive resumes and every worker report in the ray-query benchmark.
 
 <!-- plan_graph: end order -->
 
@@ -5779,6 +5785,11 @@ flowchart LR
   subgraph split_thermal_hotspot_figure_view ["Lane: Split thermal hotspot figure view"]
     %% 1125
     i1125["1125 Split thermal overview, synchronized hotspot inset, boundary-bracket table and publication figure export in the GUI"]
+  end
+  %% Lane: Ray-query benchmark validation
+  subgraph ray_query_benchmark_validation ["Lane: Ray-query benchmark validation"]
+    %% 1126
+    i1126["1126 Check exclusive resumes and every worker report in the ray-query benchmark"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -9229,6 +9240,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | Kelvin star audit and escalation ladder | `include/kr/dru_rules.hpp`, `src/dru_rules.cpp`, `tests/test_dru_rules.cpp` | **1122** | Enforce absolute board minimums and hard keep-away floors across every disclosed escalation step. |
 | Contested-exit trunk retention | `tools/cheap_screens.py`, `tests/python/test_cheap_screens.py`, `include/kr/router.hpp`, `src/router_endgame.cpp`, `src/router_negotiate.cpp`, `docs/NEXT_STEPS.md` | **1124** | Re-screen on current defaults first; keep default routing bit-identical unless promoted after exclusive StudyPC M2 qualification. |
 | Split thermal hotspot figure view | `include/kr/gui_thermal_overlay.hpp`, `src/gui_thermal_overlay.cpp`, `include/kr/thermal_dc.hpp`, `src/gui_pcb.cpp`, `src/gui_png.cpp`, `src/gui_desktop.cpp`, `tests/test_gui_thermal_overlay.cpp` | **1125** | Keep thermal solves deterministic and preserve mandatory `kThermalDcDisclaimer` on unvalidated simulations while separating simulated ranges from optional user-entered bench measurements. |
+| Ray-query benchmark validation | `bench/gridless_rt/time_board.py`, `bench/gridless_rt/router_guard.py`, `bench/gridless_rt/live.cpp`, `tests/python/test_gridless_timing.py` | **1126** | Keep the experimental backend off by default. |
 
 ### Scope and dependency record
 
@@ -38838,6 +38850,39 @@ Freeze the coefficients before testing additional public board families. Exclude
 **Tests.** Add Catch2 unit and deterministic rendering tests in `tests/test_gui_thermal_overlay.cpp` (and CLI option coverage if added): (a) paired cool-end (`h_bot > 0`) vs. hot-end (`h_bot = 0`) bracket monotonicity (`T_hot >= T_cool` on powered components, byte-identical determinism across runs), (b) ROI zoom-box clamping and synchronized world-to-inset coordinate mapping between Pane (a) and Pane (b), (c) deterministic non-overlapping callout badge placement across dense clustered hotspots (zero badge-to-badge overlap and anchor-within-inset checks), (d) colormap & opacity blending preserving silkscreen contrast and transparent board voids, (e) table formatting with and without user-entered measured temperatures (verifying `kThermalDcDisclaimer` stays present when unvalidated), and (f) deterministic SVG and PNG figure export output checks (`valid XML/PNG header`, non-empty panels, identical SHA-256 across repeated runs).
 
 **Done when.** The GUI renders the live synchronized `(a) Top view` + `(b) PCB view` thermal hotspot inspector with draggable ROI box, leader-line callouts, colorbar, cool-to-hot simulated range table (with optional user measured column), and 1-click SVG/PNG/PDF publication export; headless `--thermal-figure-out` matches the GUI composer deterministically; all unit and rendering tests pass with `>= 90%` changed-line coverage, clean GCC 13/14 `-Werror`, Clang and MSVC `/W4 /WX` builds, `tools/check_options.py` passing, and zero changes to default routing or KiCad `10.0.9` DRC.
+
+### 1126. Check exclusive resumes and every worker report in the ray-query benchmark
+
+**Status:** open
+
+**Depends on.** 19.
+
+**Source.** The final review of [PR #133](https://github.com/lfarrand/hyperroute/pull/133)
+(`54c0d3217`, merged as `c95189e5d`) flagged two gaps in
+[time_board.py](../bench/gridless_rt/time_board.py). On 2 January 2027, the offline fixture
+at `7a7d54835` accepted all nine rows from a run without process audits when resumed with
+`--exclusive`. The parser also accepted a second worker report with `failed=1` after a clean
+report. These tests do not establish a fault in the published measurements.
+
+**Do.**
+- Record the requested process checks. Before an exclusive resume, verify every saved row
+  against its process log. Require an observed child, samples at intervals of at most one
+  second, no competing router and an accepted final attempt. Permit rejected attempts before
+  it. Reject missing or inconsistent evidence before reusing a row or starting another run.
+- Check every backend and worker summary on fresh and resumed runs. Reject any failure,
+  conflict or unexpected mode. Preserve valid empty scenes and idle workers. Keep the input,
+  session byte and backend checks with and without a manifest.
+- Keep the CPU default. Add an opt-in router test for synchronous and asynchronous ray queries
+  on a supported device. Compare both sessions with the CPU result and check clearance and
+  connectivity. Report unavailable hardware explicitly.
+
+**Tests.** Extend [the timing tests](../tests/python/test_gridless_timing.py) with a valid retry,
+an unaudited prefix, a missing or changed log, a sampling gap, a competing process and a
+failure or conflict after a clean summary. Check partial and complete resumes.
+
+**Done when.** The offline tests reject each invalid case and keep valid resumes byte-identical.
+The opt-in test exercises both GPU paths on a supported device. Record the device, build,
+session hashes and test results. No speed claim follows from these checks.
 
 ## 6. What the plan rests on, and what was not checked
 
